@@ -9,12 +9,13 @@ Từ lúc **issue / reveal** device trên backend (`DeviceRegistry`), lấy:
 
 | Field | Ví dụ | Dùng để |
 |-------|--------|---------|
-| `deviceCode` | `VTK-GPS-03` | Payload + derive MQTT identity |
+| `deviceCode` | `VTK-GPS-03` | Payload telemetry |
 | `credentialRef` | `CR-abcd1234` | Bắt buộc protocol v2 |
 | `secret` | chuỗi Base64-looking | HMAC UTF-8 as-is (**không** decode) |
-| `mqttUsername` | `device_vtk-gps-03` | = `device_` + `deviceCode.toLowerCase()` |
+| `mqttClientId` | `client_vtk-gps-03` | Paste exact value from provisioning |
+| `mqttUsername` | `device_vtk-gps-03` | Paste exact value from provisioning |
 | `mqttPassword` | … | Dynsec broker auth |
-| `mqttTopic` | `ventourkids/v1/devices/device_vtk-gps-03/telemetry` | Publish topic |
+| `mqttTopic` | `ventourkids/v1/devices/device_vtk-gps-03/telemetry` | Paste exact publish topic |
 
 ## Chạy
 
@@ -31,8 +32,8 @@ flutter run
 
 - Gửi `credentialRef` trong JSON + canonical v2
 - `recordedAt`: ký bằng epoch millis **và** JSON ISO đủ ms (cùng Instant)
-- Topic / MQTT username lowercase theo registry (`device_vtk-gps-03`)
-- MQTT `authenticateAs(username, password)` + clientId `client_<code.lower>`
+- Use the exact MQTT client ID, username and topic issued by provisioning
+- MQTT `authenticateAs(username, password)` + client ID from provisioning
 - Label secret: paste as-is (UTF-8), không “decode Base64”
 - Không publish POSITION khi GPS null
 - Guard gửi chồng (`_sending`), `mounted` trên setState, dispose controllers

@@ -275,6 +275,7 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
                         r.getId(),
                         r.getEvidences(),
                         item -> IncidentEvidenceSupport.resolveFileUrl(item, mediaStorageService)),
+                r.getOperationalContextSnapshot(),
                 r.getCreatedAt(), r.getUpdatedAt());
     }
 

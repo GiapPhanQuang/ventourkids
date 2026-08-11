@@ -25,6 +25,8 @@ class IncidentDetailScreen extends ConsumerStatefulWidget {
 class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
   List<AttendanceStudent> _rosterStudents = [];
   bool _rosterLoaded = false;
+  Map<String, dynamic>? _missingStudentSnapshot;
+  String? _snapshotRequestedFor;
 
   @override
   void initState() {
@@ -34,6 +36,17 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
           .read(incidentViewModelProvider.notifier)
           .loadIncidentDetail(widget.incidentId);
     });
+  }
+
+  Future<void> _loadMissingStudentSnapshot(String incidentId) async {
+    if (_snapshotRequestedFor == incidentId) return;
+    _snapshotRequestedFor = incidentId;
+    try {
+      final snapshot = await ref.read(incidentRepositoryProvider).getMissingStudentSnapshot(incidentId);
+      if (mounted) setState(() => _missingStudentSnapshot = snapshot);
+    } catch (_) {
+      // Closed incidents and ordinary parents intentionally cannot read this context.
+    }
   }
 
   Future<void> _loadRosterIfNeeded(String tourId) async {
@@ -70,6 +83,9 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
       final rosterTourId = incident.tourInstanceId ?? incident.tourId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _loadRosterIfNeeded(rosterTourId);
+        if (incident.incidentType.name == 'lostStudent') {
+          _loadMissingStudentSnapshot(incident.id);
+        }
       });
     }
 
@@ -188,6 +204,11 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                   ),
                   const SizedBox(height: 16),
                   _buildStudentsSection(incident),
+                  if (incident.incidentType.name == 'lostStudent' &&
+                      _missingStudentSnapshot != null) ...[
+                    const SizedBox(height: 16),
+                    _buildMissingStudentTrail(_missingStudentSnapshot!),
+                  ],
                   if (incident.description != null &&
                       incident.description!.isNotEmpty) ...[
                     const SizedBox(height: 16),
@@ -276,6 +297,42 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
           ),
       ],
     );
+  }
+
+  Widget _buildMissingStudentTrail(Map<String, dynamic> snapshot) {
+    final attendance = snapshot['lastAttendance'] as Map?;
+    final vehicle = snapshot['vehicleAssignment'] as Map?;
+    final vehicleLocation = snapshot['vehicleLocation'] as Map?;
+    final trail = snapshot['personalTrackerTrail'] as Map?;
+    final points = (trail?['points'] as List? ?? const []);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const _SectionLabel('Dấu vết vận hành khi báo cáo'),
+      const SizedBox(height: 8),
+      ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Xe/nhóm: ${vehicle?['label'] ?? 'Chưa phân xe'}'),
+        Text('Điểm danh cuối: ${attendance?['checkpointName'] ?? 'Không có dữ liệu'}'),
+        Text('GPS xe: ${vehicleLocation?['status'] == 'FOUND' ? 'Có dữ liệu' : 'Không có dữ liệu'}'),
+        const SizedBox(height: 6),
+        const Text('Vị trí xe không phải vị trí học sinh.', style: TextStyle(fontWeight: FontWeight.w700)),
+      ])),
+      const SizedBox(height: 10),
+      if (points.isEmpty)
+        const Text('Không có lịch sử vị trí thiết bị cá nhân.')
+      else
+        ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Lộ trình thiết bị cá nhân — 60 phút trước báo cáo', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          ...points.reversed.take(8).map((point) {
+            final item = point as Map;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Text('• ${item['recordedAt'] ?? ''} — ${item['latitude']}, ${item['longitude']}'),
+            );
+          }),
+          const SizedBox(height: 4),
+          const Text('Đây là lộ trình thiết bị, không khẳng định tuyệt đối vị trí học sinh.', style: TextStyle(fontSize: 12)),
+        ])),
+    ]);
   }
 
   Widget _buildEvidenceSection(IncidentReport incident) {

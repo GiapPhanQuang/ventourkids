@@ -42,10 +42,9 @@ import java.util.UUID;
 @RequestMapping("/api/v1/incidents")
 public class IncidentController {
 
-    private static final String FIELD_REPORT =
-            "hasAnyAuthority('INCIDENT_REPORT', 'INCIDENT_MANAGE', 'TRACKING_INCIDENT_MANAGE')";
-    private static final String FIELD_VIEW =
-            "hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE', 'TRACKING_INCIDENT_MANAGE')";
+    // Object-level checks in IncidentAccessPolicyService authorize imported field adults.
+    private static final String FIELD_REPORT = "isAuthenticated()";
+    private static final String FIELD_VIEW = "isAuthenticated()";
 
     private final IncidentService incidentService;
 
@@ -102,6 +101,30 @@ public class IncidentController {
             Authentication authentication) {
         IncidentReportResponse response = incidentService.handleMissingStudent(req, actorId(authentication));
         return ResponseEntity.status(201).body(ApiResponse.success("Missing student alert created", response));
+    }
+
+    @GetMapping("/missing-student-context")
+    @PreAuthorize(FIELD_REPORT)
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> missingStudentContext(
+            @RequestParam UUID tourId, @RequestParam UUID rosterStudentId, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success("Missing student context retrieved",
+                incidentService.previewMissingStudentContext(tourId, rosterStudentId, actorId(authentication))));
+    }
+
+    @GetMapping("/missing-student-candidates")
+    @PreAuthorize(FIELD_REPORT)
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> missingStudentCandidates(
+            @RequestParam UUID tourId, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success("Missing student candidates retrieved",
+                incidentService.listMissingStudentCandidates(tourId, actorId(authentication))));
+    }
+
+    @GetMapping("/{id}/missing-student-snapshot")
+    @PreAuthorize(FIELD_VIEW)
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> missingStudentSnapshot(
+            @PathVariable UUID id, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success("Missing student snapshot retrieved",
+                incidentService.getMissingStudentSnapshot(id, actorId(authentication))));
     }
 
     /**

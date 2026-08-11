@@ -11,7 +11,9 @@ import com.ventourkids.features.tracking.dto.TrackingContractDto.*;
 import com.ventourkids.features.tracking.entity.GpsDevice;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.entity.TrackingAlert;
+import com.ventourkids.features.tracking.repository.CheckpointVehicleArrivalProjection;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
+import com.ventourkids.features.tracking.repository.OperationCheckpointEventRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import com.ventourkids.management.activity.entity.Activity;
@@ -63,6 +65,7 @@ public class TrackingSnapshotService {
     private final OperationCheckpointRepository operationCheckpointRepository;
     private final OperationVehicleRepository operationVehicleRepository;
     private final OperationVehicleRosterRepository operationVehicleRosterRepository;
+    private final OperationCheckpointEventRepository operationCheckpointEventRepository;
     private final TrackingAlertRepository trackingAlertRepository;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final StudentVehicleLocationProxyService studentVehicleLocationProxyService;
@@ -95,11 +98,14 @@ public class TrackingSnapshotService {
         UUID progressVehicleId = preferredVehicleId(scope, locations);
         Map<UUID, CheckpointStopStatus> progressByCheckpointId =
                 loadCheckpointProgress(operationPlanId, progressVehicleId);
+        Map<UUID, List<CheckpointVehicleArrivalView>> arrivalsByCheckpointId =
+                loadVehicleArrivals(operationPlanId);
         List<CheckpointView> checkpoints = planCheckpoints.stream()
                 .map(checkpoint -> toCheckpoint(
                         checkpoint,
                         activitiesById.get(checkpoint.getActivityId()),
-                        progressByCheckpointId.get(checkpoint.getId())))
+                        progressByCheckpointId.get(checkpoint.getId()),
+                        arrivalsByCheckpointId.getOrDefault(checkpoint.getId(), List.of())))
                 .toList();
         List<AlertView> alerts = trackingAlertRepository
                 .findByOperationPlanIdAndStatus(operationPlanId, "OPEN")
@@ -368,7 +374,7 @@ public class TrackingSnapshotService {
         StudentVehicleLocationProxyService.PlanContext proxyContext =
                 assignment.getOperationPlanId() == null
                         ? new StudentVehicleLocationProxyService.PlanContext(
-                                Map.of(), Map.of(), Map.of(), java.util.Set.of())
+                                Map.of(), Map.of())
                         : studentVehicleLocationProxyService.loadPlanContext(assignment.getOperationPlanId());
         Map<UUID, String> studentNames = loadStudentNames(List.of(assignment), scope);
         Map<UUID, OperationVehicle> vehiclesById = loadVehicles(List.of(assignment), proxyContext);
@@ -551,7 +557,8 @@ public class TrackingSnapshotService {
     private CheckpointView toCheckpoint(
             OperationCheckpoint checkpoint,
             Activity activity,
-            CheckpointStopStatus progress) {
+            CheckpointStopStatus progress,
+            List<CheckpointVehicleArrivalView> vehicleArrivals) {
         Double latitude = checkpoint.getLatitude();
         Double longitude = checkpoint.getLongitude();
         if ((latitude == null || longitude == null)
@@ -570,7 +577,21 @@ public class TrackingSnapshotService {
                 .progressStatus(progress == null ? null : progress.status())
                 .arrivedAt(progress == null ? null : progress.arrivedAt())
                 .completedAt(progress == null ? null : progress.completedAt())
+                .vehicleArrivals(vehicleArrivals)
                 .build();
+    }
+
+    private Map<UUID, List<CheckpointVehicleArrivalView>> loadVehicleArrivals(UUID operationPlanId) {
+        return operationCheckpointEventRepository.findVehicleArrivalsByOperationPlanId(operationPlanId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        CheckpointVehicleArrivalProjection::getCheckpointId,
+                        Collectors.mapping(arrival -> CheckpointVehicleArrivalView.builder()
+                                .operationVehicleId(arrival.getOperationVehicleId())
+                                .vehicleLabel(arrival.getVehicleLabel())
+                                .arrivedAt(arrival.getArrivedAt())
+                                .source(arrival.getSource())
+                                .build(), Collectors.toList())));
     }
 
     private Map<UUID, CheckpointStopStatus> loadCheckpointProgress(

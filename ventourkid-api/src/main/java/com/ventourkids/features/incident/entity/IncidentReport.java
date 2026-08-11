@@ -13,6 +13,8 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.UUID;
 
@@ -115,6 +117,11 @@ public class IncidentReport {
      */
     @Column(name = "last_tracker_snapshot", columnDefinition = "TEXT")
     private String lastTrackerSnapshot;
+
+    /** Immutable operational context captured when a LOST_STUDENT incident is raised. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "operational_context_snapshot", columnDefinition = "jsonb")
+    private Map<String, Object> operationalContextSnapshot = new LinkedHashMap<>();
 
     /**
      * Account ID of the Tour Manager who acknowledged the incident (UC-INC-03).
@@ -226,6 +233,10 @@ public class IncidentReport {
 
     public String getLastTrackerSnapshot() { return lastTrackerSnapshot; }
     public void setLastTrackerSnapshot(String lastTrackerSnapshot) { this.lastTrackerSnapshot = lastTrackerSnapshot; }
+    public Map<String, Object> getOperationalContextSnapshot() { return operationalContextSnapshot; }
+    public void setOperationalContextSnapshot(Map<String, Object> value) {
+        this.operationalContextSnapshot = value == null ? new LinkedHashMap<>() : new LinkedHashMap<>(value);
+    }
 
     public UUID getAcknowledgedBy() { return acknowledgedBy; }
     public void setAcknowledgedBy(UUID acknowledgedBy) { this.acknowledgedBy = acknowledgedBy; }

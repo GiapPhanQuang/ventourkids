@@ -1,6 +1,7 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
@@ -89,6 +90,8 @@ class OperationVehicleServiceImplTest {
     private com.ventourkids.features.roster.service.BookingRosterAccompanyingService accompanyingService;
     @Mock
     private com.ventourkids.features.booking.repository.BookingRepository bookingRepository;
+    @Mock
+    private PhoneNumberValidator phoneNumberValidator;
 
     private OperationVehicleService service;
 
@@ -97,7 +100,8 @@ class OperationVehicleServiceImplTest {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
                 registryVehicleRepository, rosterStudentRepository, accompanyingRepository,
                 tourGuideProfileRepository, trackerRepository, trackerService, trackerAssignmentRepository,
-                trackerAssignmentService, resourceAvailabilityService, accompanyingService, bookingRepository);
+                trackerAssignmentService, resourceAvailabilityService, accompanyingService, bookingRepository,
+                phoneNumberValidator);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {

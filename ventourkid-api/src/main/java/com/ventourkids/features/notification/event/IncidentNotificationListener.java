@@ -15,6 +15,7 @@ import com.ventourkids.features.notification.service.ParentNotificationRecipient
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.util.StringUtils;
@@ -36,18 +37,21 @@ public class IncidentNotificationListener {
     private final NotificationRecipientResolver recipientResolver;
     private final GuideNotificationRecipientResolver guideRecipientResolver;
     private final IncidentReportRepository incidentReportRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public IncidentNotificationListener(
             NotificationService notificationService,
             ParentNotificationRecipientResolver parentRecipientResolver,
             NotificationRecipientResolver recipientResolver,
             GuideNotificationRecipientResolver guideRecipientResolver,
-            IncidentReportRepository incidentReportRepository) {
+            IncidentReportRepository incidentReportRepository,
+            JdbcTemplate jdbcTemplate) {
         this.notificationService = notificationService;
         this.parentRecipientResolver = parentRecipientResolver;
         this.recipientResolver = recipientResolver;
         this.guideRecipientResolver = guideRecipientResolver;
         this.incidentReportRepository = incidentReportRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -98,7 +102,7 @@ public class IncidentNotificationListener {
                     NotificationPriority.CRITICAL,
                     NotificationCategory.SAFETY,
                     "Cảnh báo mất liên lạc học sinh",
-                    "Hệ thống ghi nhận báo cáo mất liên lạc học sinh trên tour. Vui lòng kiểm tra ngay.",
+                    "Đoàn đang xác minh thông tin. Vui lòng chờ cập nhật.",
                     event.incidentId(),
                     "INCIDENT",
                     incidentPayload(event.incidentId(), operationPlanId, event.missingStudentId()),
@@ -110,6 +114,7 @@ public class IncidentNotificationListener {
         staffRecipients.addAll(recipientResolver.findActiveAccountIdsByRoleTypes(
                 Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")));
         staffRecipients.addAll(guideRecipientResolver.findAssignedGuideAccountIds(operationPlanId));
+        staffRecipients.addAll(findActiveFieldAdultAccountIds(operationPlanId));
         if (!staffRecipients.isEmpty()) {
             notificationService.createInApp(
                     NotificationType.MISSING_STUDENT,
@@ -123,6 +128,16 @@ public class IncidentNotificationListener {
                     "incident.missing_student.staff",
                     staffRecipients);
         }
+    }
+
+    private Set<UUID> findActiveFieldAdultAccountIds(UUID operationPlanId) {
+        if (operationPlanId == null || jdbcTemplate == null) return Set.of();
+        return new LinkedHashSet<>(jdbcTemplate.query("""
+                SELECT account_id FROM trip_field_grants
+                WHERE operation_plan_id = ? AND status = 'ACTIVE'
+                  AND (expires_at IS NULL OR expires_at > now())
+                  AND capabilities::text LIKE '%INCIDENT_REPORT%'
+                """, (rs, row) -> rs.getObject(1, UUID.class), operationPlanId));
     }
 
     private static Map<String, Object> incidentPayload(UUID incidentId, UUID operationPlanId, UUID rosterStudentId) {

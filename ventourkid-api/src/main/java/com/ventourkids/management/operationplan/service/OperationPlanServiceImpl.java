@@ -990,10 +990,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                                 toSave.add(item);
                             }
                         });
-                    boolean inspectionExists = allItems.stream().anyMatch(item ->
-                            KIND_VEHICLE_INSPECTION.equals(item.getItemKind())
-                                    && pickup.getId().equals(item.getAnchorCheckpointId()));
-                    if (!inspectionExists) {
+                    List<OperationPlanItem> pickupInspections = allItems.stream()
+                            .filter(item -> KIND_VEHICLE_INSPECTION.equals(item.getItemKind()))
+                            .filter(item -> pickup.getId().equals(item.getAnchorCheckpointId()))
+                            .toList();
+                    if (pickupInspections.isEmpty()) {
                         OperationPlanItem inspection = new OperationPlanItem();
                         inspection.setOperationPlanId(plan.getId());
                         inspection.setItemKind(KIND_VEHICLE_INSPECTION);
@@ -1009,6 +1010,15 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                                 "guideVisibility", "WAIT_ONLY",
                                 "checklist", List.of("camera", "antiForgetAlarm", "seatBelts", "vehicleManager", "safeCapacity"))));
                         toSave.add(inspection);
+                    } else {
+                        // Các plan cũ từng seed item này là optional. Chuẩn hóa lại ngay khi
+                        // load/seed plan để gate mở điểm danh PICKUP không bị bỏ qua.
+                        pickupInspections.stream()
+                                .filter(item -> !item.isRequired())
+                                .forEach(item -> {
+                                    item.setRequired(true);
+                                    toSave.add(item);
+                                });
                     }
                 });
         int order = nextPlanItemSortOrder(plan.getId());

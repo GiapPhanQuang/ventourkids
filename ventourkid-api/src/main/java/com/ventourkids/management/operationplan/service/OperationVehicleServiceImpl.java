@@ -1,6 +1,7 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
@@ -76,6 +77,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final OperationResourceAvailabilityService resourceAvailabilityService;
     private final BookingRosterAccompanyingService accompanyingService;
     private final BookingRepository bookingRepository;
+    private final PhoneNumberValidator phoneNumberValidator;
 
     public OperationVehicleServiceImpl(OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
@@ -90,7 +92,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             TrackerAssignmentService trackerAssignmentService,
             OperationResourceAvailabilityService resourceAvailabilityService,
             BookingRosterAccompanyingService accompanyingService,
-            BookingRepository bookingRepository) {
+            BookingRepository bookingRepository,
+            PhoneNumberValidator phoneNumberValidator) {
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.planRepository = planRepository;
@@ -105,6 +108,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.resourceAvailabilityService = resourceAvailabilityService;
         this.accompanyingService = accompanyingService;
         this.bookingRepository = bookingRepository;
+        this.phoneNumberValidator = phoneNumberValidator;
     }
 
     @Override
@@ -143,7 +147,9 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             vehicle.setDriverName(req.getDriverName().trim());
         }
         if (req.getDriverPhone() != null) {
-            vehicle.setDriverPhone(req.getDriverPhone().trim());
+            vehicle.setDriverPhone(StringUtils.hasText(req.getDriverPhone())
+                    ? phoneNumberValidator.requireE164(req.getDriverPhone())
+                    : null);
         }
         return toResponse(vehicleRepository.save(vehicle));
     }

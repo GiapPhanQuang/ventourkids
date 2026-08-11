@@ -368,7 +368,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                       </div>
                     ) : canEdit ? (
                       <select
-                        defaultValue=""
+                        value=""
                         disabled={placingVehicleId === v.id || unassignedGuides.length === 0}
                         onChange={(e) => {
                           const accompanyingId = e.target.value

@@ -13,11 +13,69 @@ import 'package:uuid/uuid.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await dotenv.load(fileName: '.env.example');
+    await dotenv.load(fileName: '.env');
   } catch (_) {
     // Optional local overrides; UI defaults still work without dotenv.
   }
   runApp(const GpsEmulatorApp());
+}
+
+class _LogEntry {
+  const _LogEntry({
+    required this.message,
+    required this.timestamp,
+    this.isError = false,
+    this.isSuccess = false,
+  });
+
+  final String message;
+  final DateTime timestamp;
+  final bool isError;
+  final bool isSuccess;
+}
+
+class _VirtualGpsDeviceConfig {
+  const _VirtualGpsDeviceConfig({
+    required this.deviceCode,
+    required this.clientId,
+    required this.username,
+    required this.topic,
+    required this.credentialRef,
+    required this.secretKey,
+    required this.password,
+  });
+
+  final String deviceCode;
+  final String clientId;
+  final String username;
+  final String topic;
+  final String credentialRef;
+  final String secretKey;
+  final String password;
+
+  bool get isConfigured => [
+        deviceCode,
+        clientId,
+        username,
+        topic,
+        credentialRef,
+        secretKey,
+        password,
+      ].every((value) => value.isNotEmpty);
+}
+
+class _PositionSample {
+  const _PositionSample({
+    required this.latitude,
+    required this.longitude,
+    required this.accuracy,
+    required this.capturedAt,
+  });
+
+  final double latitude;
+  final double longitude;
+  final double accuracy;
+  final DateTime capturedAt;
 }
 
 class GpsEmulatorApp extends StatelessWidget {
@@ -27,8 +85,15 @@ class GpsEmulatorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'GPS Emulator',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF0B0F19),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF3B82F6),
+          secondary: Color(0xFF10B981),
+          surface: Color(0xFF1E293B),
+        ),
         useMaterial3: true,
       ),
       home: const EmulatorScreen(),
@@ -44,14 +109,30 @@ class EmulatorScreen extends StatefulWidget {
 }
 
 class _EmulatorScreenState extends State<EmulatorScreen> {
+  static const _panelColor = Color(0xFF1E293B);
+  static const _surfaceColor = Color(0xFF0F172A);
+  static const _mutedColor = Color(0xFF94A3B8);
+
   final _hostController = TextEditingController(text: '0.tcp.ap.ngrok.io');
   final _portController = TextEditingController(text: '28337');
   final _deviceCodeController = TextEditingController(text: 'VTK-GPS-03');
+  final _mqttClientIdController = TextEditingController();
+  final _mqttUsernameController = TextEditingController();
+  final _mqttTopicController = TextEditingController();
   final _credentialRefController = TextEditingController();
   final _secretKeyController = TextEditingController();
   final _mqttPasswordController = TextEditingController();
+  final _secondaryDeviceCodeController = TextEditingController();
+  final _secondaryMqttClientIdController = TextEditingController();
+  final _secondaryMqttUsernameController = TextEditingController();
+  final _secondaryMqttTopicController = TextEditingController();
+  final _secondaryCredentialRefController = TextEditingController();
+  final _secondarySecretKeyController = TextEditingController();
+  final _secondaryMqttPasswordController = TextEditingController();
+  final _secondaryDelaySecondsController = TextEditingController(text: '30');
 
   MqttServerClient? _client;
+  MqttServerClient? _secondaryClient;
   bool _isConnected = false;
   bool _isConnecting = false;
   bool _sending = false;
@@ -63,20 +144,79 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
   Position? _currentPosition;
   String? _lastError;
   String? _lastTopic;
+  final List<_LogEntry> _logs = [];
+  final List<_PositionSample> _positionHistory = [];
+  final ScrollController _logScrollController = ScrollController();
 
   String get _deviceCode => _deviceCodeController.text.trim();
 
-  /// Registry uses lowercase: `device_` + deviceCode.toLowerCase().
-  String get _mqttUsername => 'device_${_deviceCode.toLowerCase()}';
+  String get _mqttUsername => _mqttUsernameController.text.trim();
 
-  String get _mqttClientId => 'client_${_deviceCode.toLowerCase()}';
+  String get _mqttClientId => _mqttClientIdController.text.trim();
 
-  String get _telemetryTopic =>
-      'ventourkids/v1/devices/$_mqttUsername/telemetry';
+  String get _telemetryTopic => _mqttTopicController.text.trim();
+
+  _VirtualGpsDeviceConfig get _primaryDevice => _VirtualGpsDeviceConfig(
+        deviceCode: _deviceCode,
+        clientId: _mqttClientId,
+        username: _mqttUsername,
+        topic: _telemetryTopic,
+        credentialRef: _credentialRefController.text.trim(),
+        secretKey: _secretKeyController.text.trim(),
+        password: _mqttPasswordController.text.trim(),
+      );
+
+  _VirtualGpsDeviceConfig get _secondaryDevice => _VirtualGpsDeviceConfig(
+        deviceCode: _secondaryDeviceCodeController.text.trim(),
+        clientId: _secondaryMqttClientIdController.text.trim(),
+        username: _secondaryMqttUsernameController.text.trim(),
+        topic: _secondaryMqttTopicController.text.trim(),
+        credentialRef: _secondaryCredentialRefController.text.trim(),
+        secretKey: _secondarySecretKeyController.text.trim(),
+        password: _secondaryMqttPasswordController.text.trim(),
+      );
+
+  bool get _secondaryRequested => [
+        _secondaryDeviceCodeController.text,
+        _secondaryMqttClientIdController.text,
+        _secondaryMqttUsernameController.text,
+        _secondaryMqttTopicController.text,
+        _secondaryCredentialRefController.text,
+        _secondarySecretKeyController.text,
+        _secondaryMqttPasswordController.text,
+      ].any((value) => value.trim().isNotEmpty);
+
+  int get _secondaryDelaySeconds =>
+      (int.tryParse(_secondaryDelaySecondsController.text.trim()) ?? 30).clamp(0, 600).toInt();
+
+  void _addLog(String message, {bool isError = false, bool isSuccess = false}) {
+    if (!mounted) return;
+    setState(() {
+      _logs.add(
+        _LogEntry(
+          message: message,
+          timestamp: DateTime.now(),
+          isError: isError,
+          isSuccess: isSuccess,
+        ),
+      );
+      if (_logs.length > 200) _logs.removeAt(0);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_logScrollController.hasClients) {
+        _logScrollController.animateTo(
+          _logScrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    _addLog('Starting GPS emulator. Loading local configuration...');
     _loadPrefs();
     _determinePosition().then((pos) {
       if (!mounted) return;
@@ -94,13 +234,47 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
           prefs.getString('port') ?? dotenv.env['MQTT_PORT'] ?? '28337';
       _deviceCodeController.text =
           prefs.getString('deviceCode') ?? dotenv.env['DEVICE_CODE'] ?? 'VTK-GPS-03';
+      _mqttClientIdController.text =
+          prefs.getString('mqttClientId') ?? dotenv.env['MQTT_CLIENT_ID'] ?? '';
+      _mqttUsernameController.text =
+          prefs.getString('mqttUsername') ?? dotenv.env['MQTT_USERNAME'] ?? '';
+      _mqttTopicController.text =
+          prefs.getString('mqttTopic') ?? dotenv.env['MQTT_TOPIC'] ?? '';
       _credentialRefController.text =
           prefs.getString('credentialRef') ?? dotenv.env['CREDENTIAL_REF'] ?? '';
       _secretKeyController.text =
           prefs.getString('secretKey') ?? dotenv.env['SECRET_KEY'] ?? '';
       _mqttPasswordController.text =
           prefs.getString('mqttPassword') ?? dotenv.env['MQTT_PASSWORD'] ?? '';
+      _secondaryDeviceCodeController.text = prefs.getString('secondaryDeviceCode') ??
+          dotenv.env['DEVICE_2_CODE'] ??
+          '';
+      _secondaryMqttClientIdController.text = prefs.getString('secondaryMqttClientId') ??
+          dotenv.env['MQTT_2_CLIENT_ID'] ??
+          '';
+      _secondaryMqttUsernameController.text = prefs.getString('secondaryMqttUsername') ??
+          dotenv.env['MQTT_2_USERNAME'] ??
+          '';
+      _secondaryMqttTopicController.text = prefs.getString('secondaryMqttTopic') ??
+          dotenv.env['MQTT_2_TOPIC'] ??
+          '';
+      _secondaryCredentialRefController.text = prefs.getString('secondaryCredentialRef') ??
+          dotenv.env['CREDENTIAL_2_REF'] ??
+          '';
+      _secondarySecretKeyController.text = prefs.getString('secondarySecretKey') ??
+          dotenv.env['SECRET_2_KEY'] ??
+          '';
+      _secondaryMqttPasswordController.text = prefs.getString('secondaryMqttPassword') ??
+          dotenv.env['MQTT_2_PASSWORD'] ??
+          '';
+      _secondaryDelaySecondsController.text = prefs.getString('secondaryDelaySeconds') ??
+          dotenv.env['DEVICE_2_DELAY_SECONDS'] ??
+          '30';
     });
+    _addLog(
+      'Configuration loaded for device ${_deviceCode.isEmpty ? "(not set)" : _deviceCode}.',
+      isSuccess: true,
+    );
   }
 
   Future<void> _savePrefs() async {
@@ -108,9 +282,20 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     await prefs.setString('host', _hostController.text);
     await prefs.setString('port', _portController.text);
     await prefs.setString('deviceCode', _deviceCodeController.text);
+    await prefs.setString('mqttClientId', _mqttClientIdController.text);
+    await prefs.setString('mqttUsername', _mqttUsernameController.text);
+    await prefs.setString('mqttTopic', _mqttTopicController.text);
     await prefs.setString('credentialRef', _credentialRefController.text);
     await prefs.setString('secretKey', _secretKeyController.text);
     await prefs.setString('mqttPassword', _mqttPasswordController.text);
+    await prefs.setString('secondaryDeviceCode', _secondaryDeviceCodeController.text);
+    await prefs.setString('secondaryMqttClientId', _secondaryMqttClientIdController.text);
+    await prefs.setString('secondaryMqttUsername', _secondaryMqttUsernameController.text);
+    await prefs.setString('secondaryMqttTopic', _secondaryMqttTopicController.text);
+    await prefs.setString('secondaryCredentialRef', _secondaryCredentialRefController.text);
+    await prefs.setString('secondarySecretKey', _secondarySecretKeyController.text);
+    await prefs.setString('secondaryMqttPassword', _secondaryMqttPasswordController.text);
+    await prefs.setString('secondaryDelaySeconds', _secondaryDelaySecondsController.text);
   }
 
   Future<Position?> _determinePosition() async {
@@ -149,6 +334,7 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
       _timer = null;
       _autoSendEnabled = false;
       _client?.disconnect();
+      _secondaryClient?.disconnect();
       return;
     }
 
@@ -156,6 +342,10 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     final credentialRef = _credentialRefController.text.trim();
     final secretKey = _secretKeyController.text.trim();
     final mqttPassword = _mqttPasswordController.text.trim();
+    final username = _mqttUsername;
+    final clientId = _mqttClientId;
+    final topic = _telemetryTopic;
+    final secondary = _secondaryDevice;
 
     if (deviceCode.isEmpty) {
       _showSnack('Device Code bắt buộc');
@@ -174,17 +364,27 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
       return;
     }
 
+    if (clientId.isEmpty || username.isEmpty || topic.isEmpty) {
+      _showSnack('MQTT Client ID, Username and Topic are required');
+      return;
+    }
+    if (_secondaryRequested && !secondary.isConfigured) {
+      _showSnack('Thiết bị GPS 2 phải điền đủ cấu hình, hoặc để trống toàn bộ.');
+      return;
+    }
+
     await _savePrefs();
 
     _safeSetState(() {
       _isConnecting = true;
       _lastError = null;
     });
+    _addLog(
+      'Connecting to MQTT broker ${_hostController.text.trim()}:${_portController.text.trim()}...',
+    );
 
     final host = _hostController.text.trim();
     final port = int.tryParse(_portController.text.trim()) ?? 1883;
-    final username = _mqttUsername;
-    final clientId = _mqttClientId;
 
     final client = MqttServerClient(host, clientId);
     client.port = port;
@@ -216,20 +416,63 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
       if (status != MqttConnectionState.connected) {
         throw StateError('MQTT state=$status');
       }
+      if (secondary.isConfigured) {
+        _secondaryClient = await _connectSecondary(host, port, secondary);
+      }
       _safeSetState(() {
         _isConnected = true;
-        _lastTopic = _telemetryTopic;
+        _lastTopic = secondary.isConfigured ? '$_telemetryTopic\n${secondary.topic}' : _telemetryTopic;
       });
+      _addLog('MQTT connected as $username. Topic: $_telemetryTopic', isSuccess: true);
+      if (secondary.isConfigured) {
+        _addLog('MQTT connected as ${secondary.username}. Topic: ${secondary.topic}', isSuccess: true);
+      }
       debugPrint('MQTT Connected as $username → $_telemetryTopic');
     } catch (e) {
       debugPrint('MQTT Connect failed: $e');
       client.disconnect();
+      _secondaryClient?.disconnect();
+      _secondaryClient = null;
       _client = null;
       _safeSetState(() => _lastError = e.toString());
+      _addLog('MQTT connection failed: $e', isError: true);
       _showSnack('Lỗi kết nối: $e');
     } finally {
       _safeSetState(() => _isConnecting = false);
     }
+  }
+
+  Future<MqttServerClient> _connectSecondary(
+    String host,
+    int port,
+    _VirtualGpsDeviceConfig config,
+  ) async {
+    final client = MqttServerClient(host, config.clientId);
+    client.port = port;
+    client.logging(on: false);
+    client.keepAlivePeriod = 60;
+    client.autoReconnect = false;
+    client.onDisconnected = () {
+      _timer?.cancel();
+      _timer = null;
+      _safeSetState(() {
+        _isConnected = false;
+        _autoSendEnabled = false;
+        _secondaryClient = null;
+      });
+      _addLog('MQTT disconnected: ${config.deviceCode}', isError: true);
+    };
+    client.connectionMessage = MqttConnectMessage()
+        .withClientIdentifier(config.clientId)
+        .authenticateAs(config.username, config.password)
+        .startClean()
+        .withWillQos(MqttQos.atLeastOnce);
+    await client.connect();
+    if (client.connectionStatus?.state != MqttConnectionState.connected) {
+      client.disconnect();
+      throw StateError('${config.deviceCode}: MQTT connection failed');
+    }
+    return client;
   }
 
   String _canonicalDecimal(double? value) {
@@ -290,8 +533,18 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
       final accuracy = pos.accuracy;
 
       final nonce = const Uuid().v4().replaceAll('-', '');
-      final epochMillis = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final capturedAt = DateTime.now().toUtc();
+      final epochMillis = capturedAt.millisecondsSinceEpoch;
       final recordedAtIso = _recordedAtIso(epochMillis);
+      _positionHistory.add(_PositionSample(
+        latitude: lat,
+        longitude: lon,
+        accuracy: accuracy,
+        capturedAt: capturedAt,
+      ));
+      _positionHistory.removeWhere(
+        (sample) => sample.capturedAt.isBefore(capturedAt.subtract(const Duration(minutes: 11))),
+      );
 
       const batteryLevel = 80;
       const signalQuality = 25;
@@ -354,12 +607,43 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
 
       final topic = _telemetryTopic;
       _client!.publishMessage(topic, MqttQos.atLeastOnce, builder.payload!);
+      var secondaryPublished = false;
+      if (_secondaryClient != null) {
+        final targetTime = capturedAt.subtract(Duration(seconds: _secondaryDelaySeconds));
+        _PositionSample? delayedSample;
+        for (final sample in _positionHistory.reversed) {
+          if (!sample.capturedAt.isAfter(targetTime)) {
+            delayedSample = sample;
+            break;
+          }
+        }
+        if (delayedSample != null) {
+          _publishTelemetryForDevice(
+            _secondaryClient!,
+            _secondaryDevice,
+            latitude: delayedSample.latitude,
+            longitude: delayedSample.longitude,
+            accuracy: delayedSample.accuracy,
+            recordedAtIso: _recordedAtIso(delayedSample.capturedAt.millisecondsSinceEpoch),
+            epochMillis: delayedSample.capturedAt.millisecondsSinceEpoch,
+          );
+          secondaryPublished = true;
+        }
+      }
 
       _safeSetState(() {
         _sequenceNo++;
-        _lastTopic = topic;
+        _lastTopic = secondaryPublished ? '$topic\n${_secondaryDevice.topic}' : topic;
         _lastError = null;
       });
+      _addLog(
+        'PUBLISH OK #$_sequenceNo -> $topic${secondaryPublished ? ' + ${_secondaryDevice.topic} (trễ ${_secondaryDelaySeconds}s)' : ''} '
+        '| ${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}',
+        isSuccess: true,
+      );
+      if (_secondaryClient != null && !secondaryPublished) {
+        _addLog('GPS 2 đang chờ đủ ${_secondaryDelaySeconds}s lịch sử vị trí trước khi gửi.');
+      }
 
       if (!isAuto) {
         _showSnack('Đã gửi telemetry ($topic)', duration: const Duration(seconds: 1));
@@ -367,6 +651,7 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     } catch (e) {
       debugPrint('Send failed: $e');
       _safeSetState(() => _lastError = e.toString());
+      _addLog('Telemetry publish failed: $e', isError: true);
       if (!isAuto) {
         _showSnack('Gửi thất bại: $e');
       }
@@ -375,11 +660,63 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     }
   }
 
+  void _publishTelemetryForDevice(
+    MqttServerClient client,
+    _VirtualGpsDeviceConfig device, {
+    required double latitude,
+    required double longitude,
+    required double accuracy,
+    required String recordedAtIso,
+    required int epochMillis,
+  }) {
+    final nonce = const Uuid().v4().replaceAll('-', '');
+    const batteryLevel = 80;
+    const signalQuality = 25;
+    const sourceType = 'GPS';
+    const eventType = 'POSITION';
+    const firmwareVersion = 'flutter-emulator-1.0.0';
+    final canonicalPayload = [
+      'v2',
+      _encoded(device.deviceCode),
+      _encoded(device.credentialRef),
+      '', '', _encoded(nonce), eventType,
+      _canonicalDecimal(latitude),
+      _canonicalDecimal(longitude),
+      _canonicalDecimal(accuracy),
+      sourceType, '', '', batteryLevel.toString(), signalQuality.toString(),
+      _encoded(firmwareVersion), '0', epochMillis.toString(),
+    ].join('|');
+    final signature = base64UrlEncode(
+      Hmac(sha256, utf8.encode(device.secretKey)).convert(utf8.encode(canonicalPayload)).bytes,
+    ).replaceAll('=', '');
+    final payload = jsonEncode(<String, Object?>{
+      'deviceCode': device.deviceCode,
+      'credentialRef': device.credentialRef,
+      'protocolVersion': 2,
+      'eventType': eventType,
+      'sourceType': sourceType,
+      'batteryLevel': batteryLevel,
+      'signalQuality': signalQuality,
+      'sequenceNo': _sequenceNo,
+      'firmwareVersion': firmwareVersion,
+      'buffered': false,
+      'latitude': latitude,
+      'longitude': longitude,
+      'accuracyMeters': accuracy,
+      'recordedAt': recordedAtIso,
+      'nonce': nonce,
+      'signature': signature,
+    });
+    final builder = MqttClientPayloadBuilder()..addString(payload);
+    client.publishMessage(device.topic, MqttQos.atLeastOnce, builder.payload!);
+  }
+
   void _toggleAutoSend(bool? value) {
     final enable = value ?? false;
     _timer?.cancel();
     _timer = null;
     _safeSetState(() => _autoSendEnabled = enable);
+    _addLog(enable ? 'Starting periodic telemetry stream (5s interval).' : 'Stopped periodic telemetry stream.');
 
     if (!enable || !_isConnected) return;
 
@@ -397,6 +734,86 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     );
   }
 
+  Widget _buildLogPanel() {
+    return Container(
+      height: 320,
+      decoration: BoxDecoration(
+        color: _surfaceColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF334155)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: const BoxDecoration(
+              color: _panelColor,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(15)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.terminal, color: Color(0xFF38BDF8), size: 18),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'TERMINAL LOG & TELEMETRY STREAM',
+                    style: TextStyle(
+                      color: Color(0xFFE2E8F0),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _logs.isEmpty ? null : () => setState(_logs.clear),
+                  icon: const Icon(Icons.delete_sweep, size: 16),
+                  label: const Text('CLEAR'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _logs.isEmpty
+                ? const Center(
+                    child: Text(
+                      'No telemetry logs yet. Connect MQTT or send a position.',
+                      style: TextStyle(color: Color(0xFF64748B), fontStyle: FontStyle.italic),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _logScrollController,
+                    padding: const EdgeInsets.all(12),
+                    itemCount: _logs.length,
+                    itemBuilder: (context, index) {
+                      final log = _logs[index];
+                      final time = '${log.timestamp.hour.toString().padLeft(2, '0')}:${log.timestamp.minute.toString().padLeft(2, '0')}:${log.timestamp.second.toString().padLeft(2, '0')}';
+                      final color = log.isError
+                          ? const Color(0xFFF87171)
+                          : log.isSuccess
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFFCBD5E1);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: RichText(
+                          text: TextSpan(
+                            style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5, height: 1.4),
+                            children: [
+                              TextSpan(text: '[$time] ', style: const TextStyle(color: Color(0xFF64748B))),
+                              TextSpan(text: log.message, style: TextStyle(color: color)),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -404,9 +821,21 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     _hostController.dispose();
     _portController.dispose();
     _deviceCodeController.dispose();
+    _mqttClientIdController.dispose();
+    _mqttUsernameController.dispose();
+    _mqttTopicController.dispose();
     _credentialRefController.dispose();
     _secretKeyController.dispose();
     _mqttPasswordController.dispose();
+    _secondaryDeviceCodeController.dispose();
+    _secondaryMqttClientIdController.dispose();
+    _secondaryMqttUsernameController.dispose();
+    _secondaryMqttTopicController.dispose();
+    _secondaryCredentialRefController.dispose();
+    _secondarySecretKeyController.dispose();
+    _secondaryMqttPasswordController.dispose();
+    _secondaryDelaySecondsController.dispose();
+    _logScrollController.dispose();
     super.dispose();
   }
 
@@ -416,18 +845,48 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('VTK GPS Emulator'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        backgroundColor: _surfaceColor,
+        title: const Row(
+          children: [
+            Icon(Icons.gps_fixed, color: Color(0xFF38BDF8)),
+            SizedBox(width: 10),
+            Text(
+              'VENTOURKIDS GPS DEVICE EMULATOR',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: .7),
+            ),
+          ],
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: _panelColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+            const Row(
+              children: [
+                Icon(Icons.settings_input_component, color: Color(0xFF3B82F6)),
+                SizedBox(width: 8),
+                Text(
+                  'BROKER & DEVICE CONFIGURATION',
+                  style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: .5),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             const Text(
               'App đọc GPS điện thoại thật (không fake lộ trình). '
               'Paste credential từ DeviceRegistry issue/reveal.',
-              style: TextStyle(fontSize: 13, color: Colors.black54),
+              style: TextStyle(fontSize: 13, color: _mutedColor),
             ),
             const SizedBox(height: 12),
             Row(
@@ -461,13 +920,42 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _deviceCodeController,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'Device Code',
-                helperText: 'MQTT user/topic: $_mqttUsername',
-                border: const OutlineInputBorder(),
+                helperText: 'Paste the device code from provisioning',
+                border: OutlineInputBorder(),
               ),
               enabled: fieldsEnabled,
-              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _mqttClientIdController,
+              decoration: const InputDecoration(
+                labelText: 'MQTT Client ID',
+                helperText: 'Paste the exact value from provisioning',
+                border: OutlineInputBorder(),
+              ),
+              enabled: fieldsEnabled,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _mqttUsernameController,
+              decoration: const InputDecoration(
+                labelText: 'MQTT Username',
+                helperText: 'Paste the exact value from provisioning',
+                border: OutlineInputBorder(),
+              ),
+              enabled: fieldsEnabled,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _mqttTopicController,
+              decoration: const InputDecoration(
+                labelText: 'MQTT Topic',
+                helperText: 'Paste the exact value from provisioning',
+                border: OutlineInputBorder(),
+              ),
+              enabled: fieldsEnabled,
             ),
             const SizedBox(height: 12),
             TextField(
@@ -501,6 +989,45 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
               ),
               enabled: fieldsEnabled,
               obscureText: true,
+            ),
+            const SizedBox(height: 12),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Thiết bị GPS 2 (tuỳ chọn)'),
+              subtitle: const Text('Cùng điện thoại, kết nối MQTT và ký telemetry riêng cho xe thứ hai.'),
+              children: [
+                TextField(controller: _secondaryDeviceCodeController, enabled: fieldsEnabled,
+                  decoration: const InputDecoration(labelText: 'Device Code 2', border: OutlineInputBorder())),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _secondaryDelaySecondsController,
+                  enabled: fieldsEnabled,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Độ trễ GPS 2 (giây)',
+                    helperText: 'Mặc định 30 giây: mô phỏng xe 2 đi sau xe 1 cùng lộ trình.',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(controller: _secondaryMqttClientIdController, enabled: fieldsEnabled,
+                  decoration: const InputDecoration(labelText: 'MQTT Client ID 2', border: OutlineInputBorder())),
+                const SizedBox(height: 8),
+                TextField(controller: _secondaryMqttUsernameController, enabled: fieldsEnabled,
+                  decoration: const InputDecoration(labelText: 'MQTT Username 2', border: OutlineInputBorder())),
+                const SizedBox(height: 8),
+                TextField(controller: _secondaryMqttTopicController, enabled: fieldsEnabled,
+                  decoration: const InputDecoration(labelText: 'MQTT Topic 2', border: OutlineInputBorder())),
+                const SizedBox(height: 8),
+                TextField(controller: _secondaryCredentialRefController, enabled: fieldsEnabled,
+                  decoration: const InputDecoration(labelText: 'credentialRef 2', border: OutlineInputBorder())),
+                const SizedBox(height: 8),
+                TextField(controller: _secondarySecretKeyController, enabled: fieldsEnabled, obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Secret Key 2', border: OutlineInputBorder())),
+                const SizedBox(height: 8),
+                TextField(controller: _secondaryMqttPasswordController, enabled: fieldsEnabled, obscureText: true,
+                  decoration: const InputDecoration(labelText: 'MQTT Password 2', border: OutlineInputBorder())),
+              ],
             ),
             const SizedBox(height: 16),
             ElevatedButton(
@@ -559,11 +1086,16 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
               title: const Text('Gửi tự động mỗi 5 giây'),
               value: _autoSendEnabled,
               onChanged: _isConnected ? _toggleAutoSend : null,
-              tileColor: Colors.grey.shade100,
+              tileColor: _surfaceColor,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
+            const SizedBox(height: 16),
+                ],
+              ),
+            ),
+            _buildLogPanel(),
           ],
         ),
       ),
