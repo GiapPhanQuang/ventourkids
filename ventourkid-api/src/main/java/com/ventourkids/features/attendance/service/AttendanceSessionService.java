@@ -1158,7 +1158,8 @@ public class AttendanceSessionService {
                     brs.row_number,
                     r.final_status,
                     r.method,
-                    r.confidence
+                    r.confidence,
+                    r.override_reason
                 FROM attendance_records r
                 JOIN attendance_sessions s
                     ON s.id = r.session_id
@@ -1176,7 +1177,8 @@ public class AttendanceSessionService {
                                 (Integer) rs.getObject("row_number")),
                         rs.getString("final_status"),
                         rs.getString("method"),
-                        rs.getBigDecimal("confidence")),
+                        rs.getBigDecimal("confidence"),
+                        rs.getString("override_reason")),
                 sessionId);
 
         return new AttendanceSessionResultsResponse(sessionId, status, summarize(sessionId), records);

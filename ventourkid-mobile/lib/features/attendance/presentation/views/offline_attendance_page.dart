@@ -1233,6 +1233,26 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     return _normalizeAttendanceStatus(localMark?.finalStatus ?? 'PENDING');
   }
 
+  String? _absentReasonForStudent(AttendanceStudent student) {
+    final localMark = _marksByStudent[student.rosterStudentId];
+    if (_normalizeAttendanceStatus(localMark?.finalStatus ?? '') == 'ABSENT') {
+      final localReason = localMark?.reason.trim();
+      if (localReason != null && localReason.isNotEmpty) return localReason;
+    }
+
+    final onlineRecord = _recordsByStudent[student.rosterStudentId];
+    if (_hasConnection &&
+        onlineRecord != null &&
+        _normalizeAttendanceStatus(onlineRecord.status) == 'ABSENT') {
+      final onlineReason = onlineRecord.overrideReason?.trim();
+      if (onlineReason != null && onlineReason.isNotEmpty) {
+        return onlineReason;
+      }
+    }
+
+    return null;
+  }
+
   bool _pendingSyncForStudent(AttendanceStudent student) {
     return _marksByStudent[student.rosterStudentId]?.isPendingSync == true;
   }
@@ -1754,6 +1774,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                           return _StudentTile(
                             student: student,
                             status: _statusForStudent(student),
+                            absentReason: _absentReasonForStudent(student),
                             pendingSync: _pendingSyncForStudent(student),
                             syncResult: marksByStudent[student.rosterStudentId]
                                 ?.syncResult,
@@ -2076,6 +2097,7 @@ class _StudentTile extends StatelessWidget {
   const _StudentTile({
     required this.student,
     required this.status,
+    required this.absentReason,
     required this.pendingSync,
     required this.syncResult,
     required this.enabled,
@@ -2084,6 +2106,7 @@ class _StudentTile extends StatelessWidget {
 
   final AttendanceStudent student;
   final String status;
+  final String? absentReason;
   final bool pendingSync;
   final String? syncResult;
   final bool enabled;
@@ -2092,6 +2115,9 @@ class _StudentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalizedStatus = status.toUpperCase();
+    final displayAbsentReason = normalizedStatus == 'ABSENT'
+        ? absentReason?.trim()
+        : null;
     final selected = normalizedStatus == 'PENDING'
         ? <String>{}
         : {normalizedStatus};
@@ -2157,6 +2183,30 @@ class _StudentTile extends StatelessWidget {
           if (syncResult != null) ...[
             const SizedBox(height: 8),
             _ConflictText(result: syncResult!),
+          ],
+          if (displayAbsentReason != null &&
+              displayAbsentReason.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.notes_outlined,
+                  size: 16,
+                  color: AppTheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Lý do vắng: $displayAbsentReason',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
           const SizedBox(height: 12),
           SizedBox(

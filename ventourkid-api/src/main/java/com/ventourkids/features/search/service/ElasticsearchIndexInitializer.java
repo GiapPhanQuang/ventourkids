@@ -160,6 +160,7 @@ public class ElasticsearchIndexInitializer {
                     "properties": {
                       "tourPackageId": {"type": "keyword"},
                       "name": {"type": "text", "analyzer": "vietnamese_analyzer", "fields": {"keyword": {"type": "keyword"}}},
+                      "nameSearch": {"type": "text", "analyzer": "standard"},
                       "targetGrade": {"type": "keyword"},
                       "description": {"type": "text", "analyzer": "vietnamese_analyzer"},
                       "durationDays": {"type": "integer"},

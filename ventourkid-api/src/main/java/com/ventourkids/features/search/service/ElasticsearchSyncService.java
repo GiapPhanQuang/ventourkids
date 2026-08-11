@@ -13,10 +13,12 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.sql.Timestamp;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -259,6 +261,7 @@ public class ElasticsearchSyncService {
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("tourPackageId", String.valueOf(row.get("id")));
         doc.put("name", row.get("name"));
+        doc.put("nameSearch", normalizeForSearch(row.get("name")));
         doc.put("targetGrade", row.get("target_grade"));
         doc.put("description", row.get("description"));
         doc.put("durationDays", row.get("duration_days"));
@@ -323,6 +326,17 @@ public class ElasticsearchSyncService {
 
     private UUID uuid(Object value) {
         return value == null ? null : UUID.fromString(String.valueOf(value));
+    }
+
+    private String normalizeForSearch(Object value) {
+        if (value == null) {
+            return "";
+        }
+        String text = String.valueOf(value).toLowerCase(Locale.ROOT).replace('đ', 'd');
+        return Normalizer.normalize(text, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replaceAll("[^a-z0-9]+", " ")
+                .trim();
     }
 
     private String displayName(String fullName) {

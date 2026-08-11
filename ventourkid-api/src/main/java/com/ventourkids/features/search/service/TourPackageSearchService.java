@@ -16,11 +16,13 @@ import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -88,10 +90,40 @@ public class TourPackageSearchService {
                                             .fuzziness("AUTO")));
                                 }
                                 if (StringUtils.hasText(keyword)) {
-                                    b.must(m -> m.multiMatch(mm -> mm
-                                            .query(keyword.trim())
-                                            .fields("name^4", "destinationNames^3", "tagNames^2", "activityNames^2", "description")
-                                            .fuzziness("AUTO")));
+                                    String normalizedKeyword = normalizeForSearch(keyword);
+                                    b.must(m -> m.bool(nameQuery -> {
+                                        nameQuery.should(should -> should.matchPhrasePrefix(match -> match
+                                                .field("name")
+                                                .query(keyword.trim())
+                                                .boost(8.0f)));
+                                        nameQuery.should(should -> should.match(match -> match
+                                                .field("name")
+                                                .query(keyword.trim())
+                                                .operator(co.elastic.clients.elasticsearch._types.query_dsl.Operator.And)
+                                                .boost(5.0f)));
+                                        if (StringUtils.hasText(normalizedKeyword)) {
+                                            nameQuery.should(should -> should.matchPhrasePrefix(match -> match
+                                                    .field("nameSearch")
+                                                    .query(normalizedKeyword)
+                                                    .boost(7.0f)));
+                                            nameQuery.should(should -> should.match(match -> match
+                                                    .field("nameSearch")
+                                                    .query(normalizedKeyword)
+                                                    .operator(co.elastic.clients.elasticsearch._types.query_dsl.Operator.And)
+                                                    .boost(6.0f)));
+                                            if (normalizedKeyword.length() >= 4) {
+                                                nameQuery.should(should -> should.match(match -> match
+                                                        .field("nameSearch")
+                                                        .query(normalizedKeyword)
+                                                        .operator(co.elastic.clients.elasticsearch._types.query_dsl.Operator.And)
+                                                        .fuzziness("AUTO")
+                                                        .prefixLength(2)
+                                                        .boost(3.0f)));
+                                            }
+                                        }
+                                        nameQuery.minimumShouldMatch("1");
+                                        return nameQuery;
+                                    }));
                                 }
                                 if (!StringUtils.hasText(destinationName) && !StringUtils.hasText(keyword)) {
                                     b.must(m -> m.matchAll(ma -> ma));
@@ -116,10 +148,19 @@ public class TourPackageSearchService {
             return;
         }
         long indexedCount = client.count(count -> count.index(tourPackagesIndex)).count();
-        if (indexedCount == 0 && countPublishedTourPackagesInDatabase() > 0) {
+        if ((indexedCount == 0 || hasDocumentsMissingNameSearch()) && countPublishedTourPackagesInDatabase() > 0) {
             reindexPublishedTourPackages();
         }
         tourPackagesIndexWarm.set(true);
+    }
+
+    private boolean hasDocumentsMissingNameSearch() throws IOException {
+        long missingCount = client.count(count -> count
+                .index(tourPackagesIndex)
+                .query(query -> query.bool(bool -> bool
+                        .mustNot(not -> not.exists(exists -> exists.field("nameSearch"))))))
+                .count();
+        return missingCount > 0;
     }
 
     private long countPublishedTourPackagesInDatabase() {
@@ -228,6 +269,7 @@ public class TourPackageSearchService {
         Map<String, Object> doc = new LinkedHashMap<>();
         doc.put("tourPackageId", tourPackageId.toString());
         doc.put("name", row.get("name"));
+        doc.put("nameSearch", normalizeForSearch(row.get("name")));
         doc.put("targetGrade", row.get("target_grade"));
         doc.put("description", row.get("description"));
         doc.put("durationDays", row.get("duration_days"));
@@ -279,6 +321,17 @@ public class TourPackageSearchService {
             return List.of(strings);
         }
         return List.of(String.valueOf(value));
+    }
+
+    private String normalizeForSearch(Object value) {
+        if (value == null) {
+            return "";
+        }
+        String text = String.valueOf(value).toLowerCase(Locale.ROOT).replace('đ', 'd');
+        return Normalizer.normalize(text, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replaceAll("[^a-z0-9]+", " ")
+                .trim();
     }
 
     private void requireElasticsearch() {

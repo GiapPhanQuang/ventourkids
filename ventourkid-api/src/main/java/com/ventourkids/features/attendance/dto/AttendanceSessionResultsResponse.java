@@ -17,7 +17,8 @@ public record AttendanceSessionResultsResponse(
             String studentName,
             String status,
             String method,
-            BigDecimal confidence
+            BigDecimal confidence,
+            String overrideReason
     ) {
     }
 }

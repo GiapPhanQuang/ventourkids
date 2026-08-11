@@ -254,7 +254,8 @@ class AttendanceSessionControllerTest {
                         "Tran Binh",
                         "PRESENT",
                         "FACE",
-                        new BigDecimal("0.97"))));
+                        new BigDecimal("0.97"),
+                        null)));
         when(attendanceSessionService.getResults(sessionId)).thenReturn(serviceResponse);
 
         ApiResponse<AttendanceSessionResultsResponse> response = controller.getResults(sessionId);

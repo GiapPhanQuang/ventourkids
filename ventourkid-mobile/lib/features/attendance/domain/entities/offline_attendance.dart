@@ -810,6 +810,7 @@ class AttendanceRecordItem {
     this.checkpointId,
     this.studentName,
     this.method,
+    this.overrideReason,
   });
 
   final String rosterStudentId;
@@ -817,6 +818,7 @@ class AttendanceRecordItem {
   final String? checkpointId;
   final String? studentName;
   final String? method;
+  final String? overrideReason;
 
   factory AttendanceRecordItem.fromJson(Map<String, dynamic> json) {
     return AttendanceRecordItem(
@@ -825,6 +827,8 @@ class AttendanceRecordItem {
       studentName: json['studentName']?.toString(),
       status: json['status']?.toString() ?? 'PENDING',
       method: json['method']?.toString(),
+      overrideReason:
+          json['overrideReason']?.toString() ?? json['reason']?.toString(),
     );
   }
 }
