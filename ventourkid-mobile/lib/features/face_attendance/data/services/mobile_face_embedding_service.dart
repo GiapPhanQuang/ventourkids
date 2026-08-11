@@ -42,26 +42,8 @@ class MobileFaceEmbeddingService {
     FaceDetector? faceDetector,
     FaceDetector? streamFaceDetector,
     String modelAssetPath = defaultModelAssetPath,
-  }) : _faceDetector =
-           faceDetector ??
-           FaceDetector(
-             options: FaceDetectorOptions(
-               performanceMode: FaceDetectorMode.accurate,
-               enableLandmarks: true,
-               enableContours: false,
-               enableClassification: false,
-             ),
-           ),
-       _streamFaceDetector =
-           streamFaceDetector ??
-           FaceDetector(
-             options: FaceDetectorOptions(
-               performanceMode: FaceDetectorMode.fast,
-               enableLandmarks: false,
-               enableContours: false,
-               enableClassification: false,
-             ),
-           ),
+  }) : _customFaceDetector = faceDetector,
+       _customStreamFaceDetector = streamFaceDetector,
        _modelAssetPath = modelAssetPath;
 
   static const defaultModelAssetPath = 'assets/models/insightface_mobile.onnx';
@@ -79,11 +61,47 @@ class MobileFaceEmbeddingService {
     math.Point(70.7299, 92.2041),
   ];
 
-  final FaceDetector _faceDetector;
-  final FaceDetector _streamFaceDetector;
+  final FaceDetector? _customFaceDetector;
+  final FaceDetector? _customStreamFaceDetector;
+  FaceDetector? _lazyFaceDetector;
+  FaceDetector? _lazyStreamFaceDetector;
   final String _modelAssetPath;
   OrtSession? _session;
   bool _ortInitialized = false;
+
+  FaceDetector get _faceDetector {
+    if (kIsWeb) {
+      throw const MobileFaceEmbeddingException(
+        'Nhận diện khuôn mặt (Google ML Kit) không hỗ trợ trên Flutter Web.',
+      );
+    }
+    return _customFaceDetector ??
+        (_lazyFaceDetector ??= FaceDetector(
+          options: FaceDetectorOptions(
+            performanceMode: FaceDetectorMode.accurate,
+            enableLandmarks: true,
+            enableContours: false,
+            enableClassification: false,
+          ),
+        ));
+  }
+
+  FaceDetector get _streamFaceDetector {
+    if (kIsWeb) {
+      throw const MobileFaceEmbeddingException(
+        'Nhận diện khuôn mặt (Google ML Kit) không hỗ trợ trên Flutter Web.',
+      );
+    }
+    return _customStreamFaceDetector ??
+        (_lazyStreamFaceDetector ??= FaceDetector(
+          options: FaceDetectorOptions(
+            performanceMode: FaceDetectorMode.fast,
+            enableLandmarks: false,
+            enableContours: false,
+            enableClassification: false,
+          ),
+        ));
+  }
 
   Future<MobileFaceDetectionResult> assessImage(
     String imagePath, {
@@ -692,12 +710,16 @@ class MobileFaceEmbeddingService {
   }
 
   void dispose() {
-    _faceDetector.close();
-    _streamFaceDetector.close();
-    _session?.release();
-    if (_ortInitialized) {
-      OrtEnv.instance.release();
-      _ortInitialized = false;
+    if (!kIsWeb) {
+      _customFaceDetector?.close();
+      _customStreamFaceDetector?.close();
+      _lazyFaceDetector?.close();
+      _lazyStreamFaceDetector?.close();
+      _session?.release();
+      if (_ortInitialized) {
+        OrtEnv.instance.release();
+        _ortInitialized = false;
+      }
     }
   }
 }

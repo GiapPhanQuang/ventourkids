@@ -5,7 +5,7 @@ class AppConfig {
     const configured = String.fromEnvironment('API_BASE_URL', defaultValue: '');
     if (configured.isNotEmpty) return configured;
     if (kIsWeb) {
-      return 'http://localhost:8080/api';
+      return 'http://localhost:18080/api';
     }
     return 'https://john-truly-slide-setup.trycloudflare.com/api';
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_theme.dart';
@@ -108,7 +109,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
           selectedCamera,
           preset,
           enableAudio: false,
-          imageFormatGroup: Platform.isAndroid
+          imageFormatGroup: (!kIsWeb && Platform.isAndroid)
               ? ImageFormatGroup.nv21
               : ImageFormatGroup.bgra8888,
         );
@@ -163,7 +164,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         controller.value.isStreamingImages) {
       return;
     }
-    if (Platform.isAndroid) {
+    if (kIsWeb || Platform.isAndroid) {
       _startFallbackCaptureLoop();
       return;
     }

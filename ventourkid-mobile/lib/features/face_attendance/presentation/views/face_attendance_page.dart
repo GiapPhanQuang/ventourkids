@@ -649,7 +649,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   ) async {
     final faceRemote = ref.read(faceRemoteDataSourceProvider);
     final activeSessionId = _activeServerSessionId;
-    if (Platform.isAndroid) {
+    if (kIsWeb || Platform.isAndroid) {
       if (mounted) {
         setState(() {
           _message = 'Đang gửi ảnh lên InsightFace để xác thực...';
@@ -945,7 +945,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                           ),
                           pose: MobileFacePose.center,
                           enabled: canScan,
-                          normalizeCapture: !Platform.isAndroid,
+                          normalizeCapture: kIsWeb ? false : !Platform.isAndroid,
                           title: 'Tự quét khuôn mặt',
                           subtitle:
                               'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',
