@@ -10,7 +10,7 @@ class LivestreamReplaySession {
     this.endedAt,
     required this.durationSeconds,
     required this.hasRecording,
-    this.recordingStatus,
+    this.recordingStatus = 'PROCESSING',
   });
 
   factory LivestreamReplaySession.fromJson(Map<String, dynamic> json) {

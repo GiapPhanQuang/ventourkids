@@ -226,7 +226,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                         _TourListTab.active =>
                           'Thao tác bên dưới áp dụng cho tour đang chọn.',
                         _TourListTab.upcoming =>
-                          'Chuẩn bị trước ngày đi (đăng ký khuôn mặt…).',
+                          'Chỉ chuẩn bị trước ngày đi — điểm danh / vận hành khóa đến ngày tour.',
                         _TourListTab.history =>
                           'Chỉ xem lại — thao tác vận hành đã khóa.',
                       },
@@ -243,9 +243,16 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 ),
               ],
               const SizedBox(height: 28),
-              const _GuideSectionHeader(
+              _GuideSectionHeader(
                 title: 'Thao tác chính',
-                subtitle: 'Ưu tiên dùng khi đang điều hành tour.',
+                subtitle: switch (_tab) {
+                  _TourListTab.upcoming =>
+                    'Có thể xem lịch trình / đăng ký khuôn mặt. Điểm danh và thao tác vận hành khóa đến ngày tour.',
+                  _TourListTab.history =>
+                    'Tour đã xong: chỉ xem lại / đánh giá nếu có.',
+                  _TourListTab.active =>
+                    'Ưu tiên dùng khi đang điều hành tour.',
+                },
               ),
               const SizedBox(height: 12),
               _buildPrimaryActions(
@@ -431,7 +438,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 ] else if (_tab == _TourListTab.upcoming) ...[
                   const SizedBox(height: 6),
                   Text(
-                    'Tour sắp tới · có thể chuẩn bị trước ngày đi',
+                    'Tour sắp tới · thao tác vận hành khóa đến ngày đi',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppTheme.primary,
                       fontWeight: FontWeight.w600,
@@ -476,18 +483,26 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   Widget _buildPrimaryActions(bool hasTour) {
     final completed =
         _activeTour?.isCompleted == true || _tab == _TourListTab.history;
-    final viewEnabled = hasTour;
-    final prepOrRunEnabled = hasTour && !completed;
+    final upcoming = _tab == _TourListTab.upcoming;
+    final runEnabled = hasTour && !completed && !upcoming;
 
     bool enabledFor(_ActionItem item) {
       if (!hasTour) return false;
       // Post-tour actions (e.g. feedback) stay fully interactive after COMPLETED.
       if (item.availableWhenCompleted) return true;
-      if (item.operational) {
-        // Face + itinerary: ok for active/upcoming; locked on history/completed
-        return prepOrRunEnabled;
+      // Upcoming: chỉ mở prep (face enroll) + xem lịch trình; vận hành khóa.
+      if (upcoming) return item.availableWhenUpcoming;
+      if (item.operational) return runEnabled;
+      return hasTour;
+    }
+
+    String disabledMessage(_ActionItem item) {
+      if (!hasTour) return _noTourMessage;
+      if (upcoming) {
+        return 'Tour sắp tới — chưa tới ngày đi nên không mở điểm danh / vận hành. '
+            'Có thể xem lịch trình hoặc đăng ký khuôn mặt để chuẩn bị.';
       }
-      return viewEnabled;
+      return 'Tour đã hoàn tất — thao tác vận hành đã khóa. Mở “Đóng tour” để xem lại.';
     }
 
     final actions = [
@@ -506,30 +521,38 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           title: 'Đăng ký khuôn mặt',
           subtitle: completed
               ? 'Tour đã hoàn tất — không còn đăng ký khuôn mặt'
-              : _tab == _TourListTab.upcoming
-              ? 'Chuẩn bị trước ngày đi (trong 30 ngày)'
+              : upcoming
+              ? 'Chuẩn bị trước ngày đi (trong cửa sổ prep)'
               : 'HS đã đồng thuận, còn thiếu mặt trên xe bạn',
           icon: Icons.face_retouching_natural_rounded,
           accent: AppTheme.primary,
           onTap: () => _openFaceEnroll(context, ref),
           operational: true,
+          availableWhenUpcoming: true,
         ),
       _ActionItem(
         title: 'Quản lý lịch trình',
         subtitle: completed
             ? 'Tour đã hoàn tất — thao tác lịch trình đã khóa'
-            : _tab == _TourListTab.upcoming
-            ? 'Xem kế hoạch trước ngày đi'
+            : upcoming
+            ? 'Xem kế hoạch trước ngày đi (chưa điểm danh / chốt)'
             : 'Đưa đón, điểm dừng và tiến độ',
         icon: Iconsax.map,
         accent: AppTheme.primary,
-        onTap: () => _openTourScopedRoute(context, '/guide/itinerary'),
+        onTap: () => _openTourScopedRoute(
+          context,
+          '/guide/itinerary',
+          prep: upcoming,
+        ),
         operational: true,
+        availableWhenUpcoming: true,
       ),
       _ActionItem(
         title: 'Ảnh chuyến đi',
         subtitle: completed
             ? 'Chỉ xem thư viện — tour đã hoàn tất (không chụp/quay mới)'
+            : upcoming
+            ? 'Khóa đến ngày đi — media khi tour đang chạy'
             : 'Xem và tải media tour',
         icon: Iconsax.gallery,
         accent: const Color(0xFF1D4ED8),
@@ -538,11 +561,14 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           '/media/timeline',
           readOnly: completed,
         ),
+        operational: true,
       ),
       _ActionItem(
         title: 'Theo dõi',
         subtitle: completed
             ? 'Xem lại vị trí xe và học sinh GPS của tour'
+            : upcoming
+            ? 'Khóa đến ngày đi — GPS khi tour đang chạy'
             : 'Xe đang đi đâu · học sinh GPS trên bản đồ',
         icon: Iconsax.location,
         accent: const Color(0xFF0F766E),
@@ -554,11 +580,14 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
             context.push('/tracking');
           }
         },
+        operational: true,
       ),
       _ActionItem(
         title: 'Báo cáo sự cố',
         subtitle: completed
             ? 'Tour đã hoàn tất — không còn tạo báo cáo sự cố mới'
+            : upcoming
+            ? 'Khóa đến ngày đi — sự cố khi đang vận hành'
             : 'Ghi nhận và theo dõi sự cố',
         icon: Iconsax.warning_2,
         accent: const Color(0xFFEA580C),
@@ -567,7 +596,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           '/incident/list',
           readOnly: completed,
         ),
-        // Locked after COMPLETED: field reporting closes with the tour.
+        // Locked after COMPLETED / on upcoming: field reporting is run-day only.
         operational: true,
       ),
     ];
@@ -578,12 +607,8 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           _PrimaryActionTile(
             item: actions[i],
             enabled: enabledFor(actions[i]),
-            onDisabledTap: () => _showMessage(
-              context,
-              !hasTour
-                  ? _noTourMessage
-                  : 'Tour đã hoàn tất — thao tác vận hành đã khóa. Mở “Đóng tour” để xem lại.',
-            ),
+            onDisabledTap: () =>
+                _showMessage(context, disabledMessage(actions[i])),
           ),
           if (i < actions.length - 1) const SizedBox(height: 10),
         ],
@@ -818,6 +843,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     BuildContext context,
     String route, {
     bool readOnly = false,
+    bool prep = false,
   }) {
     final tourId = _activeTourId;
     if (tourId == null || tourId.isEmpty) {
@@ -826,7 +852,11 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     }
     final uri = Uri(
       path: route,
-      queryParameters: {'tourId': tourId, if (readOnly) 'readOnly': '1'},
+      queryParameters: {
+        'tourId': tourId,
+        if (readOnly) 'readOnly': '1',
+        if (prep) 'prep': '1',
+      },
     );
     context.push(uri.toString());
   }
@@ -1048,6 +1078,7 @@ class _ActionItem {
     required this.onTap,
     this.operational = false,
     this.availableWhenCompleted = false,
+    this.availableWhenUpcoming = false,
     this.emphasized = false,
   });
 
@@ -1057,10 +1088,12 @@ class _ActionItem {
   final Color accent;
   final VoidCallback onTap;
 
-  /// When true, action is locked after tour COMPLETED.
+  /// When true, action is locked after tour COMPLETED (unless [availableWhenCompleted]).
   final bool operational;
   /// When true, stays tappable (full opacity) on completed / history tours.
   final bool availableWhenCompleted;
+  /// When true, stays tappable on upcoming (prep-only) tours.
+  final bool availableWhenUpcoming;
   /// Stronger CTA styling so it does not look like a locked tile.
   final bool emphasized;
 }

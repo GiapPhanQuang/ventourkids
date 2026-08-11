@@ -71,7 +71,8 @@ public class CheckpointProgressService {
     }
 
     /**
-     * After a guide ticks a checkpoint complete, attendance/livestream must not reopen at that stop.
+     * Attendance/livestream (and similar stop ops) may run only on the vehicle's current checkpoint.
+     * Completed stops stay locked; future/pending stops are rejected until progress reaches them.
      */
     @Transactional(readOnly = true)
     public void assertCheckpointActionsOpen(UUID tourId, UUID operationVehicleId, UUID checkpointId) {
@@ -85,6 +86,16 @@ public class CheckpointProgressService {
             throw new AppException(
                     "CP_ACTIONS_LOCKED",
                     "Mốc này đã hoàn thành — không mở lại điểm danh/livestream",
+                    HttpStatus.CONFLICT);
+        }
+        if (progress.currentCheckpointId() == null
+                || !progress.currentCheckpointId().equals(checkpointId)) {
+            throw new AppException(
+                    "CP_NOT_CURRENT",
+                    "Chỉ thao tác mốc hiện tại"
+                            + (progress.currentCheckpointName() != null
+                            ? ": " + progress.currentCheckpointName()
+                            : ""),
                     HttpStatus.CONFLICT);
         }
     }
@@ -114,7 +125,7 @@ public class CheckpointProgressService {
                 || !before.currentCheckpointId().equals(checkpointId)) {
             throw new AppException(
                     "CP_NOT_CURRENT",
-                    "Chỉ được hoàn thành checkpoint hiện tại"
+                    "Chỉ thao tác mốc hiện tại"
                             + (before.currentCheckpointName() != null
                             ? ": " + before.currentCheckpointName()
                             : ""),
