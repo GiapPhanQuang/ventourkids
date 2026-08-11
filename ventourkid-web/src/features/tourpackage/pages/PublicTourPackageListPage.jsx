@@ -19,6 +19,54 @@ import { fadeUp, volcanoImage } from '../../../shared/landing/data/landingData'
 const fieldClass =
   'h-11 w-full rounded-full border border-neutral-200 bg-white px-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-900'
 
+const TOUR_PACKAGE_CACHE_PREFIX = 'ventourkid.publicTourPackages'
+const TOUR_PACKAGE_CACHE_VERSION = 2
+const TOUR_PACKAGE_CACHE_TTL_MS = 30 * 60 * 1000
+
+function cacheKeyOf(filters = {}) {
+  const normalized = Object.keys(filters)
+    .sort()
+    .reduce((acc, key) => {
+      const value = filters[key]
+      if (value !== undefined && value !== null && String(value).trim() !== '') {
+        acc[key] = String(value).trim()
+      }
+      return acc
+    }, {})
+
+  return `${TOUR_PACKAGE_CACHE_PREFIX}:v${TOUR_PACKAGE_CACHE_VERSION}:${JSON.stringify(normalized)}`
+}
+
+function readCachedPackages(filters) {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(cacheKeyOf(filters))
+    if (!raw) return null
+    const cached = JSON.parse(raw)
+    if (!Array.isArray(cached?.data) || Date.now() - Number(cached.savedAt || 0) > TOUR_PACKAGE_CACHE_TTL_MS) {
+      return null
+    }
+    return cached.data
+  } catch {
+    return null
+  }
+}
+
+function writeCachedPackages(filters, data) {
+  if (typeof window === 'undefined' || !Array.isArray(data)) return
+  try {
+    window.localStorage.setItem(
+      cacheKeyOf(filters),
+      JSON.stringify({
+        data,
+        savedAt: Date.now(),
+      }),
+    )
+  } catch {
+    // Ignore storage quota/private-mode failures; the API response still renders.
+  }
+}
+
 function coverOf(tour) {
   if (!tour) return null
   return (tour.images ?? []).find((image) => image.isCover) || tour.images?.[0] || null
@@ -194,12 +242,25 @@ function PublicTourPackageListPage() {
   }, [keyword, gradeFilter, durationFilter, destinationFilter, tagFilter, maxPriceFilter])
 
   const loadPackages = async ({ filters = activeFilters, isRetry = false } = {}) => {
+    if (!isRetry) {
+      const cached = readCachedPackages(filters)
+      if (cached) {
+        setPackages(cached)
+        setError(null)
+        setLoading(false)
+        setRetrying(false)
+        return
+      }
+    }
+
     if (isRetry) setRetrying(true)
     else setLoading(true)
     setError(null)
     try {
       const data = await listPublicTourPackages(filters)
-      setPackages(Array.isArray(data) ? data : [])
+      const safeData = Array.isArray(data) ? data : []
+      setPackages(safeData)
+      writeCachedPackages(filters, safeData)
     } catch {
       setError('Không tải được danh sách gói tour. Vui lòng thử lại sau.')
       setPackages([])
