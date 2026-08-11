@@ -61,7 +61,7 @@ function BlogPostListPage() {
       <FilterBar placeholder="Tìm theo tiêu đề, tóm tắt..." value={keyword} onChange={setKeyword}>
         <FilterSelect
           label="Trạng thái"
-          options={Object.keys(BLOG_STATUSES)}
+          options={Object.entries(BLOG_STATUSES).map(([value, label]) => ({ value, label }))}
           value={status}
           onChange={setStatus}
         />
