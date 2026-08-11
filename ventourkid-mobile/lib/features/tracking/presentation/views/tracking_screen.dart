@@ -1,9 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
@@ -36,6 +36,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   bool _loading = true;
   bool _isGuide = false;
   bool _isParent = false;
+  bool _canReplaceTracker = false;
   String? _error;
   String _connection = 'CONNECTING';
   String? _lastEventId;
@@ -65,11 +66,52 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
 
   Future<void> _loadRole() async {
     final role = await ref.read(routeGuardsProvider).userRole;
+    final accessToken = await ref.read(tokenStorageProvider).getAccessToken();
     if (!mounted) return;
     setState(() {
       _isGuide = role == 'TOUR_GUIDE';
       _isParent = role == 'PARENT';
+      _canReplaceTracker = _tokenHasPermission(
+        accessToken,
+        'TRACKING_REPLACE',
+      );
     });
+  }
+
+  bool _tokenHasPermission(String? token, String permission) {
+    if (token == null || token.isEmpty) return false;
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return false;
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      final permissions = payload is Map ? payload['permissions'] : null;
+      return permissions is List &&
+          permissions.any((item) => item?.toString() == permission);
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> _replaceDevice() async {
+    final selected = _selectedLocation;
+    if (selected == null || !_canReplaceTracker) return;
+    final replaced = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ReplacementScannerScreen(
+          assignmentId: selected.assignmentId,
+          targetLabel: selected.displayTitle,
+          targetType: selected.isVehicle ? 'xe' : 'học sinh',
+        ),
+      ),
+    );
+    if (replaced == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã thay thiết bị GPS.')),
+      );
+      await _loadSnapshot(background: true);
+    }
   }
 
   Future<void> _loadSnapshot({bool background = false}) async {
@@ -234,82 +276,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     return _snapshot.locations.isEmpty ? null : _snapshot.locations.first;
   }
 
-  Future<void> _replaceDevice() async {
-    final selected = _selectedLocation;
-    if (selected == null) return;
-    final replaced = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) =>
-            ReplacementScannerScreen(assignmentId: selected.assignmentId),
-      ),
-    );
-    if (replaced == true && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Đã thay thiết bị GPS.')));
-      await _loadSnapshot();
-    }
-  }
-
-  Future<void> _sendSos() async {
-    final selected = _selectedLocation;
-    if (selected == null) return;
-    try {
-      await _remote.sendSos(
-        widget.operationPlanId,
-        selected.assignmentId,
-        'SOS từ hướng dẫn viên',
-      );
-      if (mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('SOS đã được gửi.')));
-    } catch (error) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'SOS chưa gửi được: ${ApiException.userMessage(error, fallback: 'Vui lòng thử lại.')}',
-            ),
-            backgroundColor: AppTheme.accentRed,
-          ),
-        );
-    }
-  }
-
-  Future<void> _confirmJourney(bool departure) async {
-    final vehicleId = _selectedLocation?.targetId;
-    if (vehicleId == null) return;
-    try {
-      if (departure) {
-        await _remote.confirmDeparture(widget.operationPlanId, vehicleId);
-      } else {
-        await _remote.confirmArrival(widget.operationPlanId, vehicleId);
-      }
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              departure ? 'Đã xác nhận khởi hành.' : 'Đã xác nhận đến nơi.',
-            ),
-          ),
-        );
-      await _loadSnapshot(background: true);
-    } catch (error) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ApiException.userMessage(
-                error,
-                fallback: 'Không xác nhận được hành trình. Vui lòng thử lại.',
-              ),
-            ),
-          ),
-        );
-    }
-  }
-
   Future<void> _acknowledge(TrackingAlertViewModel alert) async {
     try {
       await _remote.acknowledgeAlert(widget.operationPlanId, alert.id);
@@ -327,121 +293,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
           ),
         );
     }
-  }
-
-  Future<void> _createIncident() async {
-    final draft = await _incidentDialog();
-    if (draft == null) return;
-    final selected = _selectedLocation;
-    final payload = <String, dynamic>{
-      'incidentType': 'SAFETY',
-      'severity': draft.$1,
-      'title': draft.$2,
-      'description': draft.$3,
-      'incidentTime': DateTime.now().toUtc().toIso8601String(),
-      'latitude': selected?.latitude,
-      'longitude': selected?.longitude,
-      'affectedRosterStudentIds': <String>[],
-      'offlineCreated': false,
-      'idempotencyKey': const Uuid().v4(),
-    };
-    try {
-      await _remote.createIncident(widget.operationPlanId, payload);
-      if (mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Đã tạo báo cáo sự cố.')));
-    } catch (error) {
-      final status = ApiException.maybeFrom(error)?.statusCode;
-      if (status == null || status >= 500) {
-        await ref
-            .read(trackingOfflineOutboxProvider)
-            .enqueueIncident(widget.operationPlanId, payload);
-        if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Mất kết nối. Báo cáo đã được lưu để gửi bù.'),
-            ),
-          );
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ApiException.userMessage(
-                error,
-                fallback: 'Không tạo được báo cáo sự cố. Vui lòng thử lại.',
-              ),
-            ),
-          ),
-        );
-      }
-    }
-  }
-
-  Future<(String, String, String)?> _incidentDialog() async {
-    final titleController = TextEditingController();
-    final descriptionController = TextEditingController();
-    var severity = 'WARNING';
-    final result = await showDialog<(String, String, String)>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Báo cáo sự cố'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: severity,
-                decoration: const InputDecoration(labelText: 'Mức độ'),
-                items: const [
-                  DropdownMenuItem(value: 'INFO', child: Text('Thông tin')),
-                  DropdownMenuItem(value: 'WARNING', child: Text('Cảnh báo')),
-                  DropdownMenuItem(
-                    value: 'CRITICAL',
-                    child: Text('Nghiêm trọng'),
-                  ),
-                ],
-                onChanged: (value) =>
-                    setDialogState(() => severity = value ?? severity),
-              ),
-              TextField(
-                controller: titleController,
-                decoration: const InputDecoration(labelText: 'Tiêu đề'),
-                maxLength: 300,
-              ),
-              TextField(
-                controller: descriptionController,
-                decoration: const InputDecoration(labelText: 'Mô tả'),
-                minLines: 2,
-                maxLines: 4,
-                maxLength: 5000,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final title = titleController.text.trim();
-                if (title.isNotEmpty)
-                  Navigator.pop(context, (
-                    severity,
-                    title,
-                    descriptionController.text.trim(),
-                  ));
-              },
-              child: const Text('Lưu báo cáo'),
-            ),
-          ],
-        ),
-      ),
-    );
-    titleController.dispose();
-    descriptionController.dispose();
-    return result;
   }
 
   @override
@@ -609,7 +460,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                               ?.copyWith(color: AppTheme.onSurfaceVariant),
                         ),
                       ),
-                    ...students.map(
+                  ...students.map(
                       (location) => _TrackerTile(
                         location: location,
                         selected:
@@ -618,67 +469,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                           () => _selectedAssignmentId = location.assignmentId,
                         ),
                       ),
-                    ),
-                  ],
-                  if (_isGuide && selected != null) ...[
-                    const Divider(),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _replaceDevice,
-                          icon: const Icon(Iconsax.scan_barcode),
-                          label: const Text('Thay GPS'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () => _confirmJourney(true),
-                          icon: const Icon(Iconsax.play),
-                          label: const Text('Khởi hành'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () => _confirmJourney(false),
-                          icon: const Icon(Iconsax.flag),
-                          label: const Text('Đến nơi'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _createIncident,
-                          icon: const Icon(Iconsax.warning_2),
-                          label: const Text('Sự cố'),
-                        ),
-                        Semantics(
-                          button: true,
-                          label: 'Giữ để gửi SOS',
-                          child: InkWell(
-                            onLongPress: _sendSos,
-                            borderRadius: BorderRadius.circular(6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.error,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Iconsax.danger, color: Colors.white),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Giữ để SOS',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                   const Divider(height: 28),
@@ -694,6 +484,16 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                         .toList()
                         ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo)),
                   ),
+                  if (_canReplaceTracker && selected != null) ...[
+                    const Divider(height: 28),
+                    OutlinedButton.icon(
+                      onPressed: _replaceDevice,
+                      icon: const Icon(Iconsax.scan_barcode),
+                      label: Text(
+                        'Thay thiết bị GPS cho ${selected.isVehicle ? 'xe' : 'học sinh'}',
+                      ),
+                    ),
+                  ],
                   const Divider(height: 28),
                   Text(
                     'Cảnh báo',

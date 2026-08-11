@@ -35,6 +35,7 @@ import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
 import '../features/incident/routes.dart';
 import '../shared/widgets/app_bootstrap_splash.dart';
+import '../shared/widgets/field_app_shell.dart';
 import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_screen.dart';
 import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_operations_screen.dart';
 import 'providers.dart';
@@ -99,6 +100,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      ShellRoute(
+        builder: (context, state, child) => FieldAppShell(
+          location: state.uri.path,
+          tourId: state.uri.queryParameters['tourId'],
+          child: child,
+        ),
+        routes: [
       GoRoute(
         path: '/home',
         builder: (context, state) => const AppBootstrapHold(),
@@ -496,6 +504,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final operationPlanId = state.pathParameters['operationPlanId']!;
           return TrackingScreen(operationPlanId: operationPlanId);
         },
+      ),
+        ],
       ),
     ],
   );
