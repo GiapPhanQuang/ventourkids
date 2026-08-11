@@ -193,6 +193,7 @@ const staffNavSections = [
       { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
       { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
       { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
+      { label: 'Blog & tin tức', path: '/management/blog-posts', icon: ArticleOutlinedIcon, permission: PERMISSIONS.BLOG_MANAGE },
       { label: 'Hướng dẫn viên', path: '/management/tour-guides', icon: BadgeOutlinedIcon, permission: PERMISSIONS.TOURGUIDE_VIEW },
       { label: 'Nhà xe đối tác', path: '/management/transport-providers', icon: ApartmentOutlinedIcon, permission: PERMISSIONS.TRANSPORT_PROVIDER_VIEW },
       { label: 'Xe', path: '/management/vehicles', icon: AirportShuttleOutlinedIcon, permission: PERMISSIONS.VEHICLE_VIEW },
