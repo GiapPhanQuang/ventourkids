@@ -723,65 +723,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   }
 
   Future<String?> _showAbsentReasonDialog(AttendanceStudent student) async {
-    final controller = TextEditingController();
-    try {
-      return await showDialog<String>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) {
-          var canSubmit = false;
-          return StatefulBuilder(
-            builder: (context, setDialogState) {
-              return AlertDialog(
-                title: const Text('Lý do vắng mặt'),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Nhập lý do vắng mặt cho ${student.fullName}.'),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: controller,
-                      autofocus: true,
-                      minLines: 2,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.newline,
-                      decoration: const InputDecoration(
-                        labelText: 'Lý do',
-                        hintText: 'Ví dụ: Phụ huynh báo nghỉ, đến muộn...',
-                        border: OutlineInputBorder(),
-                      ),
-                      onChanged: (value) {
-                        final nextCanSubmit = value.trim().isNotEmpty;
-                        if (nextCanSubmit != canSubmit) {
-                          setDialogState(() => canSubmit = nextCanSubmit);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('Hủy'),
-                  ),
-                  FilledButton(
-                    onPressed: canSubmit
-                        ? () => Navigator.of(
-                            dialogContext,
-                          ).pop(controller.text.trim())
-                        : null,
-                    child: const Text('Lưu lý do'),
-                  ),
-                ],
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      controller.dispose();
-    }
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => _AbsentReasonDialog(
+        studentName: student.fullName,
+      ),
+    );
   }
 
   Future<void> _markStudent(
@@ -2517,4 +2465,75 @@ String? _vehicleOrFirst(String? vehicleId, List<AttendanceStudent> students) {
     return vehicleId;
   }
   return ids.isEmpty ? null : ids.first;
+}
+
+class _AbsentReasonDialog extends StatefulWidget {
+  const _AbsentReasonDialog({required this.studentName});
+
+  final String studentName;
+
+  @override
+  State<_AbsentReasonDialog> createState() => _AbsentReasonDialogState();
+}
+
+class _AbsentReasonDialogState extends State<_AbsentReasonDialog> {
+  late final TextEditingController _controller;
+  var _canSubmit = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Lý do vắng mặt'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Nhập lý do vắng mặt cho ${widget.studentName}.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 4,
+            textInputAction: TextInputAction.newline,
+            decoration: const InputDecoration(
+              labelText: 'Lý do',
+              hintText: 'Ví dụ: Phụ huynh báo nghỉ, đến muộn...',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (value) {
+              final nextCanSubmit = value.trim().isNotEmpty;
+              if (nextCanSubmit != _canSubmit) {
+                setState(() => _canSubmit = nextCanSubmit);
+              }
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: _canSubmit
+              ? () => Navigator.of(context).pop(_controller.text.trim())
+              : null,
+          child: const Text('Lưu lý do'),
+        ),
+      ],
+    );
+  }
 }
