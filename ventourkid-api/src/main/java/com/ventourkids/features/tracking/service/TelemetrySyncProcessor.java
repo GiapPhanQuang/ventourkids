@@ -238,17 +238,9 @@ public class TelemetrySyncProcessor {
                     }
                 }
             } else if (!inside && wasInside) {
-                boolean arrivalRecorded = previous.path(key).path("arrivalRecorded").asBoolean(false);
-                cpState.put("arrivalRecorded", arrivalRecorded);
-                if (arrivalRecorded) {
-                    TrackingAlert alert = createOrUpdateAlert(assignment.getOperationPlanId(), assignment.getId(), device.getId(),
-                            "GEOFENCE_EXIT", "WARNING", trackedUnit + " đã rời " + cp.getName(),
-                            "GPS ghi nhận " + trackedUnit.toLowerCase() + " đã rời phạm vi " + cp.getName() + ".",
-                            cp.getId().toString());
-                    if (alert != null) {
-                        trackingSseService.publishEvent(assignment.getOperationPlanId(), "alert.updated", alert);
-                    }
-                }
+                // Leaving a radius is normal travel (and may be GPS drift), not a
+                // safety incident. Completion remains the guide's explicit action.
+                cpState.put("arrivalRecorded", false);
             }
             geofenceStates.set(key, cpState);
         }
