@@ -28,21 +28,24 @@ public class ElasticsearchSyncService {
     private final JdbcTemplate jdbcTemplate;
     private final String studentsIndex;
     private final String mediaIndex;
+    private final String tourPackagesIndex;
 
     public ElasticsearchSyncService(
             ObjectProvider<ElasticsearchClient> clientProvider,
             JdbcTemplate jdbcTemplate,
             @Value("${elasticsearch.indexes.students:ventourkids-students}") String studentsIndex,
-            @Value("${elasticsearch.indexes.media:ventourkids-media}") String mediaIndex) {
+            @Value("${elasticsearch.indexes.media:ventourkids-media}") String mediaIndex,
+            @Value("${elasticsearch.indexes.tour-packages:ventourkids-tour-packages}") String tourPackagesIndex) {
         this.client = clientProvider.getIfAvailable();
         this.jdbcTemplate = jdbcTemplate;
         this.studentsIndex = studentsIndex;
         this.mediaIndex = mediaIndex;
+        this.tourPackagesIndex = tourPackagesIndex;
     }
 
     /**
      * Legacy PG outbox table {@code elasticsearch_sync_outbox} was dropped.
-     * Producers now call {@link KafkaEventPublisher#publishElasticsearchSyncEvent} directly.
+     * Producers now call this service directly or publish a Kafka sync event.
      * Kept as a no-op scheduled method so existing config keys remain harmless.
      */
     @Scheduled(fixedDelayString = "${elasticsearch.outbox.fixed-delay-ms:5000}")
@@ -60,6 +63,8 @@ public class ElasticsearchSyncService {
                 case "FACE_ENROLLMENT_SAVED", "ROSTER_IMPORTED", "CONSENT_FACE_REVOKED" -> upsertStudent(payload);
                 case "MEDIA_APPROVED" -> upsertMedia(payload);
                 case "MEDIA_REJECTED", "MEDIA_HIDDEN", "MEDIA_DELETED_BY_POLICY" -> deleteMedia(payload);
+                case "TOUR_PACKAGE_CREATED", "TOUR_PACKAGE_UPDATED", "TOUR_PACKAGE_PUBLISHED",
+                        "TOUR_PACKAGE_STATUS_CHANGED" -> syncTourPackage(payload);
                 default -> log.debug("No Elasticsearch handler for {}", eventType);
             }
         } catch (IOException exception) {
@@ -209,6 +214,111 @@ public class ElasticsearchSyncService {
         if (exists) {
             client.delete(d -> d.index(mediaIndex).id(mediaId.toString()));
         }
+    }
+
+    private void syncTourPackage(Map<String, Object> payload) throws IOException {
+        UUID tourPackageId = uuid(payload.get("tourPackageId"));
+        if (tourPackageId == null) {
+            return;
+        }
+        Map<String, Object> doc = tourPackageDocument(tourPackageId);
+        if (doc == null || !"PUBLISHED".equals(doc.get("status"))) {
+            deleteTourPackage(tourPackageId);
+            return;
+        }
+        client.index(i -> i.index(tourPackagesIndex).id(tourPackageId.toString()).document(doc));
+    }
+
+    private void deleteTourPackage(UUID tourPackageId) throws IOException {
+        boolean exists = client.exists(e -> e.index(tourPackagesIndex).id(tourPackageId.toString())).value();
+        if (exists) {
+            client.delete(d -> d.index(tourPackagesIndex).id(tourPackageId.toString()));
+        }
+    }
+
+    private Map<String, Object> tourPackageDocument(UUID tourPackageId) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT id,
+                       name,
+                       target_grade,
+                       description,
+                       duration_days,
+                       min_capacity,
+                       max_capacity,
+                       base_price,
+                       status,
+                       tags,
+                       updated_at
+                FROM tour_packages
+                WHERE id = ?
+                """, tourPackageId);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> row = rows.get(0);
+        Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("tourPackageId", String.valueOf(row.get("id")));
+        doc.put("name", row.get("name"));
+        doc.put("targetGrade", row.get("target_grade"));
+        doc.put("description", row.get("description"));
+        doc.put("durationDays", row.get("duration_days"));
+        doc.put("minCapacity", row.get("min_capacity"));
+        doc.put("maxCapacity", row.get("max_capacity"));
+        doc.put("basePrice", row.get("base_price"));
+        doc.put("status", row.get("status"));
+        doc.put("tagNames", stringList(row.get("tags")));
+        Timestamp updatedAt = (Timestamp) row.get("updated_at");
+        doc.put("updatedAt", updatedAt == null ? Instant.now().toString() : updatedAt.toInstant().toString());
+        doc.put("destinationNames", jdbcTemplate.queryForList("""
+                SELECT DISTINCT d.destination_name
+                FROM tour_package_itinerary_item tpi
+                JOIN activity_templates a ON a.id = tpi.activity_id
+                JOIN destinations d ON d.id = a.destination_id
+                WHERE tpi.tour_package_id = ?
+                  AND tpi.activity_id IS NOT NULL
+                ORDER BY d.destination_name
+                """, String.class, tourPackageId));
+        doc.put("activityNames", jdbcTemplate.queryForList("""
+                SELECT DISTINCT a.name
+                FROM tour_package_itinerary_item tpi
+                JOIN activity_templates a ON a.id = tpi.activity_id
+                WHERE tpi.tour_package_id = ?
+                  AND tpi.activity_id IS NOT NULL
+                ORDER BY a.name
+                """, String.class, tourPackageId));
+        return doc;
+    }
+
+    private List<String> stringList(Object value) {
+        if (value == null) {
+            return List.of();
+        }
+        if (value instanceof java.sql.Array array) {
+            try {
+                Object raw = array.getArray();
+                if (raw instanceof String[] strings) {
+                    return List.of(strings);
+                }
+                if (raw instanceof Object[] objects) {
+                    return java.util.Arrays.stream(objects).map(String::valueOf).toList();
+                }
+            } catch (java.sql.SQLException ignored) {
+                return List.of();
+            }
+        }
+        if (value instanceof String[] strings) {
+            return List.of(strings);
+        }
+        if (value instanceof Iterable<?> iterable) {
+            List<String> result = new ArrayList<>();
+            for (Object item : iterable) {
+                if (item != null) {
+                    result.add(String.valueOf(item));
+                }
+            }
+            return result;
+        }
+        return List.of(String.valueOf(value));
     }
 
     private UUID uuid(Object value) {
