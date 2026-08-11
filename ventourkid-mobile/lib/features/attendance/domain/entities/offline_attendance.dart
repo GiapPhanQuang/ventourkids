@@ -35,6 +35,25 @@ class AttendanceTour {
   bool get isReadyToComplete =>
       (closingChecklistStatus ?? status).toUpperCase() == 'READY_TO_COMPLETE';
 
+  /// True when the tour is still before run day — view plan only, no ATT-006 ops.
+  ///
+  /// Prefer [tourDate] > today. Also treats READY + future date the same way.
+  /// IN_PROGRESS / ONGOING stay executable even if dates are noisy.
+  bool get isUpcomingPrepOnly {
+    final plan = (operationPlanStatus ?? status).toUpperCase();
+    if (plan == 'IN_PROGRESS' ||
+        plan == 'ONGOING' ||
+        status.toUpperCase() == 'ONGOING') {
+      return false;
+    }
+    final date = tourDate;
+    if (date == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(date.year, date.month, date.day);
+    return day.isAfter(today);
+  }
+
   /// Active-tab grace window after COMPLETED (matches API `op.updated_at + 24h`).
   static const activeCompletedGrace = Duration(hours: 24);
 
@@ -1107,12 +1126,25 @@ class GuideTourItinerary {
     return false;
   }
 
-  bool isItemActionsLocked(GuideTourItineraryItem item) =>
-      isCheckpointCompleted(item.checkpointId);
+  /// Active stop for ops: matches [currentCheckpointId] (CURRENT or ARRIVED).
+  bool isCheckpointOperable(String? id) {
+    if (id == null || id.isEmpty) return false;
+    if (currentCheckpointId != null && currentCheckpointId!.isNotEmpty) {
+      return id == currentCheckpointId;
+    }
+    final checkpoint = checkpointById(id);
+    return checkpoint != null &&
+        (checkpoint.isCurrent || checkpoint.isArrived);
+  }
 
-  bool isCheckpointCurrent(String? id) =>
-      checkpointById(id)?.isCurrent ??
-      (id != null && id.isNotEmpty && id == currentCheckpointId);
+  /// Attendance / livestream / mutate actions are locked unless stop is current.
+  bool isItemActionsLocked(GuideTourItineraryItem item) {
+    final id = item.checkpointId;
+    if (id == null || id.isEmpty) return false;
+    return !isCheckpointOperable(id);
+  }
+
+  bool isCheckpointCurrent(String? id) => isCheckpointOperable(id);
 }
 
 DateTime? _parseDate(Object? value) {

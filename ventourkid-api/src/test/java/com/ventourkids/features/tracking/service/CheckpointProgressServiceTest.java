@@ -110,6 +110,29 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
+    void assertCheckpointActionsOpenRejectsNonCurrentCheckpoint() throws Exception {
+        UUID futureCheckpointId = UUID.randomUUID();
+        stubVehicleOnPlan();
+        stubTwoCheckpointRows(checkpointId, futureCheckpointId);
+        when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of());
+
+        AppException ex = assertThrows(AppException.class, () ->
+                service.assertCheckpointActionsOpen(tourId, vehicleId, futureCheckpointId));
+        assertEquals("CP_NOT_CURRENT", ex.getCode());
+        assertTrue(ex.getMessage().contains("Chỉ thao tác mốc hiện tại"));
+    }
+
+    @Test
+    void assertCheckpointActionsOpenAllowsCurrentCheckpoint() throws Exception {
+        stubVehicleOnPlan();
+        stubSingleCheckpointRow();
+        when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of());
+
+        assertDoesNotThrow(() ->
+                service.assertCheckpointActionsOpen(tourId, vehicleId, checkpointId));
+    }
+
+    @Test
     void completeCheckpointRequiresArrivalWhenConfigured() throws Exception {
         when(geofenceCheckpointProperties.isRequireArrivalBeforeComplete()).thenReturn(true);
         stubVehicleOnPlan();
@@ -142,6 +165,25 @@ class CheckpointProgressServiceTest {
                     when(rs.getString("kind")).thenReturn("PICKUP");
                     when(rs.getString("name")).thenReturn("School");
                     return List.of(mapper.mapRow(rs, 0));
+                });
+    }
+
+    private void stubTwoCheckpointRows(UUID firstId, UUID secondId) throws Exception {
+        when(jdbcTemplate.query(contains("operation_checkpoints"), any(RowMapper.class), eq(tourId)))
+                .thenAnswer(invocation -> {
+                    @SuppressWarnings("unchecked")
+                    RowMapper<Object> mapper = (RowMapper<Object>) invocation.getArgument(1);
+                    ResultSet first = mock(ResultSet.class);
+                    when(first.getObject("id", UUID.class)).thenReturn(firstId);
+                    when(first.getInt("sort_order")).thenReturn(1);
+                    when(first.getString("kind")).thenReturn("PICKUP");
+                    when(first.getString("name")).thenReturn("School");
+                    ResultSet second = mock(ResultSet.class);
+                    when(second.getObject("id", UUID.class)).thenReturn(secondId);
+                    when(second.getInt("sort_order")).thenReturn(2);
+                    when(second.getString("kind")).thenReturn("NORMAL");
+                    when(second.getString("name")).thenReturn("Museum");
+                    return List.of(mapper.mapRow(first, 0), mapper.mapRow(second, 1));
                 });
     }
 

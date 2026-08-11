@@ -42,6 +42,7 @@ import LocalActivityOutlinedIcon from '@mui/icons-material/LocalActivityOutlined
 import CardTravelOutlinedIcon from '@mui/icons-material/CardTravelOutlined'
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
+import OndemandVideoOutlinedIcon from '@mui/icons-material/OndemandVideoOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
@@ -219,6 +220,7 @@ const parentNavSections = [
     items: [
       { label: 'Bản đồ theo dõi', path: '/tracking', icon: MapOutlinedIcon },
       { label: 'Xem trực tiếp', path: '/operations/live', icon: VideocamOutlinedIcon },
+      { label: 'Xem lại VOD', path: '/parent/vod', icon: OndemandVideoOutlinedIcon },
       { label: 'Trợ lý Ventour', icon: AutoAwesomeOutlinedIcon, openAiChat: true },
     ],
   },
@@ -238,6 +240,7 @@ const rolePresentation = {
     contextSubtitle: 'Quản trị nền tảng, truy cập và hoạt động hệ thống',
     fallbackName: 'Quản trị viên',
     roleLabel: 'Administrator',
+    homePath: '/dashboard',
   },
   [USER_ROLES.SCHOOL_REPRESENTATIVE]: {
     workspace: 'School Management',
@@ -245,6 +248,7 @@ const rolePresentation = {
     contextSubtitle: 'Không gian điều phối tour của nhà trường',
     fallbackName: 'Minh Thư',
     roleLabel: 'Đại diện nhà trường',
+    homePath: '/dashboard',
   },
   [USER_ROLES.PARENT]: {
     workspace: 'Parent Portal',
@@ -252,6 +256,7 @@ const rolePresentation = {
     contextSubtitle: 'Theo dõi hành trình và các thông báo mới nhất',
     fallbackName: 'Phụ huynh',
     roleLabel: 'Phụ huynh',
+    homePath: '/dashboard',
   },
 }
 
@@ -261,6 +266,7 @@ const fallbackPresentation = {
   contextSubtitle: 'Tài khoản chưa được gán không gian làm việc',
   fallbackName: 'Người dùng',
   roleLabel: 'Chưa xác định vai trò',
+  homePath: '/dashboard',
 }
 
 for (const role of [USER_ROLES.SALES_STAFF, USER_ROLES.TEACHER, USER_ROLES.TOUR_MANAGER, USER_ROLES.TOUR_OPERATOR_STAFF]) {
@@ -270,6 +276,7 @@ for (const role of [USER_ROLES.SALES_STAFF, USER_ROLES.TEACHER, USER_ROLES.TOUR_
     contextSubtitle: 'Không gian làm việc theo vai trò và nhiệm vụ được giao',
     fallbackName: ROLE_LABELS[role],
     roleLabel: ROLE_LABELS[role],
+    homePath: '/dashboard',
   }
 }
 
@@ -306,7 +313,21 @@ function SidebarContent({ onNavigate, user }) {
 
   return (
     <Box sx={{ bgcolor: '#0F1C2C', color: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Box sx={{ px: 3, py: 2.25 }}>
+      <Box
+        component={NavLink}
+        to={presentation.homePath || '/dashboard'}
+        onClick={onNavigate}
+        aria-label="Về dashboard"
+        sx={{
+          color: 'inherit',
+          display: 'block',
+          px: 3,
+          py: 2.25,
+          textDecoration: 'none',
+          transition: 'background-color .15s ease',
+          '&:hover': { bgcolor: 'rgba(255,255,255,.04)' },
+        }}
+      >
         <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
           <Box component="img" src={BRAND_MARK_SRC} alt="" aria-hidden="true" sx={{ borderRadius: '50%', height: 38, objectFit: 'contain', width: 38 }} />
           <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.5px' }}>VentourKids</Typography>

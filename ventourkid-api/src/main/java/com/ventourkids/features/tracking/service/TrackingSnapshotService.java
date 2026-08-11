@@ -270,9 +270,6 @@ public class TrackingSnapshotService {
                 .collect(Collectors.toSet());
         boolean parentCaller = roles.contains(AccountRole.PARENT.name())
                 || roles.stream().noneMatch(STAFF_ROLES::contains);
-        if (!parentCaller) {
-            return ParentVisibilityScope.unrestricted();
-        }
 
         UUID accountId;
         try {
@@ -281,32 +278,83 @@ public class TrackingSnapshotService {
             return ParentVisibilityScope.unrestricted();
         }
 
-        List<UUID> linkedStudentIds = jdbc.query("""
-                        SELECT DISTINCT ptl.roster_student_id
-                        FROM parent_links ptl
-                        JOIN user_profiles pp
-                          ON pp.id = ptl.parent_profile_id
-                         AND pp.role_type = 'PARENT'
-                        WHERE pp.account_id = :accountId
-                          AND ptl.operation_plan_id = :operationPlanId
-                          AND ptl.status = 'ACTIVE'
-                          AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                          AND ptl.roster_student_id IS NOT NULL
-                        """,
-                new MapSqlParameterSource()
-                        .addValue("accountId", accountId)
-                        .addValue("operationPlanId", operationPlanId),
-                (rs, rowNum) -> rs.getObject("roster_student_id", UUID.class));
+        if (parentCaller) {
+            List<UUID> linkedStudentIds = jdbc.query("""
+                            SELECT DISTINCT ptl.roster_student_id
+                            FROM parent_links ptl
+                            JOIN user_profiles pp
+                              ON pp.id = ptl.parent_profile_id
+                             AND pp.role_type = 'PARENT'
+                            WHERE pp.account_id = :accountId
+                              AND ptl.operation_plan_id = :operationPlanId
+                              AND ptl.status = 'ACTIVE'
+                              AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                              AND ptl.roster_student_id IS NOT NULL
+                            """,
+                    new MapSqlParameterSource()
+                            .addValue("accountId", accountId)
+                            .addValue("operationPlanId", operationPlanId),
+                    (rs, rowNum) -> rs.getObject("roster_student_id", UUID.class));
 
-        Set<UUID> studentIds = new HashSet<>(linkedStudentIds);
-        Set<UUID> vehicleIds = new HashSet<>();
-        for (UUID studentId : studentIds) {
-            operationVehicleRosterRepository
-                    .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(operationPlanId, studentId)
-                    .map(OperationVehicleRoster::getOperationVehicleId)
-                    .ifPresent(vehicleIds::add);
+            Set<UUID> studentIds = new HashSet<>(linkedStudentIds);
+            Set<UUID> vehicleIds = new HashSet<>();
+            for (UUID studentId : studentIds) {
+                operationVehicleRosterRepository
+                        .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(operationPlanId, studentId)
+                        .map(OperationVehicleRoster::getOperationVehicleId)
+                        .ifPresent(vehicleIds::add);
+            }
+            return ParentVisibilityScope.restricted(studentIds, vehicleIds);
         }
-        return ParentVisibilityScope.restricted(studentIds, vehicleIds);
+
+        boolean isGuide = roles.contains(AccountRole.TOUR_GUIDE.name());
+        if (isGuide) {
+            List<UUID> assignedVehicleIds = jdbc.queryForList("""
+                    SELECT ov.id
+                    FROM operation_vehicles ov
+                    WHERE ov.operation_plan_id = :operationPlanId
+                      AND (
+                          EXISTS (
+                              SELECT 1
+                              FROM user_profiles guide
+                              WHERE guide.id = ov.tour_guide_profile_id
+                                AND guide.account_id = :accountId
+                                AND guide.role_type = 'TOUR_GUIDE'
+                                AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                          )
+                          OR EXISTS (
+                              SELECT 1
+                              FROM booking_roster_accompanying bra
+                              JOIN user_profiles guide ON guide.id = bra.user_profile_id
+                              WHERE bra.operation_plan_id = ov.operation_plan_id
+                                AND bra.operation_vehicle_id = ov.id
+                                AND bra.participant_role = 'TOUR_GUIDE'
+                                AND bra.roster_status = 'ACTIVE'
+                                AND guide.account_id = :accountId
+                                AND guide.role_type = 'TOUR_GUIDE'
+                                AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                          )
+                      )
+                    """,
+                    new MapSqlParameterSource()
+                            .addValue("accountId", accountId)
+                            .addValue("operationPlanId", operationPlanId),
+                    UUID.class);
+
+            if (!assignedVehicleIds.isEmpty()) {
+                Set<UUID> vehicleIds = new HashSet<>(assignedVehicleIds);
+                Set<UUID> studentIds = new HashSet<>();
+                operationVehicleRosterRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)
+                        .forEach(r -> {
+                            if (vehicleIds.contains(r.getOperationVehicleId())) {
+                                studentIds.add(r.getRosterStudentId());
+                            }
+                        });
+                return ParentVisibilityScope.restricted(studentIds, vehicleIds);
+            }
+        }
+
+        return ParentVisibilityScope.unrestricted();
     }
 
     private static boolean isVisibleToParent(TrackerAssignment assignment, ParentVisibilityScope scope) {

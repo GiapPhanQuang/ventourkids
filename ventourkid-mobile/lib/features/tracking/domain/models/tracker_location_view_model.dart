@@ -278,7 +278,7 @@ class TrackingCheckpointViewModel {
       address: json['address']?.toString(),
       latitude: latitude,
       longitude: longitude,
-      locationStatus: json['locationStatus']?.toString(),
+      locationStatus: json['progressStatus']?.toString() ?? json['locationStatus']?.toString(),
       plannedStart: DateTime.tryParse(json['plannedStart']?.toString() ?? ''),
     );
   }

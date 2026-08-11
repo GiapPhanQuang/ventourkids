@@ -17,6 +17,7 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined'
 import PlayCircleOutlineOutlinedIcon from '@mui/icons-material/PlayCircleOutlineOutlined'
+import OndemandVideoOutlinedIcon from '@mui/icons-material/OndemandVideoOutlined'
 
 function formatDate(value) {
   if (!value) return '-'
@@ -74,7 +75,15 @@ function SafetyStatusCard({ title, status, isPositive, icon: Icon, helperText })
   )
 }
 
-function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestream, onWatchLive, watchingLive }) {
+function ActiveTourCard({
+  selectedChild,
+  currentTour,
+  loading,
+  hasActiveLivestream,
+  onWatchLive,
+  onWatchVod,
+  watchingLive,
+}) {
   if (loading) {
     return (
       <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mb: 3 }}>
@@ -302,17 +311,29 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
                 <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1 }}>
                   {hasActiveLivestream ? 'Đang có phiên phát sóng' : 'Chưa có livestream'}
                 </Typography>
-                <Button
-                  variant={hasActiveLivestream ? 'contained' : 'outlined'}
-                  color="error"
-                  size="small"
-                  startIcon={watchingLive ? <CircularProgress size={16} color="inherit" /> : <PlayCircleOutlineOutlinedIcon />}
-                  disabled={!hasActiveLivestream || watchingLive}
-                  onClick={onWatchLive}
-                  sx={{ fontWeight: 700 }}
-                >
-                  Xem live
-                </Button>
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
+                  <Button
+                    variant={hasActiveLivestream ? 'contained' : 'outlined'}
+                    color="error"
+                    size="small"
+                    startIcon={watchingLive ? <CircularProgress size={16} color="inherit" /> : <PlayCircleOutlineOutlinedIcon />}
+                    disabled={!hasActiveLivestream || watchingLive}
+                    onClick={onWatchLive}
+                    sx={{ fontWeight: 700 }}
+                  >
+                    Xem live
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<OndemandVideoOutlinedIcon />}
+                    disabled={!currentTour?.tour_id && !currentTour?.tourId}
+                    onClick={onWatchVod}
+                    sx={{ fontWeight: 700 }}
+                  >
+                    Xem VOD
+                  </Button>
+                </Stack>
               </Box>
             </Paper>
           </Grid>

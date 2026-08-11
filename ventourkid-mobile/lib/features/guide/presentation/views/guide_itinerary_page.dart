@@ -28,9 +28,16 @@ Color _checkpointAccentColor(GuideTourItineraryCheckpoint checkpoint) {
 }
 
 class GuideItineraryPage extends ConsumerStatefulWidget {
-  const GuideItineraryPage({super.key, required this.tourId});
+  const GuideItineraryPage({
+    super.key,
+    required this.tourId,
+    this.prepReadOnlyHint = false,
+  });
 
   final String tourId;
+
+  /// From dashboard upcoming tab (`prep=1`) — still re-checked against tour meta.
+  final bool prepReadOnlyHint;
 
   @override
   ConsumerState<GuideItineraryPage> createState() => _GuideItineraryPageState();
@@ -41,13 +48,18 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   bool _loading = true;
   bool _completingCheckpoint = false;
   bool _isTeacher = false;
+  bool _operationsLocked = false;
   String? _openingPlanItemId;
   String? _error;
   _ItineraryFeedback? _feedback;
 
+  static const _prepLockedMessage =
+      'Tour chưa tới ngày đi, chỉ xem kế hoạch.';
+
   @override
   void initState() {
     super.initState();
+    _operationsLocked = widget.prepReadOnlyHint;
     Future.microtask(() async {
       final role = await ref.read(routeGuardsProvider).userRole;
       if (mounted) {
@@ -55,6 +67,67 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       }
       await _loadItinerary();
     });
+  }
+
+  void _showPrepLockedSnack() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text(_prepLockedMessage)));
+  }
+
+  bool _inferPrepFromItinerary(GuideTourItinerary itinerary) {
+    DateTime? earliest;
+    void consider(DateTime? value) {
+      if (value == null) return;
+      final local = value.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
+      if (earliest == null || day.isBefore(earliest!)) {
+        earliest = day;
+      }
+    }
+
+    for (final checkpoint in itinerary.checkpoints) {
+      consider(checkpoint.plannedStart);
+    }
+    for (final item in itinerary.items) {
+      consider(item.plannedStart);
+      consider(item.plannedEnd);
+    }
+    if (earliest == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return earliest!.isAfter(today);
+  }
+
+  Future<AttendanceTour?> _resolveTourMeta() async {
+    final repo = ref.read(offlineAttendanceRepositoryProvider);
+    try {
+      final upcoming = await repo.listUpcomingTours(days: 30);
+      for (final tour in upcoming) {
+        if (tour.tourId == widget.tourId) return tour;
+      }
+    } on Object {
+      // Fall through to cached active tours.
+    }
+    try {
+      final active = await repo.getCachedTours();
+      for (final tour in active) {
+        if (tour.tourId == widget.tourId) return tour;
+      }
+    } on Object {
+      // Ignore — itinerary view can still load without meta.
+    }
+    return null;
+  }
+
+  bool _computeOperationsLocked({
+    required AttendanceTour? meta,
+    required GuideTourItinerary itinerary,
+  }) {
+    if (widget.prepReadOnlyHint) return true;
+    if (meta != null) return meta.isUpcomingPrepOnly;
+    return _inferPrepFromItinerary(itinerary);
   }
 
   void _showFeedback({
@@ -90,12 +163,20 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       _error = null;
     });
     try {
-      final itinerary = await ref
-          .read(offlineAttendanceRepositoryProvider)
-          .getTourItinerary(widget.tourId);
+      final repo = ref.read(offlineAttendanceRepositoryProvider);
+      final results = await Future.wait<Object?>([
+        repo.getTourItinerary(widget.tourId),
+        _resolveTourMeta(),
+      ]);
       if (!mounted) return;
+      final itinerary = results[0]! as GuideTourItinerary;
+      final meta = results[1] as AttendanceTour?;
       setState(() {
         _itinerary = itinerary;
+        _operationsLocked = _computeOperationsLocked(
+          meta: meta,
+          itinerary: itinerary,
+        );
         _loading = false;
       });
     } on Object catch (error) {
@@ -111,6 +192,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   }
 
   Future<void> _completeCurrentCheckpoint(GuideTourItinerary itinerary) async {
+    if (_operationsLocked) {
+      _showPrepLockedSnack();
+      return;
+    }
     final checkpointId = itinerary.currentCheckpointId;
     final vehicleId = _resolveGuideVehicle(itinerary);
     if (checkpointId == null || checkpointId.isEmpty || vehicleId.isEmpty) {
@@ -253,10 +338,44 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     GuideTourItinerary itinerary,
     GuideTourItineraryItem item,
   ) async {
+    if (_operationsLocked) {
+      _showPrepLockedSnack();
+      return;
+    }
     if (_openingPlanItemId != null) return;
     setState(() => _openingPlanItemId = item.planItemId);
     try {
       final isLivestream = item.itemKind.toUpperCase() == 'LIVESTREAM';
+      final anchorId = item.checkpointId;
+      if (anchorId != null && anchorId.isNotEmpty) {
+        if (itinerary.isCheckpointCompleted(anchorId)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Mốc này đã hoàn thành — không mở lại điểm danh/livestream.',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+        if (!itinerary.isCheckpointOperable(anchorId)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  itinerary.currentCheckpointName == null ||
+                          itinerary.currentCheckpointName!.isEmpty
+                      ? 'Chỉ thao tác mốc hiện tại'
+                      : 'Chỉ thao tác mốc hiện tại: ${itinerary.currentCheckpointName}',
+                ),
+              ),
+            );
+          }
+          return;
+        }
+      }
       if (item.itemKind.toUpperCase() == 'VEHICLE_INSPECTION') {
         if (!_isTeacher) {
           if (mounted) {
@@ -296,19 +415,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         );
         if (confirmed == true && mounted) {
           await _loadItinerary();
-        }
-        return;
-      }
-      final checkpointDone = itinerary.isItemActionsLocked(item);
-      if (checkpointDone) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Mốc này đã hoàn thành — không mở lại điểm danh/livestream.',
-              ),
-            ),
-          );
         }
         return;
       }
@@ -397,6 +503,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           formatWindow: _formatWindow,
           openingPlanItemId: _openingPlanItemId,
           itinerary: itinerary,
+          prepOpsLocked: _operationsLocked,
           fallbackCheckpointId: fallbackCheckpointId,
           onStartItem: (item) => _startItineraryItem(itinerary, item),
         ),
@@ -427,6 +534,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           formatWindow: _formatWindow,
           openingPlanItemId: _openingPlanItemId,
           itinerary: itinerary,
+          prepOpsLocked: _operationsLocked,
           onStartItem: (item) => _startItineraryItem(itinerary, item),
         ),
       );
@@ -512,6 +620,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: [
+                        if (_operationsLocked) ...[
+                          const _PrepReadOnlyBanner(),
+                          const SizedBox(height: 16),
+                        ],
                         if (itinerary.vehicles.isNotEmpty) ...[
                           Wrap(
                             spacing: 8,
@@ -536,7 +648,9 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Hiển thị địa điểm, hoạt động và các mốc điểm danh/livestream của xe bạn — giống lịch trình trên web.',
+                          _operationsLocked
+                              ? 'Xem địa điểm, hoạt động và mốc điểm danh/livestream — thao tác vận hành khóa đến ngày đi.'
+                              : 'Hiển thị địa điểm, hoạt động và các mốc điểm danh/livestream của xe bạn — giống lịch trình trên web.',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: AppTheme.onSurfaceVariant,
@@ -550,8 +664,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                             currentName: itinerary.currentCheckpointName ?? '—',
                             nextName: itinerary.nextCheckpointName,
                             completing: _completingCheckpoint,
+                            operationsLocked: _operationsLocked,
                             onComplete: () =>
                                 _completeCurrentCheckpoint(itinerary),
+                            onLockedTap: _showPrepLockedSnack,
                           ),
                           const SizedBox(height: 16),
                         ],
@@ -563,6 +679,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                               formatWindow: _formatWindow,
                               openingPlanItemId: _openingPlanItemId,
                               itinerary: itinerary,
+                              prepOpsLocked: _operationsLocked,
                               onStartItem: (item) =>
                                   _startItineraryItem(itinerary, item),
                             ),
@@ -893,18 +1010,63 @@ class _DialogStopRow extends StatelessWidget {
   }
 }
 
+class _PrepReadOnlyBanner extends StatelessWidget {
+  const _PrepReadOnlyBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.accentOrange.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppTheme.accentOrange.withValues(alpha: 0.28),
+        ),
+      ),
+      child: const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.lock_clock_outlined,
+            color: AppTheme.accentOrange,
+            size: 22,
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Tour sắp tới — chỉ xem kế hoạch, thao tác vận hành khóa đến ngày đi.',
+              style: TextStyle(
+                color: AppTheme.onSurface,
+                fontSize: 13,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CheckpointProgressBanner extends StatelessWidget {
   const _CheckpointProgressBanner({
     required this.currentName,
     required this.nextName,
     required this.completing,
     required this.onComplete,
+    this.operationsLocked = false,
+    this.onLockedTap,
   });
 
   final String currentName;
   final String? nextName;
   final bool completing;
   final VoidCallback onComplete;
+  final bool operationsLocked;
+  final VoidCallback? onLockedTap;
 
   @override
   Widget build(BuildContext context) {
@@ -935,7 +1097,9 @@ class _CheckpointProgressBanner extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            nextName == null
+            operationsLocked
+                ? 'Tour chưa tới ngày đi — chỉ xem mốc, chưa chốt được.'
+                : nextName == null
                 ? 'Đây là mốc cuối — hoàn thành khi xong công việc tại đây.'
                 : 'Tiếp theo: $nextName',
             style: const TextStyle(
@@ -947,17 +1111,29 @@ class _CheckpointProgressBanner extends StatelessWidget {
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: completing ? null : onComplete,
-              icon: completing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check_circle_outline, size: 18),
-              label: Text(completing ? 'Đang lưu…' : 'Hoàn thành mốc này'),
-            ),
+            child: operationsLocked
+                ? OutlinedButton.icon(
+                    onPressed: onLockedTap,
+                    icon: const Icon(Icons.lock_outline, size: 18),
+                    label: const Text('Khóa đến ngày đi'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.onSurfaceVariant,
+                      side: const BorderSide(color: AppTheme.neutral300),
+                    ),
+                  )
+                : FilledButton.icon(
+                    onPressed: completing ? null : onComplete,
+                    icon: completing
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check_circle_outline, size: 18),
+                    label: Text(
+                      completing ? 'Đang lưu…' : 'Hoàn thành mốc này',
+                    ),
+                  ),
           ),
         ],
       ),
@@ -1127,6 +1303,7 @@ class _TerminalCheckpointCard extends StatelessWidget {
     required this.onStartItem,
     required this.itinerary,
     this.openingPlanItemId,
+    this.prepOpsLocked = false,
   });
 
   final GuideTourItineraryCheckpoint checkpoint;
@@ -1135,6 +1312,7 @@ class _TerminalCheckpointCard extends StatelessWidget {
   final Future<void> Function(GuideTourItineraryItem item) onStartItem;
   final GuideTourItinerary itinerary;
   final String? openingPlanItemId;
+  final bool prepOpsLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -1292,6 +1470,7 @@ class _TerminalCheckpointCard extends StatelessWidget {
                     formatWindow: formatWindow,
                     openingPlanItemId: openingPlanItemId,
                     itinerary: itinerary,
+                    prepOpsLocked: prepOpsLocked,
                     onStartItem: onStartItem,
                   ),
           ),
@@ -1318,6 +1497,7 @@ class _CheckpointGroup extends StatelessWidget {
     required this.onStartItem,
     required this.itinerary,
     this.openingPlanItemId,
+    this.prepOpsLocked = false,
   });
 
   final GuideTourItineraryCheckpoint checkpoint;
@@ -1326,6 +1506,7 @@ class _CheckpointGroup extends StatelessWidget {
   final Future<void> Function(GuideTourItineraryItem item) onStartItem;
   final GuideTourItinerary itinerary;
   final String? openingPlanItemId;
+  final bool prepOpsLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -1453,6 +1634,7 @@ class _CheckpointGroup extends StatelessWidget {
             formatWindow: formatWindow,
             openingPlanItemId: openingPlanItemId,
             itinerary: itinerary,
+            prepOpsLocked: prepOpsLocked,
             onStartItem: onStartItem,
           ),
         ],
@@ -1478,6 +1660,7 @@ class _TrailingItemsGroup extends StatelessWidget {
     required this.itinerary,
     this.openingPlanItemId,
     this.fallbackCheckpointId,
+    this.prepOpsLocked = false,
   });
 
   final List<GuideTourItineraryItem> items;
@@ -1486,6 +1669,7 @@ class _TrailingItemsGroup extends StatelessWidget {
   final GuideTourItinerary itinerary;
   final String? openingPlanItemId;
   final String? fallbackCheckpointId;
+  final bool prepOpsLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -1495,6 +1679,7 @@ class _TrailingItemsGroup extends StatelessWidget {
       openingPlanItemId: openingPlanItemId,
       itinerary: itinerary,
       fallbackCheckpointId: fallbackCheckpointId,
+      prepOpsLocked: prepOpsLocked,
       onStartItem: onStartItem,
     );
   }
@@ -1508,6 +1693,7 @@ class _NestedItemsColumn extends StatelessWidget {
     required this.itinerary,
     this.openingPlanItemId,
     this.fallbackCheckpointId,
+    this.prepOpsLocked = false,
   });
 
   final List<GuideTourItineraryItem> items;
@@ -1516,38 +1702,49 @@ class _NestedItemsColumn extends StatelessWidget {
   final GuideTourItinerary itinerary;
   final String? openingPlanItemId;
   final String? fallbackCheckpointId;
+  final bool prepOpsLocked;
 
-  bool _locked(GuideTourItineraryItem item) {
-    if (itinerary.isItemActionsLocked(item)) return true;
-    final hasAnchor =
-        item.checkpointId != null && item.checkpointId!.trim().isNotEmpty;
-    if (!hasAnchor &&
-        fallbackCheckpointId != null &&
-        itinerary.isCheckpointCompleted(fallbackCheckpointId)) {
-      return true;
+  String? _anchorCheckpointId(GuideTourItineraryItem item) {
+    final id = item.checkpointId;
+    if (id != null && id.trim().isNotEmpty) return id;
+    final fallback = fallbackCheckpointId;
+    if (fallback != null && fallback.trim().isNotEmpty) return fallback;
+    return null;
+  }
+
+  /// null = operable; otherwise lock reason for UI copy.
+  String? _checkpointLockReason(GuideTourItineraryItem item) {
+    final anchorId = _anchorCheckpointId(item);
+    if (anchorId == null) return null;
+    if (itinerary.isCheckpointOperable(anchorId)) return null;
+    if (itinerary.isCheckpointCompleted(anchorId)) {
+      return 'completed';
     }
-    return false;
+    return 'not_current';
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          _NestedPlanItemTile(
-            item: items[i],
-            timeLabel: formatWindow(items[i]),
-            opening: openingPlanItemId == items[i].planItemId,
-            busy: openingPlanItemId != null,
-            actionsLocked: _locked(items[i]),
-            onStart: openingPlanItemId != null
-                ? null
-                : () => onStartItem(items[i]),
-          ),
-        ],
-      ],
-    );
+    final tiles = <Widget>[];
+    for (var i = 0; i < items.length; i++) {
+      if (i > 0) tiles.add(const SizedBox(height: 8));
+      final lockReason = _checkpointLockReason(items[i]);
+      tiles.add(
+        _NestedPlanItemTile(
+          item: items[i],
+          timeLabel: formatWindow(items[i]),
+          opening: openingPlanItemId == items[i].planItemId,
+          busy: openingPlanItemId != null,
+          actionsLocked: lockReason != null,
+          lockReason: lockReason,
+          prepOpsLocked: prepOpsLocked,
+          onStart: openingPlanItemId != null
+              ? null
+              : () => onStartItem(items[i]),
+        ),
+      );
+    }
+    return Column(children: tiles);
   }
 }
 
@@ -1559,6 +1756,8 @@ class _NestedPlanItemTile extends StatelessWidget {
     this.opening = false,
     this.busy = false,
     this.actionsLocked = false,
+    this.lockReason,
+    this.prepOpsLocked = false,
   });
 
   final GuideTourItineraryItem item;
@@ -1567,6 +1766,10 @@ class _NestedPlanItemTile extends StatelessWidget {
   final bool opening;
   final bool busy;
   final bool actionsLocked;
+
+  /// `completed` | `not_current` when [actionsLocked] is true.
+  final String? lockReason;
+  final bool prepOpsLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -1577,19 +1780,36 @@ class _NestedPlanItemTile extends StatelessWidget {
     final isCompleted = item.completed;
     final inProgress =
         item.executionStatus.toUpperCase() == 'IN_PROGRESS' && !isCompleted;
+    final lockedAsCompleted = actionsLocked && lockReason == 'completed';
+    final lockedAsNotCurrent = actionsLocked && lockReason == 'not_current';
     // Once the checkpoint is completed, no reopen attendance/livestream.
-    final canRetryAttendance = isAttendance && isCompleted && !actionsLocked;
-    final canRetryLivestream = isLivestream && isCompleted && !actionsLocked;
+    final canRetryAttendance =
+        isAttendance && isCompleted && !actionsLocked && !prepOpsLocked;
+    final canRetryLivestream =
+        isLivestream && isCompleted && !actionsLocked && !prepOpsLocked;
     final canRetry = canRetryAttendance || canRetryLivestream;
     final showTeacherInspection =
-        isVehicleInspection && isTeacher && !isCompleted;
+        isVehicleInspection && isTeacher && !isCompleted && !actionsLocked;
+    final showPrepLockedAction =
+        prepOpsLocked &&
+        !actionsLocked &&
+        ((isVehicleInspection && isTeacher && !isCompleted) ||
+            (!isVehicleInspection && (isAttendance || isLivestream)));
     final showAction =
-        showTeacherInspection ||
-        (!isVehicleInspection && !actionsLocked && (!isCompleted || canRetry));
-    final accent = isVehicleInspection
+        showPrepLockedAction ||
+        (!prepOpsLocked &&
+            (showTeacherInspection ||
+                (!isVehicleInspection &&
+                    !actionsLocked &&
+                    (!isCompleted || canRetry))));
+    final accent = prepOpsLocked && !actionsLocked
+        ? AppTheme.onSurfaceVariant
+        : isVehicleInspection
         ? (isCompleted ? AppTheme.accentGreen : AppTheme.cta)
-        : actionsLocked && isCompleted
+        : lockedAsCompleted
         ? AppTheme.accentGreen
+        : lockedAsNotCurrent
+        ? AppTheme.onSurfaceVariant
         : canRetryLivestream
         ? Colors.deepOrange.shade700
         : isCompleted
@@ -1599,6 +1819,7 @@ class _NestedPlanItemTile extends StatelessWidget {
         : AppTheme.accentGreen;
 
     String actionLabel() {
+      if (prepOpsLocked) return 'Khóa đến ngày đi';
       if (opening) return 'Đang mở…';
       if (showTeacherInspection) return 'Kiểm tra & xác nhận xe';
       if (canRetryLivestream) return 'Phát sóng lại · lần 2+';
@@ -1610,11 +1831,19 @@ class _NestedPlanItemTile extends StatelessWidget {
     }
 
     String statusChipLabel() {
+      if (prepOpsLocked && !actionsLocked) return 'Chưa tới ngày đi';
       if (isVehicleInspection && isCompleted) return 'Đã xác nhận';
+      if (isVehicleInspection && lockedAsNotCurrent) {
+        return 'Chỉ thao tác mốc hiện tại';
+      }
       if (isVehicleInspection) {
         return isTeacher ? 'Chờ bạn xác nhận' : 'Chờ giáo viên xác nhận';
       }
-      if (actionsLocked && (isAttendance || isLivestream)) {
+      if (lockedAsNotCurrent &&
+          (isAttendance || isLivestream || isVehicleInspection)) {
+        return 'Chỉ thao tác mốc hiện tại';
+      }
+      if (lockedAsCompleted && (isAttendance || isLivestream)) {
         return isCompleted ? 'Đã khóa theo mốc' : 'Mốc đã hoàn thành';
       }
       if (canRetryLivestream) return 'Đã phát · mở lại được';
@@ -1643,7 +1872,9 @@ class _NestedPlanItemTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                isVehicleInspection
+                prepOpsLocked && !actionsLocked
+                    ? Icons.lock_outline
+                    : isVehicleInspection
                     ? Icons.pending_actions_outlined
                     : canRetryLivestream
                     ? Icons.replay_circle_filled_outlined
@@ -1741,7 +1972,30 @@ class _NestedPlanItemTile extends StatelessWidget {
               ),
             ),
           ],
-          if (actionsLocked &&
+          if (prepOpsLocked && !actionsLocked) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Tour chưa tới ngày đi — chỉ xem kế hoạch.',
+              style: TextStyle(
+                color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
+                fontSize: 11,
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (lockedAsNotCurrent &&
+              (isAttendance || isLivestream || isVehicleInspection)) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Chỉ thao tác mốc hiện tại',
+              style: TextStyle(
+                color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
+                fontSize: 11,
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (lockedAsCompleted &&
               !isVehicleInspection &&
               (isAttendance || isLivestream)) ...[
             const SizedBox(height: 8),
@@ -1781,7 +2035,22 @@ class _NestedPlanItemTile extends StatelessWidget {
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              child: canRetry
+              child: prepOpsLocked
+                  ? OutlinedButton.icon(
+                      onPressed: busy ? null : onStart,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(42),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        foregroundColor: AppTheme.onSurfaceVariant,
+                        side: const BorderSide(color: AppTheme.neutral300),
+                      ),
+                      icon: const Icon(Icons.lock_outline, size: 18),
+                      label: Text(
+                        actionLabel(),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    )
+                  : canRetry
                   ? OutlinedButton.icon(
                       onPressed: busy ? null : onStart,
                       style: OutlinedButton.styleFrom(

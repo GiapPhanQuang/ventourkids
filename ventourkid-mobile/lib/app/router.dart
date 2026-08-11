@@ -231,8 +231,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/guide/itinerary',
         builder: (context, state) {
-          final tourId = state.uri.queryParameters['tourId'] ?? '';
-          return GuideItineraryPage(tourId: tourId);
+          final q = state.uri.queryParameters;
+          final tourId = q['tourId'] ?? '';
+          final prep = _isTruthyQuery(q['prep']) || _isTruthyQuery(q['readOnly']);
+          return GuideItineraryPage(tourId: tourId, prepReadOnlyHint: prep);
         },
       ),
       GoRoute(

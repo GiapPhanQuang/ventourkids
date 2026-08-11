@@ -1,8 +1,7 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue:
-        'https://controls-accompanying-decisions-earth.trycloudflare.com/api',
+    defaultValue: 'https://john-truly-slide-setup.trycloudflare.com/api',
   );
 
   static const String appEnv = String.fromEnvironment(

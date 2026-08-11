@@ -30,7 +30,8 @@ export default function ReplayCard({ session, tourId }) {
 
   const relativeDate = session.endedAt ? dayjs(session.endedAt).fromNow() : ''
 
-  const canWatch = session.hasRecording
+  const canWatch = session.hasRecording || session.recordingStatus === 'READY'
+  const isProcessing = !canWatch && session.recordingStatus !== 'UNAVAILABLE'
 
   return (
     <Paper
@@ -155,7 +156,7 @@ export default function ReplayCard({ session, tourId }) {
             }}
           >
             <Typography sx={{ color: 'rgba(255,255,255,0.6)', fontSize: 11, fontWeight: 600 }}>
-              Đang xử lý…
+              {isProcessing ? 'Đang xử lý…' : 'Không có bản ghi'}
             </Typography>
           </Box>
         )}
