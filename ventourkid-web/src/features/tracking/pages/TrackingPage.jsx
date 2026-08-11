@@ -185,13 +185,14 @@ function CheckpointList({ checkpoints }) {
                 <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: 'success.dark' }}>
                   Xe đã đến ({vehicleArrivals.length})
                 </Typography>
-                <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
+                <Stack spacing={0.5} alignItems="flex-start" sx={{ mt: 0.5, minWidth: 0 }}>
                   {vehicleArrivals.map((arrival) => (
                     <Chip
                       key={`${arrival.operationVehicleId}-${arrival.arrivedAt}`}
                       size="small"
                       color="success"
                       variant="outlined"
+                      sx={{ maxWidth: '100%' }}
                       label={`${arrival.vehicleLabel || 'Xe'} · ${formatTime(arrival.arrivedAt)}`}
                     />
                   ))}
@@ -525,7 +526,7 @@ export default function TrackingPage() {
               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1, flex: 1 }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                   <BatteryAlertOutlinedIcon color={tracking.activeAlerts.length ? 'warning' : 'disabled'} fontSize="small" />
-                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Cảnh báo an toàn</Typography>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Cảnh báo & sự kiện hành trình</Typography>
                 </Stack>
                 <AlertList
                   alerts={tracking.activeAlerts}

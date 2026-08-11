@@ -20,7 +20,7 @@ function unwrap(response, fallback) {
 
 export async function listPublicTourPackages(filters = {}) {
   const response = await axiosClient.get('/v1/public/tour-packages', {
-    params: filters,
+    params: { summary: true, ...filters },
     skipAuthRefresh: true,
   })
   return unwrap(response, [])

@@ -7,6 +7,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import PublicShell from '../components/PublicShell'
 import { getPublicTourPackage } from '../api/publicTourPackageApi'
 import { formatVnd } from '../constants'
+import { volcanoImage } from '../../../shared/landing/data/landingData'
 
 function PublicTourPackageDetailPage() {
   const { id } = useParams()
@@ -20,9 +21,17 @@ function PublicTourPackageDetailPage() {
   const [notFound, setNotFound] = useState(false)
 
   useEffect(() => {
+    setLoading(true)
+    setNotFound(false)
     getPublicTourPackage(id)
-      .then(setTour)
-      .catch(() => setNotFound(true))
+      .then((data) => {
+        setTour(data)
+        setNotFound(false)
+      })
+      .catch(() => {
+        setTour(null)
+        setNotFound(true)
+      })
       .finally(() => setLoading(false))
   }, [id])
 
@@ -36,17 +45,17 @@ function PublicTourPackageDetailPage() {
 
   if (loading) {
     return (
-      <PublicShell>
-        <p className="text-sm text-neutral-500">Đang tải gói tour...</p>
+      <PublicShell activeHref="/tour-packages" heroImage={volcanoImage} heroAlt="">
+        <p className="text-sm text-neutral-500">Đang tải chi tiết gói tour…</p>
       </PublicShell>
     )
   }
 
-  if (notFound) {
+  if (notFound || !tour) {
     return (
-      <PublicShell>
-        <div className="mx-auto max-w-md py-16 text-center">
-          <h1 className="text-2xl font-medium text-neutral-950">Không tìm thấy gói tour</h1>
+      <PublicShell activeHref="/tour-packages" heroImage={volcanoImage} heroAlt="">
+        <div className="mx-auto max-w-md py-6 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">Không tìm thấy gói tour</h1>
           <p className="mt-2 text-sm text-neutral-500">
             Gói tour không tồn tại hoặc không còn được cung cấp.
           </p>
@@ -65,54 +74,35 @@ function PublicTourPackageDetailPage() {
   const images = tour.images ?? []
   const cover = images.find((image) => image.isCover) || images[0]
   const gallery = cover ? images.filter((image) => image.id !== cover.id) : images
+  const destinations = (tour.destinationNames ?? []).join(', ')
+  const meta = [destinations || null, tour.durationDays ? `${tour.durationDays} ngày` : null, tour.targetGrade || null]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
-    <PublicShell>
-      <nav className="mb-5 text-xs text-neutral-400">
-        <Link to="/tour-packages" className="hover:!text-neutral-700">Gói tour</Link>
-        <span className="mx-1.5">/</span>
-        <span className="text-neutral-600">{tour.name}</span>
-      </nav>
-
-      <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-        <div className="max-w-2xl">
-          <h1 className="text-3xl font-medium tracking-tight text-neutral-950 sm:text-4xl">{tour.name}</h1>
-          <p className="mt-2 text-sm text-neutral-500">
-            {(tour.destinationNames ?? []).join(', ') || 'Đang cập nhật điểm đến'}
-            {tour.durationDays ? ` · ${tour.durationDays} ngày` : ''}
-            {tour.targetGrade ? ` · ${tour.targetGrade}` : ''}
-          </p>
-        </div>
-        {showCta ? (
-          <button
-            type="button"
-            onClick={onBookingCta}
-            className="inline-flex shrink-0 items-center justify-center rounded-full bg-neutral-950 px-5 py-2.5 text-sm font-medium !text-white hover:bg-neutral-800"
-          >
-            Gửi yêu cầu đặt tour
-          </button>
-        ) : (
-          <p className="max-w-56 text-xs text-neutral-400">
-            Chỉ đại diện nhà trường mới có thể gửi yêu cầu đặt tour.
-          </p>
-        )}
-      </div>
-
+    <PublicShell
+      activeHref="/tour-packages"
+      heroImage={cover?.url || volcanoImage}
+      heroAlt={cover?.caption || tour.name}
+      heroOverlay="bottom"
+      hero={
+        <h1 className="max-w-[16ch] text-4xl font-semibold leading-[1.05] tracking-tight text-white sm:text-5xl md:text-6xl lg:text-[64px] lg:leading-none">
+          {tour.name}
+        </h1>
+      }
+    >
       <div className="grid gap-6 lg:grid-cols-[1.55fr_1fr]">
         <div className="space-y-5">
-          <div className="overflow-hidden rounded-[18px] bg-white">
-            {cover ? (
-              <img src={cover.url} alt={cover.caption || tour.name} className="h-56 w-full object-cover sm:h-72" />
-            ) : (
-              <div
-                className="flex h-56 w-full items-center justify-center bg-gradient-to-br from-neutral-100 to-neutral-200 sm:h-72"
-                aria-hidden
-              >
-                <MapPin size={40} className="text-neutral-400" />
-              </div>
-            )}
-          </div>
-
+          {meta || !showCta ? (
+            <header>
+              {meta ? <p className="text-sm leading-6 text-neutral-500 sm:text-base">{meta}</p> : null}
+              {!showCta ? (
+                <p className={`${meta ? 'mt-3' : ''} max-w-sm text-xs text-neutral-400`}>
+                  Chỉ đại diện nhà trường mới có thể gửi yêu cầu đặt tour.
+                </p>
+              ) : null}
+            </header>
+          ) : null}
           {gallery.length > 0 ? (
             <div className="grid gap-3 sm:grid-cols-3">
               {gallery.map((image) => (
@@ -120,23 +110,25 @@ function PublicTourPackageDetailPage() {
                   key={image.id}
                   src={image.url}
                   alt={image.caption || tour.name}
-                  className="h-32 w-full rounded-[14px] object-cover"
+                  className="h-32 w-full rounded-[18px] object-cover"
                 />
               ))}
             </div>
           ) : null}
 
           {tour.description ? (
-            <section className="rounded-[18px] border border-black/5 bg-white p-5 sm:p-6">
-              <h2 className="text-base font-semibold text-neutral-950">Giới thiệu</h2>
-              <p className="mt-3 whitespace-pre-line text-sm leading-7 text-neutral-600">{tour.description}</p>
+            <section>
+              <h2 className="text-xl font-semibold tracking-tight text-neutral-950">Giới thiệu</h2>
+              <p className="mt-3 whitespace-pre-line text-sm leading-7 text-neutral-600 sm:text-base">
+                {tour.description}
+              </p>
             </section>
           ) : null}
 
-          <section className="rounded-[18px] border border-black/5 bg-white p-5 sm:p-6">
-            <h2 className="text-base font-semibold text-neutral-950">Lịch trình dự kiến</h2>
+          <section>
+            <h2 className="text-xl font-semibold tracking-tight text-neutral-950">Lịch trình dự kiến</h2>
             {(tour.itineraryItems ?? []).length > 0 ? (
-              <div className="mt-4 space-y-4">
+              <div className="mt-5 space-y-4">
                 {tour.itineraryItems.map((item, index) => (
                   <div key={item.id ?? `${item.dayNo}-${item.timeOfDay}-${index}`} className="flex gap-3 text-sm">
                     <span className="flex h-7 w-28 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
@@ -157,20 +149,28 @@ function PublicTourPackageDetailPage() {
           </section>
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          <section className="rounded-[18px] border border-black/5 bg-white p-5 sm:p-6">
+        <aside className="space-y-4 lg:sticky lg:top-8 lg:self-start">
+          <section className="rounded-[22px] border border-neutral-100 bg-[#efefef]/50 p-5 sm:p-6">
             <p className="text-xs font-medium uppercase tracking-[0.14em] text-neutral-400">Thông tin gói</p>
             <dl className="mt-4 space-y-3.5 text-sm">
               <div className="flex items-center justify-between gap-3">
-                <dt className="flex items-center gap-1.5 text-neutral-500"><Wallet size={13} /> Giá / học sinh</dt>
+                <dt className="flex items-center gap-1.5 text-neutral-500">
+                  <Wallet size={13} /> Giá / học sinh
+                </dt>
                 <dd className="font-medium text-neutral-950">{formatVnd(tour.basePrice)}</dd>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <dt className="flex items-center gap-1.5 text-neutral-500"><CalendarDays size={13} /> Thời lượng</dt>
-                <dd className="font-medium text-neutral-950">{tour.durationDays ? `${tour.durationDays} ngày` : '—'}</dd>
+                <dt className="flex items-center gap-1.5 text-neutral-500">
+                  <CalendarDays size={13} /> Thời lượng
+                </dt>
+                <dd className="font-medium text-neutral-950">
+                  {tour.durationDays ? `${tour.durationDays} ngày` : '—'}
+                </dd>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <dt className="flex items-center gap-1.5 text-neutral-500"><Users size={13} /> Sức chứa</dt>
+                <dt className="flex items-center gap-1.5 text-neutral-500">
+                  <Users size={13} /> Sức chứa
+                </dt>
                 <dd className="font-medium text-neutral-950">
                   {tour.minCapacity != null || tour.maxCapacity != null
                     ? `${tour.minCapacity ?? '—'} – ${tour.maxCapacity ?? '—'} học sinh`
@@ -178,17 +178,19 @@ function PublicTourPackageDetailPage() {
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
-                <dt className="flex items-center gap-1.5 text-neutral-500"><MapPin size={13} /> Điểm đến</dt>
-                <dd className="text-right font-medium text-neutral-950">
-                  {(tour.destinationNames ?? []).join(', ') || '—'}
-                </dd>
+                <dt className="flex items-center gap-1.5 text-neutral-500">
+                  <MapPin size={13} /> Điểm đến
+                </dt>
+                <dd className="text-right font-medium text-neutral-950">{destinations || '—'}</dd>
               </div>
               {(tour.tagNames ?? []).length > 0 ? (
                 <div className="flex items-start justify-between gap-3">
-                  <dt className="flex items-center gap-1.5 text-neutral-500"><TagIcon size={13} /> Chủ đề</dt>
+                  <dt className="flex items-center gap-1.5 text-neutral-500">
+                    <TagIcon size={13} /> Chủ đề
+                  </dt>
                   <dd className="flex flex-wrap justify-end gap-1.5">
                     {tour.tagNames.map((name) => (
-                      <span key={name} className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-600">
+                      <span key={name} className="rounded-full bg-white px-2.5 py-0.5 text-xs text-neutral-600">
                         {name}
                       </span>
                     ))}

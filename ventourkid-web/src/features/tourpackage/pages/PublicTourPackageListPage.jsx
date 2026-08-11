@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   LoaderCircle,
@@ -182,12 +182,23 @@ function PublicTourPackageListPage() {
     }
   }, [])
 
-  const loadPackages = async ({ isRetry = false } = {}) => {
+  const activeFilters = useMemo(() => {
+    const filters = {}
+    if (keyword.trim()) filters.keyword = keyword.trim()
+    if (gradeFilter) filters.targetGrade = gradeFilter
+    if (durationFilter) filters.durationDays = durationFilter
+    if (destinationFilter) filters.destinationName = destinationFilter
+    if (tagFilter) filters.tag = tagFilter
+    if (maxPriceFilter) filters.maxPrice = maxPriceFilter
+    return filters
+  }, [keyword, gradeFilter, durationFilter, destinationFilter, tagFilter, maxPriceFilter])
+
+  const loadPackages = async ({ filters = activeFilters, isRetry = false } = {}) => {
     if (isRetry) setRetrying(true)
     else setLoading(true)
     setError(null)
     try {
-      const data = await listPublicTourPackages()
+      const data = await listPublicTourPackages(filters)
       setPackages(Array.isArray(data) ? data : [])
     } catch {
       setError('Không tải được danh sách gói tour. Vui lòng thử lại sau.')
@@ -199,8 +210,11 @@ function PublicTourPackageListPage() {
   }
 
   useEffect(() => {
-    loadPackages()
-  }, [])
+    const timer = window.setTimeout(() => {
+      loadPackages({ filters: activeFilters })
+    }, keyword.trim() ? 300 : 0)
+    return () => window.clearTimeout(timer)
+  }, [activeFilters])
 
   const gradeOptions = useMemo(
     () => [...new Set(packages.map((p) => p.targetGrade).filter(Boolean))],
@@ -286,7 +300,7 @@ function PublicTourPackageListPage() {
               <div>
                 <p className="text-sm font-medium tracking-[0.16em] text-neutral-400 uppercase">Tìm gói</p>
                 <p className="mt-1 text-sm text-neutral-500">
-                  {!loading && !error ? `${rows.length} gói phù hợp` : 'Đang chuẩn bị bộ lọc…'}
+                  {!loading && !error ? `${rows.length} gói phù hợp` : 'Đang tải gói tour...'}
                 </p>
               </div>
               {hasFilters ? (

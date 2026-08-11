@@ -1,9 +1,10 @@
-import { ArrowUpRight, Compass } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
 import { useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useAuthStore } from '../../../features/auth/store/authStore'
+import { BRAND_MARK_SRC } from '../../branding/brandAssets'
 import LanguageSwitcher from '../../i18n/LanguageSwitcher'
 
 const heroVideo = '/videos/home-banner.mp4'
@@ -102,9 +103,12 @@ function HeroLogo() {
       variants={riseMotion}
       whileHover={{ y: -2 }}
     >
-      <span className="grid size-10 place-items-center rounded-full border-2 border-white sm:size-14">
-        <Compass className="size-5 sm:size-7" strokeWidth={2.5} />
-      </span>
+      <img
+        className="size-10 rounded-full border-2 border-white object-contain sm:size-14"
+        src={BRAND_MARK_SRC}
+        alt=""
+        aria-hidden="true"
+      />
       <span className="text-xl font-semibold leading-none sm:text-[30px]">VentourKids</span>
     </motion.a>
   )

@@ -59,6 +59,23 @@ function centerOf(values) {
   }), { lat: 0, lng: 0 })
 }
 
+function focusCamera(map, coordinate, zoom = 15) {
+  if (!map || !coordinate) return
+  // Map4D v2 does not consistently reposition the view with setCenter alone.
+  // Prefer its animated camera APIs so selecting a vehicle always follows it.
+  if (typeof map.moveCamera === 'function') {
+    map.moveCamera({ target: coordinate, zoom }, { animate: true, duration: 450 })
+    return
+  }
+  if (typeof map.panTo === 'function') {
+    map.panTo(coordinate, { animate: true, duration: 450 })
+    map.setZoom?.(zoom)
+    return
+  }
+  map.setCenter?.(coordinate)
+  map.setZoom?.(zoom)
+}
+
 function timeLabel(value) {
   if (!value) return '-'
   return new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -240,8 +257,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     const selected = validLocations.find((location) => location.assignmentId === selectedId)
     const coordinate = coordinateOf(selected)
     if (!coordinate) return
-    mapRef.current?.setCenter?.(coordinate)
-    mapRef.current?.setZoom?.(15)
+    focusCamera(mapRef.current, coordinate)
   }, [mapReady, selectedId, validLocations])
 
   const recenter = useCallback(() => {

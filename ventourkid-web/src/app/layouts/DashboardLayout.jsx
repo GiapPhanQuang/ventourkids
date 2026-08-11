@@ -67,6 +67,7 @@ import { toast } from 'sonner'
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
+import { BRAND_MARK_SRC } from '../../shared/branding/brandAssets'
 import LanguageSwitcher from '../../shared/i18n/LanguageSwitcher'
 
 const drawerWidth = 260
@@ -327,7 +328,10 @@ function SidebarContent({ onNavigate, user }) {
           '&:hover': { bgcolor: 'rgba(255,255,255,.04)' },
         }}
       >
-        <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.5px' }}>VentourKids</Typography>
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+          <Box component="img" src={BRAND_MARK_SRC} alt="" aria-hidden="true" sx={{ borderRadius: '50%', height: 38, objectFit: 'contain', width: 38 }} />
+          <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.5px' }}>VentourKids</Typography>
+        </Stack>
         <Typography sx={{ color: '#90A4BC', mt: 0.25 }} variant="caption">{presentation.workspace}</Typography>
       </Box>
       <Divider sx={{ borderColor: 'rgba(255,255,255,.1)' }} />

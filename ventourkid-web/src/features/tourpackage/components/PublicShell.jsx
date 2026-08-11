@@ -1,78 +1,78 @@
-import { Link, NavLink } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 
-import { useAuthStore } from '../../auth/store/authStore'
 import BrandLogo from '../../../shared/landing/components/BrandLogo'
-import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
-
-const navLinkClass = ({ isActive }) =>
-  `rounded-full px-3.5 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2 ${
-    isActive ? 'bg-neutral-950 !text-white' : 'text-neutral-600 hover:bg-neutral-100 hover:!text-neutral-950'
-  }`
+import MarketingHeroHeader from '../../../shared/landing/components/MarketingHeroHeader'
+import { volcanoImage } from '../../../shared/landing/data/landingData'
 
 /**
- * Public chrome for guest discovery pages — aligned with landing visual language.
+ * Public chrome for guest discovery pages — same cinematic language as
+ * /blog and /tour-packages list (photo hero + glass header + white body).
  */
-function PublicShell({ children, bare = false }) {
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+function PublicShell({
+  activeHref,
+  hero,
+  heroImage,
+  heroAlt = '',
+  heroOverlay = 'full',
+  children,
+}) {
+  useEffect(() => {
+    document.documentElement.classList.add('landing-page-html')
+    document.body.classList.add('landing-page-body')
+    return () => {
+      document.documentElement.classList.remove('landing-page-html')
+      document.body.classList.remove('landing-page-body')
+    }
+  }, [])
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#efefef] font-sans text-neutral-950">
-      <header className="sticky top-0 z-30 border-b border-neutral-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-4 px-5 sm:h-[4.5rem]">
-          <Link to="/home" aria-label="VentourKids home" className="focus-visible:outline-none">
-            <BrandLogo />
-          </Link>
+    <main className="min-h-screen overflow-x-clip bg-[#efefef] font-sans text-neutral-950">
+      <section className="relative isolate min-h-[62vh] overflow-hidden rounded-b-[18px] bg-neutral-950 text-white sm:min-h-[68vh] sm:rounded-b-[24px]">
+        <img
+          alt={heroAlt}
+          className="absolute inset-0 size-full object-cover"
+          src={heroImage || volcanoImage}
+        />
+        {hero && heroOverlay === 'full' ? (
+          <>
+            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/25 to-black/55" />
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_12%,rgba(255,255,255,0.22),transparent_34%),radial-gradient(circle_at_80%_0%,rgba(255,137,75,0.26),transparent_40%),linear-gradient(100deg,rgba(0,0,0,0.16),transparent_42%,rgba(0,0,0,0.1))]" />
+          </>
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/5 to-black/55" />
+        )}
 
-          <nav aria-label="Điều hướng công khai" className="flex items-center gap-1 sm:gap-2">
-            <NavLink to="/tour-packages" className={navLinkClass}>
-              Gói tour
-            </NavLink>
-            <NavLink to="/blog" className={navLinkClass}>
-              Tin tức
-            </NavLink>
-            <NavLink to="/contact" className={navLinkClass}>
-              Liên hệ
-            </NavLink>
-            {isAuthenticated ? (
-              <Link
-                to="/dashboard"
-                className="ml-1 rounded-full bg-neutral-950 px-4 py-2.5 text-sm font-medium !text-white transition hover:bg-neutral-800"
-              >
-                Vào dashboard
-              </Link>
-            ) : (
-              <Link
-                to="/login"
-                className="ml-1 rounded-full bg-neutral-950 px-4 py-2.5 text-sm font-medium !text-white transition hover:bg-neutral-800"
-              >
-                Đăng nhập
-              </Link>
-            )}
-            <LanguageSwitcher className="ml-1 hidden sm:inline-flex" />
-          </nav>
-        </div>
-      </header>
+        <MarketingHeroHeader activeHref={activeHref} />
 
-      {bare ? children : <main className="mx-auto max-w-[1120px] px-5 py-8 sm:py-10">{children}</main>}
+        {hero ? (
+          <div className="relative z-10 mx-auto flex max-w-[1120px] flex-col justify-end px-5 pb-14 pt-16 sm:pb-16 sm:pt-20 md:pb-20">
+            {hero}
+          </div>
+        ) : (
+          <div className="relative z-10 h-[42vh] sm:h-[48vh]" aria-hidden />
+        )}
+      </section>
+
+      <section className="bg-white">
+        <div className="mx-auto max-w-[1120px] px-5 py-10 md:py-14">{children}</div>
+      </section>
 
       <footer className="border-t border-neutral-200/80 bg-white">
-        <div className="mx-auto flex max-w-[1120px] flex-col items-center justify-between gap-3 px-5 py-8 text-sm text-neutral-500 sm:flex-row">
+        <div className="mx-auto flex max-w-[1120px] flex-col items-start justify-between gap-4 px-5 py-8 text-sm text-neutral-500 sm:flex-row sm:items-center">
           <BrandLogo />
-          <span>© 2026 VentourKids</span>
-          <div className="flex items-center gap-5">
-            <Link className="font-medium hover:!text-neutral-800" to="/home">
+          <p>© 2026 VentourKids</p>
+          <div className="flex gap-5">
+            <Link className="hover:text-neutral-900" to="/home">
               Trang chủ
             </Link>
-            <Link className="font-medium hover:!text-neutral-800" to="/contact">
+            <Link className="hover:text-neutral-900" to="/contact">
               Liên hệ
-            </Link>
-            <Link className="font-medium hover:!text-neutral-800" to="/privacy-policy">
-              Bảo mật
             </Link>
           </div>
         </div>
       </footer>
-    </div>
+    </main>
   )
 }
 

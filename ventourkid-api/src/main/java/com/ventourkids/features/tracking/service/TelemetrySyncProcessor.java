@@ -7,7 +7,9 @@ import com.ventourkids.features.tracking.entity.*;
 import com.ventourkids.features.tracking.event.TrackingAlertRaisedEvent;
 import com.ventourkids.features.tracking.repository.*;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
+import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -27,6 +29,7 @@ public class TelemetrySyncProcessor {
 
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final OperationCheckpointRepository operationCheckpointRepository;
+    private final OperationVehicleRepository operationVehicleRepository;
     private final TrackingAlertRepository trackingAlertRepository;
     private final TrackingSseService trackingSseService;
     private final GpsDeviceRepository gpsDeviceRepository;
@@ -44,6 +47,7 @@ public class TelemetrySyncProcessor {
                 StudentVehicleLocationProxyService.ProxyDecision proxy =
                         studentVehicleLocationProxyService.resolve(assignment);
                 boolean useVehicleLocation = proxy.proxy() && proxy.vehicleCoordinates() != null;
+                String trackedUnit = trackedUnitLabel(assignment, device);
                 ObjectNode lastLoc = objectMapper.createObjectNode();
                 lastLoc.put("assignmentId", assignment.getId().toString());
                 lastLoc.put("targetType", assignment.getTargetType());
@@ -81,7 +85,7 @@ public class TelemetrySyncProcessor {
 
                 if (!useVehicleLocation && assignment.getOperationPlanId() != null
                         && event.getLatitude() != null && event.getLongitude() != null) {
-                    processGeofence(assignment, device, event);
+                    processGeofence(assignment, device, event, trackedUnit);
                     if ("POSITION".equalsIgnoreCase(event.getEventType())
                             || "SOS".equalsIgnoreCase(event.getEventType())) {
                         trackingEtaService.refreshEta(
@@ -91,8 +95,8 @@ public class TelemetrySyncProcessor {
 
                 if ("SOS".equalsIgnoreCase(event.getEventType())) {
                     TrackingAlert alert = createOrUpdateAlert(assignment.getOperationPlanId(), assignment.getId(), device.getId(),
-                            "SOS", "CRITICAL", "SOS Signal Triggered",
-                            "SOS alert received from device " + device.getDeviceCode());
+                            "SOS", "CRITICAL", "Tín hiệu SOS từ " + trackedUnit,
+                            "Hệ thống nhận tín hiệu SOS khẩn cấp từ " + trackedUnit + ".");
                     if (alert != null) {
                         trackingSseService.publishEvent(assignment.getOperationPlanId(), "alert.updated", alert);
                     }
@@ -100,8 +104,8 @@ public class TelemetrySyncProcessor {
 
                 if (event.getBatteryLevel() != null && event.getBatteryLevel() < 15) {
                     TrackingAlert alert = createOrUpdateAlert(assignment.getOperationPlanId(), assignment.getId(), device.getId(),
-                            "LOW_BATTERY", "WARNING", "Low Battery Warning",
-                            "Battery level is " + event.getBatteryLevel() + "%");
+                            "LOW_BATTERY", "WARNING", "Pin " + trackedUnit + " sắp cạn",
+                            "Mức pin của " + trackedUnit + " còn " + event.getBatteryLevel() + "%.");
                     if (alert != null) {
                         trackingSseService.publishEvent(assignment.getOperationPlanId(), "alert.updated", alert);
                     }
@@ -188,7 +192,8 @@ public class TelemetrySyncProcessor {
         }
     }
 
-    private void processGeofence(TrackerAssignment assignment, GpsDevice device, TelemetryEvent event) throws Exception {
+    private void processGeofence(
+            TrackerAssignment assignment, GpsDevice device, TelemetryEvent event, String trackedUnit) throws Exception {
         List<OperationCheckpoint> checkpoints = operationCheckpointRepository
                 .findByOperationPlanIdOrderBySortOrderAsc(assignment.getOperationPlanId());
 
@@ -215,37 +220,71 @@ public class TelemetrySyncProcessor {
             cpState.put("fenceReferenceId", cp.getId().toString());
             cpState.put("inside", inside);
             cpState.put("distanceMeters", dist);
-            geofenceStates.set(key, cpState);
 
             if (inside && !wasInside) {
-                TrackingAlert alert = createOrUpdateAlert(assignment.getOperationPlanId(), assignment.getId(), device.getId(),
-                        "GEOFENCE_ENTER", "INFO", "Geofence Entry: " + cp.getName(),
-                        "Tracker arrived at checkpoint " + cp.getName());
-                if (alert != null) {
-                    trackingSseService.publishEvent(assignment.getOperationPlanId(), "alert.updated", alert);
+                // A departure checkpoint can share the school's coordinate with the
+                // pickup checkpoint. Only announce it after the operational current
+                // checkpoint accepted the geofence arrival.
+                boolean arrivalRecorded = geofenceCheckpointService
+                        .recordArrivalIfEligible(assignment, device, event, cp);
+                cpState.put("arrivalRecorded", arrivalRecorded);
+                if (arrivalRecorded) {
+                    TrackingAlert alert = createOrUpdateAlert(assignment.getOperationPlanId(), assignment.getId(), device.getId(),
+                            "GEOFENCE_ENTER", "INFO", trackedUnit + " đã đến " + cp.getName(),
+                            "GPS ghi nhận " + trackedUnit.toLowerCase() + " đã vào phạm vi " + cp.getName() + ".",
+                            cp.getId().toString());
+                    if (alert != null) {
+                        trackingSseService.publishEvent(assignment.getOperationPlanId(), "alert.updated", alert);
+                    }
                 }
-                geofenceCheckpointService.recordArrivalIfEligible(assignment, device, event, cp);
             } else if (!inside && wasInside) {
-                TrackingAlert alert = createOrUpdateAlert(assignment.getOperationPlanId(), assignment.getId(), device.getId(),
-                        "GEOFENCE_EXIT", "WARNING", "Geofence Exit: " + cp.getName(),
-                        "Tracker left checkpoint " + cp.getName());
-                if (alert != null) {
-                    trackingSseService.publishEvent(assignment.getOperationPlanId(), "alert.updated", alert);
-                }
+                // Leaving a radius is normal travel (and may be GPS drift), not a
+                // safety incident. Completion remains the guide's explicit action.
+                cpState.put("arrivalRecorded", false);
             }
+            geofenceStates.set(key, cpState);
         }
         assignment.setGeofenceStates(objectMapper.writeValueAsString(geofenceStates));
     }
 
+    private String trackedUnitLabel(TrackerAssignment assignment, GpsDevice device) {
+        if (assignment.getOperationVehicleId() != null) {
+            return operationVehicleRepository.findById(assignment.getOperationVehicleId())
+                    .map(this::vehicleLabel)
+                    .map(label -> "Xe " + label)
+                    .orElse("Xe dùng thiết bị " + device.getDeviceCode());
+        }
+        return "Thiết bị " + device.getDeviceCode();
+    }
+
+    private String vehicleLabel(OperationVehicle vehicle) {
+        if (vehicle.getPlateNumber() != null && !vehicle.getPlateNumber().isBlank()) {
+            return vehicle.getPlateNumber().trim();
+        }
+        if (vehicle.getExternalLabel() != null && !vehicle.getExternalLabel().isBlank()) {
+            return vehicle.getExternalLabel().trim();
+        }
+        return vehicle.getVehicleType();
+    }
+
     private TrackingAlert createOrUpdateAlert(
             UUID planId, UUID assignmentId, UUID deviceId, String type, String severity, String title, String msg) {
+        return createOrUpdateAlert(planId, assignmentId, deviceId, type, severity, title, msg, null);
+    }
+
+    private TrackingAlert createOrUpdateAlert(
+            UUID planId, UUID assignmentId, UUID deviceId, String type, String severity,
+            String title, String msg, String scope) {
         if (planId == null) {
             return null;
         }
-        String dedupeKey = type + ":" + (assignmentId != null ? assignmentId : deviceId);
+        String dedupeKey = type + ":" + (assignmentId != null ? assignmentId : deviceId)
+                + (scope == null || scope.isBlank() ? "" : ":" + scope);
         return trackingAlertRepository.findByOperationPlanIdAndDedupeKeyAndStatus(planId, dedupeKey, "OPEN")
                 .map(existing -> {
                     existing.setLastOccurredAt(Instant.now());
+                    existing.setSeverity(severity);
+                    existing.setTitle(title);
                     existing.setMessage(msg);
                     return trackingAlertRepository.save(existing);
                 })

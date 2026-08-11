@@ -501,20 +501,19 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           availableWhenCompleted: true,
           emphasized: true,
         ),
-      _ActionItem(
-        title: 'Đăng ký khuôn mặt',
-        subtitle: completed
-            ? 'Tour đã hoàn tất — không còn đăng ký khuôn mặt'
-            : _tab == _TourListTab.upcoming
-            ? 'Chuẩn bị trước ngày đi (trong 30 ngày)'
-            : widget.role == GuideDashboardRole.teacher
-            ? 'HS đã đồng thuận, còn thiếu mặt trên xe bạn'
-            : 'Gắn khuôn mặt học sinh trên xe được phân công',
-        icon: Icons.face_retouching_natural_rounded,
-        accent: AppTheme.primary,
-        onTap: () => _openFaceEnroll(context, ref),
-        operational: true,
-      ),
+      if (widget.role == GuideDashboardRole.teacher)
+        _ActionItem(
+          title: 'Đăng ký khuôn mặt',
+          subtitle: completed
+              ? 'Tour đã hoàn tất — không còn đăng ký khuôn mặt'
+              : _tab == _TourListTab.upcoming
+              ? 'Chuẩn bị trước ngày đi (trong 30 ngày)'
+              : 'HS đã đồng thuận, còn thiếu mặt trên xe bạn',
+          icon: Icons.face_retouching_natural_rounded,
+          accent: AppTheme.primary,
+          onTap: () => _openFaceEnroll(context, ref),
+          operational: true,
+        ),
       _ActionItem(
         title: 'Quản lý lịch trình',
         subtitle: completed
