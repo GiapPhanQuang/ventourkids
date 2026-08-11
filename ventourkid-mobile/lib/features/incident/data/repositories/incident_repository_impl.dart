@@ -183,6 +183,23 @@ class IncidentRepositoryImpl implements IncidentRepository {
   }
 
   @override
+  Future<IncidentReport> resolveIncident({
+    required String incidentId,
+    required String resolutionNote,
+  }) async {
+    try {
+      final model = await _remoteDataSource.resolveIncident(
+        incidentId,
+        resolutionNote: resolutionNote,
+      );
+      return _toDomain(model);
+    } on DioException catch (e) {
+      throw AppFailure(
+          e.response?.data?['message'] ?? 'Không thể giải quyết sự cố');
+    }
+  }
+
+  @override
   Future<List<IncidentReport>> getIncidentsByStudent(String studentId) async {
     try {
       final models =

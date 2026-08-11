@@ -6,6 +6,7 @@ import com.ventourkids.features.tracking.entity.IncidentReport;
 import com.ventourkids.features.tracking.entity.TrackingAlert;
 import com.ventourkids.features.tracking.service.TrackingAlertService;
 import com.ventourkids.features.tracking.service.TrackingIncidentService;
+import com.ventourkids.management.incidentreview.dto.ResolveIncidentRequest;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -62,9 +63,13 @@ public class TrackingIncidentController {
     public ApiResponse<IncidentReport> resolveIncident(
             @PathVariable UUID incidentId,
             @RequestParam(required = false) String note,
+            @RequestBody(required = false) ResolveIncidentRequest body,
             Authentication authentication) {
+        String resolutionNote = body != null && StringUtils.hasText(body.getResolutionNote())
+                ? body.getResolutionNote()
+                : note;
         return ApiResponse.success("Incident resolved",
-                trackingIncidentService.resolveIncident(incidentId, note, actorId(authentication)));
+                trackingIncidentService.resolveIncident(incidentId, resolutionNote, actorId(authentication)));
     }
 
     @PostMapping("/operations/{operationPlanId}/sos")

@@ -1,6 +1,8 @@
 package com.ventourkids.features.tracking.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.incident.event.IncidentResolvedEvent;
 import com.ventourkids.features.tracking.dto.OpsDto.*;
 import com.ventourkids.features.tracking.entity.IncidentReport;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
@@ -8,8 +10,11 @@ import com.ventourkids.features.tracking.repository.TrackingIncidentReportReposi
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,6 +31,7 @@ public class TrackingIncidentService {
     private final TrackingIncidentReportRepository incidentReportRepository;
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public IncidentReport createIncident(CreateIncidentRequest request, UUID reporterAccountId) {
@@ -97,14 +103,33 @@ public class TrackingIncidentService {
 
     @Transactional
     public IncidentReport resolveIncident(UUID incidentId, String resolutionNote, UUID resolverAccountId) {
+        if (!StringUtils.hasText(resolutionNote) || resolutionNote.trim().length() < 10
+                || resolutionNote.trim().length() > 3000) {
+            throw new AppException("INC_NOTE_REQUIRED",
+                    "Resolution note must be between 10 and 3000 characters", HttpStatus.BAD_REQUEST);
+        }
         IncidentReport incident = incidentReportRepository.findById(incidentId)
-                .orElseThrow(() -> new IllegalArgumentException("Incident not found: " + incidentId));
+                .orElseThrow(() -> new AppException("INC_NOT_FOUND", "Incident not found", HttpStatus.NOT_FOUND));
 
+        if ("CLOSED".equalsIgnoreCase(incident.getStatus())) {
+            throw new AppException("INC_ALREADY_CLOSED",
+                    "Cannot resolve a closed incident", HttpStatus.CONFLICT);
+        }
+        if ("RESOLVED".equalsIgnoreCase(incident.getStatus())) {
+            throw new AppException("INC_ALREADY_RESOLVED",
+                    "Incident is already resolved", HttpStatus.CONFLICT);
+        }
+
+        String note = resolutionNote.trim();
         incident.setStatus("RESOLVED");
         incident.setResolvedBy(resolverAccountId);
         incident.setResolvedAt(Instant.now());
-        incident.setResolutionNote(resolutionNote);
+        incident.setResolutionNote(note);
+        IncidentReport saved = incidentReportRepository.save(incident);
 
-        return incidentReportRepository.save(incident);
+        eventPublisher.publishEvent(new IncidentResolvedEvent(
+                saved.getId(), saved.getTourId(), resolverAccountId, note, Instant.now()));
+
+        return saved;
     }
 }
