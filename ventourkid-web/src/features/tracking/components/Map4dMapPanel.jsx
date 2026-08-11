@@ -39,9 +39,16 @@ function loadMap4dSdk() {
 }
 
 function coordinateOf(value) {
-  const lat = Number(value?.latitude ?? value?.lat)
-  const lng = Number(value?.longitude ?? value?.lng)
-  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null
+  let lat = Number(value?.latitude ?? value?.lat)
+  let lng = Number(value?.longitude ?? value?.lng)
+  // Repair legacy checkpoint rows where longitude/latitude were persisted in
+  // reverse order. A latitude outside ±90 is never valid.
+  if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) > 90 && Math.abs(lng) <= 90) {
+    ;[lat, lng] = [lng, lat]
+  }
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+    ? { lat, lng }
+    : null
 }
 
 function centerOf(values) {
@@ -66,17 +73,11 @@ function checkpointMarkerColor(checkpoint) {
   return '#64748b'
 }
 
-function checkpointMarker(checkpoint, index) {
-  switch (checkpoint?.kind) {
-    case 'PICKUP':
-      return { label: 'Đ', title: 'Điểm đón' }
-    case 'DROPOFF':
-      return { label: 'T', title: 'Điểm trả' }
-    case 'MEAL':
-      return { label: 'Ă', title: 'Điểm ăn' }
-    default:
-      return { label: String(index + 1), title: `Điểm đến ${index + 1}` }
-  }
+function checkpointCoordinateKey(checkpoint) {
+  const coordinate = coordinateOf(checkpoint)
+  if (!coordinate) return null
+  // A visit and lunch at the same destination share its stored coordinate.
+  return `${coordinate.lat.toFixed(6)},${coordinate.lng.toFixed(6)}`
 }
 
 export default function Map4dMapPanel({ locations = [], checkpoints = [], trail = [], selectedId, onSelectLocation, style }) {
@@ -99,6 +100,34 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     [checkpoints],
   )
   const validTrail = useMemo(() => trail.filter((point) => coordinateOf(point)), [trail])
+  const checkpointMarkers = useMemo(() => {
+    const groups = new Map()
+    validCheckpoints.forEach((checkpoint) => {
+      const key = checkpointCoordinateKey(checkpoint)
+      if (!key) return
+      const group = groups.get(key) || { coordinate: coordinateOf(checkpoint), checkpoints: [] }
+      group.checkpoints.push(checkpoint)
+      groups.set(key, group)
+    })
+    let destinationNumber = 0
+    return [...groups.values()].map((group) => {
+      const kinds = new Set(group.checkpoints.map((checkpoint) => String(checkpoint.kind || '').toUpperCase()))
+      if (kinds.has('PICKUP')) {
+        return { ...group, label: 'XP', title: 'Điểm xuất phát', color: '#2e7d32' }
+      }
+      if (kinds.has('DROPOFF')) {
+        return { ...group, label: 'KT', title: 'Điểm kết thúc', color: '#64748b' }
+      }
+      destinationNumber += 1
+      const checkpoint = group.checkpoints[group.checkpoints.length - 1]
+      return {
+        ...group,
+        label: `Đ${destinationNumber}`,
+        title: `Điểm đến ${destinationNumber}`,
+        color: checkpointMarkerColor(checkpoint),
+      }
+    })
+  }, [validCheckpoints])
   const allCoordinates = useMemo(
     () => [...validLocations, ...validCheckpoints, ...validTrail].map(coordinateOf),
     [validCheckpoints, validLocations, validTrail],
@@ -156,16 +185,17 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
       if (!map4d || !map) return
       map.resize?.()
 
-      validCheckpoints.forEach((checkpoint, index) => {
-        const markerInfo = checkpointMarker(checkpoint, index)
-        const markerColor = checkpointMarkerColor(checkpoint)
-        const el = document.createElement('div')
-        el.innerHTML = `<div style="width: 28px; height: 28px; background: ${markerColor}; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.25);">${markerInfo.label}</div>`
+      checkpointMarkers.forEach((group, index) => {
+        const checkpoint = group.checkpoints[group.checkpoints.length - 1]
+        const stepNames = group.checkpoints.map((item) => item.name).filter(Boolean).join(' · ')
+        // Map4D Web SDK v2 expects the custom marker view as HTML text. Passing
+        // an HTMLElement makes the SDK stringify it to "[object HTMLDivElement]".
+        const iconView = `<div style="min-width: 28px; height: 28px; padding: 0 5px; background: ${group.color}; color: white; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.25);">${group.label}</div>`
         const marker = new map4d.Marker({
           map,
-          position: coordinateOf(checkpoint),
-          title: `${markerInfo.title}: ${checkpoint.name}`,
-          iconView: el,
+          position: group.coordinate,
+          title: `${group.title}: ${stepNames || checkpoint.name || '-'}`,
+          iconView,
           zIndex: 5 + index,
         })
         marker.setMap?.(map)
@@ -174,15 +204,15 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
 
       validLocations.forEach((location, index) => {
         const state = getStateMeta(location.signalStatus)
-        const el = document.createElement('div')
         const labelText = location.targetType === 'SELECTED_STUDENT' ? 'H' : `X${index + 1}`
-        el.innerHTML = `<div style="width: 32px; height: 32px; background: ${state.color || '#1976d2'}; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); cursor: pointer;">${labelText}</div>`
+        const selected = location.assignmentId === selectedId
+        const iconView = `<div style="width: 32px; height: 32px; background: ${state.color || '#1976d2'}; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; border: ${selected ? '3px solid #fbbf24' : '2px solid white'}; box-shadow: ${selected ? '0 0 0 3px rgba(251,191,36,0.35), 0 2px 4px rgba(0,0,0,0.3)' : '0 2px 4px rgba(0,0,0,0.3)'}; cursor: pointer;">${labelText}</div>`
         
         const marker = new map4d.Marker({
           map,
           position: coordinateOf(location),
           title: `${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
-          iconView: el,
+          iconView,
           zIndex: 100 + index,
         })
         marker.setMap?.(map)
@@ -203,7 +233,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     return () => {
       window.clearTimeout(overlayTimerRef.current)
     }
-  }, [mapReady, validCheckpoints, validLocations, validTrail])
+  }, [checkpointMarkers, mapReady, selectedId, validLocations, validTrail])
 
   useEffect(() => {
     if (!mapReady || !selectedId) return

@@ -13,11 +13,25 @@ import 'package:uuid/uuid.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await dotenv.load(fileName: '.env.example');
+    await dotenv.load(fileName: '.env');
   } catch (_) {
     // Optional local overrides; UI defaults still work without dotenv.
   }
   runApp(const GpsEmulatorApp());
+}
+
+class _LogEntry {
+  const _LogEntry({
+    required this.message,
+    required this.timestamp,
+    this.isError = false,
+    this.isSuccess = false,
+  });
+
+  final String message;
+  final DateTime timestamp;
+  final bool isError;
+  final bool isSuccess;
 }
 
 class GpsEmulatorApp extends StatelessWidget {
@@ -27,8 +41,15 @@ class GpsEmulatorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'GPS Emulator',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF0B0F19),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF3B82F6),
+          secondary: Color(0xFF10B981),
+          surface: Color(0xFF1E293B),
+        ),
         useMaterial3: true,
       ),
       home: const EmulatorScreen(),
@@ -44,9 +65,16 @@ class EmulatorScreen extends StatefulWidget {
 }
 
 class _EmulatorScreenState extends State<EmulatorScreen> {
+  static const _panelColor = Color(0xFF1E293B);
+  static const _surfaceColor = Color(0xFF0F172A);
+  static const _mutedColor = Color(0xFF94A3B8);
+
   final _hostController = TextEditingController(text: '0.tcp.ap.ngrok.io');
   final _portController = TextEditingController(text: '28337');
   final _deviceCodeController = TextEditingController(text: 'VTK-GPS-03');
+  final _mqttClientIdController = TextEditingController();
+  final _mqttUsernameController = TextEditingController();
+  final _mqttTopicController = TextEditingController();
   final _credentialRefController = TextEditingController();
   final _secretKeyController = TextEditingController();
   final _mqttPasswordController = TextEditingController();
@@ -63,20 +91,45 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
   Position? _currentPosition;
   String? _lastError;
   String? _lastTopic;
+  final List<_LogEntry> _logs = [];
+  final ScrollController _logScrollController = ScrollController();
 
   String get _deviceCode => _deviceCodeController.text.trim();
 
-  /// Registry uses lowercase: `device_` + deviceCode.toLowerCase().
-  String get _mqttUsername => 'device_${_deviceCode.toLowerCase()}';
+  String get _mqttUsername => _mqttUsernameController.text.trim();
 
-  String get _mqttClientId => 'client_${_deviceCode.toLowerCase()}';
+  String get _mqttClientId => _mqttClientIdController.text.trim();
 
-  String get _telemetryTopic =>
-      'ventourkids/v1/devices/$_mqttUsername/telemetry';
+  String get _telemetryTopic => _mqttTopicController.text.trim();
+
+  void _addLog(String message, {bool isError = false, bool isSuccess = false}) {
+    if (!mounted) return;
+    setState(() {
+      _logs.add(
+        _LogEntry(
+          message: message,
+          timestamp: DateTime.now(),
+          isError: isError,
+          isSuccess: isSuccess,
+        ),
+      );
+      if (_logs.length > 200) _logs.removeAt(0);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_logScrollController.hasClients) {
+        _logScrollController.animateTo(
+          _logScrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    _addLog('Starting GPS emulator. Loading local configuration...');
     _loadPrefs();
     _determinePosition().then((pos) {
       if (!mounted) return;
@@ -94,6 +147,12 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
           prefs.getString('port') ?? dotenv.env['MQTT_PORT'] ?? '28337';
       _deviceCodeController.text =
           prefs.getString('deviceCode') ?? dotenv.env['DEVICE_CODE'] ?? 'VTK-GPS-03';
+      _mqttClientIdController.text =
+          prefs.getString('mqttClientId') ?? dotenv.env['MQTT_CLIENT_ID'] ?? '';
+      _mqttUsernameController.text =
+          prefs.getString('mqttUsername') ?? dotenv.env['MQTT_USERNAME'] ?? '';
+      _mqttTopicController.text =
+          prefs.getString('mqttTopic') ?? dotenv.env['MQTT_TOPIC'] ?? '';
       _credentialRefController.text =
           prefs.getString('credentialRef') ?? dotenv.env['CREDENTIAL_REF'] ?? '';
       _secretKeyController.text =
@@ -101,6 +160,10 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
       _mqttPasswordController.text =
           prefs.getString('mqttPassword') ?? dotenv.env['MQTT_PASSWORD'] ?? '';
     });
+    _addLog(
+      'Configuration loaded for device ${_deviceCode.isEmpty ? "(not set)" : _deviceCode}.',
+      isSuccess: true,
+    );
   }
 
   Future<void> _savePrefs() async {
@@ -108,6 +171,9 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     await prefs.setString('host', _hostController.text);
     await prefs.setString('port', _portController.text);
     await prefs.setString('deviceCode', _deviceCodeController.text);
+    await prefs.setString('mqttClientId', _mqttClientIdController.text);
+    await prefs.setString('mqttUsername', _mqttUsernameController.text);
+    await prefs.setString('mqttTopic', _mqttTopicController.text);
     await prefs.setString('credentialRef', _credentialRefController.text);
     await prefs.setString('secretKey', _secretKeyController.text);
     await prefs.setString('mqttPassword', _mqttPasswordController.text);
@@ -156,6 +222,9 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     final credentialRef = _credentialRefController.text.trim();
     final secretKey = _secretKeyController.text.trim();
     final mqttPassword = _mqttPasswordController.text.trim();
+    final username = _mqttUsername;
+    final clientId = _mqttClientId;
+    final topic = _telemetryTopic;
 
     if (deviceCode.isEmpty) {
       _showSnack('Device Code bắt buộc');
@@ -174,17 +243,23 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
       return;
     }
 
+    if (clientId.isEmpty || username.isEmpty || topic.isEmpty) {
+      _showSnack('MQTT Client ID, Username and Topic are required');
+      return;
+    }
+
     await _savePrefs();
 
     _safeSetState(() {
       _isConnecting = true;
       _lastError = null;
     });
+    _addLog(
+      'Connecting to MQTT broker ${_hostController.text.trim()}:${_portController.text.trim()}...',
+    );
 
     final host = _hostController.text.trim();
     final port = int.tryParse(_portController.text.trim()) ?? 1883;
-    final username = _mqttUsername;
-    final clientId = _mqttClientId;
 
     final client = MqttServerClient(host, clientId);
     client.port = port;
@@ -220,12 +295,14 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
         _isConnected = true;
         _lastTopic = _telemetryTopic;
       });
+      _addLog('MQTT connected as $username. Topic: $_telemetryTopic', isSuccess: true);
       debugPrint('MQTT Connected as $username → $_telemetryTopic');
     } catch (e) {
       debugPrint('MQTT Connect failed: $e');
       client.disconnect();
       _client = null;
       _safeSetState(() => _lastError = e.toString());
+      _addLog('MQTT connection failed: $e', isError: true);
       _showSnack('Lỗi kết nối: $e');
     } finally {
       _safeSetState(() => _isConnecting = false);
@@ -360,6 +437,10 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
         _lastTopic = topic;
         _lastError = null;
       });
+      _addLog(
+        'PUBLISH OK #$_sequenceNo -> $topic | ${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}',
+        isSuccess: true,
+      );
 
       if (!isAuto) {
         _showSnack('Đã gửi telemetry ($topic)', duration: const Duration(seconds: 1));
@@ -367,6 +448,7 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     } catch (e) {
       debugPrint('Send failed: $e');
       _safeSetState(() => _lastError = e.toString());
+      _addLog('Telemetry publish failed: $e', isError: true);
       if (!isAuto) {
         _showSnack('Gửi thất bại: $e');
       }
@@ -380,6 +462,7 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     _timer?.cancel();
     _timer = null;
     _safeSetState(() => _autoSendEnabled = enable);
+    _addLog(enable ? 'Starting periodic telemetry stream (5s interval).' : 'Stopped periodic telemetry stream.');
 
     if (!enable || !_isConnected) return;
 
@@ -397,6 +480,86 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     );
   }
 
+  Widget _buildLogPanel() {
+    return Container(
+      height: 320,
+      decoration: BoxDecoration(
+        color: _surfaceColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF334155)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: const BoxDecoration(
+              color: _panelColor,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(15)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.terminal, color: Color(0xFF38BDF8), size: 18),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'TERMINAL LOG & TELEMETRY STREAM',
+                    style: TextStyle(
+                      color: Color(0xFFE2E8F0),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _logs.isEmpty ? null : () => setState(_logs.clear),
+                  icon: const Icon(Icons.delete_sweep, size: 16),
+                  label: const Text('CLEAR'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _logs.isEmpty
+                ? const Center(
+                    child: Text(
+                      'No telemetry logs yet. Connect MQTT or send a position.',
+                      style: TextStyle(color: Color(0xFF64748B), fontStyle: FontStyle.italic),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _logScrollController,
+                    padding: const EdgeInsets.all(12),
+                    itemCount: _logs.length,
+                    itemBuilder: (context, index) {
+                      final log = _logs[index];
+                      final time = '${log.timestamp.hour.toString().padLeft(2, '0')}:${log.timestamp.minute.toString().padLeft(2, '0')}:${log.timestamp.second.toString().padLeft(2, '0')}';
+                      final color = log.isError
+                          ? const Color(0xFFF87171)
+                          : log.isSuccess
+                              ? const Color(0xFF4ADE80)
+                              : const Color(0xFFCBD5E1);
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: RichText(
+                          text: TextSpan(
+                            style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5, height: 1.4),
+                            children: [
+                              TextSpan(text: '[$time] ', style: const TextStyle(color: Color(0xFF64748B))),
+                              TextSpan(text: log.message, style: TextStyle(color: color)),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -404,9 +567,13 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     _hostController.dispose();
     _portController.dispose();
     _deviceCodeController.dispose();
+    _mqttClientIdController.dispose();
+    _mqttUsernameController.dispose();
+    _mqttTopicController.dispose();
     _credentialRefController.dispose();
     _secretKeyController.dispose();
     _mqttPasswordController.dispose();
+    _logScrollController.dispose();
     super.dispose();
   }
 
@@ -416,18 +583,48 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('VTK GPS Emulator'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        backgroundColor: _surfaceColor,
+        title: const Row(
+          children: [
+            Icon(Icons.gps_fixed, color: Color(0xFF38BDF8)),
+            SizedBox(width: 10),
+            Text(
+              'VENTOURKIDS GPS DEVICE EMULATOR',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: .7),
+            ),
+          ],
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: _panelColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+            const Row(
+              children: [
+                Icon(Icons.settings_input_component, color: Color(0xFF3B82F6)),
+                SizedBox(width: 8),
+                Text(
+                  'BROKER & DEVICE CONFIGURATION',
+                  style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: .5),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             const Text(
               'App đọc GPS điện thoại thật (không fake lộ trình). '
               'Paste credential từ DeviceRegistry issue/reveal.',
-              style: TextStyle(fontSize: 13, color: Colors.black54),
+              style: TextStyle(fontSize: 13, color: _mutedColor),
             ),
             const SizedBox(height: 12),
             Row(
@@ -461,13 +658,42 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _deviceCodeController,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'Device Code',
-                helperText: 'MQTT user/topic: $_mqttUsername',
-                border: const OutlineInputBorder(),
+                helperText: 'Paste the device code from provisioning',
+                border: OutlineInputBorder(),
               ),
               enabled: fieldsEnabled,
-              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _mqttClientIdController,
+              decoration: const InputDecoration(
+                labelText: 'MQTT Client ID',
+                helperText: 'Paste the exact value from provisioning',
+                border: OutlineInputBorder(),
+              ),
+              enabled: fieldsEnabled,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _mqttUsernameController,
+              decoration: const InputDecoration(
+                labelText: 'MQTT Username',
+                helperText: 'Paste the exact value from provisioning',
+                border: OutlineInputBorder(),
+              ),
+              enabled: fieldsEnabled,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _mqttTopicController,
+              decoration: const InputDecoration(
+                labelText: 'MQTT Topic',
+                helperText: 'Paste the exact value from provisioning',
+                border: OutlineInputBorder(),
+              ),
+              enabled: fieldsEnabled,
             ),
             const SizedBox(height: 12),
             TextField(
@@ -559,11 +785,16 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
               title: const Text('Gửi tự động mỗi 5 giây'),
               value: _autoSendEnabled,
               onChanged: _isConnected ? _toggleAutoSend : null,
-              tileColor: Colors.grey.shade100,
+              tileColor: _surfaceColor,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
+            const SizedBox(height: 16),
+                ],
+              ),
+            ),
+            _buildLogPanel(),
           ],
         ),
       ),

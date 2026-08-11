@@ -76,6 +76,19 @@ public class TrackingContractDto {
         private String progressStatus;
         private Instant arrivedAt;
         private Instant completedAt;
+        @Builder.Default
+        private List<CheckpointVehicleArrivalView> vehicleArrivals = List.of();
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CheckpointVehicleArrivalView {
+        private UUID operationVehicleId;
+        private String vehicleLabel;
+        private Instant arrivedAt;
+        private String source;
     }
 
     @Data
