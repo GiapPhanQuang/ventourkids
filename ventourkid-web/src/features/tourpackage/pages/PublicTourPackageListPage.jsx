@@ -20,8 +20,12 @@ const fieldClass =
   'h-11 w-full rounded-full border border-neutral-200 bg-white px-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-900'
 
 const TOUR_PACKAGE_CACHE_PREFIX = 'ventourkid.publicTourPackages'
-const TOUR_PACKAGE_CACHE_VERSION = 2
+const TOUR_PACKAGE_CACHE_VERSION = 4
 const TOUR_PACKAGE_CACHE_TTL_MS = 30 * 60 * 1000
+
+function hasCacheableFilters(filters = {}) {
+  return Object.keys(filters).length === 0
+}
 
 function cacheKeyOf(filters = {}) {
   const normalized = Object.keys(filters)
@@ -76,7 +80,6 @@ function LoadingState() {
   return (
     <div className="flex flex-col items-center justify-center py-24" role="status" aria-live="polite">
       <LoaderCircle className="animate-spin text-neutral-800" size={36} strokeWidth={2} />
-      <p className="mt-4 text-base font-medium text-neutral-900">Đang tải gói tour…</p>
     </div>
   )
 }
@@ -200,6 +203,7 @@ function PackageCard({ tour }) {
 
 function PublicTourPackageListPage() {
   const heroRef = useRef(null)
+  const latestLoadIdRef = useRef(0)
   const reduceMotion = useReducedMotion()
   const { scrollYProgress } = useScroll({
     target: heroRef,
@@ -242,7 +246,10 @@ function PublicTourPackageListPage() {
   }, [keyword, gradeFilter, durationFilter, destinationFilter, tagFilter, maxPriceFilter])
 
   const loadPackages = async ({ filters = activeFilters, isRetry = false } = {}) => {
-    if (!isRetry) {
+    const loadId = latestLoadIdRef.current + 1
+    latestLoadIdRef.current = loadId
+
+    if (!isRetry && hasCacheableFilters(filters)) {
       const cached = readCachedPackages(filters)
       if (cached) {
         setPackages(cached)
@@ -258,13 +265,18 @@ function PublicTourPackageListPage() {
     setError(null)
     try {
       const data = await listPublicTourPackages(filters)
+      if (loadId !== latestLoadIdRef.current) return
       const safeData = Array.isArray(data) ? data : []
       setPackages(safeData)
-      writeCachedPackages(filters, safeData)
+      if (hasCacheableFilters(filters)) {
+        writeCachedPackages(filters, safeData)
+      }
     } catch {
+      if (loadId !== latestLoadIdRef.current) return
       setError('Không tải được danh sách gói tour. Vui lòng thử lại sau.')
       setPackages([])
     } finally {
+      if (loadId !== latestLoadIdRef.current) return
       setLoading(false)
       setRetrying(false)
     }
@@ -307,18 +319,7 @@ function PublicTourPackageListPage() {
     setMaxPriceFilter('')
   }
 
-  const rows = useMemo(() => {
-    const search = keyword.trim().toLowerCase()
-    return packages.filter((p) => {
-      if (search && !p.name?.toLowerCase().includes(search)) return false
-      if (gradeFilter && p.targetGrade !== gradeFilter) return false
-      if (durationFilter && String(p.durationDays) !== durationFilter) return false
-      if (destinationFilter && !(p.destinationNames ?? []).includes(destinationFilter)) return false
-      if (tagFilter && !(p.tagNames ?? []).includes(tagFilter)) return false
-      if (maxPriceFilter && (p.basePrice == null || Number(p.basePrice) > Number(maxPriceFilter))) return false
-      return true
-    })
-  }, [packages, keyword, gradeFilter, durationFilter, destinationFilter, tagFilter, maxPriceFilter])
+  const rows = packages
 
   const featured = rows[0]
   const rest = rows.slice(1)
@@ -360,9 +361,6 @@ function PublicTourPackageListPage() {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="text-sm font-medium tracking-[0.16em] text-neutral-400 uppercase">Tìm gói</p>
-                <p className="mt-1 text-sm text-neutral-500">
-                  {!loading && !error ? `${rows.length} gói phù hợp` : 'Đang tải gói tour...'}
-                </p>
               </div>
               {hasFilters ? (
                 <button
