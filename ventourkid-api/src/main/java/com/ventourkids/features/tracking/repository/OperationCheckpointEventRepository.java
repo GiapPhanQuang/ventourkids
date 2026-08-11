@@ -2,6 +2,8 @@ package com.ventourkids.features.tracking.repository;
 
 import com.ventourkids.features.tracking.entity.OperationCheckpointEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -13,6 +15,21 @@ public interface OperationCheckpointEventRepository extends JpaRepository<Operat
     List<OperationCheckpointEvent> findByJourneyId(UUID journeyId);
     Optional<OperationCheckpointEvent> findByIdempotencyKey(String idempotencyKey);
     boolean existsByIdempotencyKey(String idempotencyKey);
+    @Query(value = """
+            SELECT e.checkpoint_id AS checkpointId,
+                   j.operation_vehicle_id AS operationVehicleId,
+                   COALESCE(NULLIF(v.plate_number, ''), NULLIF(v.external_label, ''), NULLIF(v.vehicle_type, ''), 'Xe') AS vehicleLabel,
+                   e.occurred_at AS arrivedAt,
+                   e.source AS source
+            FROM operation_checkpoint_events e
+            JOIN vehicle_journeys j ON j.id = e.journey_id
+            JOIN operation_vehicles v ON v.id = j.operation_vehicle_id
+            WHERE j.operation_plan_id = :operationPlanId
+              AND e.event_type = 'ARRIVAL'
+            ORDER BY e.checkpoint_id, e.occurred_at ASC
+            """, nativeQuery = true)
+    List<CheckpointVehicleArrivalProjection> findVehicleArrivalsByOperationPlanId(
+            @Param("operationPlanId") UUID operationPlanId);
     Optional<OperationCheckpointEvent> findByJourneyIdAndCheckpointIdAndEventType(
             UUID journeyId, UUID checkpointId, String eventType);
 }

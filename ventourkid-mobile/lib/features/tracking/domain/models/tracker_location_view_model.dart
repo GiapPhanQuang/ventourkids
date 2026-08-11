@@ -252,6 +252,18 @@ class TrackingCheckpointViewModel {
   final DateTime? plannedStart;
 
   factory TrackingCheckpointViewModel.fromJson(Map<String, dynamic> json) {
+    var latitude = (json['latitude'] as num?)?.toDouble();
+    var longitude = (json['longitude'] as num?)?.toDouble();
+    // A legacy checkpoint import stored some school coordinates as lng/lat.
+    // Latitude outside ±90 is invalid, so this correction is unambiguous.
+    if (latitude != null &&
+        longitude != null &&
+        latitude.abs() > 90 &&
+        longitude.abs() <= 90) {
+      final originalLatitude = latitude;
+      latitude = longitude;
+      longitude = originalLatitude;
+    }
     return TrackingCheckpointViewModel(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Checkpoint',
@@ -264,8 +276,8 @@ class TrackingCheckpointViewModel {
           (json['sequenceNo'] as num?)?.toInt() ??
           0,
       address: json['address']?.toString(),
-      latitude: (json['latitude'] as num?)?.toDouble(),
-      longitude: (json['longitude'] as num?)?.toDouble(),
+      latitude: latitude,
+      longitude: longitude,
       locationStatus: json['locationStatus']?.toString(),
       plannedStart: DateTime.tryParse(json['plannedStart']?.toString() ?? ''),
     );

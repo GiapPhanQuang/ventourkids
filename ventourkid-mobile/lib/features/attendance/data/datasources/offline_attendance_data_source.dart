@@ -1000,6 +1000,7 @@ class OfflineAttendanceRepository {
     required AttendanceSessionDraft session,
     required AttendanceStudent student,
     required String finalStatus,
+    String? reason,
   }) {
     final now = DateTime.now().toUtc();
     final mark = OfflineAttendanceMark(
@@ -1010,7 +1011,7 @@ class OfflineAttendanceRepository {
       rosterStudentId: student.rosterStudentId,
       finalStatus: finalStatus,
       recordedAt: now,
-      reason: 'Mobile offline attendance',
+      reason: reason ?? 'Mobile offline attendance',
       studentName: student.fullName,
       tourId: session.tourId,
       checkpointId: session.checkpointId,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, ShieldCheck, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -290,6 +290,10 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
 function PlanItemRow({ item, plan, canEdit, reload }) {
   const itemConfig = resolveItemConfig(item)
   const [open, setOpen] = useState(false)
+  const [savedTimes, setSavedTimes] = useState({
+    plannedStart: item.plannedStart,
+    plannedEnd: item.plannedEnd,
+  })
   const [draft, setDraft] = useState({
     title: item.title || '',
     plannedStart: toLocalInput(item.plannedStart),
@@ -301,12 +305,16 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   const [saving, setSaving] = useState(false)
   const isAttendance = item.itemKind === 'ATTENDANCE'
   const isVehicleInspection = item.itemKind === 'VEHICLE_INSPECTION'
-  const missingTime = !item.plannedStart
+  const missingTime = !savedTimes.plannedStart
   const Icon = isVehicleInspection
     ? ShieldCheck
     : isAttendance
       ? UserCheck
       : Radio
+
+  useEffect(() => {
+    setSavedTimes({ plannedStart: item.plannedStart, plannedEnd: item.plannedEnd })
+  }, [item.plannedStart, item.plannedEnd])
 
   const handleSave = async () => {
     setSaving(true)
@@ -317,14 +325,19 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
         config.audienceVehicleIds =
           draft.audienceScope === 'SELECTED_VEHICLES' ? draft.audienceVehicleIds : []
       }
-      await updateOperationPlanItem(plan.id, item.id, {
+      const updatedItem = await updateOperationPlanItem(plan.id, item.id, {
         title: draft.title || null,
         plannedStart: draft.plannedStart ? new Date(draft.plannedStart).toISOString() : null,
+        plannedEnd: draft.plannedEnd ? new Date(draft.plannedEnd).toISOString() : null,
         operationVehicleId: isAttendance ? null : draft.operationVehicleId || null,
         config,
       })
+      setSavedTimes({
+        plannedStart: updatedItem.plannedStart,
+        plannedEnd: updatedItem.plannedEnd,
+      })
       toast.success('Đã lưu kế hoạch.')
-      reload()
+      await reload?.()
     } catch (error) {
       toast.error(error?.message || 'Lưu không thành công.')
     } finally {
@@ -379,7 +392,7 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
             )}
           </div>
           <p className="mt-0.5 truncate text-sm text-neutral-800">{item.title}</p>
-          <p className="text-xs text-neutral-500">{formatTime(item.plannedStart)} – {formatTime(item.plannedEnd)}</p>
+          <p className="text-xs text-neutral-500">{formatTime(savedTimes.plannedStart)} – {formatTime(savedTimes.plannedEnd)}</p>
           {isVehicleInspection && (
             <p className="mt-1 text-xs leading-relaxed text-amber-800">
               Giáo viên phụ trách kiểm tra theo từng xe: camera, cảnh báo chống bỏ quên, dây đai/ghế,

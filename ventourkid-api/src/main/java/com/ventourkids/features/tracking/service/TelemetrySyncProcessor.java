@@ -41,6 +41,9 @@ public class TelemetrySyncProcessor {
     public void processTelemetry(TelemetryEvent event, GpsDevice device) {
         trackerAssignmentRepository.findByDeviceIdAndActiveTrue(device.getId()).ifPresent(assignment -> {
             try {
+                StudentVehicleLocationProxyService.ProxyDecision proxy =
+                        studentVehicleLocationProxyService.resolve(assignment);
+                boolean useVehicleLocation = proxy.proxy() && proxy.vehicleCoordinates() != null;
                 ObjectNode lastLoc = objectMapper.createObjectNode();
                 lastLoc.put("assignmentId", assignment.getId().toString());
                 lastLoc.put("targetType", assignment.getTargetType());
@@ -53,19 +56,31 @@ public class TelemetrySyncProcessor {
                 }
                 lastLoc.put("deviceId", device.getId().toString());
                 lastLoc.put("deviceCode", device.getDeviceCode());
-                lastLoc.put("latitude", event.getLatitude() != null ? event.getLatitude().doubleValue() : 0.0);
-                lastLoc.put("longitude", event.getLongitude() != null ? event.getLongitude().doubleValue() : 0.0);
+                lastLoc.put("latitude", useVehicleLocation
+                        ? proxy.vehicleCoordinates().latitude().doubleValue()
+                        : event.getLatitude() != null ? event.getLatitude().doubleValue() : 0.0);
+                lastLoc.put("longitude", useVehicleLocation
+                        ? proxy.vehicleCoordinates().longitude().doubleValue()
+                        : event.getLongitude() != null ? event.getLongitude().doubleValue() : 0.0);
 
                 lastLoc.put("headingDegrees", event.getHeadingDegrees() != null ? event.getHeadingDegrees().doubleValue() : 0.0);
                 lastLoc.put("batteryLevel", event.getBatteryLevel() != null ? event.getBatteryLevel() : 100);
-                lastLoc.put("signalStatus", device.getSignalStatus());
+                lastLoc.put("signalStatus", useVehicleLocation
+                        ? proxy.vehicleSignalStatus()
+                        : device.getSignalStatus());
                 lastLoc.put("recordedAt", event.getRecordedAt() != null ? event.getRecordedAt().toString() : Instant.now().toString());
-                lastLoc.put("locationSource", StudentVehicleLocationProxyService.LOCATION_SOURCE_DEVICE);
+                lastLoc.put("locationSource", useVehicleLocation
+                        ? StudentVehicleLocationProxyService.LOCATION_SOURCE_VEHICLE_PROXY
+                        : StudentVehicleLocationProxyService.LOCATION_SOURCE_DEVICE);
+                if (useVehicleLocation && proxy.coLocatedVehicleId() != null) {
+                    lastLoc.put("coLocatedVehicleId", proxy.coLocatedVehicleId().toString());
+                }
 
-                // Persist raw student/device location for separation detection.
+                // A boarded student is operationally located by the assigned vehicle.
                 assignment.setLastLocation(objectMapper.writeValueAsString(lastLoc));
 
-                if (assignment.getOperationPlanId() != null && event.getLatitude() != null && event.getLongitude() != null) {
+                if (!useVehicleLocation && assignment.getOperationPlanId() != null
+                        && event.getLatitude() != null && event.getLongitude() != null) {
                     processGeofence(assignment, device, event);
                     if ("POSITION".equalsIgnoreCase(event.getEventType())
                             || "SOS".equalsIgnoreCase(event.getEventType())) {
@@ -96,9 +111,7 @@ public class TelemetrySyncProcessor {
                 gpsDeviceRepository.save(device);
 
                 ObjectNode ssePayload = lastLoc.deepCopy();
-                StudentVehicleLocationProxyService.ProxyDecision proxy =
-                        studentVehicleLocationProxyService.resolve(assignment);
-                if (proxy.proxy() && proxy.vehicleCoordinates() != null) {
+                if (useVehicleLocation) {
                     ssePayload.put("latitude", proxy.vehicleCoordinates().latitude().doubleValue());
                     ssePayload.put("longitude", proxy.vehicleCoordinates().longitude().doubleValue());
                     ssePayload.put("locationSource", StudentVehicleLocationProxyService.LOCATION_SOURCE_VEHICLE_PROXY);

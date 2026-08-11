@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
@@ -21,23 +22,45 @@ class MissingStudentAlertScreen extends ConsumerStatefulWidget {
 class _MissingStudentAlertScreenState
     extends ConsumerState<MissingStudentAlertScreen> {
   final _lastSeenController = TextEditingController();
-  final _vehicleIdController = TextEditingController();
-  final _studentDeviceIdController = TextEditingController();
   String? _selectedStudentId;
-  String _trackerType = 'VEHICLE_GPS';
   bool _isSubmitting = false;
 
-  final List<Map<String, String>> _students = [
-    {'id': '11111111-1111-1111-1111-111111111101', 'name': 'Nguyễn Văn An'},
-    {'id': '11111111-1111-1111-1111-111111111102', 'name': 'Trần Thị Bình'},
-    {'id': '11111111-1111-1111-1111-111111111103', 'name': 'Lê Minh Châu'},
-  ];
+  List<Map<String, dynamic>> _students = const [];
+  Map<String, dynamic>? _contextPreview;
+  bool _loadingRoster = true;
+  bool _loadingPreview = false;
+  bool _shareLocation = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadRoster());
+  }
+
+  Future<void> _loadRoster() async {
+    if (widget.tourId.isEmpty) return;
+    try {
+      final students = await ref.read(incidentRepositoryProvider).getMissingStudentCandidates(widget.tourId);
+      if (mounted) setState(() { _students = students; _loadingRoster = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loadingRoster = false);
+    }
+  }
+
+  Future<void> _selectStudent(String? value) async {
+    setState(() { _selectedStudentId = value; _contextPreview = null; _loadingPreview = value != null; });
+    if (value == null) return;
+    try {
+      final preview = await ref.read(incidentRepositoryProvider).getMissingStudentContext(widget.tourId, value);
+      if (mounted && _selectedStudentId == value) setState(() => _contextPreview = preview);
+    } catch (_) {} finally {
+      if (mounted && _selectedStudentId == value) setState(() => _loadingPreview = false);
+    }
+  }
 
   @override
   void dispose() {
     _lastSeenController.dispose();
-    _vehicleIdController.dispose();
-    _studentDeviceIdController.dispose();
     super.dispose();
   }
 
@@ -99,13 +122,15 @@ class _MissingStudentAlertScreenState
                     items: _students
                         .map(
                           (s) => DropdownMenuItem(
-                            value: s['id'],
-                            child: Text(s['name']!),
+                            value: s['roster_student_id']?.toString(),
+                            child: Text(s['display_name']?.toString() ?? 'Học sinh'),
                           ),
                         )
                         .toList(),
-                    onChanged: (v) => setState(() => _selectedStudentId = v),
+                    onChanged: _loadingRoster ? null : _selectStudent,
                   ),
+                  if (_loadingRoster)
+                    const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
                   const SizedBox(height: 16),
                   Text(
                     'Nhìn thấy lần cuối ở đâu?',
@@ -124,68 +149,23 @@ class _MissingStudentAlertScreenState
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Nguồn vị trí hỗ trợ',
+                    'Khoanh vùng hệ thống',
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           color: AppTheme.onSurfaceVariant,
                         ),
                   ),
                   const SizedBox(height: 8),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(
-                        value: 'VEHICLE_GPS',
-                        icon: Icon(Icons.directions_bus),
-                        label: Text('GPS xe'),
-                      ),
-                      ButtonSegment(
-                        value: 'STUDENT_GPS',
-                        icon: Icon(Icons.watch),
-                        label: Text('GPS cá nhân'),
-                      ),
-                      ButtonSegment(
-                        value: 'NONE',
-                        icon: Icon(Icons.location_off),
-                        label: Text('Không có'),
-                      ),
-                    ],
-                    selected: {_trackerType},
-                    onSelectionChanged: (values) {
-                      setState(() => _trackerType = values.first);
-                    },
-                    style: ButtonStyle(
-                      foregroundColor: WidgetStateProperty.resolveWith((
-                        states,
-                      ) {
-                        if (states.contains(WidgetState.selected)) {
-                          return Colors.white;
-                        }
-                        return AppTheme.onSurfaceVariant;
-                      }),
-                      backgroundColor: WidgetStateProperty.resolveWith((
-                        states,
-                      ) {
-                        if (states.contains(WidgetState.selected)) {
-                          return AppTheme.accentRed;
-                        }
-                        return AppTheme.neutral100;
-                      }),
-                    ),
-                  ),
+                  if (_loadingPreview) const LinearProgressIndicator()
+                  else if (_contextPreview != null) _ContextPreview(context: _contextPreview!),
                   const SizedBox(height: 10),
-                  if (_trackerType == 'VEHICLE_GPS')
-                    TextFormField(
-                      controller: _vehicleIdController,
-                      decoration: const InputDecoration(
-                        hintText: 'ID xe / thiết bị GPS xe nếu có',
-                      ),
-                    ),
-                  if (_trackerType == 'STUDENT_GPS')
-                    TextFormField(
-                      controller: _studentDeviceIdController,
-                      decoration: const InputDecoration(
-                        hintText: 'ID thiết bị GPS cá nhân nếu có',
-                      ),
-                    ),
+                  const Text('Hệ thống sẽ tự lấy xe, checkpoint và GPS khả dụng. GPS xe chỉ dùng để khoanh vùng, không phải vị trí của học sinh.'),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _shareLocation,
+                    onChanged: (value) => setState(() => _shareLocation = value),
+                    title: const Text('Chia sẻ vị trí hiện tại'),
+                    subtitle: const Text('Chỉ lấy một lần khi gửi báo cáo.'),
+                  ),
                 ],
               ),
             ),
@@ -227,8 +207,18 @@ class _MissingStudentAlertScreenState
 
     setState(() => _isSubmitting = true);
 
-    final vehicleId = _vehicleIdController.text.trim();
-    final studentDeviceId = _studentDeviceIdController.text.trim();
+    Position? position;
+    if (_shareLocation) {
+      final permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.whileInUse ||
+          permission == LocationPermission.always) {
+        try {
+          position = await Geolocator.getCurrentPosition();
+        } catch (_) {
+          // Location sharing is optional; reporting must still succeed.
+        }
+      }
+    }
 
     final success = await ref
         .read(incidentViewModelProvider.notifier)
@@ -238,9 +228,8 @@ class _MissingStudentAlertScreenState
           lastSeenDescription: _lastSeenController.text.trim().isEmpty
               ? null
               : _lastSeenController.text.trim(),
-          trackerType: _trackerType,
-          vehicleId: vehicleId.isEmpty ? null : vehicleId,
-          studentDeviceId: studentDeviceId.isEmpty ? null : studentDeviceId,
+          reporterLatitude: position?.latitude,
+          reporterLongitude: position?.longitude,
         );
 
     if (!mounted) return;
@@ -289,5 +278,23 @@ class _MissingStudentAlertScreenState
         ],
       ),
     );
+  }
+}
+
+class _ContextPreview extends StatelessWidget {
+  const _ContextPreview({required this.context});
+  final Map<String, dynamic> context;
+
+  @override
+  Widget build(BuildContext context) {
+    final attendance = this.context['lastAttendance'] as Map?;
+    final vehicle = this.context['vehicleAssignment'] as Map?;
+    final vehicleLocation = this.context['vehicleLocation'] as Map?;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Xe/nhóm: ${vehicle?['label'] ?? 'Chưa phân xe'}'),
+      Text('Điểm danh cuối: ${attendance?['checkpointName'] ?? 'Chưa có dữ liệu'}'),
+      Text('GPS xe: ${vehicleLocation?['status'] == 'FOUND' ? 'Có dữ liệu' : 'Không có dữ liệu'}'),
+      const Text('Vị trí xe không phải vị trí học sinh.', style: TextStyle(fontWeight: FontWeight.w600)),
+    ]);
   }
 }

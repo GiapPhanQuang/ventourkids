@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Flag, Lock, Play, Radio, RefreshCw, XCircle } from 'lucide-react'
+import { CheckCircle2, Lock, Play, Radio, RefreshCw, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
@@ -11,17 +11,15 @@ import {
   lockOperationPlan,
   startOperationPlan,
 } from '../api/operationPlanApi'
-import { completeTourClosing } from '../api/tourClosingApi'
 import { READY_GATE_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 
-function ReadyCheckTab({ plan, booking, reload, canEdit, canOperate = false, onNavigateTab }) {
+function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTab }) {
   const [check, setCheck] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [locking, setLocking] = useState(false)
   const [starting, setStarting] = useState(false)
-  const [completing, setCompleting] = useState(false)
 
   const needsPhoneProxy =
     booking?.channel === 'OFFLINE' || booking?.representativeHasAccount === false
@@ -69,25 +67,6 @@ function ReadyCheckTab({ plan, booking, reload, canEdit, canOperate = false, onN
     }
   }
 
-  const handleComplete = async () => {
-    if (!window.confirm('Hoàn tất qua closing checklist? Cần 4 hard gates OK.')) return
-    setCompleting(true)
-    try {
-      await completeTourClosing(plan.id, { reason: 'Hoàn tất từ tab Sẵn sàng' })
-      toast.success('Đã hoàn tất chuyến (COMPLETED).')
-      reload()
-    } catch (error) {
-      const failed = error?.details?.details?.failedGates
-      toast.error(
-        failed?.length
-          ? `${error.message}: ${failed.join(', ')} — mở tab Báo cáo sau tour`
-          : error?.message || 'Không hoàn tất được chuyến.',
-      )
-    } finally {
-      setCompleting(false)
-    }
-  }
-
   if (loading || !check) {
     return <OpPlanTableSkeleton rows={8} />
   }
@@ -98,6 +77,7 @@ function ReadyCheckTab({ plan, booking, reload, canEdit, canOperate = false, onN
   const rosterGate = check.gates.find((g) => g.code === 'G11-roster')
 
   return (
+    <>
     <div className="space-y-4">
       {needsPhoneProxy && rosterGate && !rosterGate.passed ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
@@ -224,13 +204,6 @@ function ReadyCheckTab({ plan, booking, reload, canEdit, canOperate = false, onN
       )}
       {canOperate && plan.status === 'IN_PROGRESS' && (
         <div className="flex flex-wrap gap-2">
-          <Button
-            icon={completing ? <InlineSpinner size={14} className="border-t-white" /> : <Flag size={14} />}
-            onClick={handleComplete}
-            disabled={completing}
-          >
-            {completing ? 'Đang hoàn tất…' : 'Hoàn tất chuyến'}
-          </Button>
           <Link
             to={`/tracking?operationPlanId=${plan.id}`}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50"
@@ -245,6 +218,7 @@ function ReadyCheckTab({ plan, booking, reload, canEdit, canOperate = false, onN
         </p>
       )}
     </div>
+    </>
   )
 }
 

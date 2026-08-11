@@ -159,6 +159,9 @@ function CheckpointList({ checkpoints }) {
     <Stack spacing={0} divider={<Divider flexItem />}>
       {checkpoints.map((checkpoint, index) => {
         const status = checkpointStatusLabel(checkpoint)
+        const vehicleArrivals = Array.isArray(checkpoint.vehicleArrivals)
+          ? checkpoint.vehicleArrivals
+          : []
         return (
         <Stack key={checkpoint.id} direction="row" spacing={1.25} sx={{ py: 1 }}>
           <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: checkpoint.progressStatus === 'COMPLETED' ? 'success.main' : checkpoint.progressStatus === 'ARRIVED' ? 'warning.main' : index === 0 ? 'success.main' : 'grey.200', color: (checkpoint.progressStatus === 'COMPLETED' || checkpoint.progressStatus === 'ARRIVED' || index === 0) ? 'common.white' : 'text.primary', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800, flex: '0 0 auto' }}>
@@ -176,6 +179,24 @@ function CheckpointList({ checkpoints }) {
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
                 GPS đến: {new Date(checkpoint.arrivedAt).toLocaleString('vi-VN')}
               </Typography>
+            )}
+            {vehicleArrivals.length > 0 && (
+              <Box sx={{ mt: 0.75 }}>
+                <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: 'success.dark' }}>
+                  Xe đã đến ({vehicleArrivals.length})
+                </Typography>
+                <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
+                  {vehicleArrivals.map((arrival) => (
+                    <Chip
+                      key={`${arrival.operationVehicleId}-${arrival.arrivedAt}`}
+                      size="small"
+                      color="success"
+                      variant="outlined"
+                      label={`${arrival.vehicleLabel || 'Xe'} · ${formatTime(arrival.arrivedAt)}`}
+                    />
+                  ))}
+                </Stack>
+              </Box>
             )}
           </Box>
         </Stack>

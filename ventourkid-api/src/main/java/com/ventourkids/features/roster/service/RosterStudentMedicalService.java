@@ -250,6 +250,7 @@ public class RosterStudentMedicalService {
         if (medical == null) {
             return new RosterStudentMedicalResponse(
                     student.getId(),
+                    student.getFullName(),
                     student.getFullNameMasked(),
                     student.getClassName(),
                     vehicleId,
@@ -266,6 +267,7 @@ public class RosterStudentMedicalService {
         }
         return new RosterStudentMedicalResponse(
                 student.getId(),
+                student.getFullName(),
                 student.getFullNameMasked(),
                 student.getClassName(),
                 vehicleId,

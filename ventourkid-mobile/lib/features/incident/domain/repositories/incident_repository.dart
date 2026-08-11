@@ -54,6 +54,10 @@ abstract class IncidentRepository {
     bool offlineCreated = false,
   });
 
+  Future<List<Map<String, dynamic>>> getMissingStudentCandidates(String tourId);
+  Future<Map<String, dynamic>> getMissingStudentContext(String tourId, String rosterStudentId);
+  Future<Map<String, dynamic>> getMissingStudentSnapshot(String incidentId);
+
   /// Get detailed incident by ID.
   Future<IncidentReport> getIncidentById(String incidentId);
 

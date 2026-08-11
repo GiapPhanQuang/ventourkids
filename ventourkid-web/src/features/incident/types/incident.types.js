@@ -48,6 +48,7 @@
  * @property {string|null} resolutionNote
  * @property {boolean} offlineCreated
  * @property {IncidentEvidence[]} evidences
+ * @property {Object|null} operationalContextSnapshot
  * @property {string} createdAt
  * @property {string} updatedAt
  */

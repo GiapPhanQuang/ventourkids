@@ -6,6 +6,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.dto.ConsentPackageRequest;
+import com.ventourkids.features.authorization.dto.FaceEnrollmentReminderSchedule;
 import com.ventourkids.features.authorization.dto.PublicConsentSubmitRequest;
 import com.ventourkids.features.authorization.entity.AuthorizationScope;
 import com.ventourkids.features.authorization.event.ConsentDeliveryRequestedEvent;
@@ -82,11 +83,13 @@ public class ParentConsentInvitationService {
         OperationPlan plan = requirePlan(planId);
         if (plan.getRosterLockedAt() == null) throw new AppException("CONSENT_ROSTER_NOT_LOCKED", "Roster must be locked before sending consent", HttpStatus.CONFLICT);
         validateOptInScopes(request.scopeDescriptions().keySet());
-        List<Integer> faceEnrollmentReminderDays = consentDeadlinePolicy
-                .resolveReminderDays(request.faceEnrollmentReminderDays());
+        List<FaceEnrollmentReminderSchedule> faceEnrollmentReminders = consentDeadlinePolicy
+                .resolveReminderSchedule(request.faceEnrollmentReminders(), request.faceEnrollmentReminderDays());
+        List<Integer> faceEnrollmentReminderDays = faceEnrollmentReminders.stream()
+                .map(FaceEnrollmentReminderSchedule::daysBefore).toList();
         Instant deadlineAt = request.deadlineAt() != null
                 ? request.deadlineAt()
-                : consentDeadlinePolicy.defaultDeadline(plan.getPlannedDate(), faceEnrollmentReminderDays);
+                : consentDeadlinePolicy.defaultDeadline(plan.getPlannedDate(), faceEnrollmentReminders, true);
         consentDeadlinePolicy.validateDeadline(plan.getPlannedDate(), deadlineAt, faceEnrollmentReminderDays);
         String mandatoryTerms = StringUtils.hasText(request.mandatoryTourTerms())
                 ? request.mandatoryTourTerms().trim()
@@ -99,6 +102,7 @@ public class ParentConsentInvitationService {
         consentPackage.put("scopeDescriptions", request.scopeDescriptions());
         consentPackage.put("mandatoryTourTerms", mandatoryTerms);
         consentPackage.put("faceEnrollmentReminderDays", faceEnrollmentReminderDays);
+        consentPackage.put("faceEnrollmentReminders", faceEnrollmentReminders);
         consentPackage.put("createdAt", Instant.now().toString());
         plan.setParentConsentPackage(consentPackage);
         planRepository.save(plan);

@@ -135,6 +135,18 @@ class IncidentRepositoryImpl implements IncidentRepository {
   }
 
   @override
+  Future<List<Map<String, dynamic>>> getMissingStudentCandidates(String tourId) =>
+      _remoteDataSource.getMissingStudentCandidates(tourId);
+
+  @override
+  Future<Map<String, dynamic>> getMissingStudentContext(String tourId, String rosterStudentId) =>
+      _remoteDataSource.getMissingStudentContext(tourId, rosterStudentId);
+
+  @override
+  Future<Map<String, dynamic>> getMissingStudentSnapshot(String incidentId) =>
+      _remoteDataSource.getMissingStudentSnapshot(incidentId);
+
+  @override
   Future<IncidentReport> getIncidentById(String incidentId) async {
     try {
       final model = await _remoteDataSource.getIncidentById(incidentId);

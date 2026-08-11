@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -152,6 +153,13 @@ public class FaceEnrollmentStatusQuery {
     public List<FaceEnrollmentReminderCandidate> findPlansDueForFaceReminder(
             LocalDate today,
             Collection<Integer> dayOffsets) {
+        return findPlansDueForFaceReminder(today, LocalTime.of(8, 0), dayOffsets);
+    }
+
+    public List<FaceEnrollmentReminderCandidate> findPlansDueForFaceReminder(
+            LocalDate today,
+            LocalTime reminderTime,
+            Collection<Integer> dayOffsets) {
         if (today == null || dayOffsets == null || dayOffsets.isEmpty()) {
             return List.of();
         }
@@ -166,6 +174,7 @@ public class FaceEnrollmentStatusQuery {
         List<LocalDate> fallbackTargetDates = offsets.stream().map(today::plusDays).toList();
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("today", today)
+                .addValue("reminderTime", reminderTime == null ? "08:00" : reminderTime.toString().substring(0, 5))
                 .addValue("fallbackTargetDates", fallbackTargetDates);
 
         List<FaceEnrollmentReminderCandidate> rows = namedParameterJdbcTemplate.query("""
@@ -199,17 +208,24 @@ public class FaceEnrollmentStatusQuery {
                 WHERE op.status NOT IN ('COMPLETED', 'CANCELLED')
                   AND (
                       (
-                          jsonb_typeof(op.parent_consent_package -> 'faceEnrollmentReminderDays') = 'array'
+                          jsonb_typeof(op.parent_consent_package -> 'faceEnrollmentReminders') = 'array'
                           AND EXISTS (
-                              SELECT 1
-                              FROM jsonb_array_elements_text(op.parent_consent_package -> 'faceEnrollmentReminderDays') AS reminder(day)
-                              WHERE reminder.day ~ '^[0-9]+$'
-                                AND reminder.day::integer = (COALESCE(op.planned_date, b.desired_tour_date) - CAST(:today AS date))
+                              SELECT 1 FROM jsonb_array_elements(op.parent_consent_package -> 'faceEnrollmentReminders') AS reminder(item)
+                              WHERE reminder.item ->> 'daysBefore' ~ '^[0-9]+$'
+                                AND (reminder.item ->> 'daysBefore')::integer = (COALESCE(op.planned_date, b.desired_tour_date) - CAST(:today AS date))
+                                AND COALESCE(reminder.item ->> 'time', '08:00') = :reminderTime
                           )
                       )
                       OR (
-                          NOT COALESCE(jsonb_exists(op.parent_consent_package, 'faceEnrollmentReminderDays'), false)
-                          AND COALESCE(op.planned_date, b.desired_tour_date) IN (:fallbackTargetDates)
+                          NOT COALESCE(jsonb_exists(op.parent_consent_package, 'faceEnrollmentReminders'), false)
+                          AND :reminderTime = '08:00'
+                          AND (
+                              (jsonb_typeof(op.parent_consent_package -> 'faceEnrollmentReminderDays') = 'array'
+                               AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(op.parent_consent_package -> 'faceEnrollmentReminderDays') AS reminder(day)
+                                           WHERE reminder.day ~ '^[0-9]+$' AND reminder.day::integer = (COALESCE(op.planned_date, b.desired_tour_date) - CAST(:today AS date))))
+                              OR (NOT COALESCE(jsonb_exists(op.parent_consent_package, 'faceEnrollmentReminderDays'), false)
+                                  AND COALESCE(op.planned_date, b.desired_tour_date) IN (:fallbackTargetDates))
+                          )
                       )
                   )
                 """,

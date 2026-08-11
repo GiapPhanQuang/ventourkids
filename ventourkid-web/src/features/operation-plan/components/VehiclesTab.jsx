@@ -39,6 +39,18 @@ const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
 }
 
+function normalizeDriverPhone(value) {
+  let normalized = String(value || '').trim().replace(/[\s().-]/g, '')
+  if (normalized.startsWith('00')) normalized = `+${normalized.slice(2)}`
+  if (/^0\d{8,10}$/.test(normalized)) normalized = `+84${normalized.slice(1)}`
+  if (/^84\d{8,10}$/.test(normalized)) normalized = `+${normalized}`
+  return normalized
+}
+
+function isValidDriverPhone(value) {
+  return /^\+[1-9]\d{7,14}$/.test(normalizeDriverPhone(value))
+}
+
 const ACCOMPANYING_ROLE_LABELS = {
   TEACHER: 'Giáo viên',
   HOMEROOM_TEACHER: 'Giáo viên chủ nhiệm',
@@ -287,13 +299,17 @@ function VehicleDetail({
     draft.driverPhone !== (vehicle.driverPhone || '')
 
   const handleSave = async () => {
+    if (draft.driverPhone.trim() && !isValidDriverPhone(draft.driverPhone)) {
+      toast.error('SĐT tài xế không hợp lệ. Nhập ví dụ: 0912345678 hoặc +84912345678.')
+      return
+    }
     setSaving(true)
     try {
       await updateOperationVehicle(plan.id, vehicle.id, {
         seatCapacity: draft.seatCapacity === '' ? null : Number(draft.seatCapacity),
         plateNumber: draft.plateNumber || null,
         driverName: draft.driverName || null,
-        driverPhone: draft.driverPhone || null,
+        driverPhone: draft.driverPhone ? normalizeDriverPhone(draft.driverPhone) : null,
       })
       toast.success('Đã lưu thông tin xe.')
       reload()
@@ -520,9 +536,11 @@ function VehicleDetail({
           <label className="text-xs text-neutral-500">
             SĐT tài xế
             <input
+              type="tel"
               value={draft.driverPhone}
               disabled={!canEdit}
               onChange={(e) => setDraft((d) => ({ ...d, driverPhone: e.target.value }))}
+              placeholder="0912345678"
               className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
             />
           </label>
