@@ -23,12 +23,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class TourPackageSearchService {
     private final ElasticsearchClient client;
     private final JdbcTemplate jdbcTemplate;
     private final String tourPackagesIndex;
+    private final AtomicBoolean tourPackagesIndexWarm = new AtomicBoolean(false);
 
     public TourPackageSearchService(
             ObjectProvider<ElasticsearchClient> clientProvider,
@@ -52,6 +54,7 @@ public class TourPackageSearchService {
             return null;
         }
         try {
+            ensureTourPackagesIndexWarm();
             SearchResponse<Map> response = client.search(s -> s
                             .index(tourPackagesIndex)
                             .size(Math.max(1, Math.min(500, size)))
@@ -106,6 +109,26 @@ public class TourPackageSearchService {
         } catch (IOException | RuntimeException exception) {
             return null;
         }
+    }
+
+    private void ensureTourPackagesIndexWarm() throws IOException {
+        if (tourPackagesIndexWarm.get()) {
+            return;
+        }
+        long indexedCount = client.count(count -> count.index(tourPackagesIndex)).count();
+        if (indexedCount == 0 && countPublishedTourPackagesInDatabase() > 0) {
+            reindexPublishedTourPackages();
+        }
+        tourPackagesIndexWarm.set(true);
+    }
+
+    private long countPublishedTourPackagesInDatabase() {
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM tour_packages
+                WHERE status = 'PUBLISHED'
+                """, Long.class);
+        return count == null ? 0L : count;
     }
 
     public TourPackageSearchReindexResponse reindexPublishedTourPackages() {
