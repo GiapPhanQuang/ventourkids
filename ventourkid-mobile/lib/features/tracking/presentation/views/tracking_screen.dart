@@ -683,29 +683,16 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                   ],
                   const Divider(height: 28),
                   Text(
-                    'Checkpoint',
+                    'Lịch trình',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  ..._snapshot.checkpoints.map(
-                    (checkpoint) => ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        checkpoint.checkpointType == 'SCHOOL' ||
-                                checkpoint.sequenceNo == 0
-                            ? Iconsax.building
-                            : Iconsax.location,
-                        color: AppTheme.primary,
-                      ),
-                      title: Text(checkpoint.name),
-                      subtitle: Text(
-                        checkpoint.checkpointType == 'SCHOOL'
-                            ? 'Điểm xuất phát từ trường'
-                            : checkpoint.address ?? checkpoint.checkpointType,
-                      ),
-                    ),
+                  const SizedBox(height: 8),
+                  _CheckpointTimeline(
+                    checkpoints: _snapshot.checkpoints
+                        .toList()
+                        ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo)),
                   ),
                   const Divider(height: 28),
                   Text(
@@ -899,3 +886,166 @@ class _EtaCard extends StatelessWidget {
     );
   }
 }
+
+class _CheckpointTimeline extends StatelessWidget {
+  const _CheckpointTimeline({required this.checkpoints});
+
+  final List<TrackingCheckpointViewModel> checkpoints;
+
+  static const _completedColor = Color(0xFF2E7D32);
+  static const _arrivedColor = Color(0xFFED6C02);
+  static const _pendingColor = Color(0xFFB0BEC5);
+  static const _lineColor = Color(0xFFCFD8DC);
+
+  Color _nodeColor(TrackingCheckpointViewModel cp) {
+    final status = cp.locationStatus?.toUpperCase() ?? '';
+    if (status == 'COMPLETED') return _completedColor;
+    if (status == 'ARRIVED' || status == 'CURRENT') return _arrivedColor;
+    return _pendingColor;
+  }
+
+  String _typeLabel(TrackingCheckpointViewModel cp) {
+    switch (cp.checkpointType.toUpperCase()) {
+      case 'PICKUP':
+        return 'Xuất phát';
+      case 'DROPOFF':
+        return 'Kết thúc';
+      case 'SCHOOL':
+        return 'Trường';
+      default:
+        return cp.address?.isNotEmpty == true ? cp.address! : 'Điểm đến';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (checkpoints.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text('Chưa có lịch trình.'),
+      );
+    }
+    return Column(
+      children: List.generate(checkpoints.length, (index) {
+        final cp = checkpoints[index];
+        final isLast = index == checkpoints.length - 1;
+        final color = _nodeColor(cp);
+        final isCompleted =
+            (cp.locationStatus?.toUpperCase() ?? '') == 'COMPLETED';
+        final isActive = (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED' ||
+            (cp.locationStatus?.toUpperCase() ?? '') == 'CURRENT';
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Left: line + node
+              SizedBox(
+                width: 40,
+                child: Column(
+                  children: [
+                    // line above
+                    if (index == 0)
+                      const SizedBox(height: 16)
+                    else
+                      Expanded(
+                        child: Container(
+                          width: 2,
+                          color: _lineColor,
+                        ),
+                      ),
+                    // node circle
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: color,
+                        boxShadow: isActive
+                            ? [
+                                BoxShadow(
+                                  color: _arrivedColor.withOpacity(0.4),
+                                  blurRadius: 6,
+                                  spreadRadius: 2,
+                                )
+                              ]
+                            : null,
+                      ),
+                      child: Icon(
+                        isCompleted
+                            ? Icons.check
+                            : isActive
+                                ? Icons.location_on
+                                : Icons.radio_button_unchecked,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                    ),
+                    // line below
+                    if (!isLast)
+                      Expanded(
+                        child: Container(
+                          width: 2,
+                          color: _lineColor,
+                        ),
+                      )
+                    else
+                      const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Right: content
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        cp.name,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: isCompleted
+                              ? _completedColor
+                              : isActive
+                                  ? _arrivedColor
+                                  : null,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _typeLabel(cp),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isCompleted
+                              ? _completedColor.withOpacity(0.8)
+                              : Colors.grey,
+                        ),
+                      ),
+                      if (cp.plannedStart != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          () {
+                            final local = cp.plannedStart!.toLocal();
+                            return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+                          }(),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+}
+

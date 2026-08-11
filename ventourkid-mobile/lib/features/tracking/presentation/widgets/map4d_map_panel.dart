@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:map4d_map/map4d_map.dart';
+import 'marker_generator.dart';
 
 import '../../domain/models/tracker_location_view_model.dart';
 import '../../../../shared/theme/app_theme.dart';
@@ -29,6 +30,14 @@ class Map4dMapPanel extends StatefulWidget {
 class _Map4dMapPanelState extends State<Map4dMapPanel> {
   MFMapViewController? _controller;
   TrackerLocationViewModel? _selectedLocation;
+  final Map<String, MFBitmap> _markerBitmaps = {};
+  bool _bitmapsGenerating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _generateBitmaps();
+  }
 
   List<MFLatLng> get _coordinates => [
         ...widget.locations
@@ -58,31 +67,152 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
     return parts.join(' · ');
   }
 
+  Future<void> _generateBitmaps() async {
+    if (_bitmapsGenerating) return;
+    _bitmapsGenerating = true;
+    bool changed = false;
+
+    final orderedCheckpoints = [...widget.checkpoints]
+      ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
+
+    final Map<String, List<TrackingCheckpointViewModel>> groupedCheckpoints = {};
+    for (final checkpoint in orderedCheckpoints) {
+      if (checkpoint.latitude == null || checkpoint.longitude == null) continue;
+      final key = '${checkpoint.latitude!.toStringAsFixed(6)},${checkpoint.longitude!.toStringAsFixed(6)}';
+      groupedCheckpoints.putIfAbsent(key, () => []).add(checkpoint);
+    }
+
+    int destinationNumber = 0;
+    for (final group in groupedCheckpoints.values) {
+      final lastCheckpoint = group.last;
+      
+      String label = group.map((c) => c.name).where((n) => n.isNotEmpty).join(' · ');
+      if (label.isEmpty) label = 'Đ${++destinationNumber}';
+      
+      Color color = Colors.red;
+
+      final types = group.map((c) => c.checkpointType.toUpperCase()).toSet();
+      if (types.contains('PICKUP')) {
+        color = const Color(0xFF2E7D32);
+      } else if (types.contains('DROPOFF')) {
+        color = const Color(0xFF64748B);
+      } else {
+        final status = lastCheckpoint.locationStatus?.toUpperCase() ?? '';
+        if (status == 'COMPLETED') color = const Color(0xFF2E7D32);
+        else if (status == 'ARRIVED') color = const Color(0xFFED6C02);
+        else if (status == 'CURRENT') color = const Color(0xFF0288D1);
+        else color = Colors.red;
+      }
+
+      final cacheKey = 'checkpoint_${lastCheckpoint.id}_$label\_${color.value}';
+      if (!_markerBitmaps.containsKey(cacheKey)) {
+        _markerBitmaps[cacheKey] = await createCustomMarkerBitmap(
+          label,
+          Icons.location_on,
+          color,
+          size: 110.0,
+        );
+        changed = true;
+      }
+    }
+
+    for (var index = 0; index < widget.locations.length; index++) {
+      final location = widget.locations[index];
+      if (!location.hasCoordinates) continue;
+
+      final isStudent = location.isStudent;
+      final labelText = isStudent ? 'H' : 'X${index + 1}';
+      final selected = location.assignmentId == widget.selectedAssignmentId;
+
+      Color color = const Color(0xFF1976D2);
+      if (location.signalStatus.contains('Mất tín hiệu')) color = Colors.grey;
+      else if (location.signalStatus.contains('Cảnh báo')) color = Colors.red;
+
+      final cacheKey = 'loc_${location.assignmentId}_${labelText}_${color.value}_$selected';
+      if (!_markerBitmaps.containsKey(cacheKey)) {
+        _markerBitmaps[cacheKey] = await createCustomMarkerBitmap(
+          labelText,
+          isStudent ? Icons.person : Icons.directions_bus,
+          color,
+          size: selected ? 120.0 : 96.0,
+        );
+        changed = true;
+      }
+    }
+
+    _bitmapsGenerating = false;
+    if (changed && mounted) {
+      setState(() {});
+    }
+  }
+
   Set<MFMarker> get _markers {
     final markers = <MFMarker>{};
     final orderedCheckpoints = [...widget.checkpoints]
       ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
-    for (var index = 0; index < orderedCheckpoints.length; index++) {
-      final checkpoint = orderedCheckpoints[index];
+      
+    final Map<String, List<TrackingCheckpointViewModel>> groupedCheckpoints = {};
+    for (final checkpoint in orderedCheckpoints) {
       if (checkpoint.latitude == null || checkpoint.longitude == null) continue;
+      final key = '${checkpoint.latitude!.toStringAsFixed(6)},${checkpoint.longitude!.toStringAsFixed(6)}';
+      groupedCheckpoints.putIfAbsent(key, () => []).add(checkpoint);
+    }
+      
+    int destinationNumber = 0;
+    int groupIndex = 0;
+    for (final group in groupedCheckpoints.values) {
+      final lastCheckpoint = group.last;
+      
+      String label = group.map((c) => c.name).where((n) => n.isNotEmpty).join(' · ');
+      if (label.isEmpty) label = 'Đ${++destinationNumber}';
+      
+      Color color = Colors.red;
+      final types = group.map((c) => c.checkpointType.toUpperCase()).toSet();
+      if (types.contains('PICKUP')) { color = const Color(0xFF2E7D32); }
+      else if (types.contains('DROPOFF')) { color = const Color(0xFF64748B); }
+      else {
+        final status = lastCheckpoint.locationStatus?.toUpperCase() ?? '';
+        if (status == 'COMPLETED') color = const Color(0xFF2E7D32);
+        else if (status == 'ARRIVED') color = const Color(0xFFED6C02);
+        else if (status == 'CURRENT') color = const Color(0xFF0288D1);
+        else color = Colors.red;
+      }
+      
+      final cacheKey = 'checkpoint_${lastCheckpoint.id}_$label\_${color.value}';
+
       markers.add(MFMarker(
-        markerId: MFMarkerId('checkpoint-${checkpoint.id}'),
-        position: MFLatLng(checkpoint.latitude!, checkpoint.longitude!),
-        zIndex: 10 + index.toDouble(),
+        markerId: MFMarkerId('checkpoint-${lastCheckpoint.id}'),
+        position: MFLatLng(lastCheckpoint.latitude!, lastCheckpoint.longitude!),
+        zIndex: 10 + groupIndex.toDouble(),
+        icon: _markerBitmaps[cacheKey] ?? MFBitmap.defaultIcon,
         infoWindow: MFInfoWindow(
-          title: index == 0 ? 'Trường xuất phát' : checkpoint.name,
-          snippet: checkpoint.address ?? checkpoint.checkpointType,
+          title: groupIndex == 0 && types.contains('PICKUP') ? 'Trường xuất phát' : label,
+          snippet: group.map((c) => c.address ?? c.checkpointType).where((s) => s.isNotEmpty).join(' · '),
         ),
       ));
+      groupIndex++;
     }
+    
     for (var index = 0; index < widget.locations.length; index++) {
       final location = widget.locations[index];
       if (!location.hasCoordinates) continue;
+      
+      final isStudent = location.isStudent;
+      final labelText = isStudent ? 'H' : 'X${index + 1}';
+      final selected = location.assignmentId == widget.selectedAssignmentId;
+
+      Color color = const Color(0xFF1976D2);
+      if (location.signalStatus.contains('Mất tín hiệu')) color = Colors.grey;
+      else if (location.signalStatus.contains('Cảnh báo')) color = Colors.red;
+
+      final cacheKey = 'loc_${location.assignmentId}_${labelText}_${color.value}_$selected';
+
       markers.add(MFMarker(
         markerId: MFMarkerId('tracker-${location.assignmentId}'),
         position: MFLatLng(location.latitude!, location.longitude!),
-        zIndex: 100 + index.toDouble(),
+        zIndex: (selected ? 200 : 100) + index.toDouble(),
         consumeTapEvents: true,
+        icon: _markerBitmaps[cacheKey] ?? MFBitmap.defaultIcon,
         infoWindow: MFInfoWindow(
           title: _markerTitle(location),
           snippet: _markerSnippet(location),
@@ -99,6 +229,11 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
   @override
   void didUpdateWidget(covariant Map4dMapPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.locations != widget.locations ||
+        oldWidget.checkpoints != widget.checkpoints ||
+        oldWidget.selectedAssignmentId != widget.selectedAssignmentId) {
+      _generateBitmaps();
+    }
     if (oldWidget.locations != widget.locations ||
         oldWidget.checkpoints != widget.checkpoints) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _fitAll());
