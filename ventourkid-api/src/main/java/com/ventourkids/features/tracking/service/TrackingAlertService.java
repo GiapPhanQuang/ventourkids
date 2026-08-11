@@ -72,8 +72,8 @@ public class TrackingAlertService {
                         .severity("CRITICAL")
                         .status("OPEN")
                         .dedupeKey(dedupeKey)
-                        .title("SOS Signal Triggered")
-                        .message(message != null ? message : "Manual SOS from field staff")
+                        .title("Tín hiệu SOS khẩn cấp")
+                        .message(message != null ? message : "Nhân viên hiện trường đã gửi SOS thủ công.")
                         .firstOccurredAt(Instant.now())
                         .lastOccurredAt(Instant.now())
                         .build());

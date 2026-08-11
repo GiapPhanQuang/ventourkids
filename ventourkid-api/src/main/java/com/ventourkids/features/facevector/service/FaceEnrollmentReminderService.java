@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -77,8 +79,15 @@ public class FaceEnrollmentReminderService {
     }
 
     public int runReminders(LocalDate today) {
-        List<FaceEnrollmentReminderCandidate> candidates =
-                faceEnrollmentStatusQuery.findPlansDueForFaceReminder(today, reminderDays);
+        return sendReminders(faceEnrollmentStatusQuery.findPlansDueForFaceReminder(today, reminderDays));
+    }
+
+    public int runReminders(ZonedDateTime now) {
+        return sendReminders(faceEnrollmentStatusQuery.findPlansDueForFaceReminder(
+                now.toLocalDate(), now.toLocalTime().withSecond(0).withNano(0), reminderDays));
+    }
+
+    private int sendReminders(List<FaceEnrollmentReminderCandidate> candidates) {
         int sent = 0;
         for (FaceEnrollmentReminderCandidate candidate : candidates) {
             if (sendIfNeeded(candidate)) {

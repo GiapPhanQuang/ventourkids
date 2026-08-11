@@ -38,17 +38,20 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
   @override
   void initState() {
     super.initState();
-    final rosterId = widget.initialRosterStudentId?.trim();
-    final tourId = widget.initialTourId?.trim();
-    if ((rosterId != null && rosterId.isNotEmpty) ||
-        (tourId != null && tourId.isNotEmpty)) {
-      Future.microtask(() {
+    Future.microtask(() async {
+      if (!mounted) return;
+      await ref.read(notificationRealtimeProvider.notifier).start();
+      final rosterId = widget.initialRosterStudentId?.trim();
+      final tourId = widget.initialTourId?.trim();
+      if ((rosterId != null && rosterId.isNotEmpty) ||
+          (tourId != null && tourId.isNotEmpty)) {
         if (!mounted) return;
-        ref
-            .read(parentDashboardViewModelProvider.notifier)
-            .load(selectedRosterStudentId: rosterId, selectedTourId: tourId);
-      });
-    }
+        await ref.read(parentDashboardViewModelProvider.notifier).load(
+              selectedRosterStudentId: rosterId,
+              selectedTourId: tourId,
+            );
+      }
+    });
   }
 
   String? _resolveTourId(ParentDashboardData data) {
@@ -216,20 +219,50 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     );
   }
 
-  void _openReplayHistory(BuildContext context, ParentDashboardData data) {
-    final tourId = _resolveTourId(data);
-    if (tourId == null) {
+  void _openReplayHistory(
+    BuildContext context,
+    ParentDashboardData data, {
+    String? tourId,
+    String? title,
+  }) {
+    String? id = tourId?.trim();
+    if (id == null || id.isEmpty) {
+      id = _resolveTourId(data);
+    }
+    if (id == null || id.isEmpty) {
+      for (final history in data.postTourHistory) {
+        final historyId = history.tourId.trim();
+        if (historyId.isNotEmpty) {
+          id = historyId;
+          break;
+        }
+      }
+    }
+    if (id == null || id.isEmpty) {
       _showMessage(
         context,
-        'Chưa có tour đang hoạt động để xem lại livestream.',
+        'Chưa có tour để xem lại livestream. Mở lịch sử chuyến đi đã hoàn tất rồi chọn VOD.',
       );
       return;
     }
+
+    String? resolvedTitle = title?.trim();
+    if (resolvedTitle == null || resolvedTitle.isEmpty) {
+      for (final history in data.postTourHistory) {
+        if (history.tourId == id && history.tourName.trim().isNotEmpty) {
+          resolvedTitle = history.tourName.trim();
+          break;
+        }
+      }
+    }
+    resolvedTitle ??=
+        data.trip?.tourName ?? data.currentJourney.name;
+
     context.push(
       '/livestream/replay',
       extra: {
-        'tourId': tourId,
-        'title': data.trip?.tourName ?? data.currentJourney.name,
+        'tourId': id,
+        'title': resolvedTitle,
       },
     );
   }
@@ -873,6 +906,17 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                         context.push(uri.toString());
                       }
                     : null,
+                onReplay: history.tourId.trim().isNotEmpty
+                    ? () {
+                        Navigator.of(context).pop();
+                        _openReplayHistory(
+                          context,
+                          data,
+                          tourId: history.tourId,
+                          title: history.tourName,
+                        );
+                      }
+                    : null,
                 onFeedback: history.canSubmitFeedback &&
                         history.tourId.isNotEmpty
                     ? () {
@@ -891,21 +935,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
               ),
               const SizedBox(height: 10),
             ],
-          ],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showAlerts(BuildContext context, ParentDashboardData data) {
-    return _showPanel(
-      context,
-      title: 'Thông báo',
-      child: Column(
-        children: [
-          for (final alert in data.recentAlerts) ...[
-            _AlertCard(alert: alert),
-            const SizedBox(height: 8),
           ],
         ],
       ),
@@ -947,6 +976,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     WidgetRef ref,
     ParentDashboardData data,
   ) {
+    final unreadNotifications =
+        ref.watch(notificationRealtimeProvider).unreadCount;
+
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       drawer: _ParentDrawer(
@@ -988,12 +1020,10 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
           IconButton(
             tooltip: 'Thông báo',
             icon: Badge(
-              isLabelVisible: data.notificationCount > 0,
+              isLabelVisible: unreadNotifications > 0,
               backgroundColor: AppTheme.accentOrange,
               label: Text(
-                data.notificationCount > 99
-                    ? '99+'
-                    : '${data.notificationCount}',
+                unreadNotifications > 99 ? '99+' : '$unreadNotifications',
                 style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
@@ -1001,7 +1031,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
               ),
               child: const Icon(Iconsax.notification),
             ),
-            onPressed: () => _showAlerts(context, data),
+            onPressed: () async {
+              await context.push('/notifications');
+            },
           ),
           IconButton(
             tooltip: 'Hồ sơ',
@@ -1068,7 +1100,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 const SizedBox(height: 24),
                 _RecentAlertsSection(
                   alerts: data.recentAlerts,
-                  onViewAll: () => _showAlerts(context, data),
+                  onViewAll: () => context.push('/notifications'),
                 ),
               ],
             ],
@@ -2243,11 +2275,13 @@ class _HistoryTile extends StatelessWidget {
   const _HistoryTile({
     required this.history,
     this.onOpen,
+    this.onReplay,
     this.onFeedback,
   });
 
   final ParentPostTourHistory history;
   final VoidCallback? onOpen;
+  final VoidCallback? onReplay;
   final VoidCallback? onFeedback;
 
   @override
@@ -2266,6 +2300,14 @@ class _HistoryTile extends StatelessWidget {
             onPressed: onOpen,
             icon: const Icon(Iconsax.gallery, size: 18),
             label: const Text('Xem chi tiết & media'),
+          ),
+        ],
+        if (onReplay != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: onReplay,
+            icon: const Icon(Iconsax.video_play, size: 18),
+            label: const Text('Xem lại livestream (VOD)'),
           ),
         ],
         if (onFeedback != null) ...[

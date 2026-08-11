@@ -116,6 +116,7 @@ function OperationPlanReviewPage() {
     includeInsurance: Boolean(plan.rosterLockedAt),
     includeConsent: Boolean(plan.rosterLockedAt),
     includeClosing: ['IN_PROGRESS', 'COMPLETED'].includes(plan.status),
+    closingLabel: plan.status === 'COMPLETED' ? 'Báo cáo sau tour' : 'Đóng tour',
   })
   const tabProps = {
     plan,
@@ -200,7 +201,7 @@ function OperationPlanReviewPage() {
               <ConsentStatusPanel plan={plan} />
             )}
             {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
-            {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
+            {(tab === 'Đóng tour' || tab === 'Báo cáo sau tour') && <ClosingTab {...tabProps} />}
           </Suspense>
         </div>
       </div>

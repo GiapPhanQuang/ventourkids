@@ -32,10 +32,10 @@ export const WORKFLOW_STEPS = [
 ]
 
 /**
- * Segmented 3-phase IA (funnel / progressive disclosure).
+ * Segmented operation-plan IA (funnel / progressive disclosure).
  * Phase = job cluster; sections = tools inside that phase.
  */
-export function buildWorkspacePhases({ includeInsurance, includeClosing, includeConsent = true }) {
+export function buildWorkspacePhases({ includeInsurance, includeClosing, includeConsent = true, closingLabel = 'Báo cáo sau tour' }) {
   const section = (id, icon, hint) => ({ id, icon, hint })
 
   const phases = [
@@ -70,7 +70,7 @@ export function buildWorkspacePhases({ includeInsurance, includeClosing, include
       step: 3,
       label: 'Duyệt & sẵn sàng',
       shortLabel: 'Sẵn sàng',
-      description: 'Khoá kế hoạch, bắt đầu, báo cáo',
+      description: 'Khoá kế hoạch, bắt đầu chuyến',
       sections: [
         section('Sẵn sàng', ClipboardCheck, 'Khoá kế hoạch / bắt đầu'),
       ],
@@ -84,7 +84,20 @@ export function buildWorkspacePhases({ includeInsurance, includeClosing, include
     phases[1].sections.push(section('Bảo hiểm', Shield, 'Hồ sơ bảo hiểm chuyến'))
   }
   if (includeClosing) {
-    phases[2].sections.push(section('Báo cáo sau tour', Flag, 'Closing checklist'))
+    phases.push({
+      id: 'closing',
+      step: 4,
+      label: 'Kết thúc & báo cáo',
+      shortLabel: 'Kết thúc',
+      description: 'Đóng tour, tổng hợp và lưu báo cáo',
+      sections: [
+        section(
+          closingLabel,
+          Flag,
+          closingLabel === 'Đóng tour' ? 'Checklist kết thúc chuyến' : 'Báo cáo vận hành đã hoàn tất',
+        ),
+      ],
+    })
   }
 
   const all = phases.flatMap((p) => p.sections)
@@ -104,7 +117,7 @@ export function buildWorkspaceSteps(opts) {
   let step = 1
   for (const phase of phases) {
     for (const s of phase.sections) {
-      if (['Người đi kèm', 'Lưu ý đặc biệt', 'Đồng thuận', 'Bảo hiểm', 'Báo cáo sau tour'].includes(s.id)) {
+      if (['Người đi kèm', 'Lưu ý đặc biệt', 'Đồng thuận', 'Bảo hiểm', 'Đóng tour', 'Báo cáo sau tour'].includes(s.id)) {
         continue
       }
       primary.push({ ...s, group: 'primary', step: step++ })

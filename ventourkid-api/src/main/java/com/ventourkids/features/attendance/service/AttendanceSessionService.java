@@ -224,7 +224,8 @@ public class AttendanceSessionService {
     }
 
     /**
-     * Tours assigned to the actor with desired date in (today, today + days] that are not yet running/completed.
+     * Tours assigned to the actor with desired date in (today, today + days] that Ops đã READY.
+     * Chỉ READY mới hiện ở "Sắp tới" — PLANNING/APPROVED/... chưa sẵn sàng vận hành thì ẩn.
      * Tour chạy hôm nay (hoặc booking đã ONGOING) thuộc listActiveTours — loại khỏi đây để một tour
      * không xuất hiện đồng thời ở cả hai tab "Đang chạy" và "Sắp tới".
      */
@@ -232,7 +233,7 @@ public class AttendanceSessionService {
     public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 90));
         return queryGuideTours("""
-                WHERE op.status NOT IN ('COMPLETED', 'CANCELLED', 'IN_PROGRESS')
+                WHERE op.status = 'READY'
                   AND b.status = 'CONFIRMED'
                   AND b.desired_tour_date > current_date
                   AND b.desired_tour_date <= current_date + ?
@@ -1158,7 +1159,8 @@ public class AttendanceSessionService {
                     brs.row_number,
                     r.final_status,
                     r.method,
-                    r.confidence
+                    r.confidence,
+                    r.override_reason
                 FROM attendance_records r
                 JOIN attendance_sessions s
                     ON s.id = r.session_id
@@ -1176,7 +1178,8 @@ public class AttendanceSessionService {
                                 (Integer) rs.getObject("row_number")),
                         rs.getString("final_status"),
                         rs.getString("method"),
-                        rs.getBigDecimal("confidence")),
+                        rs.getBigDecimal("confidence"),
+                        rs.getString("override_reason")),
                 sessionId);
 
         return new AttendanceSessionResultsResponse(sessionId, status, summarize(sessionId), records);

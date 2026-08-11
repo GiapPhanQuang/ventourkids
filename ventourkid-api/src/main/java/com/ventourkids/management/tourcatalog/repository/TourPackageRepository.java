@@ -4,6 +4,7 @@ import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,8 @@ public interface TourPackageRepository extends JpaRepository<TourPackage, UUID> 
     List<TourPackage> findByStatusAndNameContainingIgnoreCaseOrderByNameAsc(TourPackageStatus status, String keyword);
 
     List<TourPackage> findAllByOrderByNameAsc();
+
+    List<TourPackage> findByIdInAndStatus(Collection<UUID> ids, TourPackageStatus status);
 
     /** Public detail lookup — non-PUBLISHED rows are invisible by query shape. */
     Optional<TourPackage> findByIdAndStatus(UUID id, TourPackageStatus status);

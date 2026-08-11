@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../../auth/domain/mobile_roles.dart';
+import '../../data/models/profile_api_model.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
   const ProfilePage({super.key});
@@ -16,10 +17,22 @@ class ProfilePage extends ConsumerStatefulWidget {
 }
 
 class _ProfilePageState extends ConsumerState<ProfilePage> {
+  final _fullNameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
+
   String? _role;
-  String? _phone;
   String? _accountId;
   bool _loading = true;
+  bool _saving = false;
+  String? _successMessage;
+  String? _errorMessage;
+
+  bool get _isParent => _role == 'PARENT';
+  bool get _isTeacher => _role == 'TEACHER';
+  bool get _isTourGuide => _role == 'TOUR_GUIDE';
+  bool get _canEditPhone => !_isParent;
+  bool get _canEditEmail => !_isTeacher && !_isTourGuide;
 
   @override
   void initState() {
@@ -27,20 +40,94 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     _loadProfile();
   }
 
+  @override
+  void dispose() {
+    _fullNameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadProfile() async {
-    final storage = ref.read(tokenStorageProvider);
-    final results = await Future.wait([
-      storage.getUserRole(),
-      storage.getPhoneNumber(),
-      storage.getAccountId(),
-    ]);
-    if (!mounted) return;
     setState(() {
-      _role = results[0];
-      _phone = results[1];
-      _accountId = results[2];
-      _loading = false;
+      _loading = true;
+      _errorMessage = null;
     });
+
+    try {
+      final storage = ref.read(tokenStorageProvider);
+      final profileDataSource = ref.read(profileRemoteDataSourceProvider);
+      final results = await Future.wait([
+        storage.getUserRole(),
+        storage.getAccountId(),
+        profileDataSource.getOwnProfile(),
+      ]);
+
+      if (!mounted) return;
+
+      final role = results[0] as String?;
+      final accountId = results[1] as String?;
+      final profile = results[2] as ProfileApiModel;
+
+      _role = role;
+      _accountId = accountId;
+      _fullNameController.text = profile.fullName?.trim() ?? '';
+      _emailController.text = profile.email?.trim() ?? '';
+      _phoneController.text = profile.phoneNumber?.trim() ?? '';
+    } catch (_) {
+      if (!mounted) return;
+      _errorMessage = 'Không thể tải hồ sơ. Vui lòng thử lại.';
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _saveProfile() async {
+    final fullName = _fullNameController.text.trim();
+    if (fullName.isEmpty) {
+      setState(() => _errorMessage = 'Vui lòng nhập họ và tên.');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _errorMessage = null;
+      _successMessage = null;
+    });
+
+    try {
+      final profileDataSource = ref.read(profileRemoteDataSourceProvider);
+      final updated = await profileDataSource.updateOwnProfile(
+        fullName: fullName,
+        email: _canEditEmail && _emailController.text.trim().isNotEmpty
+            ? _emailController.text.trim()
+            : null,
+        phoneNumber: _canEditPhone ? _phoneController.text.trim() : null,
+        includeEmail: _canEditEmail,
+        includePhone: _canEditPhone,
+      );
+
+      if (!mounted) return;
+
+      _fullNameController.text = updated.fullName?.trim() ?? fullName;
+      _emailController.text = updated.email?.trim() ?? '';
+      _phoneController.text = updated.phoneNumber?.trim() ?? '';
+
+      setState(() {
+        _successMessage = 'Đã cập nhật hồ sơ thành công.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Không thể cập nhật hồ sơ. Vui lòng thử lại.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
   }
 
   Future<void> _logout() async {
@@ -57,14 +144,26 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   String get _displayName {
-    final phone = _phone?.trim();
-    if (phone != null && phone.isNotEmpty) return phone;
-    return 'Phụ huynh VentourKid';
+    final name = _fullNameController.text.trim();
+    if (name.isNotEmpty) return name;
+    final phone = _phoneController.text.trim();
+    if (phone.isNotEmpty) return phone;
+    return 'VentourKid User';
   }
 
   String get _initials {
-    final phone = _phone?.trim();
-    if (phone != null && phone.length >= 2) {
+    final name = _fullNameController.text.trim();
+    if (name.isNotEmpty) {
+      final parts = name.split(RegExp(r'\s+'));
+      if (parts.length >= 2 && parts.first.isNotEmpty && parts.last.isNotEmpty) {
+        return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+      }
+      return name.length >= 2
+          ? name.substring(0, 2).toUpperCase()
+          : name[0].toUpperCase();
+    }
+    final phone = _phoneController.text.trim();
+    if (phone.length >= 2) {
       return phone.substring(phone.length - 2);
     }
     final role = _role;
@@ -130,38 +229,105 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 const SizedBox(height: 16),
                 const ParentSectionHeader(
                   title: 'Thông tin tài khoản',
-                  subtitle: 'Dữ liệu dùng để xác thực và liên hệ an toàn.',
+                  subtitle: 'Cập nhật thông tin liên hệ của bạn.',
                 ),
                 const SizedBox(height: 12),
+                if (_successMessage != null) ...[
+                  ParentBanner(
+                    text: _successMessage!,
+                    tone: ParentBannerTone.success,
+                    icon: Icons.check_circle_outline_rounded,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_errorMessage != null) ...[
+                  ParentBanner(
+                    text: _errorMessage!,
+                    tone: ParentBannerTone.danger,
+                    icon: Icons.error_outline_rounded,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 ParentCard(
-                  padding: EdgeInsets.zero,
                   child: Column(
                     children: [
-                      _ProfileRow(
-                        icon: Icons.badge_outlined,
-                        label: 'Vai trò',
-                        value: _roleLabel,
+                      TextField(
+                        controller: _fullNameController,
+                        decoration: const InputDecoration(
+                          labelText: 'Họ và tên',
+                          border: OutlineInputBorder(),
+                        ),
+                        textInputAction: TextInputAction.next,
                       ),
-                      const Divider(height: 1),
-                      _ProfileRow(
-                        icon: Icons.phone_outlined,
-                        label: 'Số điện thoại',
-                        value: (_phone == null || _phone!.isEmpty)
-                            ? 'Chưa cập nhật'
-                            : _phone!,
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _emailController,
+                        enabled: _canEditEmail,
+                        decoration: InputDecoration(
+                          labelText: 'Email',
+                          border: const OutlineInputBorder(),
+                          helperText: _isTeacher
+                              ? 'Email được gán khi kích hoạt tài khoản. Nếu cần thay đổi, liên hệ nhà trường.'
+                              : _isTourGuide
+                                  ? 'Email được gán khi tạo tài khoản. Nếu cần thay đổi, liên hệ điều phối tour.'
+                                  : null,
+                          suffixIcon: !_canEditEmail
+                              ? const Icon(Icons.lock_outline)
+                              : null,
+                        ),
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _phoneController,
+                        enabled: _canEditPhone,
+                        decoration: InputDecoration(
+                          labelText: 'Số điện thoại',
+                          border: const OutlineInputBorder(),
+                          helperText: _isParent
+                              ? 'SĐT phụ huynh được lấy từ danh sách học sinh. Nếu cần thay đổi, liên hệ nhà trường/điều phối tour.'
+                              : null,
+                          suffixIcon: _isParent
+                              ? const Icon(Icons.lock_outline)
+                              : null,
+                        ),
+                        keyboardType: TextInputType.phone,
                       ),
                       if (_accountId != null && _accountId!.isNotEmpty) ...[
-                        const Divider(height: 1),
-                        _ProfileRow(
-                          icon: Icons.fingerprint_outlined,
-                          label: 'Mã tài khoản',
-                          value: _accountId!,
+                        const SizedBox(height: 12),
+                        InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: 'Mã tài khoản',
+                            border: const OutlineInputBorder(),
+                            filled: true,
+                            fillColor: AppTheme.surfaceLow,
+                            suffixIcon: const Icon(Icons.lock_outline),
+                          ),
+                          child: Text(
+                            _accountId!,
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ],
                     ],
                   ),
                 ),
                 const SizedBox(height: 24),
+                FilledButton.icon(
+                  onPressed: _saving ? null : _saveProfile,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: Text(_saving ? 'Đang lưu...' : 'Lưu thay đổi'),
+                ),
+                const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: authState.isLoggingOut ? null : _logout,
                   icon: const Icon(Icons.logout_rounded),
@@ -179,41 +345,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 ],
               ],
             ),
-    );
-  }
-}
-
-class _ProfileRow extends StatelessWidget {
-  const _ProfileRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: ParentIconWell(icon: icon, size: 40, iconSize: 20),
-      title: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: AppTheme.onSurfaceVariant,
-            ),
-      ),
-      subtitle: Text(
-        value,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: AppTheme.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-      ),
     );
   }
 }

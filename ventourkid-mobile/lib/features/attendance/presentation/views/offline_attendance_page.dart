@@ -708,7 +708,87 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     });
   }
 
-  Future<void> _markStudent(AttendanceStudent student, String status) async {
+  Future<void> _handleManualStudentStatusSelected(
+    AttendanceStudent student,
+    String status,
+  ) async {
+    final normalizedStatus = status.toUpperCase();
+    String? reason;
+    if (_mode == OfflineAttendanceMode.manual && normalizedStatus == 'ABSENT') {
+      reason = await _showAbsentReasonDialog(student);
+      if (reason == null) return;
+    }
+    if (!mounted) return;
+    await _markStudent(student, normalizedStatus, reason: reason);
+  }
+
+  Future<String?> _showAbsentReasonDialog(AttendanceStudent student) async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          var canSubmit = false;
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: const Text('Lý do vắng mặt'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Nhập lý do vắng mặt cho ${student.fullName}.'),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      minLines: 2,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.newline,
+                      decoration: const InputDecoration(
+                        labelText: 'Lý do',
+                        hintText: 'Ví dụ: Phụ huynh báo nghỉ, đến muộn...',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) {
+                        final nextCanSubmit = value.trim().isNotEmpty;
+                        if (nextCanSubmit != canSubmit) {
+                          setDialogState(() => canSubmit = nextCanSubmit);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Hủy'),
+                  ),
+                  FilledButton(
+                    onPressed: canSubmit
+                        ? () => Navigator.of(
+                            dialogContext,
+                          ).pop(controller.text.trim())
+                        : null,
+                    child: const Text('Lưu lý do'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<void> _markStudent(
+    AttendanceStudent student,
+    String status, {
+    String? reason,
+  }) async {
     final session = _activeSession;
     if (session == null || session.tourId != _selectedTourId) {
       _setError('Mở phiên điểm danh cho tour này trước.');
@@ -730,7 +810,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
               rosterStudentId: student.rosterStudentId,
               finalStatus: status,
               checkpointId: _selectedCheckpointId,
-              reason: 'Cập nhật thủ công từ mobile',
+              reason: reason ?? 'Cập nhật thủ công từ mobile',
             );
         await _loadSessionResults();
         if (!mounted) return;
@@ -755,7 +835,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
     await ref
         .read(offlineAttendanceRepositoryProvider)
-        .markStudent(session: session, student: student, finalStatus: status);
+        .markStudent(
+          session: session,
+          student: student,
+          finalStatus: status,
+          reason: reason,
+        );
     final queue = await ref
         .read(offlineAttendanceRepositoryProvider)
         .getQueue();
@@ -1146,6 +1231,26 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       return _normalizeAttendanceStatus(onlineRecord.status);
     }
     return _normalizeAttendanceStatus(localMark?.finalStatus ?? 'PENDING');
+  }
+
+  String? _absentReasonForStudent(AttendanceStudent student) {
+    final localMark = _marksByStudent[student.rosterStudentId];
+    if (_normalizeAttendanceStatus(localMark?.finalStatus ?? '') == 'ABSENT') {
+      final localReason = localMark?.reason.trim();
+      if (localReason != null && localReason.isNotEmpty) return localReason;
+    }
+
+    final onlineRecord = _recordsByStudent[student.rosterStudentId];
+    if (_hasConnection &&
+        onlineRecord != null &&
+        _normalizeAttendanceStatus(onlineRecord.status) == 'ABSENT') {
+      final onlineReason = onlineRecord.overrideReason?.trim();
+      if (onlineReason != null && onlineReason.isNotEmpty) {
+        return onlineReason;
+      }
+    }
+
+    return null;
   }
 
   bool _pendingSyncForStudent(AttendanceStudent student) {
@@ -1669,12 +1774,16 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                           return _StudentTile(
                             student: student,
                             status: _statusForStudent(student),
+                            absentReason: _absentReasonForStudent(student),
                             pendingSync: _pendingSyncForStudent(student),
                             syncResult: marksByStudent[student.rosterStudentId]
                                 ?.syncResult,
                             enabled: _canMark,
                             onStatusSelected: (status) =>
-                                _markStudent(student, status),
+                                _handleManualStudentStatusSelected(
+                                  student,
+                                  status,
+                                ),
                           );
                         },
                       ),
@@ -1988,6 +2097,7 @@ class _StudentTile extends StatelessWidget {
   const _StudentTile({
     required this.student,
     required this.status,
+    required this.absentReason,
     required this.pendingSync,
     required this.syncResult,
     required this.enabled,
@@ -1996,6 +2106,7 @@ class _StudentTile extends StatelessWidget {
 
   final AttendanceStudent student;
   final String status;
+  final String? absentReason;
   final bool pendingSync;
   final String? syncResult;
   final bool enabled;
@@ -2004,6 +2115,9 @@ class _StudentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalizedStatus = status.toUpperCase();
+    final displayAbsentReason = normalizedStatus == 'ABSENT'
+        ? absentReason?.trim()
+        : null;
     final selected = normalizedStatus == 'PENDING'
         ? <String>{}
         : {normalizedStatus};
@@ -2069,6 +2183,30 @@ class _StudentTile extends StatelessWidget {
           if (syncResult != null) ...[
             const SizedBox(height: 8),
             _ConflictText(result: syncResult!),
+          ],
+          if (displayAbsentReason != null &&
+              displayAbsentReason.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.notes_outlined,
+                  size: 16,
+                  color: AppTheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Lý do vắng: $displayAbsentReason',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
           const SizedBox(height: 12),
           SizedBox(

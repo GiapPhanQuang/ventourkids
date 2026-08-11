@@ -2,6 +2,7 @@ package com.ventourkids.management.tourcatalog.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.search.service.TourPackageSearchService;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageImage;
@@ -47,13 +48,18 @@ class PublicTourPackageServiceImplTest {
     private TourPackageImageRepository tourPackageImageRepository;
     @Mock
     private MediaStorageService mediaStorageService;
+    @Mock
+    private TourPackageSearchService tourPackageSearchService;
 
     private PublicTourPackageService publicTourPackageService;
 
     @BeforeEach
     void setUp() {
         publicTourPackageService = new PublicTourPackageServiceImpl(tourPackageRepository, itineraryItemRepository,
-                tourPackageImageRepository, mediaStorageService);
+                tourPackageImageRepository, mediaStorageService, tourPackageSearchService);
+        lenient().when(tourPackageSearchService.searchPublishedPackageIds(
+                any(), any(), any(), any(), any(), any(), any(), any(Integer.class)))
+                .thenReturn(null);
         lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(any()))
                 .thenReturn(List.of());
         lenient().when(tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(any()))

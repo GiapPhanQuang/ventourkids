@@ -23,6 +23,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
@@ -206,16 +208,33 @@ public class NotificationService {
         for (UUID accountId : uniqueRecipients) {
             recipients.add(NotificationRecipient.forAccount(notification, accountId));
         }
-        return notificationRecipientRepository.saveAll(recipients);
+        return notificationRecipientRepository.saveAllAndFlush(recipients);
     }
 
     private void notifyRecipients(List<NotificationRecipient> recipients) {
         for (NotificationRecipient recipient : recipients) {
-            long unread = notificationRecipientRepository.countByAccountIdAndReadAtIsNull(recipient.getAccountId());
+            UUID accountId = recipient.getAccountId();
+            long unread = notificationRecipientRepository.countByAccountIdAndReadAtIsNull(accountId);
             NotificationResponse response = toResponse(recipient);
-            realtimePublisher.publishCreated(recipient.getAccountId(), response, unread);
-            fcmPushService.pushToAccounts(Set.of(recipient.getAccountId()), response);
+            // Publish after commit so clients that immediately REST-refresh do not race an open TX.
+            runAfterCommit(() -> {
+                realtimePublisher.publishCreated(accountId, response, unread);
+                fcmPushService.pushToAccounts(Set.of(accountId), response);
+            });
         }
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+            return;
+        }
+        action.run();
     }
 
     private boolean isAdmin(Authentication authentication) {

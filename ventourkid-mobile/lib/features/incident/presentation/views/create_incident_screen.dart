@@ -890,12 +890,12 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
   }
 
   Widget _buildLabel(String text) => Text(
-    text,
+        text,
     style: Theme.of(context).textTheme.labelLarge?.copyWith(
       color: AppTheme.onSurfaceVariant,
       fontWeight: FontWeight.w600,
     ),
-  );
+      );
 
   Widget _buildTextField({
     required TextEditingController controller,
@@ -903,11 +903,11 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     String? Function(String?)? validator,
     int maxLines = 1,
   }) => TextFormField(
-    controller: controller,
-    maxLines: maxLines,
-    validator: validator,
+        controller: controller,
+        maxLines: maxLines,
+        validator: validator,
     decoration: InputDecoration(hintText: hint),
-  );
+      );
 
   Widget _buildDropdown<T>({
     required T value,
@@ -915,25 +915,25 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     required String Function(T) label,
     required void Function(T?) onChanged,
   }) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14),
-    decoration: BoxDecoration(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       border: Border.all(color: AppTheme.neutral200),
-    ),
-    child: DropdownButton<T>(
-      value: value,
-      isExpanded: true,
-      underline: const SizedBox(),
+        ),
+        child: DropdownButton<T>(
+          value: value,
+          isExpanded: true,
+          underline: const SizedBox(),
       style: Theme.of(context).textTheme.bodyMedium,
-      onChanged: onChanged,
-      items: items
+          onChanged: onChanged,
+          items: items
           .map(
             (item) => DropdownMenuItem(value: item, child: Text(label(item))),
           )
-          .toList(),
-    ),
-  );
+              .toList(),
+        ),
+      );
 }
 
 class _EmergencyBanner extends StatelessWidget {

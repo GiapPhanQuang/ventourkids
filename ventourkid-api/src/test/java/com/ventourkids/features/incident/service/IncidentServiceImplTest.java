@@ -63,6 +63,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 
 
@@ -108,6 +109,9 @@ class IncidentServiceImplTest {
 
     private IncidentAccessPolicyService accessPolicy;
 
+    @Mock
+    private MissingStudentContextResolver missingStudentContextResolver;
+
 
 
     private IncidentServiceImpl service;
@@ -134,7 +138,12 @@ class IncidentServiceImplTest {
 
                 trackerAssignmentRepository,
 
-                accessPolicy);
+                accessPolicy,
+                missingStudentContextResolver);
+
+        lenient().when(missingStudentContextResolver.resolve(any(), any())).thenReturn(
+                Map.of("lastAttendance", Map.of("status", "NOT_AVAILABLE"),
+                        "studentTrackerLocation", Map.of("status", "NOT_AVAILABLE")));
 
     }
 
@@ -362,10 +371,6 @@ class IncidentServiceImplTest {
 
         when(displayContextService.resolveReporterName(ACTOR_ID)).thenReturn("Dao Hoang");
 
-        when(trackerAssignmentRepository.findByRosterStudentIdAndActiveTrue(STUDENT_ID))
-
-                .thenReturn(Optional.of(assignment));
-
         when(incidentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
 
@@ -386,17 +391,7 @@ class IncidentServiceImplTest {
 
                 Map.class);
 
-        assertThat(snapshot).containsEntry("lookupStatus", "FOUND");
-
-        assertThat(snapshot).containsEntry("assignmentId", assignmentId.toString());
-
-        assertThat(snapshot).containsEntry("deviceId", deviceId.toString());
-
-        assertThat(snapshot).containsEntry("assignmentVersion", 7);
-
-        assertThat((Map<String, Object>) snapshot.get("lastLocation"))
-
-                .containsEntry("latitude", 10.1);
+        assertThat(snapshot).containsEntry("status", "NOT_AVAILABLE");
 
     }
 

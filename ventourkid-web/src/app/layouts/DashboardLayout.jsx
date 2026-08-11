@@ -42,6 +42,7 @@ import LocalActivityOutlinedIcon from '@mui/icons-material/LocalActivityOutlined
 import CardTravelOutlinedIcon from '@mui/icons-material/CardTravelOutlined'
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
+import OndemandVideoOutlinedIcon from '@mui/icons-material/OndemandVideoOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
@@ -50,6 +51,7 @@ import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined
 import { getUnreadNotificationCount } from '../../features/notification/api/notificationApi'
 import { connectNotificationStream } from '../../features/notification/api/notificationStream'
 import NotificationBellPopover from '../../features/notification/components/NotificationBellPopover'
+import { useNotificationBadgeStore } from '../../features/notification/store/notificationBadgeStore'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined'
@@ -65,6 +67,7 @@ import { toast } from 'sonner'
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
+import { BRAND_MARK_SRC } from '../../shared/branding/brandAssets'
 import LanguageSwitcher from '../../shared/i18n/LanguageSwitcher'
 
 const drawerWidth = 260
@@ -217,6 +220,7 @@ const parentNavSections = [
     items: [
       { label: 'Bản đồ theo dõi', path: '/tracking', icon: MapOutlinedIcon },
       { label: 'Xem trực tiếp', path: '/operations/live', icon: VideocamOutlinedIcon },
+      { label: 'Xem lại VOD', path: '/parent/vod', icon: OndemandVideoOutlinedIcon },
       { label: 'Trợ lý Ventour', icon: AutoAwesomeOutlinedIcon, openAiChat: true },
     ],
   },
@@ -236,6 +240,7 @@ const rolePresentation = {
     contextSubtitle: 'Quản trị nền tảng, truy cập và hoạt động hệ thống',
     fallbackName: 'Quản trị viên',
     roleLabel: 'Administrator',
+    homePath: '/dashboard',
   },
   [USER_ROLES.SCHOOL_REPRESENTATIVE]: {
     workspace: 'School Management',
@@ -243,6 +248,7 @@ const rolePresentation = {
     contextSubtitle: 'Không gian điều phối tour của nhà trường',
     fallbackName: 'Minh Thư',
     roleLabel: 'Đại diện nhà trường',
+    homePath: '/dashboard',
   },
   [USER_ROLES.PARENT]: {
     workspace: 'Parent Portal',
@@ -250,6 +256,7 @@ const rolePresentation = {
     contextSubtitle: 'Theo dõi hành trình và các thông báo mới nhất',
     fallbackName: 'Phụ huynh',
     roleLabel: 'Phụ huynh',
+    homePath: '/dashboard',
   },
 }
 
@@ -259,6 +266,7 @@ const fallbackPresentation = {
   contextSubtitle: 'Tài khoản chưa được gán không gian làm việc',
   fallbackName: 'Người dùng',
   roleLabel: 'Chưa xác định vai trò',
+  homePath: '/dashboard',
 }
 
 for (const role of [USER_ROLES.SALES_STAFF, USER_ROLES.TEACHER, USER_ROLES.TOUR_MANAGER, USER_ROLES.TOUR_OPERATOR_STAFF]) {
@@ -268,6 +276,7 @@ for (const role of [USER_ROLES.SALES_STAFF, USER_ROLES.TEACHER, USER_ROLES.TOUR_
     contextSubtitle: 'Không gian làm việc theo vai trò và nhiệm vụ được giao',
     fallbackName: ROLE_LABELS[role],
     roleLabel: ROLE_LABELS[role],
+    homePath: '/dashboard',
   }
 }
 
@@ -304,8 +313,25 @@ function SidebarContent({ onNavigate, user }) {
 
   return (
     <Box sx={{ bgcolor: '#0F1C2C', color: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Box sx={{ px: 3, py: 2.25 }}>
-        <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.5px' }}>VentourKids</Typography>
+      <Box
+        component={NavLink}
+        to={presentation.homePath || '/dashboard'}
+        onClick={onNavigate}
+        aria-label="Về dashboard"
+        sx={{
+          color: 'inherit',
+          display: 'block',
+          px: 3,
+          py: 2.25,
+          textDecoration: 'none',
+          transition: 'background-color .15s ease',
+          '&:hover': { bgcolor: 'rgba(255,255,255,.04)' },
+        }}
+      >
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+          <Box component="img" src={BRAND_MARK_SRC} alt="" aria-hidden="true" sx={{ borderRadius: '50%', height: 38, objectFit: 'contain', width: 38 }} />
+          <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.5px' }}>VentourKids</Typography>
+        </Stack>
         <Typography sx={{ color: '#90A4BC', mt: 0.25 }} variant="caption">{presentation.workspace}</Typography>
       </Box>
       <Divider sx={{ borderColor: 'rgba(255,255,255,.1)' }} />
@@ -419,8 +445,12 @@ function SidebarContent({ onNavigate, user }) {
 
 function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
   const [bellAnchorEl, setBellAnchorEl] = useState(null)
+  const unreadCount = useNotificationBadgeStore((s) => s.unreadCount)
+  const hydrateUnreadCount = useNotificationBadgeStore((s) => s.hydrateUnreadCount)
+  const bumpUnreadCount = useNotificationBadgeStore((s) => s.bumpUnreadCount)
+  const setUnreadCount = useNotificationBadgeStore((s) => s.setUnreadCount)
+  const resetUnread = useNotificationBadgeStore((s) => s.resetUnread)
   const logout = useAuthStore((state) => state.logout)
   const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
@@ -434,50 +464,57 @@ function DashboardLayout() {
 
   useEffect(() => {
     let cancelled = false
-    let stream = null
+
     getUnreadNotificationCount()
       .then((data) => {
         if (cancelled) return
-        setUnreadCount(data?.unreadCount ?? 0)
-        stream = connectNotificationStream((message) => {
-          if (typeof message?.unreadCount === 'number') {
-            setUnreadCount(message.unreadCount)
-          }
-          if (message?.type === 'NOTIFICATION_CREATED' && message.notification) {
-            const n = message.notification
-            toast.message(n.title || 'Thông báo mới', {
-              description: n.body || undefined,
-              action: n.payload?.actionPath
-                ? {
-                    label: 'Mở',
-                    onClick: () => navigate(n.payload.actionPath),
-                  }
-                : undefined,
-            })
-            window.dispatchEvent(new CustomEvent('notifications-created', { detail: message }))
-          }
-        })
+        hydrateUnreadCount(data?.unreadCount ?? 0)
       })
       .catch(() => {
-        if (!cancelled) setUnreadCount(0)
+        if (!cancelled) hydrateUnreadCount(0)
       })
 
-    const onUnreadEvent = (event) => {
-      setUnreadCount(event?.detail?.unreadCount ?? 0)
-    }
-    window.addEventListener('notifications-unread-updated', onUnreadEvent)
+    // Single app-wide SSE connection for the badge + inbox fan-out.
+    const stream = connectNotificationStream((message) => {
+      if (message?.type === 'NOTIFICATION_CREATED') {
+        bumpUnreadCount(message?.unreadCount)
+        if (message.notification) {
+          const n = message.notification
+          toast.message(n.title || 'Thông báo mới', {
+            description: n.body || undefined,
+            action: n.payload?.actionPath
+              ? {
+                  label: 'Mở',
+                  onClick: () => navigate(n.payload.actionPath),
+                }
+              : undefined,
+          })
+          window.dispatchEvent(new CustomEvent('notifications-created', { detail: message }))
+        }
+        return
+      }
+      if (message?.type === 'UNREAD_COUNT') {
+        setUnreadCount(message?.unreadCount)
+        window.dispatchEvent(new CustomEvent('notifications-unread-updated', {
+          detail: { unreadCount: message?.unreadCount },
+        }))
+        return
+      }
+      // CONNECTED: hydrate without clobbering a higher live badge.
+      hydrateUnreadCount(message?.unreadCount)
+    })
 
     return () => {
       cancelled = true
-      window.removeEventListener('notifications-unread-updated', onUnreadEvent)
-      stream?.disconnect()
+      stream.disconnect()
     }
-  }, [navigate])
+  }, [bumpUnreadCount, hydrateUnreadCount, navigate, setUnreadCount])
 
   const handleLogout = async () => {
     try {
       await logout()
     } finally {
+      resetUnread()
       navigate('/login', { replace: true })
     }
   }
@@ -519,9 +556,19 @@ function DashboardLayout() {
               aria-haspopup="true"
               onClick={(event) => setBellAnchorEl(event.currentTarget)}
             >
-              <Badge badgeContent={unreadCount} color="error" invisible={unreadCount < 1}>
+              {unreadCount > 0 ? (
+                <Badge
+                  key={unreadCount}
+                  badgeContent={unreadCount > 99 ? '99+' : unreadCount}
+                  color="error"
+                  max={99}
+                  showZero={false}
+                >
+                  <NotificationsNoneOutlinedIcon />
+                </Badge>
+              ) : (
                 <NotificationsNoneOutlinedIcon />
-              </Badge>
+              )}
             </IconButton>
           </Tooltip>
           <NotificationBellPopover

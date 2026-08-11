@@ -242,9 +242,18 @@ public class LivestreamService {
                                 item.plannedStart(), item.plannedEnd(), liveSession.getStartedAt()));
             }
             if (liveSession.getGuideId().equals(guideId)) {
+                String previousEgressId = liveSession.getEgressId();
+                try {
+                    liveKitAdminClient.stopEgress(previousEgressId);
+                    liveKitAdminClient.deleteRoom(liveSession.getLivekitRoomId());
+                } catch (Exception e) {
+                    log.warn("[LivestreamService] Failed to stop previous LiveKit room '{}': {}",
+                            liveSession.getLivekitRoomId(), e.getMessage());
+                }
                 liveSession.setStatus(LivestreamStatus.ENDED);
                 liveSession.setEndedAt(Instant.now());
                 sessionRepository.save(liveSession);
+                scheduleEgressFinalization(previousEgressId);
             } else {
                 throw new AppException(
                         "LIV_ALREADY_LIVE_ON_VEHICLE",
@@ -714,13 +723,13 @@ public class LivestreamService {
      * @param tourId UUID của tour cần tra cứu.
      * @return Danh sách {@link ReplaySessionResponse} sắp xếp mới nhất trước.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<ReplaySessionResponse> getReplaySessions(UUID tourId, UUID accountId) {
         return sessionRepository
                 .findAllByTourIdAndStatusOrderByEndedAtDesc(tourId, LivestreamStatus.ENDED)
                 .stream()
-                .filter(session -> accessService.canWatchSession(accountId, session))
-                .map(this::mapReplaySession)
+                .filter(session -> accessService.canWatchReplay(accountId, session))
+                .map(this::reconcileAndMapReplaySession)
                 .toList();
     }
 
@@ -738,7 +747,7 @@ public class LivestreamService {
         LivestreamSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new AppException(
                         "LIV-007", "Replay session not found", HttpStatus.NOT_FOUND));
-        accessService.assertCanWatch(accountId, session);
+        accessService.assertCanWatchReplay(accountId, session);
 
         String s3Key = session.getS3Url();
         if (s3Key == null || s3Key.isBlank()) {
@@ -798,10 +807,39 @@ public class LivestreamService {
     /**
      * Map {@link LivestreamSession} sang {@link ReplaySessionResponse} cho tính năng VOD.
      */
+    private ReplaySessionResponse reconcileAndMapReplaySession(LivestreamSession session) {
+        LivestreamSession current = tryFinalizeRecording(session);
+        return mapReplaySession(current);
+    }
+
+    /**
+     * If LiveKit already finished uploading but webhook/poll missed it, attach s3 key now.
+     */
+    private LivestreamSession tryFinalizeRecording(LivestreamSession session) {
+        if (session == null) {
+            return session;
+        }
+        if (session.getS3Url() != null && !session.getS3Url().isBlank()) {
+            return session;
+        }
+        String egressId = session.getEgressId();
+        if (LiveKitAdminClient.isPlaceholderEgressId(egressId)) {
+            return session;
+        }
+        LiveKitAdminClient.EgressRecordingLookup lookup = liveKitAdminClient.lookupEgressRecording(egressId);
+        if (lookup.state() == LiveKitAdminClient.EgressRecordingState.READY && lookup.s3Key() != null) {
+            handleEgressEndedWebhook(egressId, lookup.s3Key());
+            return sessionRepository.findById(session.getId()).orElse(session);
+        }
+        return session;
+    }
+
     private ReplaySessionResponse mapReplaySession(LivestreamSession session) {
         long durationSec = (session.getStartedAt() != null && session.getEndedAt() != null)
                 ? Duration.between(session.getStartedAt(), session.getEndedAt()).getSeconds()
                 : -1L;
+        boolean hasRecording = session.getS3Url() != null && !session.getS3Url().isBlank();
+        String recordingStatus = resolveRecordingStatus(session, hasRecording);
         return new ReplaySessionResponse(
                 session.getId(),
                 session.getTourId(),
@@ -816,12 +854,29 @@ public class LivestreamService {
                 session.getStartedAt(),
                 session.getEndedAt(),
                 durationSec,
-                session.getS3Url() != null && !session.getS3Url().isBlank(),
+                hasRecording,
+                recordingStatus,
                 session.getRecordingReadyAt(),
                 session.getRecordingRetentionExpiresAt(),
                 session.getRecordingRetentionDays(),
                 session.getRecordingRetentionPolicy()
         );
+    }
+
+    private String resolveRecordingStatus(LivestreamSession session, boolean hasRecording) {
+        if (hasRecording) {
+            return "READY";
+        }
+        if (LiveKitAdminClient.isPlaceholderEgressId(session.getEgressId())) {
+            // AWS/LiveKit egress never started — will never become playable.
+            return "UNAVAILABLE";
+        }
+        Instant endedAt = session.getEndedAt();
+        if (endedAt != null && endedAt.isBefore(Instant.now().minus(Duration.ofMinutes(30)))) {
+            // Poll/webhook already had time; treat as permanently missing for parents.
+            return "UNAVAILABLE";
+        }
+        return "PROCESSING";
     }
 
     private String normalizeRecordingKey(String raw) {

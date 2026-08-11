@@ -11,7 +11,9 @@ import com.ventourkids.features.tracking.dto.TrackingContractDto.*;
 import com.ventourkids.features.tracking.entity.GpsDevice;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.entity.TrackingAlert;
+import com.ventourkids.features.tracking.repository.CheckpointVehicleArrivalProjection;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
+import com.ventourkids.features.tracking.repository.OperationCheckpointEventRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import com.ventourkids.management.activity.entity.Activity;
@@ -63,6 +65,7 @@ public class TrackingSnapshotService {
     private final OperationCheckpointRepository operationCheckpointRepository;
     private final OperationVehicleRepository operationVehicleRepository;
     private final OperationVehicleRosterRepository operationVehicleRosterRepository;
+    private final OperationCheckpointEventRepository operationCheckpointEventRepository;
     private final TrackingAlertRepository trackingAlertRepository;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final StudentVehicleLocationProxyService studentVehicleLocationProxyService;
@@ -95,11 +98,14 @@ public class TrackingSnapshotService {
         UUID progressVehicleId = preferredVehicleId(scope, locations);
         Map<UUID, CheckpointStopStatus> progressByCheckpointId =
                 loadCheckpointProgress(operationPlanId, progressVehicleId);
+        Map<UUID, List<CheckpointVehicleArrivalView>> arrivalsByCheckpointId =
+                loadVehicleArrivals(operationPlanId);
         List<CheckpointView> checkpoints = planCheckpoints.stream()
                 .map(checkpoint -> toCheckpoint(
                         checkpoint,
                         activitiesById.get(checkpoint.getActivityId()),
-                        progressByCheckpointId.get(checkpoint.getId())))
+                        progressByCheckpointId.get(checkpoint.getId()),
+                        arrivalsByCheckpointId.getOrDefault(checkpoint.getId(), List.of())))
                 .toList();
         List<AlertView> alerts = trackingAlertRepository
                 .findByOperationPlanIdAndStatus(operationPlanId, "OPEN")
@@ -264,9 +270,6 @@ public class TrackingSnapshotService {
                 .collect(Collectors.toSet());
         boolean parentCaller = roles.contains(AccountRole.PARENT.name())
                 || roles.stream().noneMatch(STAFF_ROLES::contains);
-        if (!parentCaller) {
-            return ParentVisibilityScope.unrestricted();
-        }
 
         UUID accountId;
         try {
@@ -275,32 +278,83 @@ public class TrackingSnapshotService {
             return ParentVisibilityScope.unrestricted();
         }
 
-        List<UUID> linkedStudentIds = jdbc.query("""
-                        SELECT DISTINCT ptl.roster_student_id
-                        FROM parent_links ptl
-                        JOIN user_profiles pp
-                          ON pp.id = ptl.parent_profile_id
-                         AND pp.role_type = 'PARENT'
-                        WHERE pp.account_id = :accountId
-                          AND ptl.operation_plan_id = :operationPlanId
-                          AND ptl.status = 'ACTIVE'
-                          AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                          AND ptl.roster_student_id IS NOT NULL
-                        """,
-                new MapSqlParameterSource()
-                        .addValue("accountId", accountId)
-                        .addValue("operationPlanId", operationPlanId),
-                (rs, rowNum) -> rs.getObject("roster_student_id", UUID.class));
+        if (parentCaller) {
+            List<UUID> linkedStudentIds = jdbc.query("""
+                            SELECT DISTINCT ptl.roster_student_id
+                            FROM parent_links ptl
+                            JOIN user_profiles pp
+                              ON pp.id = ptl.parent_profile_id
+                             AND pp.role_type = 'PARENT'
+                            WHERE pp.account_id = :accountId
+                              AND ptl.operation_plan_id = :operationPlanId
+                              AND ptl.status = 'ACTIVE'
+                              AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                              AND ptl.roster_student_id IS NOT NULL
+                            """,
+                    new MapSqlParameterSource()
+                            .addValue("accountId", accountId)
+                            .addValue("operationPlanId", operationPlanId),
+                    (rs, rowNum) -> rs.getObject("roster_student_id", UUID.class));
 
-        Set<UUID> studentIds = new HashSet<>(linkedStudentIds);
-        Set<UUID> vehicleIds = new HashSet<>();
-        for (UUID studentId : studentIds) {
-            operationVehicleRosterRepository
-                    .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(operationPlanId, studentId)
-                    .map(OperationVehicleRoster::getOperationVehicleId)
-                    .ifPresent(vehicleIds::add);
+            Set<UUID> studentIds = new HashSet<>(linkedStudentIds);
+            Set<UUID> vehicleIds = new HashSet<>();
+            for (UUID studentId : studentIds) {
+                operationVehicleRosterRepository
+                        .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(operationPlanId, studentId)
+                        .map(OperationVehicleRoster::getOperationVehicleId)
+                        .ifPresent(vehicleIds::add);
+            }
+            return ParentVisibilityScope.restricted(studentIds, vehicleIds);
         }
-        return ParentVisibilityScope.restricted(studentIds, vehicleIds);
+
+        boolean isGuide = roles.contains(AccountRole.TOUR_GUIDE.name());
+        if (isGuide) {
+            List<UUID> assignedVehicleIds = jdbc.queryForList("""
+                    SELECT ov.id
+                    FROM operation_vehicles ov
+                    WHERE ov.operation_plan_id = :operationPlanId
+                      AND (
+                          EXISTS (
+                              SELECT 1
+                              FROM user_profiles guide
+                              WHERE guide.id = ov.tour_guide_profile_id
+                                AND guide.account_id = :accountId
+                                AND guide.role_type = 'TOUR_GUIDE'
+                                AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                          )
+                          OR EXISTS (
+                              SELECT 1
+                              FROM booking_roster_accompanying bra
+                              JOIN user_profiles guide ON guide.id = bra.user_profile_id
+                              WHERE bra.operation_plan_id = ov.operation_plan_id
+                                AND bra.operation_vehicle_id = ov.id
+                                AND bra.participant_role = 'TOUR_GUIDE'
+                                AND bra.roster_status = 'ACTIVE'
+                                AND guide.account_id = :accountId
+                                AND guide.role_type = 'TOUR_GUIDE'
+                                AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                          )
+                      )
+                    """,
+                    new MapSqlParameterSource()
+                            .addValue("accountId", accountId)
+                            .addValue("operationPlanId", operationPlanId),
+                    UUID.class);
+
+            if (!assignedVehicleIds.isEmpty()) {
+                Set<UUID> vehicleIds = new HashSet<>(assignedVehicleIds);
+                Set<UUID> studentIds = new HashSet<>();
+                operationVehicleRosterRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)
+                        .forEach(r -> {
+                            if (vehicleIds.contains(r.getOperationVehicleId())) {
+                                studentIds.add(r.getRosterStudentId());
+                            }
+                        });
+                return ParentVisibilityScope.restricted(studentIds, vehicleIds);
+            }
+        }
+
+        return ParentVisibilityScope.unrestricted();
     }
 
     private static boolean isVisibleToParent(TrackerAssignment assignment, ParentVisibilityScope scope) {
@@ -368,7 +422,7 @@ public class TrackingSnapshotService {
         StudentVehicleLocationProxyService.PlanContext proxyContext =
                 assignment.getOperationPlanId() == null
                         ? new StudentVehicleLocationProxyService.PlanContext(
-                                Map.of(), Map.of(), Map.of(), java.util.Set.of())
+                                Map.of(), Map.of())
                         : studentVehicleLocationProxyService.loadPlanContext(assignment.getOperationPlanId());
         Map<UUID, String> studentNames = loadStudentNames(List.of(assignment), scope);
         Map<UUID, OperationVehicle> vehiclesById = loadVehicles(List.of(assignment), proxyContext);
@@ -551,7 +605,8 @@ public class TrackingSnapshotService {
     private CheckpointView toCheckpoint(
             OperationCheckpoint checkpoint,
             Activity activity,
-            CheckpointStopStatus progress) {
+            CheckpointStopStatus progress,
+            List<CheckpointVehicleArrivalView> vehicleArrivals) {
         Double latitude = checkpoint.getLatitude();
         Double longitude = checkpoint.getLongitude();
         if ((latitude == null || longitude == null)
@@ -570,7 +625,21 @@ public class TrackingSnapshotService {
                 .progressStatus(progress == null ? null : progress.status())
                 .arrivedAt(progress == null ? null : progress.arrivedAt())
                 .completedAt(progress == null ? null : progress.completedAt())
+                .vehicleArrivals(vehicleArrivals)
                 .build();
+    }
+
+    private Map<UUID, List<CheckpointVehicleArrivalView>> loadVehicleArrivals(UUID operationPlanId) {
+        return operationCheckpointEventRepository.findVehicleArrivalsByOperationPlanId(operationPlanId)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        CheckpointVehicleArrivalProjection::getCheckpointId,
+                        Collectors.mapping(arrival -> CheckpointVehicleArrivalView.builder()
+                                .operationVehicleId(arrival.getOperationVehicleId())
+                                .vehicleLabel(arrival.getVehicleLabel())
+                                .arrivedAt(arrival.getArrivedAt())
+                                .source(arrival.getSource())
+                                .build(), Collectors.toList())));
     }
 
     private Map<UUID, CheckpointStopStatus> loadCheckpointProgress(

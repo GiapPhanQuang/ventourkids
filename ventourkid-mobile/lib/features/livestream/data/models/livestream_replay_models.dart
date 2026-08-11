@@ -10,20 +10,31 @@ class LivestreamReplaySession {
     this.endedAt,
     required this.durationSeconds,
     required this.hasRecording,
+    this.recordingStatus = 'PROCESSING',
   });
 
   factory LivestreamReplaySession.fromJson(Map<String, dynamic> json) {
+    final hasRecording = _asBool(
+          json['hasRecording'] ?? json['has_recording'] ?? json['recording'],
+        ) ??
+        false;
+    final status = _asString(json['recordingStatus'] ?? json['recording_status']);
     return LivestreamReplaySession(
-      id: json['id'] as String,
-      tourId: json['tourId'] as String,
-      operationPlanItemId: json['operationPlanItemId'] as String?,
-      title: json['title'] as String?,
-      description: json['description'] as String?,
-      thumbnailUrl: json['thumbnailUrl'] as String?,
-      startedAt: json['startedAt'] as String?,
-      endedAt: json['endedAt'] as String?,
-      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? -1,
-      hasRecording: json['hasRecording'] as bool? ?? false,
+      id: _asString(json['id']) ?? '',
+      tourId: _asString(json['tourId'] ?? json['tour_id']) ?? '',
+      operationPlanItemId: _asString(
+        json['operationPlanItemId'] ?? json['operation_plan_item_id'],
+      ),
+      title: _asString(json['title']),
+      description: _asString(json['description']),
+      thumbnailUrl: _asString(json['thumbnailUrl'] ?? json['thumbnail_url']),
+      startedAt: _asString(json['startedAt'] ?? json['started_at']),
+      endedAt: _asString(json['endedAt'] ?? json['ended_at']),
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ??
+          (json['duration_seconds'] as num?)?.toInt() ??
+          -1,
+      hasRecording: hasRecording,
+      recordingStatus: status ?? (hasRecording ? 'READY' : 'PROCESSING'),
     );
   }
 
@@ -37,6 +48,13 @@ class LivestreamReplaySession {
   final String? endedAt;
   final int durationSeconds;
   final bool hasRecording;
+  final String recordingStatus;
+
+  bool get canWatch =>
+      hasRecording || recordingStatus.toUpperCase() == 'READY';
+
+  bool get isProcessing =>
+      !canWatch && recordingStatus.toUpperCase() == 'PROCESSING';
 
   String get displayTitle => title?.trim().isNotEmpty == true
       ? title!.trim()
@@ -56,13 +74,16 @@ class LivestreamReplayUrl {
 
   factory LivestreamReplayUrl.fromJson(Map<String, dynamic> json) {
     return LivestreamReplayUrl(
-      sessionId: json['sessionId'] as String,
-      presignedUrl: json['presignedUrl'] as String,
-      expiresAt: json['expiresAt'] as String?,
-      title: json['title'] as String?,
-      startedAt: json['startedAt'] as String?,
-      endedAt: json['endedAt'] as String?,
-      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? -1,
+      sessionId: _asString(json['sessionId'] ?? json['session_id']) ?? '',
+      presignedUrl:
+          _asString(json['presignedUrl'] ?? json['presigned_url']) ?? '',
+      expiresAt: _asString(json['expiresAt'] ?? json['expires_at']),
+      title: _asString(json['title']),
+      startedAt: _asString(json['startedAt'] ?? json['started_at']),
+      endedAt: _asString(json['endedAt'] ?? json['ended_at']),
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ??
+          (json['duration_seconds'] as num?)?.toInt() ??
+          -1,
     );
   }
 
@@ -73,4 +94,20 @@ class LivestreamReplayUrl {
   final String? startedAt;
   final String? endedAt;
   final int durationSeconds;
+}
+
+String? _asString(Object? value) {
+  if (value == null) return null;
+  final text = value.toString().trim();
+  return text.isEmpty ? null : text;
+}
+
+bool? _asBool(Object? value) {
+  if (value == null) return null;
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  final text = value.toString().trim().toLowerCase();
+  if (text == 'true' || text == '1' || text == 'yes') return true;
+  if (text == 'false' || text == '0' || text == 'no') return false;
+  return null;
 }

@@ -4,6 +4,7 @@ import LoginOutlinedIcon from '@mui/icons-material/LoginOutlined'
 import { Link as RouterLink } from 'react-router-dom'
 
 import { useAuthStore } from '../../auth/store/authStore'
+import { BRAND_MARK_SRC } from '../../../shared/branding/brandAssets'
 import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
 
 function AiAssistantPublicHeader() {
@@ -36,7 +37,10 @@ function AiAssistantPublicHeader() {
               Trang chủ
             </Button>
             <Typography color="#0D1B2A" variant="h6" sx={{ fontWeight: 800 }}>
-              VentourKids
+              <Box component="span" sx={{ alignItems: 'center', display: 'inline-flex', gap: 1 }}>
+                <Box component="img" src={BRAND_MARK_SRC} alt="" aria-hidden="true" sx={{ borderRadius: '50%', height: 32, objectFit: 'contain', width: 32 }} />
+                VentourKids
+              </Box>
             </Typography>
           </Stack>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>

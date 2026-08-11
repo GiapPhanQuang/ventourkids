@@ -109,9 +109,11 @@ class LivestreamServiceTest {
         lenient().doNothing().when(accessService).validateCheckpointOnTour(any(), any());
         lenient().doNothing().when(accessService).validateAudienceVehicles(any(), any(), any(), any());
         lenient().doNothing().when(accessService).assertCanWatch(any(), any());
+        lenient().doNothing().when(accessService).assertCanWatchReplay(any(), any());
         lenient().doNothing().when(checkpointProgressService)
                 .assertCheckpointActionsOpen(any(), any(), any());
         lenient().when(accessService.canWatchSession(any(), any())).thenReturn(true);
+        lenient().when(accessService.canWatchReplay(any(), any())).thenReturn(true);
         lenient().when(accessService.resolveNotificationRecipientAccountIds(any())).thenReturn(List.of());
         OperationPlanItem planItem = new OperationPlanItem();
         planItem.setId(PLAN_ITEM_ID);
@@ -276,7 +278,7 @@ class LivestreamServiceTest {
             assertThat(response.durationSeconds()).isEqualTo(600L);
             assertThat(response.recordingReadyAt()).isEqualTo(session.getRecordingReadyAt());
             assertThat(response.recordingRetentionExpiresAt()).isEqualTo(session.getRecordingRetentionExpiresAt());
-            verify(accessService).assertCanWatch(USER_ID, session);
+            verify(accessService).assertCanWatchReplay(USER_ID, session);
             verify(jdbcTemplate).update(contains("INSERT INTO audit_logs"),
                     any(), eq("REPLAY_URL_ISSUED"), eq(USER_ID), eq(session.getId()), contains("\"viewerMode\":\"REPLAY\""));
         }

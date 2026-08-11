@@ -11,6 +11,9 @@ abstract class IncidentRemoteDataSource {
     required String filename,
   });
   Future<IncidentReportModel> handleMissingStudent(Map<String, dynamic> body);
+  Future<List<Map<String, dynamic>>> getMissingStudentCandidates(String tourId);
+  Future<Map<String, dynamic>> getMissingStudentContext(String tourId, String rosterStudentId);
+  Future<Map<String, dynamic>> getMissingStudentSnapshot(String incidentId);
   Future<IncidentReportModel> getIncidentById(String incidentId);
   Future<List<IncidentReportModel>> getIncidentsByTour(String tourId,
       {String? status});

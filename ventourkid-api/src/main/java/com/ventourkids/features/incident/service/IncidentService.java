@@ -11,6 +11,7 @@ import com.ventourkids.features.incident.entity.IncidentStatus;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 
 /**
  * Field-side incident operations (UC-INC-01, UC-INC-02, UC-EMG-01, UC-GUI-03).
@@ -61,6 +62,12 @@ public interface IncidentService {
      * @return the created incident
      */
     IncidentReportResponse handleMissingStudent(MissingStudentRequest req, UUID actorId);
+
+    Map<String, Object> previewMissingStudentContext(UUID tourId, UUID rosterStudentId, UUID actorId);
+
+    List<Map<String, Object>> listMissingStudentCandidates(UUID tourId, UUID actorId);
+
+    Map<String, Object> getMissingStudentSnapshot(UUID incidentId, UUID actorId);
 
     /**
      * Get full detail of a single incident (accessible by reporter and managers).

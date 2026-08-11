@@ -427,6 +427,15 @@ function ParentDashboardPage() {
     }
   }
 
+  const handleWatchVod = () => {
+    const tourId = currentTour?.tour_id || currentTour?.tourId
+    if (!tourId) {
+      setToastMessage('Chưa có tour để xem lại livestream (VOD).')
+      return
+    }
+    navigate(`/tours/${tourId}/livestream/history`)
+  }
+
   const handleSelectLiveSession = (session) => {
     setLivePickerOpen(false)
     navigate(`/tours/${session.tourId}/livestream?sessionId=${session.sessionId}`)
@@ -583,6 +592,7 @@ function ParentDashboardPage() {
                 hasActiveLivestream={tourLivestreams.length > 0}
                 watchingLive={openingLive}
                 onWatchLive={handleWatchLive}
+                onWatchVod={handleWatchVod}
               />
               {currentTour?.tour_id && (
                 <Button sx={{ mt: 2 }} variant="outlined" onClick={() => setTripConsentOpen(true)}>
