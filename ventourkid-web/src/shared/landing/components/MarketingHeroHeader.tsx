@@ -1,7 +1,8 @@
-import { ArrowUpRight, Compass } from 'lucide-react'
+﻿import { ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { useAuthStore } from '../../../features/auth/store/authStore'
+import { BRAND_MARK_SRC } from '../../branding/brandAssets'
 import LanguageSwitcher from '../../i18n/LanguageSwitcher'
 
 const DEFAULT_NAV = [
@@ -13,10 +14,6 @@ const DEFAULT_NAV = [
 
 type NavKey = (typeof DEFAULT_NAV)[number]['href']
 
-/**
- * Shared public hero header — same chrome as /home BromoHero overlay
- * (glass pill nav, white logo, language switcher).
- */
 function MarketingHeroHeader({
   activeHref,
   ctaLabel = 'Đăng nhập',
@@ -33,9 +30,7 @@ function MarketingHeroHeader({
   return (
     <header className="bromo-hero-frame relative z-20 flex w-full items-center justify-between pt-4 sm:pt-8">
       <Link className="flex items-center gap-3 !text-white" to="/home" aria-label="VentourKids trang chủ">
-        <span className="grid size-10 place-items-center rounded-full border-2 border-white sm:size-12">
-          <Compass className="size-5 sm:size-6" strokeWidth={2.5} />
-        </span>
+        <img className="size-10 rounded-full object-contain sm:size-12" src={BRAND_MARK_SRC} alt="" aria-hidden="true" />
         <span className="text-xl font-semibold leading-none sm:text-[26px]">VentourKids</span>
       </Link>
 

@@ -229,6 +229,7 @@ elasticsearch:
     students: ${ELASTICSEARCH_STUDENTS_INDEX:ventourkids-students}
     face-samples: ${ELASTICSEARCH_FACE_SAMPLES_INDEX:ventourkids-face-samples}
     media: ${ELASTICSEARCH_MEDIA_INDEX:ventourkids-media}
+    tour-packages: ${ELASTICSEARCH_TOUR_PACKAGES_INDEX:ventourkids-tour-packages}
 
 livekit:
   api-key: ${LIVEKIT_API_KEY}

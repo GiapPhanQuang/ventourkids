@@ -1,7 +1,13 @@
+import process from 'node:process'
 import { defineConfig } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
+
+const API_PROXY_TARGETS = (process.env.API_PROXY_TARGETS || 'http://localhost:8080,http://localhost:18080')
+  .split(',')
+  .map((target) => target.trim())
+  .filter(Boolean)
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -25,12 +31,24 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: API_PROXY_TARGETS[0],
         changeOrigin: true,
         // Keep SSE streams open; default proxy timeouts can cut AI replies mid-token.
         timeout: 0,
         proxyTimeout: 0,
         configure: (proxy) => {
+          proxy.on('error', (error, req, res) => {
+            void error
+            const currentTarget = req.__apiProxyTargetIndex || 0
+            const nextTarget = API_PROXY_TARGETS[currentTarget + 1]
+            if (!nextTarget || res.headersSent) return
+
+            req.__apiProxyTargetIndex = currentTarget + 1
+            proxy.web(req, res, {
+              target: nextTarget,
+              changeOrigin: true,
+            })
+          })
           proxy.on('proxyRes', (proxyRes, _req, res) => {
             const contentType = String(proxyRes.headers['content-type'] || '')
             if (contentType.includes('text/event-stream')) {

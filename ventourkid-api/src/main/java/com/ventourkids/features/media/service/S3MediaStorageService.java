@@ -21,8 +21,12 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class S3MediaStorageService implements MediaStorageService {
@@ -104,6 +108,28 @@ public class S3MediaStorageService implements MediaStorageService {
     public String generatePresignedGetUrl(UUID documentMetadataId) {
         DocumentMetadata metadata = documentMetadataRepository.findById(documentMetadataId)
                 .orElseThrow(() -> new IllegalArgumentException("Media file metadata not found"));
+        return generatePresignedGetUrl(metadata);
+    }
+
+    @Override
+    public Map<UUID, String> generatePresignedGetUrls(Collection<UUID> documentMetadataIds) {
+        Map<UUID, DocumentMetadata> metadataById = documentMetadataRepository.findAllById(documentMetadataIds)
+                .stream()
+                .collect(Collectors.toMap(DocumentMetadata::getId, Function.identity()));
+        return documentMetadataIds.stream()
+                .distinct()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        id -> {
+                            DocumentMetadata metadata = metadataById.get(id);
+                            if (metadata == null) {
+                                throw new IllegalArgumentException("Media file metadata not found");
+                            }
+                            return generatePresignedGetUrl(metadata);
+                        }));
+    }
+
+    private String generatePresignedGetUrl(DocumentMetadata metadata) {
         if ("URL".equalsIgnoreCase(metadata.getStorageProvider()) && metadata.getObjectKey().startsWith("http")) {
             return metadata.getObjectKey();
         }
