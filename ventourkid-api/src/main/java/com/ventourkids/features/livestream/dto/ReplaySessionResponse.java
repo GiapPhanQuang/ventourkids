@@ -1,5 +1,6 @@
 package com.ventourkids.features.livestream.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.ventourkids.features.livestream.entity.LivestreamAudienceScope;
 
 import java.time.Instant;
@@ -20,6 +21,7 @@ import java.util.UUID;
  * @param endedAt         Thời điểm kết thúc phát sóng.
  * @param durationSeconds Thời lượng tính bằng giây (endedAt - startedAt). -1 nếu không tính được.
  * @param hasRecording    true nếu s3Url đã được cập nhật (Egress hoàn thành).
+ * @param recordingStatus READY | PROCESSING | UNAVAILABLE
  */
 public record ReplaySessionResponse(
         UUID id,
@@ -35,7 +37,8 @@ public record ReplaySessionResponse(
         Instant startedAt,
         Instant endedAt,
         long durationSeconds,
-        boolean hasRecording,
+        @JsonProperty("hasRecording") boolean hasRecording,
+        String recordingStatus,
         Instant recordingReadyAt,
         Instant recordingRetentionExpiresAt,
         Integer recordingRetentionDays,

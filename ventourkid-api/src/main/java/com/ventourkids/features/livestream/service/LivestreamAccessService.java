@@ -5,6 +5,7 @@ import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.livestream.entity.LivestreamAudienceScope;
 import com.ventourkids.features.livestream.entity.LivestreamSession;
+import com.ventourkids.features.livestream.entity.LivestreamStatus;
 import com.ventourkids.features.livestream.repository.LivestreamSessionAudienceRepository;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
@@ -159,6 +160,46 @@ public class LivestreamAccessService {
         }
     }
 
+    /**
+     * VOD / replay: parents keep access after trip link becomes {@code EXPIRED}
+     * (tour COMPLETED), matching media retention access rules.
+     */
+    public void assertCanWatchReplay(UUID accountId, LivestreamSession session) {
+        if (!canWatchReplay(accountId, session)) {
+            throw new AppException(
+                    "LIV-006", "You are not allowed to watch this recording", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    public boolean canWatchReplay(UUID accountId, LivestreamSession session) {
+        if (session == null) {
+            return false;
+        }
+        if (session.getStatus() != LivestreamStatus.ENDED) {
+            return canWatchSession(accountId, session);
+        }
+        if (hasStaffWatchAll()) {
+            return true;
+        }
+        if (isTourGuideAccount(accountId)) {
+            return true;
+        }
+        if (session.getOperationVehicleId() == null) {
+            return false;
+        }
+        if (hasAuthority("LIVESTREAM_VIEW") && hasActiveTeacherAssignment(accountId, session)) {
+            return true;
+        }
+        if (hasParentLinkForReplay(accountId, session.getTourId())) {
+            return parentAllowedByAudienceForReplay(accountId, session);
+        }
+        return tripFieldGrantService.hasActive(
+                accountId,
+                session.getTourId(),
+                TripFieldGrantService.CAP_LIVESTREAM_VIEW,
+                session.getOperationVehicleId());
+    }
+
     public boolean canWatchSession(UUID accountId, LivestreamSession session) {
         if (session == null) {
             return false;
@@ -210,6 +251,27 @@ public class LivestreamAccessService {
                     yield false;
                 }
                 Set<UUID> parentVehicleIds = resolveParentVehicleIds(accountId, session.getTourId());
+                yield parentVehicleIds.stream().anyMatch(audienceVehicleIds::contains);
+            }
+        };
+    }
+
+    /** Audience check for VOD — includes EXPIRED parent links and historical vehicle rosters. */
+    public boolean parentAllowedByAudienceForReplay(UUID accountId, LivestreamSession session) {
+        LivestreamAudienceScope scope = session.getAudienceScope() != null
+                ? session.getAudienceScope() : LivestreamAudienceScope.VEHICLE;
+        return switch (scope) {
+            case TOUR -> true;
+            case VEHICLE -> resolveParentVehicleIdsForReplay(accountId, session.getTourId())
+                    .contains(session.getOperationVehicleId());
+            case SELECTED_VEHICLES -> {
+                Set<UUID> audienceVehicleIds = audienceRepository.findBySessionId(session.getId()).stream()
+                        .map(a -> a.getOperationVehicleId())
+                        .collect(Collectors.toSet());
+                if (audienceVehicleIds.isEmpty()) {
+                    yield false;
+                }
+                Set<UUID> parentVehicleIds = resolveParentVehicleIdsForReplay(accountId, session.getTourId());
                 yield parentVehicleIds.stream().anyMatch(audienceVehicleIds::contains);
             }
         };
@@ -376,6 +438,31 @@ public class LivestreamAccessService {
         return count != null && count > 0;
     }
 
+    /** ACTIVE or EXPIRED trip links — needed after tour COMPLETED for VOD retention. */
+    private boolean hasParentLinkForReplay(UUID accountId, UUID tourId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM parent_links pl
+                WHERE pl.operation_plan_id = ?
+                  AND pl.link_type = 'TRIP'
+                  AND pl.status IN ('ACTIVE', 'EXPIRED')
+                  AND (
+                        pl.parent_user_id = ?
+                     OR pl.parent_profile_id IN (
+                            SELECT up.id
+                            FROM user_profiles up
+                            WHERE up.account_id = ?
+                              AND up.role_type = 'PARENT'
+                        )
+                  )
+                """,
+                Integer.class,
+                tourId,
+                accountId,
+                accountId);
+        return count != null && count > 0;
+    }
+
     public Set<UUID> resolveParentVehicleIds(UUID accountId, UUID tourId) {
         List<UUID> fromRoster = jdbcTemplate.query("""
                 SELECT DISTINCT ovr.operation_vehicle_id AS vehicle_id
@@ -388,6 +475,38 @@ public class LivestreamAccessService {
                   AND pl.status = 'ACTIVE'
                   AND pl.link_type = 'TRIP'
                   AND (pl.expires_at IS NULL OR pl.expires_at > now())
+                  AND (
+                        pl.parent_user_id = ?
+                     OR pl.parent_profile_id IN (
+                            SELECT up.id
+                            FROM user_profiles up
+                            WHERE up.account_id = ?
+                              AND up.role_type = 'PARENT'
+                        )
+                  )
+                  AND ovr.operation_vehicle_id IS NOT NULL
+                """,
+                (rs, rowNum) -> rs.getObject("vehicle_id", UUID.class),
+                tourId,
+                accountId,
+                accountId);
+
+        return fromRoster.stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    /** Historical vehicle assignment for VOD (includes EXPIRED links / inactive rosters). */
+    public Set<UUID> resolveParentVehicleIdsForReplay(UUID accountId, UUID tourId) {
+        List<UUID> fromRoster = jdbcTemplate.query("""
+                SELECT DISTINCT ovr.operation_vehicle_id AS vehicle_id
+                FROM parent_links pl
+                JOIN booking_roster_students brs ON brs.id = pl.roster_student_id
+                JOIN operation_vehicle_rosters ovr ON ovr.roster_student_id = brs.id
+                    AND ovr.operation_plan_id = pl.operation_plan_id
+                WHERE pl.operation_plan_id = ?
+                  AND pl.link_type = 'TRIP'
+                  AND pl.status IN ('ACTIVE', 'EXPIRED')
                   AND (
                         pl.parent_user_id = ?
                      OR pl.parent_profile_id IN (

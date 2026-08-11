@@ -85,9 +85,16 @@ class _ParentReplayPlayerPageState
       setState(() {
         _loading = false;
         _isRecordingMissing = api?.statusCode == 404;
-        _errorMessage = _isRecordingMissing
-            ? 'Video chưa sẵn sàng. Vui lòng thử lại sau vài phút.'
-            : api?.message ?? 'Không thể tải video. Vui lòng thử lại.';
+        if (_isRecordingMissing) {
+          _errorMessage =
+              'Video chưa sẵn sàng. Vui lòng thử lại sau vài phút.';
+        } else if (api?.statusCode == 403) {
+          _errorMessage =
+              'Bạn không có quyền xem bản ghi này. Liên hệ điều hành nếu đây là chuyến của con bạn.';
+        } else {
+          _errorMessage =
+              api?.message ?? 'Không thể tải video. Vui lòng thử lại.';
+        }
       });
     }
   }

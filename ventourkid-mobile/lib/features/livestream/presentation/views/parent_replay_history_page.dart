@@ -122,7 +122,7 @@ class _ParentReplayHistoryPageState
                       final session = sessions[index];
                       return _ReplaySessionCard(
                         session: session,
-                        onTap: session.hasRecording
+                        onTap: session.canWatch
                             ? () => context.push(
                                 '/livestream/replay/${session.id}',
                                 extra: {
@@ -130,7 +130,14 @@ class _ParentReplayHistoryPageState
                                   'title': session.displayTitle,
                                 },
                               )
-                            : null,
+                            : () {
+                                final message = session.isProcessing
+                                    ? 'Video đang được xử lý. Kéo xuống để làm mới sau vài phút.'
+                                    : 'Không có bản ghi để xem. Recording có thể chưa được cấu hình (AWS/LiveKit) hoặc upload thất bại.';
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(message)),
+                                );
+                              },
                       );
                     },
                   );
@@ -165,7 +172,7 @@ class _ReplaySessionCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   _ReplayThumbnail(thumbnailUrl: session.thumbnailUrl),
-                  if (session.hasRecording)
+                  if (session.canWatch)
                     Container(
                       color: Colors.black26,
                       child: const Center(
@@ -200,7 +207,7 @@ class _ReplaySessionCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (!session.hasRecording)
+                  if (!session.canWatch)
                     Positioned(
                       left: 8,
                       top: 8,
@@ -213,9 +220,9 @@ class _ReplaySessionCard extends StatelessWidget {
                           color: Colors.black87,
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Text(
-                          'Đang xử lý…',
-                          style: TextStyle(color: Colors.white70, fontSize: 11),
+                        child: Text(
+                          session.isProcessing ? 'Đang xử lý…' : 'Không có bản ghi',
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
                         ),
                       ),
                     ),
@@ -234,7 +241,7 @@ class _ReplaySessionCard extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 15,
-                      color: session.hasRecording
+                      color: session.canWatch
                           ? AppTheme.onSurface
                           : AppTheme.onSurfaceVariant,
                     ),

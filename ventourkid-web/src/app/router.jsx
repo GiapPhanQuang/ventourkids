@@ -27,6 +27,7 @@ import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 import ReplayHistoryPage from '../features/livestream/pages/ReplayHistoryPage'
 import ReplayPlayerPage from '../features/livestream/pages/ReplayPlayerPage'
+import ParentVodPickerPage from '../features/livestream/pages/ParentVodPickerPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
@@ -195,6 +196,10 @@ export const router = createBrowserRouter([
               {
                 path: '/parent/tours/:tourId/history',
                 element: <ParentTourHistoryDetailPage />,
+              },
+              {
+                path: '/parent/vod',
+                element: <ParentVodPickerPage />,
               },
               {
                 path: '/schedule',

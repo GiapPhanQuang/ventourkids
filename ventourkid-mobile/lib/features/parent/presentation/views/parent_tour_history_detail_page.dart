@@ -417,6 +417,23 @@ class _ParentTourHistoryDetailPageState
                         const SizedBox(height: 14),
                         SizedBox(
                           width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: widget.tourId.isEmpty
+                                ? null
+                                : () => context.push(
+                                      '/livestream/replay',
+                                      extra: {
+                                        'tourId': widget.tourId,
+                                        'title': _tourName,
+                                      },
+                                    ),
+                            icon: const Icon(Iconsax.video_play),
+                            label: const Text('Xem lại livestream (VOD)'),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
                           child: FilledButton.tonalIcon(
                             onPressed: widget.tourId.isEmpty
                                 ? null
