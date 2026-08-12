@@ -250,7 +250,7 @@ class _GuideActiveStreamPageState extends ConsumerState<GuideActiveStreamPage> {
     }
   }
 
-  void _sendChat() {
+  Future<void> _sendChat() async {
     final text = _chatController.text.trim();
     if (text.isEmpty || _room == null) return;
     
@@ -265,7 +265,11 @@ class _GuideActiveStreamPageState extends ConsumerState<GuideActiveStreamPage> {
     };
     
     try {
-      _room!.localParticipant?.publishData(utf8.encode(jsonEncode(payload)), topic: 'chat');
+      await _room!.localParticipant?.publishData(
+        utf8.encode(jsonEncode(payload)),
+        reliable: true,
+        topic: 'chat',
+      );
     } catch (e) {
       debugPrint('Failed to send data: $e');
     }

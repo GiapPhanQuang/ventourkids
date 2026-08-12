@@ -271,21 +271,32 @@ class _ParentLivestreamViewerPageState
     try {
       await _room!.localParticipant?.publishData(
         utf8.encode(jsonEncode(payload)),
+        reliable: true,
         topic: 'chat',
       );
-    } catch (_) {}
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không gửi được tin nhắn realtime: $error')),
+        );
+      }
+    }
 
-    unawaited(
-      ref
-          .read(livestreamRepositoryProvider)
-          .sendInteraction(
+    try {
+      await ref.read(livestreamRepositoryProvider).sendInteraction(
             sessionId: sessionId,
             type: 'CHAT',
             payload: text,
             senderName: senderName,
             senderRole: senderRole,
-          ),
-    );
+          );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không lưu được tin nhắn: $error')),
+        );
+      }
+    }
 
     setState(() => _messages.insert(0, payload));
     _chatController.clear();
@@ -313,21 +324,32 @@ class _ParentLivestreamViewerPageState
     try {
       await _room!.localParticipant?.publishData(
         utf8.encode(jsonEncode(payload)),
+        reliable: true,
         topic: 'chat',
       );
-    } catch (_) {}
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không gửi được reaction realtime: $error')),
+        );
+      }
+    }
 
-    unawaited(
-      ref
-          .read(livestreamRepositoryProvider)
-          .sendInteraction(
+    try {
+      await ref.read(livestreamRepositoryProvider).sendInteraction(
             sessionId: sessionId,
             type: 'REACTION',
             payload: reactionKey,
             senderName: _viewerName,
             senderRole: _viewerRole,
-          ),
-    );
+          );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không lưu được reaction: $error')),
+        );
+      }
+    }
   }
 
   String _formatDuration(int seconds) {
@@ -601,7 +623,14 @@ class _ParentLivestreamViewerPageState
           ),
           const Spacer(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              _chatVisible
+                  ? MediaQuery.sizeOf(context).height * 0.42 + 12
+                  : 20,
+            ),
             child: Row(
               children: [
                 _CircleControl(
