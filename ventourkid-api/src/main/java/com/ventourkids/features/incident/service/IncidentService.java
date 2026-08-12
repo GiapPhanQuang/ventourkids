@@ -11,12 +11,13 @@ import com.ventourkids.features.incident.entity.IncidentStatus;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 
 /**
  * Field-side incident operations (UC-INC-01, UC-INC-02, UC-EMG-01, UC-GUI-03).
  *
- * <p>Covers creation and evidence attachment by Tour Guide / Teacher.
- * Tour Manager review operations (acknowledge, escalate, resolve) are in
+ * <p>Covers creation, evidence attachment, and field resolve by Tour Guide / Teacher.
+ * Tour Manager acknowledge / escalate / web resolve stay in
  * {@link com.ventourkids.management.incidentreview.service.IncidentReviewService}.</p>
  */
 public interface IncidentService {
@@ -62,6 +63,12 @@ public interface IncidentService {
      */
     IncidentReportResponse handleMissingStudent(MissingStudentRequest req, UUID actorId);
 
+    Map<String, Object> previewMissingStudentContext(UUID tourId, UUID rosterStudentId, UUID actorId);
+
+    List<Map<String, Object>> listMissingStudentCandidates(UUID tourId, UUID actorId);
+
+    Map<String, Object> getMissingStudentSnapshot(UUID incidentId, UUID actorId);
+
     /**
      * Get full detail of a single incident (accessible by reporter and managers).
      */
@@ -70,7 +77,7 @@ public interface IncidentService {
     /**
      * List incidents for a tour, optionally filtered by status.
      */
-    List<IncidentSummaryResponse> getIncidentsByTour(UUID tourId, IncidentStatus statusFilter);
+    List<IncidentSummaryResponse> getIncidentsByTour(UUID tourId, IncidentStatus statusFilter, UUID actorId);
 
     /**
      * List incidents reported by a specific field actor (Guide/Teacher self-view).
@@ -81,4 +88,16 @@ public interface IncidentService {
      * List incidents involving a specific student (UC-PAR-09 — parent view).
      */
     List<IncidentSummaryResponse> getIncidentsByStudent(UUID studentId, UUID requestingParentId);
+
+    /**
+     * Field actor (Guide/Teacher assigned or original reporter) marks an incident RESOLVED.
+     * Allowed from OPEN / ACKNOWLEDGED / ESCALATED. CLOSED and RESOLVED are rejected.
+     */
+    IncidentReportResponse resolveFieldIncident(UUID incidentId, String resolutionNote, UUID actorId);
+
+    /**
+     * Post-tour archive: every incident for this plan that is not already CLOSED becomes CLOSED.
+     * Idempotent. Called from operation-plan COMPLETE paths.
+     */
+    void archiveIncidentsForCompletedPlan(UUID operationPlanId, UUID bookingId);
 }

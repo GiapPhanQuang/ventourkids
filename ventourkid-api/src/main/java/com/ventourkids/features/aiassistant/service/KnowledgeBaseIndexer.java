@@ -21,6 +21,7 @@ import org.springframework.util.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Indexes the approved knowledge base into the vector store at application startup
@@ -115,6 +116,25 @@ public class KnowledgeBaseIndexer implements ApplicationRunner {
         }
         embedPartial(chunks, removed);
         log.info("Partial reindex completed for sourceRef={} ({} chunks)", sourceRef, chunks.size());
+    }
+
+    public void reindexByDocumentMetadataId(UUID documentMetadataId, List<String> removedChunkKeys) {
+        if (documentMetadataId == null || !openAiProperties.isConfigured()) {
+            return;
+        }
+        List<String> removed = removedChunkKeys == null ? List.of() : removedChunkKeys;
+        List<KnowledgeChunk> chunks = knowledgeChunkService.loadIndexableChunksByDocumentMetadataId(documentMetadataId);
+        if (chunks.isEmpty()) {
+            if (!removed.isEmpty()) {
+                removeFromStores(removed);
+            }
+            log.info("No indexable chunks for documentMetadataId={}; removed {} stale entries",
+                    documentMetadataId, removed.size());
+            return;
+        }
+        embedPartial(chunks, removed);
+        log.info("Partial reindex completed for documentMetadataId={} ({} chunks)",
+                documentMetadataId, chunks.size());
     }
 
     private void embedPartial(List<KnowledgeChunk> chunks, List<String> removedChunkKeys) {

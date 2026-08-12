@@ -13,4 +13,10 @@ public final class OperationPlanEvents {
 
     public record Ready(UUID operationPlanId, UUID actorAccountId, Instant occurredAt) {
     }
+
+    public record Started(UUID operationPlanId, UUID actorAccountId, Instant occurredAt) {
+    }
+
+    public record Completed(UUID operationPlanId, UUID actorAccountId, Instant occurredAt) {
+    }
 }

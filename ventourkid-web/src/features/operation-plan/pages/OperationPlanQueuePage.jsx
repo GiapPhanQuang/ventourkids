@@ -95,6 +95,7 @@ function OperationPlanQueuePage() {
     return plans.filter(
       (p) =>
         (p.schoolName || '').toLowerCase().includes(q) ||
+        (p.tourName || '').toLowerCase().includes(q) ||
         (p.plannedDate || '').includes(q) ||
         String(p.expectedStudentCount || '').includes(q),
     )
@@ -103,10 +104,13 @@ function OperationPlanQueuePage() {
   const columns = [
     {
       key: 'schoolName',
-      header: 'Trường',
+      header: 'Trường / Tour',
       render: (p) => (
         <div>
-          <span className="font-medium text-slate-900">{p.schoolName || '—'}</span>
+          <span className="font-medium text-slate-900">{p.tourName || p.schoolName || '—'}</span>
+          {p.tourName && p.schoolName ? (
+            <p className="mt-0.5 text-xs text-slate-500">{p.schoolName}</p>
+          ) : null}
           {p.plannedDate ? (
             <p className="mt-0.5 text-xs text-slate-500 sm:hidden">{p.plannedDate}</p>
           ) : null}

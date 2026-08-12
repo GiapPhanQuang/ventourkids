@@ -2,17 +2,26 @@ package com.ventourkids.features.attendance.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
-import com.ventourkids.features.attendance.dto.OfflineSyncRequest;
-import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
+import com.ventourkids.features.attendance.dto.PreTripChecklistResponse;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
+import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmRequest;
+import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
+import com.ventourkids.features.attendance.dto.VehicleInspectionOtpRequest;
+import com.ventourkids.features.attendance.dto.VehicleInspectionOtpResponse;
+import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
+import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -24,6 +33,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -32,12 +42,16 @@ import java.util.List;
 @Tag(name = "Attendance", description = "Face-assisted attendance session workflow")
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasAuthority('ATTENDANCE_OPERATE')")
+@PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
 public class AttendanceSessionController {
     private final AttendanceSessionService attendanceSessionService;
+    private final VehicleInspectionService vehicleInspectionService;
 
-    public AttendanceSessionController(AttendanceSessionService attendanceSessionService) {
+    public AttendanceSessionController(
+            AttendanceSessionService attendanceSessionService,
+            VehicleInspectionService vehicleInspectionService) {
         this.attendanceSessionService = attendanceSessionService;
+        this.vehicleInspectionService = vehicleInspectionService;
     }
 
     @Operation(summary = "List active tours available for attendance")
@@ -48,14 +62,36 @@ public class AttendanceSessionController {
                 attendanceSessionService.listActiveTours(actorId(authentication)));
     }
 
+    @Operation(summary = "List upcoming assigned tours (default 30 days ahead)")
+    @GetMapping("/attendance/upcoming-tours")
+    public ApiResponse<List<ActiveAttendanceTourResponse>> listUpcomingTours(
+            @RequestParam(defaultValue = "30") int days,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Upcoming attendance tours retrieved",
+                attendanceSessionService.listUpcomingTours(actorId(authentication), days));
+    }
+
+    @Operation(summary = "List completed tour history (default last 30 days)")
+    @GetMapping("/attendance/tour-history")
+    public ApiResponse<List<ActiveAttendanceTourResponse>> listTourHistory(
+            @RequestParam(defaultValue = "30") int days,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Tour history retrieved",
+                attendanceSessionService.listTourHistory(actorId(authentication), days));
+    }
+
     @Operation(summary = "List students assigned to an active attendance tour")
     @GetMapping("/attendance/active-tours/{tourId}/students")
     public ApiResponse<List<ActiveAttendanceStudentResponse>> listActiveTourStudents(
             @PathVariable UUID tourId,
+            @RequestParam(required = false) UUID operationVehicleId,
             Authentication authentication) {
         return ApiResponse.success(
                 "Active tour students retrieved",
-                attendanceSessionService.listActiveTourStudents(actorId(authentication), tourId));
+                attendanceSessionService.listActiveTourStudents(
+                        actorId(authentication), tourId, operationVehicleId));
     }
 
     @Operation(summary = "List checkpoints assigned to an active attendance tour")
@@ -66,6 +102,86 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Active tour checkpoints retrieved",
                 attendanceSessionService.listActiveTourCheckpoints(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "List full tour itinerary for the authenticated guide's vehicle")
+    @GetMapping("/attendance/active-tours/{tourId}/itinerary")
+    public ApiResponse<ActiveAttendanceItineraryResponse> getActiveTourItinerary(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Active tour itinerary retrieved",
+                attendanceSessionService.getActiveTourItinerary(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Get pre-trip checklist before opening tour itinerary")
+    @GetMapping("/attendance/active-tours/{tourId}/pretrip-checklist")
+    public ApiResponse<PreTripChecklistResponse> getPreTripChecklist(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Pre-trip checklist retrieved",
+                attendanceSessionService.getPreTripChecklist(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Update pre-trip checklist ticks, notes and confirmation")
+    @PutMapping("/attendance/active-tours/{tourId}/pretrip-checklist")
+    public ApiResponse<PreTripChecklistResponse> updatePreTripChecklist(
+            @PathVariable UUID tourId,
+            @Valid @RequestBody UpdatePreTripChecklistRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Pre-trip checklist updated",
+                attendanceSessionService.updatePreTripChecklist(actorId(authentication), tourId, request));
+    }
+
+    @Operation(summary = "Mark a checkpoint complete for the guide's vehicle and advance to the next stop")
+    @PostMapping("/attendance/active-tours/{tourId}/vehicles/{operationVehicleId}/checkpoints/{checkpointId}/complete")
+    public ApiResponse<CompleteCheckpointResponse> completeCheckpoint(
+            @PathVariable UUID tourId,
+            @PathVariable UUID operationVehicleId,
+            @PathVariable UUID checkpointId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Checkpoint completed",
+                attendanceSessionService.completeActiveTourCheckpoint(
+                        actorId(authentication), tourId, operationVehicleId, checkpointId));
+    }
+
+    @Operation(summary = "Send OTP for teacher vehicle inspection confirmation")
+    @PostMapping("/attendance/active-tours/{tourId}/vehicle-inspection/otp")
+    public ApiResponse<VehicleInspectionOtpResponse> sendVehicleInspectionOtp(
+            @PathVariable UUID tourId,
+            @Valid @RequestBody VehicleInspectionOtpRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Vehicle inspection OTP sent",
+                vehicleInspectionService.sendOtp(
+                        actorId(authentication),
+                        tourId,
+                        request.planItemId(),
+                        request.operationVehicleId()));
+    }
+
+    @Operation(summary = "Confirm vehicle inspection checklist with OTP signature")
+    @PostMapping("/attendance/active-tours/{tourId}/vehicle-inspection/confirm")
+    public ApiResponse<VehicleInspectionConfirmResponse> confirmVehicleInspection(
+            @PathVariable UUID tourId,
+            @Valid @RequestBody VehicleInspectionConfirmRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Vehicle inspection confirmed",
+                vehicleInspectionService.confirm(actorId(authentication), tourId, request));
+    }
+
+    @Operation(summary = "List attendance sessions for an active attendance tour")
+    @GetMapping("/attendance/active-tours/{tourId}/sessions")
+    public ApiResponse<List<ActiveAttendanceSessionResponse>> listActiveTourSessions(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Active tour attendance sessions retrieved",
+                attendanceSessionService.listActiveTourSessions(actorId(authentication), tourId));
     }
 
     @Operation(summary = "Start a checkpoint attendance session")
@@ -104,16 +220,6 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Attendance session closed",
                 attendanceSessionService.closeSession(actorId(authentication), sessionId));
-    }
-
-    @Operation(summary = "Sync offline attendance records")
-    @PostMapping("/offline/sync")
-    public ApiResponse<OfflineSyncResponse> syncOffline(
-            @Valid @RequestBody OfflineSyncRequest request,
-            Authentication authentication) {
-        return ApiResponse.success(
-                "Offline attendance records processed",
-                attendanceSessionService.syncOffline(actorId(authentication), request));
     }
 
     private UUID actorId(Authentication authentication) {

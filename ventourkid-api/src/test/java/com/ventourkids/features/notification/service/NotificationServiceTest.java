@@ -56,6 +56,8 @@ class NotificationServiceTest {
     private NotificationRecipientRepository notificationRecipientRepository;
     @Mock
     private NotificationRealtimePublisher realtimePublisher;
+    @Mock
+    private FcmPushService fcmPushService;
 
     private NotificationService notificationService;
 
@@ -65,6 +67,7 @@ class NotificationServiceTest {
                 notificationRepository,
                 notificationRecipientRepository,
                 realtimePublisher,
+                fcmPushService,
                 true);
     }
 
@@ -99,7 +102,7 @@ class NotificationServiceTest {
             }
             return notification;
         });
-        when(notificationRecipientRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(notificationRecipientRepository.saveAllAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(notificationRecipientRepository.countByAccountIdAndReadAtIsNull(ACCOUNT_ID)).thenReturn(1L);
 
         UUID notificationId = notificationService.createInApp(
@@ -116,7 +119,7 @@ class NotificationServiceTest {
 
         assertThat(notificationId).isNotNull();
         ArgumentCaptor<List<NotificationRecipient>> recipientsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(notificationRecipientRepository).saveAll(recipientsCaptor.capture());
+        verify(notificationRecipientRepository).saveAllAndFlush(recipientsCaptor.capture());
         assertThat(recipientsCaptor.getValue()).hasSize(1);
         verify(realtimePublisher).publishCreated(eq(ACCOUNT_ID), any(NotificationResponse.class), eq(1L));
     }
@@ -218,6 +221,7 @@ class NotificationServiceTest {
                 notificationRepository,
                 notificationRecipientRepository,
                 realtimePublisher,
+                fcmPushService,
                 false);
 
         AppException ex = assertThrows(AppException.class,

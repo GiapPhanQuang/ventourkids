@@ -13,17 +13,14 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
-/**
- * Catalog activity taking place at one destination (ADR-08,
- * KTBMS-ACTIVITY-EDS-001 §5.3). Maps the ERD table {@code activity_templates}.
- *
- * <p>The destination reference is a REAL JPA foreign key — same bounded
- * context "Tour Catalog Management" (unlike Booking→Identity raw UUIDs,
- * ADR-02 vs ADR-08).</p>
- */
 @Entity
 @Table(name = "activity_templates")
 public class Activity {
@@ -35,6 +32,14 @@ public class Activity {
 
     @Column(columnDefinition = "TEXT")
     private String detail;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "name_i18n", columnDefinition = "jsonb")
+    private Map<String, String> nameI18n = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "description_i18n", columnDefinition = "jsonb")
+    private Map<String, String> descriptionI18n = new HashMap<>();
 
     /** Phân loại: NORMAL (danh mục) hoặc PICKUP/DROPOFF (activity hệ thống đón/trả tại trường). */
     @Enumerated(EnumType.STRING)
@@ -93,6 +98,38 @@ public class Activity {
 
     public void setDetail(String detail) {
         this.detail = detail;
+    }
+
+    public Map<String, String> getNameI18n() {
+        return nameI18n != null ? nameI18n : new HashMap<>();
+    }
+
+    public void setNameI18n(Map<String, String> nameI18n) {
+        this.nameI18n = nameI18n != null ? nameI18n : new HashMap<>();
+    }
+
+    public Map<String, String> getDescriptionI18n() {
+        return descriptionI18n != null ? descriptionI18n : new HashMap<>();
+    }
+
+    public void setDescriptionI18n(Map<String, String> descriptionI18n) {
+        this.descriptionI18n = descriptionI18n != null ? descriptionI18n : new HashMap<>();
+    }
+
+    public String getLocalizedName(String languageCode) {
+        if (languageCode != null && nameI18n != null && nameI18n.containsKey(languageCode.toLowerCase())) {
+            String val = nameI18n.get(languageCode.toLowerCase());
+            if (val != null && !val.isBlank()) return val;
+        }
+        return nameI18n != null ? nameI18n.getOrDefault("vi", name) : name;
+    }
+
+    public String getLocalizedDetail(String languageCode) {
+        if (languageCode != null && descriptionI18n != null && descriptionI18n.containsKey(languageCode.toLowerCase())) {
+            String val = descriptionI18n.get(languageCode.toLowerCase());
+            if (val != null) return val;
+        }
+        return descriptionI18n != null ? descriptionI18n.getOrDefault("vi", detail) : detail;
     }
 
     public ActivityKind getKind() {

@@ -24,8 +24,10 @@ public class SchoolTourRequestSummaryDataTool implements AiDataTool {
     private static final Pattern MATCH_PATTERN = Pattern.compile(
             "(so|bao\\s+nhiieu|may)\\s+(yeu\\s+cau|don)\\s+(tour|dat\\s+tour|booking)"
                     + "|(yeu\\s+cau|don)\\s+(tour|dat\\s+tour|booking).*(cua\\s+truong|truong\\s+toi|toi\\s+da\\s+gui|da\\s+gui|cua\\s+toi)"
-                    + "|(tour|booking|yeu\\s+cau).*(trang\\s+thai|tinh\\s+trang).*(cua\\s+truong|truong\\s+toi|cua\\s+toi|toi)"
+                    + "|(tour|booking|yeu\\s+cau).*(trang\\s+thai|tinh\\s+trang|tien\\s+do).*(cua\\s+truong|truong\\s+toi|cua\\s+toi|toi)"
                     + "|trang\\s+thai\\s+(yeu\\s+cau|don|booking)?\\s*(tour|dat\\s+tour)?"
+                    + "|tien\\s+do\\s+(booking|yeu\\s+cau|don)?\\s*(tour|dat\\s+tour|hien\\s+tai)?"
+                    + "|yeu\\s+cau\\s+(dat\\s+)?tour\\s+cua\\s+truong"
                     + "|how\\s+many\\s+(tour\\s+)?(requests?|bookings?).*(my\\s+school|school)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
@@ -56,7 +58,7 @@ public class SchoolTourRequestSummaryDataTool implements AiDataTool {
     }
 
     @Override
-    public AiDataToolResult execute(AiQueryClientContext context) {
+    public AiDataToolResult execute(String question, AiQueryClientContext context) {
         return summaryService.summarizeForAccount(context.accountId())
                 .map(this::toResult)
                 .orElseGet(this::profileMissingResult);

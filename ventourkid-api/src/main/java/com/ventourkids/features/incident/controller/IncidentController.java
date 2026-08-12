@@ -13,7 +13,9 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import com.ventourkids.management.incidentreview.dto.ResolveIncidentRequest;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -42,10 +44,9 @@ import java.util.UUID;
 @RequestMapping("/api/v1/incidents")
 public class IncidentController {
 
-    private static final String FIELD_REPORT =
-            "hasAnyAuthority('INCIDENT_REPORT', 'INCIDENT_MANAGE', 'TRACKING_INCIDENT_MANAGE')";
-    private static final String FIELD_VIEW =
-            "hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE', 'TRACKING_INCIDENT_MANAGE')";
+    // Object-level checks in IncidentAccessPolicyService authorize imported field adults.
+    private static final String FIELD_REPORT = "isAuthenticated()";
+    private static final String FIELD_VIEW = "isAuthenticated()";
 
     private final IncidentService incidentService;
 
@@ -104,6 +105,45 @@ public class IncidentController {
         return ResponseEntity.status(201).body(ApiResponse.success("Missing student alert created", response));
     }
 
+    @GetMapping("/missing-student-context")
+    @PreAuthorize(FIELD_REPORT)
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> missingStudentContext(
+            @RequestParam UUID tourId, @RequestParam UUID rosterStudentId, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success("Missing student context retrieved",
+                incidentService.previewMissingStudentContext(tourId, rosterStudentId, actorId(authentication))));
+    }
+
+    @GetMapping("/missing-student-candidates")
+    @PreAuthorize(FIELD_REPORT)
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, Object>>>> missingStudentCandidates(
+            @RequestParam UUID tourId, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success("Missing student candidates retrieved",
+                incidentService.listMissingStudentCandidates(tourId, actorId(authentication))));
+    }
+
+    @GetMapping("/{id}/missing-student-snapshot")
+    @PreAuthorize(FIELD_VIEW)
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> missingStudentSnapshot(
+            @PathVariable UUID id, Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success("Missing student snapshot retrieved",
+                incidentService.getMissingStudentSnapshot(id, actorId(authentication))));
+    }
+
+    /**
+     * Field resolve — Guide/Teacher assigned to the tour (or original reporter).
+     * Allowed from OPEN / ACKNOWLEDGED / ESCALATED. CLOSED is locked.
+     */
+    @PatchMapping("/{id}/resolve")
+    @PreAuthorize(FIELD_REPORT)
+    public ResponseEntity<ApiResponse<IncidentReportResponse>> resolve(
+            @PathVariable UUID id,
+            @Valid @RequestBody ResolveIncidentRequest req,
+            Authentication authentication) {
+        IncidentReportResponse response = incidentService.resolveFieldIncident(
+                id, req.getResolutionNote(), actorId(authentication));
+        return ResponseEntity.ok(ApiResponse.success("Incident resolved successfully", response));
+    }
+
     /**
      * Get full detail of an incident (UC-INC-01 reporter view, UC-INC-03 manager view).
      */
@@ -124,8 +164,10 @@ public class IncidentController {
     @PreAuthorize(FIELD_VIEW)
     public ResponseEntity<ApiResponse<List<IncidentSummaryResponse>>> listByTour(
             @RequestParam UUID tourId,
-            @RequestParam(required = false) IncidentStatus status) {
-        List<IncidentSummaryResponse> response = incidentService.getIncidentsByTour(tourId, status);
+            @RequestParam(required = false) IncidentStatus status,
+            Authentication authentication) {
+        List<IncidentSummaryResponse> response =
+                incidentService.getIncidentsByTour(tourId, status, actorId(authentication));
         return ResponseEntity.ok(ApiResponse.success("Incidents retrieved successfully", response));
     }
 

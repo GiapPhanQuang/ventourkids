@@ -1,9 +1,12 @@
 import { Camera, Compass, Video, X } from 'lucide-react'
 import { motion } from 'motion/react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import BrandLogo from '../components/BrandLogo'
 import MarketingPillButton from '../components/MarketingPillButton'
+import { getPublicContactSite } from '../api/contactSiteApi'
+import { CONTACT_SITE_DEFAULTS } from '../data/contactSiteDefaults'
 import { fadeUp, heroImage } from '../data/landingData'
 
 const quickLinks = [
@@ -11,9 +14,30 @@ const quickLinks = [
   { label: 'Gói tour', href: '#packages' },
   { label: 'Tin tức', href: '#blog' },
   { label: 'Cách đặt tour', href: '#how-it-works' },
+  { label: 'Ứng dụng mobile', href: '#mobile-app' },
+  { label: 'Liên hệ', href: '/contact' },
 ]
 
 function FooterSection() {
+  const [contact, setContact] = useState(CONTACT_SITE_DEFAULTS)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const data = await getPublicContactSite()
+        if (!cancelled && data) {
+          setContact({ ...CONTACT_SITE_DEFAULTS, ...data })
+        }
+      } catch {
+        /* keep defaults */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   return (
     <motion.footer {...fadeUp} className="mb-4 w-full bg-white pb-16" id="contact">
       <div className="relative min-h-[620px] w-full overflow-hidden md:min-h-screen">
@@ -26,8 +50,9 @@ function FooterSection() {
           <p className="mt-5 max-w-[620px] text-base leading-7 text-white/90 sm:mt-6 sm:text-lg sm:leading-8">
             Xem các gói đã công bố, chọn lịch trình phù hợp khối lớp và gửi yêu cầu đặt tour qua VentourKids.
           </p>
-          <div className="mt-8">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <MarketingPillButton href="/tour-packages">Xem gói tour ngay</MarketingPillButton>
+            <MarketingPillButton href="/contact">Liên hệ tư vấn</MarketingPillButton>
           </div>
         </div>
       </div>
@@ -41,20 +66,32 @@ function FooterSection() {
         <div>
           <h3 className="text-base font-medium">Liên kết</h3>
           <div className="mt-5 grid gap-3 text-sm text-neutral-500">
-            {quickLinks.map((item) => (
-              <a className="hover:!text-neutral-800" href={item.href} key={item.label}>
-                {item.label}
-              </a>
-            ))}
+            {quickLinks.map((item) =>
+              item.href.startsWith('/') ? (
+                <Link className="hover:!text-neutral-800" to={item.href} key={item.label}>
+                  {item.label}
+                </Link>
+              ) : (
+                <a className="hover:!text-neutral-800" href={item.href} key={item.label}>
+                  {item.label}
+                </a>
+              ),
+            )}
           </div>
         </div>
         <div>
           <h3 className="text-base font-medium">Liên hệ</h3>
           <div className="mt-5 grid gap-3 text-sm text-neutral-500">
-            <a className="hover:!text-neutral-800" href="mailto:hello@ventourkids.com">
-              hello@ventourkids.com
-            </a>
-            <span>Hà Nội, Việt Nam</span>
+            {contact.email ? (
+              <a className="hover:!text-neutral-800" href={`mailto:${contact.email}`}>
+                {contact.email}
+              </a>
+            ) : null}
+            {contact.phone ? <span>{contact.phone}</span> : null}
+            <span>{contact.address}</span>
+            <Link className="hover:!text-neutral-800" to="/contact">
+              Trang liên hệ
+            </Link>
             <Link className="hover:!text-neutral-800" to="/blog">
               Tin tức & thông báo
             </Link>

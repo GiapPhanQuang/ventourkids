@@ -13,6 +13,8 @@ import com.ventourkids.features.incident.event.IncidentResolvedEvent;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.incident.service.IncidentDisplayContextService;
 import com.ventourkids.features.incident.service.IncidentEvidenceSupport;
+import com.ventourkids.features.incident.service.IncidentTourContextResolver;
+import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
 import com.ventourkids.features.incident.entity.IncidentEvidenceItem;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.management.incidentreview.dto.EscalateIncidentRequest;
@@ -60,17 +62,20 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
     private final ObjectMapper objectMapper;
     private final IncidentDisplayContextService displayContextService;
     private final MediaStorageService mediaStorageService;
+    private final IncidentTourContextResolver tourContextResolver;
 
     public IncidentReviewServiceImpl(IncidentReportRepository incidentRepository,
             ApplicationEventPublisher eventPublisher,
             ObjectMapper objectMapper,
             IncidentDisplayContextService displayContextService,
-            MediaStorageService mediaStorageService) {
+            MediaStorageService mediaStorageService,
+            IncidentTourContextResolver tourContextResolver) {
         this.incidentRepository = incidentRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
         this.displayContextService = displayContextService;
         this.mediaStorageService = mediaStorageService;
+        this.tourContextResolver = tourContextResolver;
     }
 
     @Override
@@ -142,24 +147,13 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
 
     @Override
     public List<IncidentSummaryResponse> listIncidents(UUID tourId, IncidentStatus statusFilter) {
-        List<IncidentReport> reports;
-        if (tourId != null && statusFilter != null) {
-            reports = incidentRepository.findByTourIdAndStatusOrderByCreatedAtDesc(tourId, statusFilter);
-        } else if (tourId != null) {
-            reports = incidentRepository.findByTourIdOrderByCreatedAtDesc(tourId);
-        } else if (statusFilter != null) {
-            reports = incidentRepository.findByStatusOrderByCreatedAtDesc(statusFilter);
-        } else {
-            reports = incidentRepository.findAllByOrderByCreatedAtDesc();
-        }
+        List<IncidentReport> reports = loadReports(tourId, statusFilter);
         return reports.stream().map(this::toSummaryResponse).toList();
     }
 
     @Override
     public IncidentStatisticsResponse getStatistics(UUID tourId) {
-        List<IncidentReport> all = tourId != null
-                ? incidentRepository.findByTourIdOrderByCreatedAtDesc(tourId)
-                : incidentRepository.findAllByOrderByCreatedAtDesc();
+        List<IncidentReport> all = loadReports(tourId, null);
 
         Map<String, Long> byStatus = all.stream()
                 .collect(Collectors.groupingBy(r -> r.getStatus().name(), Collectors.counting()));
@@ -177,6 +171,25 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
                 .orElse(0.0);
 
         return new IncidentStatisticsResponse(all.size(), byStatus, bySeverity, byType, avgResolutionMinutes);
+    }
+
+    private List<IncidentReport> loadReports(UUID tourId, IncidentStatus statusFilter) {
+        if (tourId == null) {
+            return statusFilter != null
+                    ? incidentRepository.findByStatusOrderByCreatedAtDesc(statusFilter)
+                    : incidentRepository.findAllByOrderByCreatedAtDesc();
+        }
+
+        TourContext tour = tourContextResolver.resolve(tourId, null);
+        if (tour.incomingWasOperationPlan() && tour.operationPlanId() != null) {
+            return statusFilter != null
+                    ? incidentRepository.findByTourInstanceIdAndStatusOrderByCreatedAtDesc(
+                            tour.operationPlanId(), statusFilter)
+                    : incidentRepository.findByTourInstanceIdOrderByCreatedAtDesc(tour.operationPlanId());
+        }
+        return statusFilter != null
+                ? incidentRepository.findByTourIdAndStatusOrderByCreatedAtDesc(tour.bookingId(), statusFilter)
+                : incidentRepository.findByTourIdOrderByCreatedAtDesc(tour.bookingId());
     }
 
     /**
@@ -262,6 +275,7 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
                         r.getId(),
                         r.getEvidences(),
                         item -> IncidentEvidenceSupport.resolveFileUrl(item, mediaStorageService)),
+                r.getOperationalContextSnapshot(),
                 r.getCreatedAt(), r.getUpdatedAt());
     }
 

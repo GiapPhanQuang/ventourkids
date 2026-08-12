@@ -41,9 +41,10 @@ public class PublicTourPackageController {
             @RequestParam(required = false) String tag,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "false") boolean summary) {
         List<PublicTourPackageResponse> response = publicTourPackageService.searchPublic(
-                targetGrade, durationDays, destinationName, tag, minPrice, maxPrice, keyword);
+                targetGrade, durationDays, destinationName, tag, minPrice, maxPrice, keyword, summary);
         return ResponseEntity.ok(ApiResponse.success("Tour packages retrieved successfully", response));
     }
 

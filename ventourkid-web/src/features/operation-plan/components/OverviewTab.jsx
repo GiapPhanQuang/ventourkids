@@ -1,18 +1,33 @@
-import { Bus, ClipboardCheck, ListChecks, MapPin, Users } from 'lucide-react'
+import { Bus, ClipboardCheck, ListChecks, MapPin, ScanFace, Users } from 'lucide-react'
 
 import Card from '../../../shared/components/ui/Card'
 import OpPlanMetricCard from './OpPlanMetricCard'
+import {
+  formatImportedVsContracted,
+  resolveContractedStudentCount,
+  rosterCountDiffers,
+} from '../utils/rosterContractCount'
 
-/** Tổng quan — số HS dùng totalActive từ API (không đếm theo trang hiện tại). */
-function OverviewTab({ plan, booking, studentTotalActive = 0, onNavigateTab }) {
+/** Tổng quan — số HS: đã import / theo hợp đồng (vd. 40/30). */
+function OverviewTab({
+  plan,
+  booking,
+  proposal,
+  studentTotalActive = 0,
+  faceEnrolledCount = 0,
+  loadingRosterStats = false,
+  onNavigateTab,
+}) {
   const assignedOnVehicles = plan.vehicles.reduce((sum, v) => sum + (v.studentCount || 0), 0)
   const unassignedStudents = Math.max(0, studentTotalActive - assignedOnVehicles)
   const linkedVehicles = plan.vehicles.filter((v) => v.vehicleId).length
   const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE').length
   const donePrepTasks = plan.prepTasks.filter((t) => t.status === 'DONE' || t.status === 'NOT_APPLICABLE').length
-  const committedCount = booking?.expectedStudentCount
-  const countDiffers = committedCount != null && committedCount !== studentTotalActive
+  const contractedCount = resolveContractedStudentCount({ booking, proposal })
+  const countDiffers = rosterCountDiffers(studentTotalActive, contractedCount)
   const missingCoords = plan.checkpoints.some((c) => c.latitude == null)
+  const faceMissing = Math.max(0, studentTotalActive - faceEnrolledCount)
+  const faceComplete = studentTotalActive > 0 && faceMissing === 0
 
   const cards = [
     {
@@ -34,16 +49,34 @@ function OverviewTab({ plan, booking, studentTotalActive = 0, onNavigateTab }) {
     {
       icon: Users,
       label: 'Học sinh',
-      value: `${studentTotalActive} em`,
-      hint: countDiffers
-        ? `Khác cam kết (${committedCount} em)`
-        : unassignedStudents > 0
-          ? `${unassignedStudents} em chưa phân xe`
-          : studentTotalActive > 0
-            ? 'Đã phân xe đầy đủ'
-            : 'Chưa có học sinh',
+      value: loadingRosterStats
+        ? '—'
+        : contractedCount != null
+          ? formatImportedVsContracted(studentTotalActive, contractedCount)
+          : `${studentTotalActive} em`,
+      hint: loadingRosterStats
+        ? 'Đang tải sĩ số'
+        : countDiffers
+          ? `Đã import ${studentTotalActive} / theo hợp đồng ${contractedCount}`
+          : unassignedStudents > 0
+            ? `${unassignedStudents} em chưa phân xe`
+            : studentTotalActive > 0
+              ? 'Khớp sĩ số hợp đồng'
+              : 'Chưa có học sinh',
       tone: unassignedStudents > 0 || countDiffers ? 'warning' : studentTotalActive > 0 ? 'success' : 'neutral',
       tab: 'Danh sách phân xe',
+    },
+    {
+      icon: ScanFace,
+      label: 'Khuôn mặt',
+      value: loadingRosterStats ? '—' : studentTotalActive > 0 ? `${faceEnrolledCount}/${studentTotalActive}` : '0/0',
+      hint: loadingRosterStats ? 'Đang tải dữ liệu khuôn mặt' : studentTotalActive === 0
+        ? 'Chưa có học sinh'
+        : faceComplete
+          ? 'Đủ dữ liệu khuôn mặt'
+          : `${faceMissing} em còn thiếu — cần đồng thuận trước khi thu thập`,
+      tone: studentTotalActive === 0 ? 'neutral' : faceComplete ? 'success' : 'warning',
+      tab: plan.rosterLockedAt ? 'Đồng thuận' : 'Danh sách',
     },
     {
       icon: ListChecks,
@@ -57,7 +90,7 @@ function OverviewTab({ plan, booking, studentTotalActive = 0, onNavigateTab }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {cards.map(({ icon, label, value, hint, tone, tab }) => (
           <OpPlanMetricCard
             key={label}

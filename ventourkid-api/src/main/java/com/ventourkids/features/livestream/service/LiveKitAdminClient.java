@@ -219,34 +219,151 @@ public class LiveKitAdminClient {
     }
 
     public Optional<String> fetchCompletedEgressS3Key(String egressId) {
+        return fetchCompletedEgressS3Key(egressId, null);
+    }
+
+    public Optional<String> fetchCompletedEgressS3Key(String egressId, String roomName) {
+        EgressRecordingLookup lookup = lookupEgressRecording(egressId, roomName);
+        return Optional.ofNullable(lookup.s3Key());
+    }
+
+    /**
+     * Inspect LiveKit egress state for VOD finalization / status mapping.
+     */
+    public EgressRecordingLookup lookupEgressRecording(String egressId) {
+        return lookupEgressRecording(egressId, null);
+    }
+
+    /**
+     * Prefer lookup by egress id; if that is empty/pending, fall back to listing by room name.
+     */
+    public EgressRecordingLookup lookupEgressRecording(String egressId, String roomName) {
         if (isPlaceholderEgressId(egressId)) {
-            return Optional.empty();
+            return EgressRecordingLookup.placeholder();
+        }
+        EgressRecordingLookup byId = lookupByEgressId(egressId);
+        if (byId.state() == EgressRecordingState.READY
+                || byId.state() == EgressRecordingState.UNAVAILABLE
+                || byId.state() == EgressRecordingState.PLACEHOLDER) {
+            return byId;
+        }
+        if (roomName != null && !roomName.isBlank()) {
+            EgressRecordingLookup byRoom = lookupLatestByRoom(roomName);
+            if (byRoom.state() == EgressRecordingState.READY
+                    || byRoom.state() == EgressRecordingState.UNAVAILABLE) {
+                return byRoom;
+            }
+        }
+        return byId;
+    }
+
+    private EgressRecordingLookup lookupByEgressId(String egressId) {
+        if (egressId == null || egressId.isBlank()) {
+            return EgressRecordingLookup.unavailable("missing egress id");
         }
         try {
             Response<List<LivekitEgress.EgressInfo>> response = egressServiceClient
                     .listEgress(null, egressId, null)
                     .execute();
             if (!response.isSuccessful() || response.body() == null || response.body().isEmpty()) {
-                return Optional.empty();
+                log.debug("[LiveKit] Egress {} list empty/unsuccessful (HTTP {})",
+                        egressId, response.code());
+                return EgressRecordingLookup.pending();
             }
-
-            LivekitEgress.EgressInfo info = response.body().get(0);
-            if (info.getStatus() != LivekitEgress.EgressStatus.EGRESS_COMPLETE) {
-                return Optional.empty();
-            }
-            if (info.getFileResultsCount() == 0) {
-                return Optional.empty();
-            }
-            String filename = info.getFileResults(0).getFilename();
-            return filename == null || filename.isBlank() ? Optional.empty() : Optional.of(filename);
+            return fromEgressInfo(response.body().get(0));
         } catch (IOException exception) {
             log.warn("[LiveKit] Failed to fetch egress {}: {}", egressId, exception.getMessage());
-            return Optional.empty();
+            return EgressRecordingLookup.pending();
         }
+    }
+
+    private EgressRecordingLookup lookupLatestByRoom(String roomName) {
+        try {
+            Response<List<LivekitEgress.EgressInfo>> response = egressServiceClient
+                    .listEgress(roomName, null, null)
+                    .execute();
+            if (!response.isSuccessful() || response.body() == null || response.body().isEmpty()) {
+                log.debug("[LiveKit] Room {} egress list empty/unsuccessful (HTTP {})",
+                        roomName, response.code());
+                return EgressRecordingLookup.pending();
+            }
+            LivekitEgress.EgressInfo bestComplete = null;
+            LivekitEgress.EgressInfo latest = null;
+            for (LivekitEgress.EgressInfo info : response.body()) {
+                latest = info;
+                if (info.getStatus() == LivekitEgress.EgressStatus.EGRESS_COMPLETE) {
+                    bestComplete = info;
+                }
+            }
+            LivekitEgress.EgressInfo best = bestComplete != null ? bestComplete : latest;
+            if (best == null) {
+                return EgressRecordingLookup.pending();
+            }
+            log.info("[LiveKit] Fallback room {} → egress {}", roomName, best.getEgressId());
+            return fromEgressInfo(best);
+        } catch (IOException exception) {
+            log.warn("[LiveKit] Failed to list egress for room {}: {}", roomName, exception.getMessage());
+            return EgressRecordingLookup.pending();
+        }
+    }
+
+    private EgressRecordingLookup fromEgressInfo(LivekitEgress.EgressInfo info) {
+        LivekitEgress.EgressStatus status = info.getStatus();
+        if (status == LivekitEgress.EgressStatus.EGRESS_FAILED
+                || status == LivekitEgress.EgressStatus.EGRESS_ABORTED) {
+            log.error("[LiveKit] Egress {} ended as {} — error={}",
+                    info.getEgressId(), status, info.getError());
+            return EgressRecordingLookup.unavailable(status.name() + ": " + info.getError());
+        }
+        if (status != LivekitEgress.EgressStatus.EGRESS_COMPLETE) {
+            log.debug("[LiveKit] Egress {} still {} (fileResults={})",
+                    info.getEgressId(), status, info.getFileResultsCount());
+            return EgressRecordingLookup.pending();
+        }
+        if (info.getFileResultsCount() == 0) {
+            log.warn("[LiveKit] Egress {} COMPLETE but no fileResults", info.getEgressId());
+            return EgressRecordingLookup.unavailable("COMPLETE without fileResults");
+        }
+        String filename = info.getFileResults(0).getFilename();
+        if (filename == null || filename.isBlank()) {
+            log.warn("[LiveKit] Egress {} COMPLETE but filename blank", info.getEgressId());
+            return EgressRecordingLookup.unavailable("COMPLETE with blank filename");
+        }
+        log.info("[LiveKit] Egress {} COMPLETE → {}", info.getEgressId(), filename);
+        return EgressRecordingLookup.ready(filename, info.getEgressId());
     }
 
     public static boolean isPlaceholderEgressId(String egressId) {
         return egressId != null && egressId.startsWith("egress-");
+    }
+
+    public enum EgressRecordingState {
+        READY,
+        PENDING,
+        UNAVAILABLE,
+        PLACEHOLDER
+    }
+
+    public record EgressRecordingLookup(EgressRecordingState state, String s3Key, String detail, String egressId) {
+        public static EgressRecordingLookup ready(String s3Key) {
+            return ready(s3Key, null);
+        }
+
+        public static EgressRecordingLookup ready(String s3Key, String egressId) {
+            return new EgressRecordingLookup(EgressRecordingState.READY, s3Key, null, egressId);
+        }
+
+        public static EgressRecordingLookup pending() {
+            return new EgressRecordingLookup(EgressRecordingState.PENDING, null, null, null);
+        }
+
+        public static EgressRecordingLookup unavailable(String detail) {
+            return new EgressRecordingLookup(EgressRecordingState.UNAVAILABLE, null, detail, null);
+        }
+
+        public static EgressRecordingLookup placeholder() {
+            return new EgressRecordingLookup(EgressRecordingState.PLACEHOLDER, null, "recording never started", null);
+        }
     }
 
     private static String placeholderEgressId() {

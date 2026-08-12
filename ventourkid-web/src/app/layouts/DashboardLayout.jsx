@@ -19,15 +19,13 @@ import {
 } from '@mui/material'
 import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined'
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined'
-import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined'
-import ChatBubbleOutlineOutlinedIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
-import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined'
 import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import ContactMailOutlinedIcon from '@mui/icons-material/ContactMailOutlined'
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
@@ -41,25 +39,33 @@ import LocalActivityOutlinedIcon from '@mui/icons-material/LocalActivityOutlined
 import CardTravelOutlinedIcon from '@mui/icons-material/CardTravelOutlined'
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
+import OndemandVideoOutlinedIcon from '@mui/icons-material/OndemandVideoOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
-import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined'
 import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined'
 import { getUnreadNotificationCount } from '../../features/notification/api/notificationApi'
 import { connectNotificationStream } from '../../features/notification/api/notificationStream'
 import NotificationBellPopover from '../../features/notification/components/NotificationBellPopover'
+import { useNotificationBadgeStore } from '../../features/notification/store/notificationBadgeStore'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined'
 import AirportShuttleOutlinedIcon from '@mui/icons-material/AirportShuttleOutlined'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
+import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
+import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
+import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
+import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined'
+import { toast } from 'sonner'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
+import { BRAND_MARK_SRC } from '../../shared/branding/brandAssets'
+import LanguageSwitcher from '../../shared/i18n/LanguageSwitcher'
 
 const drawerWidth = 260
 
@@ -68,22 +74,29 @@ const schoolNavSections = [
     label: 'Tổng quan',
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_SCHOOL_VIEW },
-      { label: 'Lịch trình', path: '/schedule', icon: CalendarMonthOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
     ],
   },
   {
-    label: 'Quản lý tour',
+    label: 'Tour & Booking',
     items: [
-      { label: 'Yêu cầu tham quan', path: '/tour-requests', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
+      { label: 'Danh sách booking', path: '/school-rep/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
     ],
   },
   {
     label: 'Dữ liệu',
     items: [
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
-      { label: 'Hồ sơ & chấp thuận', path: '/documents', icon: FolderSharedOutlinedIcon, permission: PERMISSIONS.DOCUMENT_REVIEW },
-      { label: 'Giáo viên & giám sát', path: '/teachers', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.TEACHER_VIEW },
+    ],
+  },
+  {
+    label: 'Khám phá',
+    items: [
+      { label: 'Trang chủ', path: '/home', icon: HomeOutlinedIcon },
+      { label: 'Gói tour', path: '/tour-packages', icon: CardTravelOutlinedIcon },
+      { label: 'Tin tức', path: '/blog', icon: ArticleOutlinedIcon },
+      { label: 'Liên hệ', path: '/contact', icon: ContactMailOutlinedIcon },
     ],
   },
   {
@@ -93,9 +106,8 @@ const schoolNavSections = [
     ],
   },
   {
-    label: 'Hệ thống',
+    label: 'Tài khoản',
     items: [
-      { label: 'Tin nhắn', path: '/messages', icon: ChatBubbleOutlineOutlinedIcon, permission: PERMISSIONS.MESSAGE_VIEW },
       { label: 'Hồ sơ trường', path: '/profile', icon: AccountBalanceOutlinedIcon },
     ],
   },
@@ -122,6 +134,7 @@ const adminNavSections = [
     items: [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
+      { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Thiết bị GPS', path: '/management/gps-devices', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.GPS_DEVICE_MANAGE },
       { label: 'Gan thiet bi GPS', path: '/operations/gps-assignments', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.TRACKING_ASSIGN },
@@ -132,7 +145,8 @@ const adminNavSections = [
       { label: 'Media S3', path: '/management/media', icon: PermMediaOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Media bài viết', path: '/management/media?prefix=blog-media/', icon: ArticleOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
-      { label: 'System policies', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
+      { label: 'Chính sách hệ thống', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
+      { label: 'Liên hệ công khai', path: '/management/contact-site', icon: ContactMailOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
       { label: 'Trợ lý AI', path: '/management/ai-assistant', icon: LightbulbOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
       { label: 'Knowledge chunks', path: '/management/ai-knowledge-chunks', icon: MenuBookOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
       { label: 'Blog & tin tức', path: '/management/blog-posts', icon: ArticleOutlinedIcon, permission: PERMISSIONS.BLOG_MANAGE },
@@ -164,9 +178,10 @@ const staffNavSections = [
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
       { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW },
-      { label: 'Duyệt hợp đồng', path: '/tour-manager/contracts', icon: RuleOutlinedIcon, permission: PERMISSIONS.CONTRACT_APPROVE },
+      { label: 'Phân tích', path: '/sales/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.SALES_STAFF] },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
+      { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
@@ -175,6 +190,7 @@ const staffNavSections = [
       { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
       { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
       { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
+      { label: 'Blog & tin tức', path: '/management/blog-posts', icon: ArticleOutlinedIcon, permission: PERMISSIONS.BLOG_MANAGE },
       { label: 'Hướng dẫn viên', path: '/management/tour-guides', icon: BadgeOutlinedIcon, permission: PERMISSIONS.TOURGUIDE_VIEW },
       { label: 'Nhà xe đối tác', path: '/management/transport-providers', icon: ApartmentOutlinedIcon, permission: PERMISSIONS.TRANSPORT_PROVIDER_VIEW },
       { label: 'Xe', path: '/management/vehicles', icon: AirportShuttleOutlinedIcon, permission: PERMISSIONS.VEHICLE_VIEW },
@@ -202,6 +218,7 @@ const parentNavSections = [
     items: [
       { label: 'Bản đồ theo dõi', path: '/tracking', icon: MapOutlinedIcon },
       { label: 'Xem trực tiếp', path: '/operations/live', icon: VideocamOutlinedIcon },
+      { label: 'Xem lại VOD', path: '/parent/vod', icon: OndemandVideoOutlinedIcon },
       { label: 'Trợ lý Ventour', icon: AutoAwesomeOutlinedIcon, openAiChat: true },
     ],
   },
@@ -216,11 +233,12 @@ const parentNavSections = [
 
 const rolePresentation = {
   [USER_ROLES.ADMIN]: {
-    workspace: 'System Administration',
-    contextTitle: 'VentourKids Administration',
+    workspace: 'Quản trị hệ thống',
+    contextTitle: 'Quản trị VentourKids',
     contextSubtitle: 'Quản trị nền tảng, truy cập và hoạt động hệ thống',
     fallbackName: 'Quản trị viên',
-    roleLabel: 'Administrator',
+    roleLabel: 'Quản trị viên',
+    homePath: '/dashboard',
   },
   [USER_ROLES.SCHOOL_REPRESENTATIVE]: {
     workspace: 'School Management',
@@ -228,6 +246,7 @@ const rolePresentation = {
     contextSubtitle: 'Không gian điều phối tour của nhà trường',
     fallbackName: 'Minh Thư',
     roleLabel: 'Đại diện nhà trường',
+    homePath: '/dashboard',
   },
   [USER_ROLES.PARENT]: {
     workspace: 'Parent Portal',
@@ -235,6 +254,7 @@ const rolePresentation = {
     contextSubtitle: 'Theo dõi hành trình và các thông báo mới nhất',
     fallbackName: 'Phụ huynh',
     roleLabel: 'Phụ huynh',
+    homePath: '/dashboard',
   },
 }
 
@@ -244,6 +264,7 @@ const fallbackPresentation = {
   contextSubtitle: 'Tài khoản chưa được gán không gian làm việc',
   fallbackName: 'Người dùng',
   roleLabel: 'Chưa xác định vai trò',
+  homePath: '/dashboard',
 }
 
 for (const role of [USER_ROLES.SALES_STAFF, USER_ROLES.TEACHER, USER_ROLES.TOUR_MANAGER, USER_ROLES.TOUR_OPERATOR_STAFF]) {
@@ -253,6 +274,7 @@ for (const role of [USER_ROLES.SALES_STAFF, USER_ROLES.TEACHER, USER_ROLES.TOUR_
     contextSubtitle: 'Không gian làm việc theo vai trò và nhiệm vụ được giao',
     fallbackName: ROLE_LABELS[role],
     roleLabel: ROLE_LABELS[role],
+    homePath: '/dashboard',
   }
 }
 
@@ -265,21 +287,7 @@ function getVisibleSections(user) {
       : role === USER_ROLES.PARENT 
         ? parentNavSections 
         : staffNavSections
-  const sourceWithFaceOps = [
-    ...source,
-    {
-      label: 'Face Test',
-      items: [
-        {
-          label: 'Face Ops Test',
-          path: '/face-ops',
-          icon: FaceRetouchingNaturalOutlinedIcon,
-          permission: PERMISSIONS.ATTENDANCE_OPERATE,
-        },
-      ],
-    },
-  ]
-  return sourceWithFaceOps
+  return source
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => {
@@ -303,12 +311,29 @@ function SidebarContent({ onNavigate, user }) {
 
   return (
     <Box sx={{ bgcolor: '#0F1C2C', color: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Box sx={{ px: 3, py: 2.25 }}>
-        <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.5px' }}>VentourKids</Typography>
+      <Box
+        component={NavLink}
+        to={presentation.homePath || '/dashboard'}
+        onClick={onNavigate}
+        aria-label="Về dashboard"
+        sx={{
+          color: 'inherit',
+          display: 'block',
+          px: 3,
+          py: 2.25,
+          textDecoration: 'none',
+          transition: 'background-color .15s ease',
+          '&:hover': { bgcolor: 'rgba(255,255,255,.04)' },
+        }}
+      >
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+          <Box component="img" src={BRAND_MARK_SRC} alt="" aria-hidden="true" sx={{ borderRadius: '50%', height: 38, objectFit: 'contain', width: 38 }} />
+          <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.5px' }}>VentourKids</Typography>
+        </Stack>
         <Typography sx={{ color: '#90A4BC', mt: 0.25 }} variant="caption">{presentation.workspace}</Typography>
       </Box>
       <Divider sx={{ borderColor: 'rgba(255,255,255,.1)' }} />
-      <Box sx={{ flex: 1, overflowY: 'auto', py: 1.5 }}>
+      <Box className="sidebar-scroll-hide" sx={{ flex: 1, overflowY: 'auto', py: 1.5 }}>
         {navSections.map((section) => (
           <Box key={section.label} sx={{ mb: 1.25 }}>
             <Typography
@@ -341,6 +366,39 @@ function SidebarContent({ onNavigate, user }) {
                     >
                       <ListItemIcon sx={{ color: 'inherit', minWidth: 38 }}><Icon fontSize="small" /></ListItemIcon>
                       <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13, fontWeight: 600 }} />
+                    </ListItemButton>
+                  )
+                }
+
+                if (item.external) {
+                  return (
+                    <ListItemButton
+                      key={itemKey}
+                      component="a"
+                      href={item.path}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={onNavigate}
+                      sx={{
+                        borderLeft: '3px solid transparent',
+                        borderRadius: 1,
+                        color: '#BAC8DC',
+                        mb: 0.25,
+                        minHeight: 42,
+                        px: 1.75,
+                        '&:hover': { bgcolor: 'rgba(144,205,244,.08)', color: '#FFFFFF' },
+                      }}
+                    >
+                      <ListItemIcon sx={{ color: 'inherit', minWidth: 38 }}><Icon fontSize="small" /></ListItemIcon>
+                      <ListItemText
+                        primary={(
+                          <Box component="span" sx={{ alignItems: 'center', display: 'inline-flex', gap: 0.5 }}>
+                            {item.label}
+                            <OpenInNewOutlinedIcon sx={{ fontSize: 13, opacity: 0.65 }} />
+                          </Box>
+                        )}
+                        primaryTypographyProps={{ fontSize: 13, fontWeight: 600 }}
+                      />
                     </ListItemButton>
                   )
                 }
@@ -385,8 +443,12 @@ function SidebarContent({ onNavigate, user }) {
 
 function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
   const [bellAnchorEl, setBellAnchorEl] = useState(null)
+  const unreadCount = useNotificationBadgeStore((s) => s.unreadCount)
+  const hydrateUnreadCount = useNotificationBadgeStore((s) => s.hydrateUnreadCount)
+  const bumpUnreadCount = useNotificationBadgeStore((s) => s.bumpUnreadCount)
+  const setUnreadCount = useNotificationBadgeStore((s) => s.setUnreadCount)
+  const resetUnread = useNotificationBadgeStore((s) => s.resetUnread)
   const logout = useAuthStore((state) => state.logout)
   const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
@@ -400,36 +462,57 @@ function DashboardLayout() {
 
   useEffect(() => {
     let cancelled = false
+
     getUnreadNotificationCount()
       .then((data) => {
-        if (!cancelled) setUnreadCount(data?.unreadCount ?? 0)
+        if (cancelled) return
+        hydrateUnreadCount(data?.unreadCount ?? 0)
       })
       .catch(() => {
-        if (!cancelled) setUnreadCount(0)
+        if (!cancelled) hydrateUnreadCount(0)
       })
 
-    const onUnreadEvent = (event) => {
-      setUnreadCount(event?.detail?.unreadCount ?? 0)
-    }
-    window.addEventListener('notifications-unread-updated', onUnreadEvent)
-
+    // Single app-wide SSE connection for the badge + inbox fan-out.
     const stream = connectNotificationStream((message) => {
-      if (typeof message?.unreadCount === 'number') {
-        setUnreadCount(message.unreadCount)
+      if (message?.type === 'NOTIFICATION_CREATED') {
+        bumpUnreadCount(message?.unreadCount)
+        if (message.notification) {
+          const n = message.notification
+          toast.message(n.title || 'Thông báo mới', {
+            description: n.body || undefined,
+            action: n.payload?.actionPath
+              ? {
+                  label: 'Mở',
+                  onClick: () => navigate(n.payload.actionPath),
+                }
+              : undefined,
+          })
+          window.dispatchEvent(new CustomEvent('notifications-created', { detail: message }))
+        }
+        return
       }
+      if (message?.type === 'UNREAD_COUNT') {
+        setUnreadCount(message?.unreadCount)
+        window.dispatchEvent(new CustomEvent('notifications-unread-updated', {
+          detail: { unreadCount: message?.unreadCount },
+        }))
+        return
+      }
+      // CONNECTED: hydrate without clobbering a higher live badge.
+      hydrateUnreadCount(message?.unreadCount)
     })
 
     return () => {
       cancelled = true
-      window.removeEventListener('notifications-unread-updated', onUnreadEvent)
       stream.disconnect()
     }
-  }, [])
+  }, [bumpUnreadCount, hydrateUnreadCount, navigate, setUnreadCount])
 
   const handleLogout = async () => {
     try {
       await logout()
     } finally {
+      resetUnread()
       navigate('/login', { replace: true })
     }
   }
@@ -461,6 +544,9 @@ function DashboardLayout() {
             <Typography noWrap variant="subtitle1" sx={{ fontWeight: 700 }}>{contextTitle}</Typography>
             <Typography color="text.secondary" noWrap variant="caption">{presentation.contextSubtitle}</Typography>
           </Box>
+          <Box sx={{ display: { xs: 'none', sm: 'block' }, mr: 1 }}>
+            <LanguageSwitcher variant="dashboard" />
+          </Box>
           <Tooltip title="Thông báo">
             <IconButton
               aria-label={unreadCount > 0 ? `Thông báo, có ${unreadCount} chưa đọc` : 'Thông báo'}
@@ -468,9 +554,19 @@ function DashboardLayout() {
               aria-haspopup="true"
               onClick={(event) => setBellAnchorEl(event.currentTarget)}
             >
-              <Badge badgeContent={unreadCount} color="error">
+              {unreadCount > 0 ? (
+                <Badge
+                  key={unreadCount}
+                  badgeContent={unreadCount > 99 ? '99+' : unreadCount}
+                  color="error"
+                  max={99}
+                  showZero={false}
+                >
+                  <NotificationsNoneOutlinedIcon />
+                </Badge>
+              ) : (
                 <NotificationsNoneOutlinedIcon />
-              </Badge>
+              )}
             </IconButton>
           </Tooltip>
           <NotificationBellPopover
@@ -502,7 +598,14 @@ function DashboardLayout() {
           onClose={() => setMobileOpen(false)}
           sx={{
             display: { xs: 'block', lg: 'none' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
+            '& .MuiDrawer-paper': {
+              boxSizing: 'border-box',
+              width: drawerWidth,
+              overflow: 'hidden',
+              scrollbarWidth: 'none',
+              msOverflowStyle: 'none',
+              '&::-webkit-scrollbar': { display: 'none', width: 0, height: 0 },
+            },
           }}
         >
           <SidebarContent onNavigate={() => setMobileOpen(false)} user={user} />
@@ -512,7 +615,15 @@ function DashboardLayout() {
           variant="permanent"
           sx={{
             display: { xs: 'none', lg: 'block' },
-            '& .MuiDrawer-paper': { border: 0, boxSizing: 'border-box', width: drawerWidth },
+            '& .MuiDrawer-paper': {
+              border: 0,
+              boxSizing: 'border-box',
+              width: drawerWidth,
+              overflow: 'hidden',
+              scrollbarWidth: 'none',
+              msOverflowStyle: 'none',
+              '&::-webkit-scrollbar': { display: 'none', width: 0, height: 0 },
+            },
           }}
         >
           <SidebarContent user={user} />

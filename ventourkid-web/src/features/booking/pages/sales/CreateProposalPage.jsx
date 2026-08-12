@@ -7,29 +7,39 @@ import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
+import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
+import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
 import { createProposal, getBooking, getProposalTemplate, listProposalVersions } from '../../api/bookingApi'
 import { createProposalSchema } from '../../schemas/bookingSchemas'
 import { listActivities } from '../../../activity/api/activityApi'
 
 const inputClass = (hasError) =>
-  `w-full rounded-xl border px-4 py-2.5 text-sm outline-none ${hasError ? 'border-red-400' : 'border-neutral-200'}`
+  `${SALES_BOOKING_UI.input} ${hasError ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20' : ''}`
 
 // Nhãn tiếng Việt cho trạng thái phiên bản đề xuất.
 const VERSION_STATUS_LABELS = { SENT: 'Đã gửi', ACCEPTED: 'Đã chấp nhận', VOID: 'Đã từ chối' }
 
 // Chặn con lăn chuột làm đổi giá trị ô nhập số (blur khi lăn).
 const noWheel = (e) => e.currentTarget.blur()
-const pad = (n) => String(n).padStart(2, '0')
-const toLocalInput = (d) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh'
+const toVietnamInput = (value) => {
+  const date = value instanceof Date ? value : new Date(value)
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: VN_TIME_ZONE,
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date).filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
+}
+// datetime-local is a wall-clock value. All tour schedules are Vietnam time, regardless of the browser timezone.
+const vietnamInputToIso = (value) => value ? new Date(`${value}:00+07:00`).toISOString() : undefined
 const templateTimeOnTourDate = (instant, tourDate) => {
   if (!instant) return tourDate ? `${tourDate}T08:00` : ''
-  const time = new Date(instant)
-  const date = tourDate || toLocalInput(time).slice(0, 10)
-  return `${date}T${pad(time.getHours())}:${pad(time.getMinutes())}`
+  const vietnamTime = toVietnamInput(instant)
+  const date = tourDate || vietnamTime.slice(0, 10)
+  return `${date}T${vietnamTime.slice(11)}`
 }
 
 function CreateProposalPage() {
@@ -64,12 +74,13 @@ function CreateProposalPage() {
     },
   })
 
-  const applyPackageTemplate = useCallback((template, tourDate) => {
-    if (!template?.tourPackageId) return
-    setPackageTemplate(template)
-    if (template.pricePerStudent != null) {
-      reset((values) => ({ ...values, pricePerStudent: template.pricePerStudent }))
+  // Chỉ nạp lịch trình mẫu — giá/% cọc được set một lần cùng booking để tránh reset đè nhau.
+  const applyPackageItinerary = useCallback((template, tourDate) => {
+    if (!template?.tourPackageId) {
+      setPackageTemplate(null)
+      return
     }
+    setPackageTemplate(template)
     const items = template.itineraryItems || []
     const pickup = items.find((item) => item.kind === 'PICKUP')
     const dropoff = items.find((item) => item.kind === 'DROPOFF')
@@ -86,28 +97,65 @@ function CreateProposalPage() {
         description: item.description || '',
         activityDetail: item.activityDetail || '',
       })))
-  }, [reset])
+  }, [])
 
   useEffect(() => {
-    getBooking(bookingId)
-      .then((b) => {
+    let cancelled = false
+
+    ;(async () => {
+      try {
+        const [b, template, vers] = await Promise.all([
+          getBooking(bookingId),
+          getProposalTemplate(bookingId).catch(() => null),
+          listProposalVersions(bookingId).catch(() => []),
+        ])
+        if (cancelled) return
+
         setBooking(b)
-        reset((prev) => ({ ...prev, numberOfStudents: b.expectedStudentCount }))
+        setVersions(Array.isArray(vers) ? vers : [])
         setDesiredDate(b.desiredTourDate || '')
+
         // Giờ đón/trả mặc định: ngày đi 07:00 và 17:00 (chỉ set khi chưa có, tránh đè khi dùng lại đề xuất).
         if (b.desiredTourDate) {
           setPickupTime((prev) => prev || `${b.desiredTourDate}T07:00`)
           setDropoffTime((prev) => prev || `${b.desiredTourDate}T17:00`)
         }
-        getProposalTemplate(bookingId)
-          .then((template) => applyPackageTemplate(template, b.desiredTourDate || ''))
-          .catch(() => setPackageTemplate(null))
-      })
-      .catch(() => {})
-    listProposalVersions(bookingId).then(setVersions).catch(() => setVersions([]))
-    listActivities({ status: 'ACTIVE' }).then(setActivities).catch(() => setActivities([]))
-  }, [applyPackageTemplate, bookingId, reset])
 
+        // Prefill giá báo cáo: sĩ số từ booking, đơn giá từ gói tour, % cọc từ đề xuất gần nhất (hoặc 30).
+        const latestDeposit = (Array.isArray(vers) ? vers : [])
+          .find((v) => v?.depositPercent != null && v.depositPercent !== '')
+          ?.depositPercent
+        reset({
+          numberOfStudents: b.expectedStudentCount ?? '',
+          pricePerStudent: template?.pricePerStudent ?? '',
+          depositPercent: latestDeposit ?? 30,
+          otherInfo: '',
+        })
+
+        if (template?.tourPackageId) {
+          applyPackageItinerary(template, b.desiredTourDate || '')
+        } else {
+          setPackageTemplate(null)
+        }
+      } catch {
+        // Booking/template lỗi — form giữ defaultValues.
+      }
+    })()
+
+    listActivities({ status: 'ACTIVE' })
+      .then((list) => {
+        if (!cancelled) setActivities(list)
+      })
+      .catch(() => {
+        if (!cancelled) setActivities([])
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [applyPackageItinerary, bookingId, reset])
+
+  // Tự tính lại tiền đặt cọc mỗi khi sale đổi số HS / giá / % cọc.
   const price = Number(useWatch({ control, name: 'pricePerStudent' })) || 0
   const students = Number(useWatch({ control, name: 'numberOfStudents' })) || 0
   const percent = Number(useWatch({ control, name: 'depositPercent' })) || 0
@@ -134,7 +182,7 @@ function CreateProposalPage() {
     if (times.length) {
       const latest = new Date(Math.max(...times))
       latest.setHours(latest.getHours() + 1)
-      return toLocalInput(latest)
+      return toVietnamInput(latest)
     }
     return desiredDate ? `${desiredDate}T08:00` : ''
   }
@@ -177,8 +225,8 @@ function CreateProposalPage() {
     const items = v.itineraryItems || []
     const pickup = items.find((it) => it.kind === 'PICKUP')
     const dropoff = items.find((it) => it.kind === 'DROPOFF')
-    if (pickup?.startDatetime) setPickupTime(toLocalInput(new Date(pickup.startDatetime)))
-    if (dropoff?.startDatetime) setDropoffTime(toLocalInput(new Date(dropoff.startDatetime)))
+    if (pickup?.startDatetime) setPickupTime(toVietnamInput(pickup.startDatetime))
+    if (dropoff?.startDatetime) setDropoffTime(toVietnamInput(dropoff.startDatetime))
     setSelected(
       items
         .filter((it) => (it.kind || 'NORMAL') === 'NORMAL')
@@ -186,7 +234,7 @@ function CreateProposalPage() {
           activityId: it.activityId,
           activityName: it.activityName,
           destinationName: it.destinationName,
-          startDatetime: it.startDatetime ? toLocalInput(new Date(it.startDatetime)) : '',
+          startDatetime: it.startDatetime ? toVietnamInput(it.startDatetime) : '',
           title: it.title || it.activityName || '',
           description: it.description || '',
           activityDetail: it.activityDetail || '',
@@ -225,7 +273,7 @@ function CreateProposalPage() {
     const normalItems = (selected.length > 0 ? sortByTime(selected) : templateNormals).map((s) => ({
       kind: 'NORMAL',
       activityId: s.activityId,
-      startDatetime: s.startDatetime ? new Date(s.startDatetime).toISOString() : undefined,
+      startDatetime: vietnamInputToIso(s.startDatetime),
       title: s.title?.trim() || undefined,
       description: s.description?.trim() || undefined,
     }))
@@ -241,9 +289,9 @@ function CreateProposalPage() {
         // Đón (đầu) + hoạt động giữa theo thứ tự thời gian + Trả (cuối). Đón/trả là slot hệ thống
         // của trường, không nằm trong destination/activity catalog.
         itineraryItems: [
-          { kind: 'PICKUP', startDatetime: pickupTime ? new Date(pickupTime).toISOString() : undefined },
+          { kind: 'PICKUP', startDatetime: vietnamInputToIso(pickupTime) },
           ...normalItems,
-          { kind: 'DROPOFF', startDatetime: dropoffTime ? new Date(dropoffTime).toISOString() : undefined },
+          { kind: 'DROPOFF', startDatetime: vietnamInputToIso(dropoffTime) },
         ],
       }
       await createProposal(bookingId, payload)
@@ -259,10 +307,11 @@ function CreateProposalPage() {
       <PageHeader
         crumbs={[
           { label: 'Danh sách booking', to: '/sales/bookings' },
-          { label: bookingId, to: `/sales/bookings/${bookingId}` },
+          { label: bookingId.slice(0, 8), to: `/sales/bookings/${bookingId}` },
           { label: 'Tạo đề xuất' },
         ]}
-        title="Tạo Đề xuất / Báo giá"
+        title="Tạo đề xuất / Báo giá"
+        description="Điều chỉnh lịch trình, giá và điều khoản trước khi gửi cho nhà trường."
       />
 
       <BookingSummaryHeader booking={booking} />
@@ -310,18 +359,19 @@ function CreateProposalPage() {
           ) : null}
 
           {selected.length > 0 ? (() => {
-            // Build destination → [activities] tree from the flat selected list.
-            // Preserve insertion order within each destination.
-            const destMap = new Map()
+            // Group only consecutive items with the same destination. A destination may reappear
+            // later in the day; merging it would visually move an item ahead of an intervening stop.
+            const destinationGroups = []
             sortByTime(selected).forEach((s, ti) => {
               const destKey = s.destinationName || '(Chưa có điểm đến)'
-              if (!destMap.has(destKey)) destMap.set(destKey, [])
-              destMap.get(destKey).push({ ...s, ti })
+              const last = destinationGroups[destinationGroups.length - 1]
+              if (!last || last.destName !== destKey) destinationGroups.push({ destName: destKey, items: [] })
+              destinationGroups[destinationGroups.length - 1].items.push({ ...s, ti })
             })
             return (
               <div className="mt-3 divide-y divide-neutral-100 rounded-xl border border-neutral-200 overflow-hidden">
-                {Array.from(destMap.entries()).map(([destName, items]) => (
-                  <div key={destName}>
+                {destinationGroups.map(({ destName, items }, groupIndex) => (
+                  <div key={`${destName}-${groupIndex}`}>
                     {/* Destination header */}
                     <div className="flex items-center gap-2 bg-neutral-50 px-3.5 py-2">
                       <MapPin size={12} className="shrink-0 text-neutral-400" />
@@ -463,7 +513,7 @@ function CreateProposalPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số học sinh</span>
-              <input type="number" onWheel={noWheel} className={inputClass(errors.numberOfStudents)} {...register('numberOfStudents')} />
+              <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.numberOfStudents)} {...register('numberOfStudents')} />
               {errors.numberOfStudents && <p className="mt-1 text-xs text-red-500">{errors.numberOfStudents.message}</p>}
             </label>
             <label className="block">
@@ -482,7 +532,7 @@ function CreateProposalPage() {
                 {depositAmount.toLocaleString('vi-VN')} đ
               </p>
               <p className="text-xs text-neutral-400">
-                = {price.toLocaleString('vi-VN')}đ × {students} HS × {percent}%
+                = {price > 0 ? `${price.toLocaleString('vi-VN')}đ` : '…'} × {students > 0 ? `${students} HS` : '…'} × {percent > 0 ? `${percent}%` : '…'}
               </p>
             </div>
             <label className="block sm:col-span-2">
@@ -498,7 +548,14 @@ function CreateProposalPage() {
           </div>
           <div className="mt-5 flex gap-2">
             <Button type="submit" disabled={isSubmitting}>
-              Gửi đề xuất
+              {isSubmitting ? (
+                <>
+                  <InlineSpinner size={12} className="border-t-white" />
+                  Đang gửi…
+                </>
+              ) : (
+                'Gửi đề xuất'
+              )}
             </Button>
             <Button to={`/sales/bookings/${bookingId}`} variant="ghost">
               Huỷ

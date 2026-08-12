@@ -57,7 +57,16 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
 
     long countByOperationPlan_IdAndRosterStatus(UUID operationPlanId, RosterStatus rosterStatus);
 
+    @Query("""
+            select coalesce(max(student.rowNumber), 0)
+              from BookingRosterStudent student
+             where student.operationPlan.id = :operationPlanId
+            """)
+    Integer findMaxRowNumberByOperationPlanId(@Param("operationPlanId") UUID operationPlanId);
+
     Optional<BookingRosterStudent> findByIdAndOperationPlan_Id(UUID id, UUID operationPlanId);
+
+    boolean existsByIdAndOperationPlan_Id(UUID id, UUID operationPlanId);
 
     /**
      * List projection: only non-encrypted columns so AttributeConverter AES decrypt is skipped.
@@ -89,6 +98,31 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
              order by student.className asc, student.rowNumber asc
             """)
     Page<StudentListRow> searchMaskedPage(
+            @Param("operationPlanId") UUID operationPlanId,
+            @Param("status") RosterStatus status,
+            @Param("className") String className,
+            @Param("query") String query,
+            @Param("phoneHash") String phoneHash,
+            Pageable pageable);
+
+    /** Internal roster list for authorized staff: loads encrypted columns so JPA converters decrypt PII. */
+    @Query("""
+            select student
+              from BookingRosterStudent student
+             where student.operationPlan.id = :operationPlanId
+               and (:status is null or student.rosterStatus = :status)
+               and (cast(:className as string) is null
+                    or lower(student.className) = lower(cast(:className as string))
+                    or lower(student.normalizedClassName) = lower(cast(:className as string)))
+               and (cast(:query as string) is null
+                    or lower(coalesce(student.fullNameMasked, '')) like concat('%', lower(cast(:query as string)), '%')
+                    or lower(coalesce(student.parentPhoneMasked, '')) like concat('%', lower(cast(:query as string)), '%')
+                    or lower(student.className) like concat('%', lower(cast(:query as string)), '%')
+                    or lower(coalesce(student.gender, '')) like concat('%', lower(cast(:query as string)), '%')
+                    or (cast(:phoneHash as string) is not null and student.parentPhoneHash = cast(:phoneHash as string)))
+             order by student.className asc, student.rowNumber asc
+            """)
+    Page<BookingRosterStudent> searchInternalPage(
             @Param("operationPlanId") UUID operationPlanId,
             @Param("status") RosterStatus status,
             @Param("className") String className,

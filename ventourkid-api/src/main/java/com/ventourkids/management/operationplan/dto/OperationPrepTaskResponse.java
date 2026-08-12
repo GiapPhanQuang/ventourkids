@@ -10,6 +10,7 @@ public record OperationPrepTaskResponse(
         UUID id,
         String title,
         String description,
+        String note,
         OperationPrepTaskCategory category,
         Integer quantity,
         OperationPrepTaskStatus status,

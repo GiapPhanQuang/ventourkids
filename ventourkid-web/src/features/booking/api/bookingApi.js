@@ -113,12 +113,6 @@ export async function attachSignedFile(contractId, file) {
   return unwrap(response)
 }
 
-// Mặc định PENDING_REVIEW — hàng chờ TM duyệt NỘI DUNG trước khi ký (vòng đời mới).
-export async function listContracts(status = 'PENDING_REVIEW') {
-  const response = await axiosClient.get('/v1/contracts', { params: { status } })
-  return unwrap(response, [])
-}
-
 // Hợp đồng đang có (không REJECTED) của một BookingVersion — null nếu chưa tạo.
 export async function getContractForVersion(bookingVersionId) {
   const response = await axiosClient.get(`/v1/booking-versions/${bookingVersionId}/contract`)
@@ -141,9 +135,31 @@ export async function updateContractClauses(contractId, clauseBodies) {
 
 // Hoàn tất hợp đồng ĐÃ KÝ (SIGNED). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
 // (contract-as-acceptance) → booking ACCEPTED rồi CONFIRMED + tạo operation plan.
+// Yêu cầu đã confirm amounts (OCR + Sales xác nhận).
 export async function finalizeContract(contractId) {
   const response = await axiosClient.patch(`/v1/contracts/${contractId}/finalize`)
   return unwrap(response)
+}
+
+/** VietOCR local service — gợi ý tổng/cọc từ PDF đã ký. */
+export async function extractContractAmounts(contractId) {
+  const response = await axiosClient.post(`/v1/contracts/${contractId}/extract-amounts`)
+  return unwrap(response)
+}
+
+/** Sales xác nhận số tiền trước finalize — nguồn sự thật doanh thu. */
+export async function confirmContractAmounts(contractId, { confirmedTotalAmount, confirmedDepositAmount, currency = 'VND' }) {
+  const response = await axiosClient.patch(`/v1/contracts/${contractId}/confirm-amounts`, {
+    confirmedTotalAmount,
+    confirmedDepositAmount,
+    currency,
+  })
+  return unwrap(response)
+}
+
+export async function listContractRevenue() {
+  const response = await axiosClient.get('/v1/contracts/revenue')
+  return unwrap(response, [])
 }
 
 // Tải file Word (.doc) render server-side — trả blob, tự kích hoạt download.
@@ -155,16 +171,6 @@ export async function exportContractDoc(contractId) {
   link.download = `hop-dong-${contractId.slice(0, 8)}.doc`
   link.click()
   URL.revokeObjectURL(url)
-}
-
-export async function approveContract(contractId) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/approve`)
-  return unwrap(response)
-}
-
-export async function rejectContract(contractId, reason) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/reject`, { reason })
-  return unwrap(response)
 }
 
 export async function getContract(contractId) {

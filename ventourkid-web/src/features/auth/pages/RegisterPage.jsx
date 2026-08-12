@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { registerParent, sendRegisterOtp } from '../api/authApi'
+import { USER_ROLES } from '../accessControl'
 
 const heroVideo = '/videos/home-banner.mp4'
 
@@ -67,8 +68,8 @@ const termsSections = [
     body: 'Ứng dụng có thể xử lý họ tên, số điện thoại, email, liên kết phụ huynh-học sinh, hồ sơ, trạng thái đồng ý, điểm danh, vị trí thiết bị, hình ảnh/video, thông tin sự cố, thông báo và nhật ký hệ thống cho mục đích tổ chức tour, bảo vệ an toàn, hỗ trợ người dùng và lập báo cáo.',
   },
   {
-    title: '4. Quản lý đồng ý riêng biệt',
-    body: 'Các phạm vi như điểm danh bằng khuôn mặt, tracker cá nhân cho trẻ được chọn, hình ảnh/livestream và tham gia chuyến đi được quản lý riêng. Phụ huynh/người giám hộ có thể cấp hoặc rút đồng ý theo quyền được cấp; khi pháp luật yêu cầu, hệ thống có thể cần xác nhận bổ sung từ trẻ hoặc người đại diện hợp pháp. Việc rút đồng ý có thể làm hạn chế một số tính năng liên quan.',
+    title: '4. Đồng thuận khuôn mặt và điều khoản chuyến',
+    body: 'Điểm danh bằng khuôn mặt cần đồng ý riêng của phụ huynh/người giám hộ và có thể rút lại. GPS xe, ảnh/video nội bộ (không quảng cáo) và livestream nội bộ là điều kiện tham gia chuyến đi, được thông báo trong điều khoản chuyến. Việc rút đồng ý khuôn mặt có thể làm điểm danh chuyển sang hình thức thủ công.',
   },
   {
     title: '5. Hình ảnh, livestream và nội dung tải lên',
@@ -100,25 +101,28 @@ const containerMotion = {
   hidden: { opacity: 0 },
   show: {
     opacity: 1,
-    transition: { duration: 0.5, ease: 'easeOut', staggerChildren: 0.1 },
+    transition: { duration: 0.35, ease: 'easeOut', staggerChildren: 0.08 },
   },
 }
 
 const fadeUpMotion = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.65, ease: 'easeOut' } },
+  hidden: { opacity: 0, y: 16 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } },
 }
 
 const videoMotion = {
-  hidden: { opacity: 0, scale: 1.04 },
-  show: { opacity: 1, scale: 1, transition: { duration: 1.2, ease: 'easeOut' } },
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { duration: 0.6, ease: 'easeOut' } },
 }
 
 const stepSlide = {
-  hidden: { opacity: 0, x: 32 },
-  show: { opacity: 1, x: 0, transition: { duration: 0.42, ease: 'easeOut' } },
-  exit: { opacity: 0, x: -32, transition: { duration: 0.28, ease: 'easeIn' } },
+  hidden: { opacity: 0, x: 24 },
+  show: { opacity: 1, x: 0, transition: { duration: 0.3, ease: 'easeOut' } },
+  exit: { opacity: 0, x: -24, transition: { duration: 0.22, ease: 'easeIn' } },
 }
+
+const fieldBase =
+  'h-14 w-full rounded-xl border bg-neutral-50 px-4 text-base text-neutral-900 placeholder-neutral-400 outline-none transition focus:bg-white focus:ring-2 focus:ring-amber-500/40'
 
 function RegisterPage() {
   const [form, setForm] = useState(initialForm)
@@ -185,8 +189,15 @@ function RegisterPage() {
     setIsSubmitting(true)
     try {
       await registerParent({ ...form, identifier })
-      toast.success('Account registered successfully.')
-      navigate('/login', { replace: true })
+      toast.success('Đăng ký thành công. Hãy tải app VentourKids để bắt đầu.')
+      navigate('/mobile-app', {
+        replace: true,
+        state: {
+          displayName: form.fullName || '',
+          role: USER_ROLES.PARENT,
+          fromRegister: true,
+        },
+      })
     } catch (error) {
       toast.error(error.message || 'Unable to register account.')
     } finally {
@@ -201,7 +212,6 @@ function RegisterPage() {
       initial="hidden"
       variants={containerMotion}
     >
-      {/* ── Video background ── */}
       <motion.video
         aria-label="VentourKids travel banner"
         autoPlay
@@ -215,17 +225,8 @@ function RegisterPage() {
         <source src={heroVideo} type="video/mp4" />
       </motion.video>
 
-      {/* ── Gradient overlays ── */}
-      <motion.div
-        className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/22 to-black/55"
-        variants={videoMotion}
-      />
-      <motion.div
-        className="absolute inset-0 bg-[radial-gradient(circle_at_30%_0%,rgba(255,137,75,0.14),transparent_45%)]"
-        variants={videoMotion}
-      />
+      <div className="absolute inset-0 bg-neutral-950/55" />
 
-      {/* ── Brand logo top-left ── */}
       <motion.a
         aria-label="VentourKids home"
         className="absolute left-6 top-6 z-20 flex items-center gap-3 text-white sm:left-8 sm:top-8"
@@ -233,43 +234,40 @@ function RegisterPage() {
         variants={fadeUpMotion}
         whileHover={{ y: -2 }}
       >
-        <span className="grid size-11 place-items-center rounded-full border-2 border-white">
-          <Compass size={24} strokeWidth={2.5} />
+        <span className="grid size-12 place-items-center rounded-full border-2 border-white bg-neutral-950">
+          <Compass size={26} strokeWidth={2.5} />
         </span>
-        <span className="text-[22px] font-semibold leading-none">VentourKids</span>
+        <span className="text-[26px] font-bold leading-none tracking-tight">VentourKids</span>
       </motion.a>
 
-      {/* ── Register card ── */}
       <motion.div
-        className="relative z-10 mx-auto w-full max-w-[440px] rounded-[28px] border border-white/20 bg-white/10 p-8 shadow-[0_32px_80px_rgba(0,0,0,0.38)] backdrop-blur-xl sm:p-10"
+        className="relative z-10 mx-auto w-full max-w-[480px] rounded-3xl border border-neutral-200 bg-white p-8 shadow-[0_24px_64px_rgba(0,0,0,0.35)] sm:p-10"
         variants={fadeUpMotion}
       >
-        {/* Back to login */}
         <motion.button
-          className="mb-6 flex items-center gap-2 text-sm font-medium text-white/60 transition hover:text-white"
+          className="mb-6 flex cursor-pointer items-center gap-2 text-base font-semibold text-neutral-600 transition hover:text-neutral-900"
           onClick={() => navigate('/login')}
           type="button"
           whileHover={{ x: -3 }}
         >
-          <ArrowLeft size={16} />
+          <ArrowLeft size={18} />
           Back to login
         </motion.button>
 
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold text-white">Create parent account</h1>
-          <p className="mt-2 text-sm leading-6 text-white/65">
+        <div className="mb-7">
+          <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Create parent account</h1>
+          <p className="mt-3 text-base leading-7 text-neutral-600">
             {step === 'details'
               ? 'Choose email or phone to receive your 6-digit code.'
               : `Enter the 6-digit code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`}
           </p>
           {step === 'details' && (
-            <p className="mt-2 text-xs text-white/50">
+            <p className="mt-3 text-sm leading-6 text-neutral-500">
               Đại diện trường học?{' '}
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={() => navigate('/register/school')}
-                className="font-medium text-white underline hover:text-white/80"
+                className="cursor-pointer font-semibold text-amber-700 underline underline-offset-2 hover:text-amber-800"
               >
                 Đăng ký tại đây
               </button>
@@ -277,28 +275,29 @@ function RegisterPage() {
           )}
         </div>
 
-        {/* Step indicator */}
-        <div className="mb-6 flex items-center gap-2">
-          <div className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${step === 'details' ? 'bg-white/60' : 'bg-white'}`} />
-          <div className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${step === 'otp' ? 'bg-white' : 'bg-white/20'}`} />
+        <div className="mb-7 flex items-center gap-2">
+          <div className={`h-2 flex-1 rounded-full transition-all duration-500 ${step === 'details' ? 'bg-amber-400' : 'bg-neutral-900'}`} />
+          <div className={`h-2 flex-1 rounded-full transition-all duration-500 ${step === 'otp' ? 'bg-amber-400' : 'bg-neutral-200'}`} />
         </div>
 
         <AnimatePresence mode="wait">
           {step === 'details' ? (
             <motion.form
               animate="show"
-              className="space-y-4"
+              className="space-y-5"
               exit="exit"
               initial="hidden"
               key="details"
               onSubmit={submitDetails}
               variants={stepSlide}
             >
-              {/* Full name */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">Full name</label>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-fullName">
+                  Full name
+                </label>
                 <input
-                  className="h-12 w-full rounded-xl border border-white/20 bg-white/10 px-4 text-sm text-white placeholder-white/35 outline-none backdrop-blur-sm transition focus:border-white/50 focus:bg-white/15"
+                  className={`${fieldBase} border-neutral-300 focus:border-amber-500`}
+                  id="register-fullName"
                   onChange={updateField('fullName')}
                   placeholder="Full name"
                   required
@@ -306,16 +305,15 @@ function RegisterPage() {
                 />
               </div>
 
-              {/* Channel toggle */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">Contact method</label>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/20 bg-white/8 p-1">
+                <label className="mb-2 block text-sm font-semibold text-neutral-800">Contact method</label>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-neutral-300 bg-neutral-100 p-1">
                   {['phone', 'email'].map((channel) => (
                     <button
-                      className={`h-10 rounded-lg text-sm font-medium transition ${
+                      className={`h-11 cursor-pointer rounded-lg text-base font-semibold transition ${
                         registrationChannel === channel
-                          ? 'bg-white text-neutral-950 shadow-sm'
-                          : 'text-white/60 hover:text-white'
+                          ? 'bg-white text-neutral-900 shadow-sm'
+                          : 'text-neutral-500 hover:text-neutral-800'
                       }`}
                       key={channel}
                       onClick={() => setRegistrationChannel(channel)}
@@ -327,16 +325,20 @@ function RegisterPage() {
                 </div>
               </div>
 
-              {/* Phone or Email */}
               {registrationChannel === 'phone' ? (
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">Phone number</label>
+                  <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-phone">
+                    Phone number
+                  </label>
                   <input
                     aria-invalid={shouldShowPhoneError}
                     autoComplete="tel"
-                    className={`h-12 w-full rounded-xl border bg-white/10 px-4 text-sm text-white placeholder-white/35 outline-none backdrop-blur-sm transition focus:bg-white/15 ${
-                      shouldShowPhoneError ? 'border-red-400/60 focus:border-red-400' : 'border-white/20 focus:border-white/50'
+                    className={`${fieldBase} ${
+                      shouldShowPhoneError
+                        ? 'border-red-400 focus:border-red-500 focus:ring-red-400/30'
+                        : 'border-neutral-300 focus:border-amber-500'
                     }`}
+                    id="register-phone"
                     inputMode="tel"
                     onChange={updateField('phoneNumber')}
                     placeholder="Phone number"
@@ -344,17 +346,22 @@ function RegisterPage() {
                     value={form.phoneNumber}
                   />
                   {shouldShowPhoneError ? (
-                    <p className="mt-1.5 text-xs text-red-300">{VIETNAM_PHONE_MESSAGE}</p>
+                    <p className="mt-2 text-sm text-red-600">{VIETNAM_PHONE_MESSAGE}</p>
                   ) : null}
                 </div>
               ) : (
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">Email</label>
+                  <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-email">
+                    Email
+                  </label>
                   <input
                     aria-invalid={shouldShowEmailError}
-                    className={`h-12 w-full rounded-xl border bg-white/10 px-4 text-sm text-white placeholder-white/35 outline-none backdrop-blur-sm transition focus:bg-white/15 ${
-                      shouldShowEmailError ? 'border-red-400/60 focus:border-red-400' : 'border-white/20 focus:border-white/50'
+                    className={`${fieldBase} ${
+                      shouldShowEmailError
+                        ? 'border-red-400 focus:border-red-500 focus:ring-red-400/30'
+                        : 'border-neutral-300 focus:border-amber-500'
                     }`}
+                    id="register-email"
                     onChange={updateField('email')}
                     placeholder="Email"
                     required
@@ -362,17 +369,19 @@ function RegisterPage() {
                     value={form.email}
                   />
                   {shouldShowEmailError ? (
-                    <p className="mt-1.5 text-xs text-red-300">Enter a valid email address.</p>
+                    <p className="mt-2 text-sm text-red-600">Enter a valid email address.</p>
                   ) : null}
                 </div>
               )}
 
-              {/* Password */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">Password</label>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-password">
+                  Password
+                </label>
                 <div className="relative">
                   <input
-                    className="h-12 w-full rounded-xl border border-white/20 bg-white/10 px-4 pr-12 text-sm text-white placeholder-white/35 outline-none backdrop-blur-sm transition focus:border-white/50 focus:bg-white/15"
+                    className={`${fieldBase} border-neutral-300 pr-12 focus:border-amber-500`}
+                    id="register-password"
                     onChange={updateField('password')}
                     placeholder="Password"
                     required
@@ -380,34 +389,33 @@ function RegisterPage() {
                     value={form.password}
                   />
                   <button
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 transition hover:text-white/70"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-800"
                     onClick={() => setShowPassword((v) => !v)}
                     type="button"
                   >
-                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
                 </div>
               </div>
 
-              {/* Password rules */}
-              <ul className="space-y-1.5">
+              <ul className="space-y-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3.5">
                 {evaluatedPasswordRules.map((rule) => (
-                  <li className="flex items-center gap-2 text-xs" key={rule.id}>
+                  <li className="flex items-center gap-2.5 text-sm leading-5" key={rule.id}>
                     {rule.isMet ? (
-                      <CheckCircle2 className="shrink-0 text-emerald-400" size={15} />
+                      <CheckCircle2 className="shrink-0 text-emerald-600" size={18} />
                     ) : (
-                      <Circle className="shrink-0 text-white/30" size={15} />
+                      <Circle className="shrink-0 text-neutral-300" size={18} />
                     )}
-                    <span className={rule.isMet ? 'text-white/70' : 'text-white/40'}>{rule.label}</span>
+                    <span className={rule.isMet ? 'font-medium text-neutral-800' : 'text-neutral-500'}>{rule.label}</span>
                   </li>
                 ))}
               </ul>
 
-              {/* Terms */}
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/15 bg-white/5 p-4 text-sm text-white/70 backdrop-blur-sm">
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-base leading-6 text-neutral-700">
                 <input
                   checked={form.termsAccepted}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-white"
+                  className="mt-1 h-5 w-5 shrink-0 accent-amber-500"
                   onChange={updateCheckbox('termsAccepted')}
                   required
                   type="checkbox"
@@ -415,7 +423,7 @@ function RegisterPage() {
                 <span>
                   Tôi đã đọc và đồng ý với{' '}
                   <button
-                    className="font-semibold text-white underline underline-offset-4 transition hover:text-white/80"
+                    className="cursor-pointer font-semibold text-amber-700 underline underline-offset-2 transition hover:text-amber-800"
                     onClick={() => setShowTerms(true)}
                     type="button"
                   >
@@ -425,21 +433,20 @@ function RegisterPage() {
                 </span>
               </label>
 
-              {/* Submit */}
               <motion.button
-                className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/25 bg-white/15 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-sm transition disabled:opacity-50"
+                className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-neutral-900 text-base font-semibold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={isSubmitting || !canSubmitDetails}
                 type="submit"
-                whileHover={isSubmitting || !canSubmitDetails ? {} : { scale: 1.02 }}
-                whileTap={isSubmitting || !canSubmitDetails ? {} : { scale: 0.98 }}
+                whileHover={isSubmitting || !canSubmitDetails ? {} : { scale: 1.01 }}
+                whileTap={isSubmitting || !canSubmitDetails ? {} : { scale: 0.99 }}
               >
                 {isSubmitting ? (
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 ) : (
                   <>
                     Sign Up
-                    <span className="grid size-8 place-items-center rounded-full bg-white text-neutral-950">
-                      <ArrowUpRight size={17} strokeWidth={2.2} />
+                    <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
+                      <ArrowUpRight size={18} strokeWidth={2.4} />
                     </span>
                   </>
                 )}
@@ -448,7 +455,7 @@ function RegisterPage() {
           ) : (
             <motion.form
               animate="show"
-              className="space-y-4"
+              className="space-y-5"
               exit="exit"
               initial="hidden"
               key="otp"
@@ -456,9 +463,12 @@ function RegisterPage() {
               variants={stepSlide}
             >
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">Verification code</label>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-otp">
+                  Verification code
+                </label>
                 <input
-                  className="h-14 w-full rounded-xl border border-white/20 bg-white/10 px-4 text-center text-2xl tracking-[0.45em] text-white placeholder-white/25 outline-none backdrop-blur-sm transition focus:border-white/50 focus:bg-white/15"
+                  className={`${fieldBase} border-neutral-300 text-center text-2xl tracking-[0.4em] focus:border-amber-500`}
+                  id="register-otp"
                   inputMode="numeric"
                   maxLength={6}
                   onChange={updateField('otpCode')}
@@ -469,26 +479,26 @@ function RegisterPage() {
               </div>
 
               <motion.button
-                className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/25 bg-white/15 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-sm transition disabled:opacity-50"
+                className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-neutral-900 text-base font-semibold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={isSubmitting || !canSubmitDetails}
                 type="submit"
-                whileHover={isSubmitting || !canSubmitDetails ? {} : { scale: 1.02 }}
-                whileTap={isSubmitting || !canSubmitDetails ? {} : { scale: 0.98 }}
+                whileHover={isSubmitting || !canSubmitDetails ? {} : { scale: 1.01 }}
+                whileTap={isSubmitting || !canSubmitDetails ? {} : { scale: 0.99 }}
               >
                 {isSubmitting ? (
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 ) : (
                   <>
                     Create account
-                    <span className="grid size-8 place-items-center rounded-full bg-white text-neutral-950">
-                      <ArrowUpRight size={17} strokeWidth={2.2} />
+                    <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
+                      <ArrowUpRight size={18} strokeWidth={2.4} />
                     </span>
                   </>
                 )}
               </motion.button>
 
               <button
-                className="flex h-12 w-full items-center justify-center rounded-full border border-white/20 text-sm font-medium text-white/70 backdrop-blur-sm transition hover:border-white/40 hover:text-white disabled:opacity-50"
+                className="flex h-14 w-full cursor-pointer items-center justify-center rounded-xl border border-neutral-300 bg-white text-base font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={isSubmitting}
                 onClick={submitDetails}
                 type="button"
@@ -500,61 +510,60 @@ function RegisterPage() {
         </AnimatePresence>
       </motion.div>
 
-      {/* ── Terms modal ── */}
       <AnimatePresence>
         {showTerms ? (
           <motion.div
             animate={{ opacity: 1 }}
-            className="fixed inset-0 z-50 flex items-end bg-black/60 px-4 py-6 backdrop-blur-sm sm:items-center sm:justify-center"
+            className="fixed inset-0 z-50 flex items-end bg-neutral-950/70 px-4 py-6 sm:items-center sm:justify-center"
             exit={{ opacity: 0 }}
             initial={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
+            transition={{ duration: 0.2 }}
           >
             <motion.section
               animate={{ opacity: 1, y: 0 }}
-              className="max-h-[88vh] w-full max-w-[680px] overflow-hidden rounded-[24px] border border-white/15 bg-white/10 shadow-[0_32px_80px_rgba(0,0,0,0.55)] backdrop-blur-xl"
-              exit={{ opacity: 0, y: 32 }}
-              initial={{ opacity: 0, y: 32 }}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
+              className="max-h-[88vh] w-full max-w-[680px] overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-[0_24px_64px_rgba(0,0,0,0.4)]"
+              exit={{ opacity: 0, y: 24 }}
+              initial={{ opacity: 0, y: 24 }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
             >
-              <div className="flex items-start justify-between border-b border-white/15 px-6 py-5">
+              <div className="flex items-start justify-between border-b border-neutral-200 px-6 py-5">
                 <div>
-                  <h2 className="text-lg font-semibold text-white">Điều khoản &amp; Điều kiện sử dụng VentourKids</h2>
-                  <p className="mt-1 text-xs text-white/45">Version {TERMS_VERSION}</p>
+                  <h2 className="text-xl font-bold text-neutral-900">Điều khoản &amp; Điều kiện sử dụng VentourKids</h2>
+                  <p className="mt-1.5 text-sm text-neutral-500">Version {TERMS_VERSION}</p>
                 </div>
                 <button
                   aria-label="Close terms"
-                  className="rounded-full p-2 text-white/50 transition hover:bg-white/10 hover:text-white"
+                  className="grid size-10 place-items-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900"
                   onClick={() => setShowTerms(false)}
                   type="button"
                 >
-                  <X size={20} />
+                  <X size={22} />
                 </button>
               </div>
 
-              <div className="max-h-[56vh] space-y-4 overflow-y-auto px-6 py-5 text-sm leading-7 text-white/70">
+              <div className="max-h-[56vh] space-y-5 overflow-y-auto px-6 py-5 text-base leading-7 text-neutral-700">
                 {termsSections.map((section) => (
                   <section key={section.title}>
-                    <h3 className="font-semibold text-white">{section.title}</h3>
-                    <p className="mt-1">{section.body}</p>
+                    <h3 className="text-lg font-semibold text-neutral-900">{section.title}</h3>
+                    <p className="mt-1.5">{section.body}</p>
                   </section>
                 ))}
               </div>
 
-              <div className="border-t border-white/15 px-6 py-4">
+              <div className="border-t border-neutral-200 px-6 py-4">
                 <motion.button
-                  className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/25 bg-white/15 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-sm transition"
+                  className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-neutral-900 text-base font-semibold text-white transition hover:bg-neutral-800"
                   onClick={() => {
                     setForm((value) => ({ ...value, termsAccepted: true }))
                     setShowTerms(false)
                   }}
                   type="button"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
                 >
                   Đồng ý
-                  <span className="grid size-8 place-items-center rounded-full bg-white text-neutral-950">
-                    <ArrowUpRight size={17} strokeWidth={2.2} />
+                  <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
+                    <ArrowUpRight size={18} strokeWidth={2.4} />
                   </span>
                 </motion.button>
               </div>

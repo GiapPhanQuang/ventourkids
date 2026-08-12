@@ -16,6 +16,7 @@ import {
   getChildCurrentTour,
   getChildMedia,
   getChildTourHistory,
+  getChildTours,
   getLinkedChildren,
   getParentLinkPrerequisites,
   getTripLinkCandidates,
@@ -25,6 +26,7 @@ import {
 
 import ParentHeroBanner from '../components/parent/ParentHeroBanner'
 import ChildSelectorBar from '../components/parent/ChildSelectorBar'
+import ChildTourSwitcher from '../components/parent/ChildTourSwitcher'
 import ActiveTourCard from '../components/parent/ActiveTourCard'
 import ApprovedMediaGallery from '../components/parent/ApprovedMediaGallery'
 import TourHistoryList from '../components/parent/TourHistoryList'
@@ -32,6 +34,7 @@ import PendingTripLinkSection from '../components/parent/PendingTripLinkSection'
 import TripLinkOtpDialog from '../components/parent/TripLinkOtpDialog'
 import ActivityStudentLinkDialog from '../components/parent/ActivityStudentLinkDialog'
 import FaceEnrollmentDialog from '../components/parent/FaceEnrollmentDialog'
+import TripConsentDialog from '../components/parent/TripConsentDialog'
 import ParentLivestreamPickerDialog from '../../livestream/components/ParentLivestreamPickerDialog'
 import { useParentActiveLivestreams } from '../../livestream/hooks/useParentActiveLivestreams'
 
@@ -53,6 +56,19 @@ const TEXT = {
 const isMissingParentProfileError = (error) => {
   const raw = `${error?.message || ''} ${error?.details?.message || ''} ${error?.details?.code || ''}`
   return raw.includes('Parent profile not found for account') || raw.includes('PAR-014')
+}
+
+const MEDIA_PAGE_SIZE = 12
+
+function normalizeMediaSummary(raw) {
+  if (Array.isArray(raw)) {
+    return { total: raw.length, media: raw }
+  }
+  if (raw && typeof raw === 'object') {
+    const media = Array.isArray(raw.media) ? raw.media : []
+    return { total: raw.total ?? media.length, media }
+  }
+  return { total: 0, media: [] }
 }
 
 function ParentDashboardPage() {
@@ -79,14 +95,24 @@ function ParentDashboardPage() {
   const [checkingProfile, setCheckingProfile] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
   const [faceEnrollmentOpen, setFaceEnrollmentOpen] = useState(false)
+  const [tripConsentOpen, setTripConsentOpen] = useState(false)
   const [livePickerOpen, setLivePickerOpen] = useState(false)
   const [livePickerSessions, setLivePickerSessions] = useState([])
   const [openingLive, setOpeningLive] = useState(false)
 
   const [currentTour, setCurrentTour] = useState(null)
+  const [activeTours, setActiveTours] = useState([])
+  const [selectedTourId, setSelectedTourId] = useState('')
   const [tourHistory, setTourHistory] = useState([])
+  const [historyYear, setHistoryYear] = useState('')
   const [mediaSummary, setMediaSummary] = useState({ total: 0, media: [] })
   const [detailLoading, setDetailLoading] = useState(false)
+  const [mediaLoading, setMediaLoading] = useState(false)
+  const [mediaLoadingMore, setMediaLoadingMore] = useState(false)
+  const [mediaPage, setMediaPage] = useState(0)
+  const [mediaTourId, setMediaTourId] = useState('')
+  const [mediaSearchTerm, setMediaSearchTerm] = useState('')
+  const [debouncedMediaSearchTerm, setDebouncedMediaSearchTerm] = useState('')
 
   const selectedChild = useMemo(
     () => children.find((child) => child.childLinkKey === selectedChildKey) || children[0] || null,
@@ -99,9 +125,21 @@ function ParentDashboardPage() {
 
   const tourLivestreams = useMemo(() => {
     const tourId = currentTour?.tour_id
-    if (!tourId) return activeLivestreams
-    return activeLivestreams.filter((session) => session.tourId === tourId)
-  }, [activeLivestreams, currentTour?.tour_id])
+    let sessions = activeLivestreams
+    if (tourId) {
+      sessions = sessions.filter((session) => session.tourId === tourId)
+    }
+    // Khi chọn 1 HS: ẩn live xe khác (scope VEHICLE). TOUR/SELECTED đã lọc ở API theo quyền.
+    const childVehicleId = currentTour?.operation_vehicle_id
+    if (childVehicleId) {
+      sessions = sessions.filter((session) => {
+        const scope = session.audienceScope || 'VEHICLE'
+        if (scope === 'TOUR' || scope === 'SELECTED_VEHICLES') return true
+        return session.operationVehicleId === childVehicleId
+      })
+    }
+    return sessions
+  }, [activeLivestreams, currentTour?.tour_id, currentTour?.operation_vehicle_id])
 
   const refreshChildren = useCallback(async () => {
     queueMicrotask(() => {
@@ -166,11 +204,17 @@ function ParentDashboardPage() {
   }, [refreshChildren, refreshTripCandidates])
 
   useEffect(() => {
+    setSelectedTourId('')
+    setHistoryYear('')
+  }, [selectedChild?.rosterStudentId])
+
+  useEffect(() => {
     if (!selectedChild?.rosterStudentId) {
       const timer = setTimeout(() => {
         setCurrentTour(null)
+        setActiveTours([])
+        setSelectedTourId('')
         setTourHistory([])
-        setMediaSummary({ total: 0, media: [] })
       }, 0)
       return () => clearTimeout(timer)
     }
@@ -179,41 +223,47 @@ function ParentDashboardPage() {
       if (active) setDetailLoading(true)
     }, 0)
 
+    const historyParams = historyYear ? { year: Number(historyYear) } : {}
     Promise.allSettled([
-      getChildCurrentTour(selectedChild.rosterStudentId),
-      getChildTourHistory(selectedChild.rosterStudentId),
-      getChildMedia(selectedChild.rosterStudentId, { page: 0, size: 6 }),
+      getChildTours(selectedChild.rosterStudentId, historyParams),
+      getChildTourHistory(selectedChild.rosterStudentId, historyParams),
     ])
-      .then(([tourResult, historyResult, mediaResult]) => {
+      .then(([toursResult, historyResult]) => {
         if (!active) return
 
-        setCurrentTour(
-          tourResult.status === 'fulfilled' && Object.keys(tourResult.value || {}).length > 0
-            ? tourResult.value
-            : null,
-        )
+        const toursPayload = toursResult.status === 'fulfilled' ? toursResult.value : null
+        const activeList = Array.isArray(toursPayload?.active)
+          ? toursPayload.active
+          : [
+              ...(Array.isArray(toursPayload?.live) ? toursPayload.live : []),
+              ...(Array.isArray(toursPayload?.upcoming) ? toursPayload.upcoming : []),
+            ]
+        setActiveTours(activeList)
+
+        const preferredId =
+          activeList.find((item) => String(item.tour_id) === String(selectedTourId))?.tour_id
+          || activeList.find((item) => (item.tour_bucket || item.tourBucket) === 'live')?.tour_id
+          || activeList[0]?.tour_id
+          || ''
+        setSelectedTourId(preferredId ? String(preferredId) : '')
 
         setTourHistory(
-          historyResult.status === 'fulfilled' && Array.isArray(historyResult.value)
-            ? historyResult.value
-            : [],
-        )
-
-        if (mediaResult.status === 'fulfilled') {
-          const raw = mediaResult.value
-          if (Array.isArray(raw)) {
-            setMediaSummary({ total: raw.length, media: raw })
-          } else if (raw && typeof raw === 'object') {
-            setMediaSummary({
-              total: raw.total ?? (Array.isArray(raw.media) ? raw.media.length : 0),
-              media: Array.isArray(raw.media) ? raw.media : [],
+          (() => {
+            const raw =
+              historyResult.status === 'fulfilled' && Array.isArray(historyResult.value)
+                ? historyResult.value
+                : Array.isArray(toursPayload?.past)
+                  ? toursPayload.past
+                  : []
+            const seen = new Set()
+            return raw.filter((item) => {
+              const id = String(item?.tour_id || item?.tourId || '')
+              if (!id || seen.has(id)) return false
+              seen.add(id)
+              return true
             })
-          } else {
-            setMediaSummary({ total: 0, media: [] })
-          }
-        } else {
-          setMediaSummary({ total: 0, media: [] })
-        }
+          })(),
+        )
       })
       .finally(() => {
         if (active) setDetailLoading(false)
@@ -222,7 +272,96 @@ function ParentDashboardPage() {
     return () => {
       active = false
     }
+  }, [selectedChild?.rosterStudentId, historyYear])
+
+  useEffect(() => {
+    if (!selectedChild?.rosterStudentId || !selectedTourId) {
+      if (!selectedTourId) setCurrentTour(null)
+      return undefined
+    }
+    let active = true
+    getChildCurrentTour(selectedChild.rosterStudentId, { tourId: selectedTourId })
+      .then((tour) => {
+        if (!active) return
+        setCurrentTour(tour && Object.keys(tour || {}).length > 0 ? tour : null)
+      })
+      .catch(() => {
+        if (active) setCurrentTour(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedChild?.rosterStudentId, selectedTourId])
+
+  useEffect(() => {
+    setMediaTourId('')
+    setMediaSearchTerm('')
+    setDebouncedMediaSearchTerm('')
   }, [selectedChild?.rosterStudentId])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedMediaSearchTerm(mediaSearchTerm.trim())
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [mediaSearchTerm])
+
+  useEffect(() => {
+    if (!selectedChild?.rosterStudentId) {
+      const timer = setTimeout(() => {
+        setMediaSummary({ total: 0, media: [] })
+        setMediaPage(0)
+      }, 0)
+      return () => clearTimeout(timer)
+    }
+
+    let active = true
+    setMediaLoading(true)
+    setMediaPage(0)
+    getChildMedia(selectedChild.rosterStudentId, {
+      tourId: mediaTourId || undefined,
+      studentName: debouncedMediaSearchTerm || undefined,
+      page: 0,
+      size: MEDIA_PAGE_SIZE,
+    })
+      .then((raw) => {
+        if (active) setMediaSummary(normalizeMediaSummary(raw))
+      })
+      .catch(() => {
+        if (active) setMediaSummary({ total: 0, media: [] })
+      })
+      .finally(() => {
+        if (active) setMediaLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [debouncedMediaSearchTerm, mediaTourId, selectedChild?.rosterStudentId])
+
+  const handleLoadMoreMedia = useCallback(async () => {
+    if (!selectedChild?.rosterStudentId || mediaLoadingMore) return
+    const nextPage = mediaPage + 1
+    setMediaLoadingMore(true)
+    try {
+      const raw = await getChildMedia(selectedChild.rosterStudentId, {
+        tourId: mediaTourId || undefined,
+        studentName: debouncedMediaSearchTerm || undefined,
+        page: nextPage,
+        size: MEDIA_PAGE_SIZE,
+      })
+      const next = normalizeMediaSummary(raw)
+      setMediaSummary((current) => ({
+        total: next.total,
+        media: [...(current.media || []), ...next.media],
+      }))
+      setMediaPage(nextPage)
+    } catch (error) {
+      setToastMessage(error.message || 'Không thể tải thêm ảnh.')
+    } finally {
+      setMediaLoadingMore(false)
+    }
+  }, [debouncedMediaSearchTerm, mediaLoadingMore, mediaPage, mediaTourId, selectedChild])
 
   const handleOpenLinkModal = async () => {
     setCheckingProfile(true)
@@ -256,9 +395,17 @@ function ParentDashboardPage() {
       const result = await refetchActiveLivestreams()
       const allSessions = Array.isArray(result.data) ? result.data : activeLivestreams
       const tourId = currentTour?.tour_id
-      const sessions = tourId
+      const childVehicleId = currentTour?.operation_vehicle_id
+      let sessions = tourId
         ? allSessions.filter((session) => session.tourId === tourId)
         : allSessions
+      if (childVehicleId) {
+        sessions = sessions.filter((session) => {
+          const scope = session.audienceScope || 'VEHICLE'
+          if (scope === 'TOUR' || scope === 'SELECTED_VEHICLES') return true
+          return session.operationVehicleId === childVehicleId
+        })
+      }
 
       if (sessions.length === 0) {
         setToastMessage('Hiện không có phiên livestream nào bạn được phép xem.')
@@ -278,6 +425,15 @@ function ParentDashboardPage() {
     } finally {
       setOpeningLive(false)
     }
+  }
+
+  const handleWatchVod = () => {
+    const tourId = currentTour?.tour_id || currentTour?.tourId
+    if (!tourId) {
+      setToastMessage('Chưa có tour để xem lại livestream (VOD).')
+      return
+    }
+    navigate(`/tours/${tourId}/livestream/history`)
   }
 
   const handleSelectLiveSession = (session) => {
@@ -333,6 +489,28 @@ function ParentDashboardPage() {
     return children.filter((child) => child.tripLinkStatus === 'ACTIVE').length
   }, [children])
 
+  const mediaRetentionBanner = useMemo(() => {
+    const warnings = (tourHistory || [])
+      .map((tour) => {
+        const days = tour.media_retention_days_remaining ?? tour.mediaRetentionDaysRemaining
+        const show = tour.show_media_retention_banner ?? tour.showMediaRetentionBanner
+        const mediaCount = Number(tour.media_count || 0)
+        if (!show || typeof days !== 'number' || days < 0 || mediaCount <= 0) {
+          return null
+        }
+        return {
+          days,
+          name: tour.tour_name || 'chuyến đi',
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.days - b.days)
+
+    if (warnings.length === 0) return null
+    const nearest = warnings[0]
+    return `Ảnh tour còn ${nearest.days} ngày trước khi xóa (${nearest.name}). Hãy xem và lưu lại những khoảnh khắc quan trọng.`
+  }, [tourHistory])
+
   return (
     <Box sx={{ p: { xs: 2, sm: 3, md: 4 }, maxWidth: 1380, mx: 'auto' }}>
       <ParentHeroBanner
@@ -361,6 +539,12 @@ function ParentDashboardPage() {
       {childrenError && (
         <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
           {childrenError}
+        </Alert>
+      )}
+
+      {mediaRetentionBanner && (
+        <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
+          {mediaRetentionBanner}
         </Alert>
       )}
 
@@ -395,6 +579,12 @@ function ParentDashboardPage() {
 
           <Grid container spacing={3}>
             <Grid item xs={12} lg={7}>
+              <ChildTourSwitcher
+                tours={activeTours}
+                selectedTourId={selectedTourId}
+                loading={detailLoading}
+                onSelect={(tourId) => setSelectedTourId(String(tourId))}
+              />
               <ActiveTourCard
                 selectedChild={selectedChild}
                 currentTour={currentTour}
@@ -402,14 +592,39 @@ function ParentDashboardPage() {
                 hasActiveLivestream={tourLivestreams.length > 0}
                 watchingLive={openingLive}
                 onWatchLive={handleWatchLive}
+                onWatchVod={handleWatchVod}
               />
+              {currentTour?.tour_id && (
+                <Button sx={{ mt: 2 }} variant="outlined" onClick={() => setTripConsentOpen(true)}>
+                  Xem và xác nhận đồng thuận dữ liệu
+                </Button>
+              )}
 
-              <TourHistoryList history={tourHistory} />
+              <TourHistoryList
+                history={tourHistory}
+                childName={selectedChild?.fullName || selectedChild?.maskedFullName || selectedChild?.name}
+                rosterStudentId={selectedChild?.rosterStudentId || ''}
+                year={historyYear}
+                onYearChange={setHistoryYear}
+              />
             </Grid>
 
             <Grid item xs={12} lg={5}>
               <ApprovedMediaGallery
+                children={children}
+                currentTour={currentTour}
+                hasMore={(mediaSummary.media || []).length < (mediaSummary.total || 0)}
+                loading={mediaLoading}
+                loadingMore={mediaLoadingMore}
                 mediaList={mediaSummary.media || []}
+                onLoadMore={handleLoadMoreMedia}
+                onSearchTermChange={setMediaSearchTerm}
+                onSelectChild={setSelectedChildKey}
+                onTourChange={setMediaTourId}
+                retentionBanner={mediaRetentionBanner}
+                searchTerm={mediaSearchTerm}
+                selectedChildKey={selectedChild?.childLinkKey || ''}
+                selectedTourId={mediaTourId}
                 totalCount={mediaSummary.total}
               />
             </Grid>
@@ -457,6 +672,7 @@ function ParentDashboardPage() {
           await refreshChildren()
         }}
       />
+      <TripConsentDialog open={tripConsentOpen} child={selectedChild} tour={currentTour} onClose={() => setTripConsentOpen(false)} onSaved={() => setToastMessage('Đã lưu đồng thuận dữ liệu.')} />
 
       <ParentLivestreamPickerDialog
         open={livePickerOpen}

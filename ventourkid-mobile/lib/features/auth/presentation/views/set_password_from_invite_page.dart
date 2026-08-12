@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/error/app_failure.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../shared/theme/app_theme.dart';
+import '../../domain/mobile_roles.dart';
 import '../widgets/auth_scaffold.dart';
 
 /// Step 2 of invitation activation: choose password and enter full session.
@@ -75,7 +77,9 @@ class _SetPasswordFromInvitePageState
 
     setState(() => _submitting = true);
     try {
-      await ref.read(authRepositoryProvider).setInvitationPassword(
+      await ref
+          .read(authRepositoryProvider)
+          .setInvitationPassword(
             challengeToken: widget.challengeToken,
             newPassword: _passwordController.text,
             confirmPassword: _confirmController.text,
@@ -83,19 +87,19 @@ class _SetPasswordFromInvitePageState
       if (!mounted) return;
       final role = await ref.read(authRepositoryProvider).getUserRole();
       if (!mounted) return;
-      switch (role) {
-        case 'TOUR_GUIDE':
-          context.go('/guide/dashboard');
-          return;
-        case 'ADMIN':
-        case 'TOUR_MANAGER':
-        case 'TOUR_OPERATOR_STAFF':
-          context.go('/tracking');
-          return;
-        default:
-          context.go('/parent/dashboard');
-          return;
+      if (!mounted) return;
+      if (!isMobileAllowedRole(role)) {
+        final message = await ref
+            .read(authViewModelProvider.notifier)
+            .rejectIfMobileRoleBlocked();
+        if (!mounted) return;
+        setState(() {
+          _submitting = false;
+          _serverError = message ?? mobileRoleBlockedMessage(role);
+        });
+        return;
       }
+      context.go(homePathForMobileRole(role));
     } on Object catch (error) {
       if (!mounted) return;
       final api = ApiException.maybeFrom(error);
@@ -110,11 +114,16 @@ class _SetPasswordFromInvitePageState
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final passwordError = _submitted ? _passwordError() : null;
     final confirmError = _submitted ? _confirmError() : null;
-    final greeting = (widget.fullName != null && widget.fullName!.trim().isNotEmpty)
+    final greeting =
+        (widget.fullName != null && widget.fullName!.trim().isNotEmpty)
         ? 'Xin chào ${widget.fullName}'
         : 'Tạo mật khẩu đăng nhập';
+    final maskedPhone = widget.phoneNumberMasked.isEmpty
+        ? '****'
+        : widget.phoneNumberMasked;
 
     return AuthMediaScaffold(
       child: AuthViewport(
@@ -125,93 +134,116 @@ class _SetPasswordFromInvitePageState
             children: [
               AuthBrandHero(subtitle: greeting),
               const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(20),
-                ),
+              AuthVerificationCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
                       'Số điện thoại',
-                      style: Theme.of(context).textTheme.labelLarge,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.phoneNumberMasked.isEmpty
-                          ? '****'
-                          : widget.phoneNumberMasked,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+                    const SizedBox(height: 6),
+                    Container(
+                      height: 50,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: AppTheme.neutral100,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                        border: Border.all(color: AppTheme.neutral200),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.phone_outlined,
+                            size: 20,
+                            color: AppTheme.neutral700,
                           ),
+                          const SizedBox(width: 12),
+                          Text(
+                            maskedPhone,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: AppTheme.neutral950,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
-                    TextField(
+                    AuthField(
+                      label: 'Mật khẩu mới',
                       controller: _passwordController,
+                      placeholder: 'Nhập mật khẩu mới',
+                      icon: Icons.lock_outline,
                       obscureText: _obscurePassword,
-                      enabled: !_submitting,
-                      decoration: InputDecoration(
-                        labelText: 'Mật khẩu mới',
-                        errorText: passwordError,
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                        ),
-                      ),
+                      textInputAction: TextInputAction.next,
+                      errorText: passwordError,
                       onChanged: (_) {
                         if (_submitted) setState(() {});
                       },
+                      suffix: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Hiện mật khẩu'
+                            : 'Ẩn mật khẩu',
+                        onPressed: _submitting
+                            ? null
+                            : () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: AppTheme.neutral700,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
+                    const SizedBox(height: 16),
+                    AuthField(
+                      label: 'Xác nhận mật khẩu',
                       controller: _confirmController,
+                      placeholder: 'Nhập lại mật khẩu',
+                      icon: Icons.lock_outline,
                       obscureText: _obscureConfirm,
-                      enabled: !_submitting,
-                      decoration: InputDecoration(
-                        labelText: 'Xác nhận mật khẩu',
-                        errorText: confirmError,
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(
-                            () => _obscureConfirm = !_obscureConfirm,
-                          ),
-                          icon: Icon(
-                            _obscureConfirm
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                        ),
-                      ),
+                      textInputAction: TextInputAction.done,
+                      errorText: confirmError,
                       onChanged: (_) {
                         if (_submitted) setState(() {});
                       },
+                      suffix: IconButton(
+                        tooltip: _obscureConfirm
+                            ? 'Hiện mật khẩu'
+                            : 'Ẩn mật khẩu',
+                        onPressed: _submitting
+                            ? null
+                            : () => setState(
+                                () => _obscureConfirm = !_obscureConfirm,
+                              ),
+                        icon: Icon(
+                          _obscureConfirm
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: AppTheme.neutral700,
+                        ),
+                      ),
                     ),
                     if (_serverError != null) ...[
                       const SizedBox(height: 12),
                       Text(
                         _serverError!,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Colors.red.shade700,
-                            ),
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: AppTheme.accentRed,
+                        ),
                       ),
                     ],
                     const SizedBox(height: 20),
-                    FilledButton(
+                    AuthActionButton(
+                      label: 'Kích hoạt tài khoản',
                       onPressed: _submitting ? null : _submit,
-                      child: _submitting
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Kích hoạt tài khoản'),
+                      isLoading: _submitting,
                     ),
                   ],
                 ),

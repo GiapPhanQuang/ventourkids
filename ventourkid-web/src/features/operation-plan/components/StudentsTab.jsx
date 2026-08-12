@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, MessageSquare, Navigation, ShieldCheck, Upload, Users } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MessageSquare, Navigation, Upload, Users } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import { useAuthStore } from '../../auth/store/authStore'
-import { canInviteParents, canRecordAuthorizationsAsStaff } from '../../auth/accessControl'
+import { canInviteParents } from '../../auth/accessControl'
 import { assignStudentToVehicle } from '../api/operationPlanApi'
 import {
   AUTHORIZATION_SCOPE_LABELS,
   listAuthorizationRecords,
 } from '../api/authorizationRecordApi'
-import { autoAssignOperationVehicles } from '../api/operationVehicleApi'
 import {
   listPlanTrackerAssignments,
   unassignTracker,
@@ -21,7 +21,7 @@ import { rosterApi } from '../../roster/api/rosterApi'
 import { parentInvitationApi, fieldInvitationApi } from '../../roster/api/parentInvitationApi'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import InviteParentDialog from '../../roster/components/InviteParentDialog'
-import RecordAuthorizationDialog from './RecordAuthorizationDialog'
+import FaceEnrollmentBadge from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
 import SelectedStudentGpsModal from './SelectedStudentGpsModal'
 
@@ -31,6 +31,7 @@ const INVITE_OUTCOME_LABEL = {
   LINKED_EXISTING_ACTIVE: 'Đã liên kết',
   LINKED_EXISTING: 'Đã liên kết',
   SKIPPED_NO_PHONE: 'Thiếu SĐT',
+  SKIPPED_NO_CONTACT: 'Thiếu email/SĐT',
   FAILED: 'Lỗi',
   NOT_INVITED: 'Chưa mời',
 }
@@ -46,9 +47,6 @@ function formatVehicleOption(v) {
 
 const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
-  MEDIA_VISIBILITY: 'Media',
-  LIVESTREAM_ACCESS: 'Live',
-  INDIVIDUAL_TRACKER: 'GPS',
 }
 
 function bookingLabel(booking) {
@@ -74,6 +72,7 @@ function StudentRow({
   gpsAssignment,
   onAssignGps,
   onUnassignGps,
+  unassigningGpsId,
   canInvite,
   selected,
   onToggleSelect,
@@ -81,14 +80,22 @@ function StudentRow({
   dualRoleHint,
   authBadges,
 }) {
+  const [assigningVehicle, setAssigningVehicle] = useState(false)
+
   const handleChange = async (e) => {
+    setAssigningVehicle(true)
     try {
       await assignStudentToVehicle(plan.id, student.id, { operationVehicleId: e.target.value || null })
       onAssigned?.()
     } catch (error) {
       toast.error(error?.message || 'Xếp xe không thành công.')
+    } finally {
+      setAssigningVehicle(false)
     }
   }
+
+  const gpsAssignmentId = gpsAssignment?.assignmentId || gpsAssignment?.id
+  const unassigningGps = unassigningGpsId != null && unassigningGpsId === gpsAssignmentId
 
   return (
     <div className="flex items-center justify-between gap-3 border-b border-neutral-100 py-2.5 last:border-0">
@@ -106,10 +113,11 @@ function StudentRow({
           <p className="truncate text-sm font-medium text-neutral-900">{student.fullName || student.fullNameMasked}</p>
           <p className="text-xs text-neutral-500">
             {student.className || '—'}
-            {student.parentPhoneMasked ? ` · ${student.parentPhoneMasked}` : ''}
+            {student.parentPhone || student.parentPhoneMasked ? ` · ${student.parentPhone || student.parentPhoneMasked}` : ''}
             {gpsAssignment?.deviceCode ? ` · GPS ${gpsAssignment.deviceCode}` : ''}
           </p>
           <div className="mt-1 flex flex-wrap gap-1">
+            <FaceEnrollmentBadge status={student.faceEnrollmentStatus} compact />
             {inviteOutcome ? (
               <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
                 {INVITE_OUTCOME_LABEL[inviteOutcome] || inviteOutcome}
@@ -140,8 +148,13 @@ function StudentRow({
       <div className="flex shrink-0 items-center gap-2">
         {canEdit && (
           gpsAssignment ? (
-            <Button size="sm" variant="ghost" onClick={() => onUnassignGps?.(gpsAssignment)}>
-              Gỡ GPS
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={unassigningGps}
+              onClick={() => onUnassignGps?.(gpsAssignment)}
+            >
+              {unassigningGps ? 'Đang gỡ…' : 'Gỡ GPS'}
             </Button>
           ) : (
             <Button size="sm" variant="ghost" icon={<Navigation size={12} />} onClick={() => onAssignGps?.(student)}>
@@ -151,17 +164,18 @@ function StudentRow({
         )}
         <select
           value={student.operationVehicleId || ''}
-          disabled={!canEdit}
+          disabled={!canEdit || assigningVehicle}
           onChange={handleChange}
-          className="w-36 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50"
+          className="w-36 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50 disabled:text-neutral-400"
         >
-          <option value="">Chưa xếp xe</option>
+          <option value="">{assigningVehicle ? 'Đang xếp…' : 'Chưa xếp xe'}</option>
           {plan.vehicles.map((v) => (
             <option key={v.id} value={v.id}>
               {formatVehicleOption(v)}
             </option>
           ))}
         </select>
+        {assigningVehicle ? <InlineSpinner size={12} /> : null}
       </div>
     </div>
   )
@@ -175,6 +189,7 @@ function ClassGroupedList({
   gpsByStudent,
   onAssignGps,
   onUnassignGps,
+  unassigningGpsId,
   emptyText,
   canInvite,
   selectedIds,
@@ -189,47 +204,14 @@ function ClassGroupedList({
     return <p className="py-4 text-center text-xs text-neutral-400">{emptyText}</p>
   }
 
-  const assignClass = async (classStudents, vehicleId) => {
-    if (!vehicleId) return
-    try {
-      await Promise.all(
-        classStudents.map((s) =>
-          assignStudentToVehicle(plan.id, s.id, { operationVehicleId: vehicleId }),
-        ),
-      )
-      toast.success(`Đã xếp ${classStudents.length} em cùng lớp lên xe.`)
-      onAssigned?.()
-    } catch (error) {
-      toast.error(error?.message || 'Xếp lớp không thành công.')
-    }
-  }
-
   return (
     <div className="mt-2 space-y-3">
       {groups.map(([className, members]) => (
         <div key={className}>
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
             <p className="text-xs font-semibold text-neutral-700">
               Lớp {className} · {members.length}
             </p>
-            {canEdit && (
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  const value = e.target.value
-                  e.target.value = ''
-                  void assignClass(members, value)
-                }}
-                className="rounded-lg border border-neutral-300 px-2 py-1 text-[11px]"
-              >
-                <option value="">Xếp cả lớp vào xe…</option>
-                {plan.vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {formatVehicleOption(v)}
-                  </option>
-                ))}
-              </select>
-            )}
           </div>
           {members.map((s) => (
             <StudentRow
@@ -241,6 +223,7 @@ function ClassGroupedList({
               gpsAssignment={gpsByStudent[s.id]}
               onAssignGps={onAssignGps}
               onUnassignGps={onUnassignGps}
+              unassigningGpsId={unassigningGpsId}
               canInvite={canInvite}
               selected={selectedIds?.has(s.id)}
               onToggleSelect={onToggleSelect}
@@ -258,12 +241,11 @@ function ClassGroupedList({
 const PAGE_SIZE = 50
 
 /**
- * Self-paginated student list for opplan (masked names; detail decrypt is on school roster).
+ * Self-paginated internal student list; authorized users receive decrypted roster fields.
  */
 function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStatsChange }) {
   const user = useAuthStore((state) => state.user)
   const canInvite = canInviteParents(user)
-  const canRecordAuth = canRecordAuthorizationsAsStaff(user)
   const [importOpen, setImportOpen] = useState(false)
   const [students, setStudents] = useState([])
   const [page, setPage] = useState(0)
@@ -271,7 +253,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
   const [totalActive, setTotalActive] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [autoAssigning, setAutoAssigning] = useState(false)
   const [gpsAssignments, setGpsAssignments] = useState([])
   const [gpsTarget, setGpsTarget] = useState(null)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
@@ -279,7 +260,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
   const [fieldInviteByPhone, setFieldInviteByPhone] = useState({})
   const [parentInviteModal, setParentInviteModal] = useState({ open: false, isResend: false })
   const [authRecords, setAuthRecords] = useState([])
-  const [authDialogOpen, setAuthDialogOpen] = useState(false)
+  const [unassigningGpsId, setUnassigningGpsId] = useState(null)
 
   const loadAuthRecords = useCallback(async () => {
     if (!plan.id) {
@@ -341,7 +322,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       setTotalActive(0)
       setTotalPages(0)
       setLoading(false)
-      onStatsChange?.({ totalActive: 0, totalElements: 0 })
+      onStatsChange?.({ totalActive: 0, totalElements: 0, faceEnrolledCount: 0 })
       return
     }
     setLoading(true)
@@ -359,6 +340,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       onStatsChange?.({
         totalActive: data.totalActive ?? 0,
         totalElements: data.totalElements ?? 0,
+        faceEnrolledCount: data.faceEnrolledCount ?? 0,
       })
     } catch (error) {
       toast.error(error?.message || 'Không tải được danh sách học sinh.')
@@ -404,6 +386,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     const map = {}
     for (const row of authRecords) {
       if (!row?.rosterStudentId || !row.scope) continue
+      if (row.scope !== 'FACE_ATTENDANCE') continue
       if (!map[row.rosterStudentId]) map[row.rosterStudentId] = []
       map[row.rosterStudentId].push({
         scope: row.scope,
@@ -451,19 +434,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     return map
   }, [gpsAssignments])
 
-  const handleAutoAssign = async () => {
-    setAutoAssigning(true)
-    try {
-      const result = await autoAssignOperationVehicles(plan.id)
-      toast.success(`Đã tự động xếp ${result.assignedCount} em theo lớp.`)
-      refresh()
-    } catch (error) {
-      toast.error(error?.message || 'Tự động xếp xe không thành công.')
-    } finally {
-      setAutoAssigning(false)
-    }
-  }
-
   const listProps = {
     plan,
     canEdit,
@@ -471,15 +441,20 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     gpsByStudent,
     onAssignGps: setGpsTarget,
     onUnassignGps: async (assignment) => {
+      const assignmentId = assignment.assignmentId || assignment.id
+      setUnassigningGpsId(assignmentId)
       try {
-        await unassignTracker(assignment.assignmentId || assignment.id)
+        await unassignTracker(assignmentId)
         toast.success('Đã gỡ GPS.')
         void loadGps()
       } catch (error) {
         toast.error(error?.message || 'Gỡ GPS không thành công.')
+      } finally {
+        setUnassigningGpsId(null)
       }
     },
-    canInvite: canInvite || canRecordAuth,
+    unassigningGpsId,
+    canInvite,
     selectedIds,
     onToggleSelect: toggleSelect,
     inviteStatusMap,
@@ -517,28 +492,12 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     />
   ) : null
 
-  const authDialog = canRecordAuth ? (
-    <RecordAuthorizationDialog
-      open={authDialogOpen}
-      onClose={() => setAuthDialogOpen(false)}
-      operationPlanId={plan.id}
-      students={selectedStudentsForInvite}
-      booking={booking}
-      mode="staff"
-      onSuccess={() => {
-        void loadAuthRecords()
-        setSelectedIds(new Set())
-      }}
-    />
-  ) : null
-
   if (loading && students.length === 0) {
     return (
       <>
         <p className="py-8 text-center text-sm text-neutral-500">Đang tải học sinh...</p>
         {importModal}
         {inviteDialog}
-        {authDialog}
       </>
     )
   }
@@ -554,7 +513,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
         />
         {importModal}
         {inviteDialog}
-        {authDialog}
       </>
     )
   }
@@ -590,22 +548,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
               </Button>
             </>
           )}
-          {canRecordAuth && (
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<ShieldCheck size={14} />}
-              disabled={selectedIds.size === 0}
-              onClick={() => setAuthDialogOpen(true)}
-            >
-              Ghi ủy quyền ({selectedIds.size})
-            </Button>
-          )}
-          {canEdit && (
-            <Button size="sm" variant="outline" disabled={autoAssigning} onClick={handleAutoAssign}>
-              {autoAssigning ? 'Đang xếp…' : 'Tự động xếp theo lớp'}
-            </Button>
-          )}
           <LockRosterButton
             plan={plan}
             booking={booking}
@@ -635,17 +577,22 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={unassigningGpsId === (a.assignmentId || a.id)}
                       onClick={async () => {
+                        const assignmentId = a.assignmentId || a.id
+                        setUnassigningGpsId(assignmentId)
                         try {
-                          await unassignTracker(a.assignmentId || a.id)
+                          await unassignTracker(assignmentId)
                           toast.success('Đã gỡ GPS.')
                           void loadGps()
                         } catch (error) {
                           toast.error(error?.message || 'Gỡ GPS không thành công.')
+                        } finally {
+                          setUnassigningGpsId(null)
                         }
                       }}
                     >
-                      Gỡ
+                      {unassigningGpsId === (a.assignmentId || a.id) ? 'Đang gỡ…' : 'Gỡ'}
                     </Button>
                   )}
                 </li>
@@ -716,7 +663,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       )}
       {importModal}
       {inviteDialog}
-      {authDialog}
       <SelectedStudentGpsModal
         open={Boolean(gpsTarget)}
         student={gpsTarget}

@@ -4,7 +4,9 @@ import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.search.dto.MediaSearchResponse;
 import com.ventourkids.features.search.dto.StudentSearchReindexResponse;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
+import com.ventourkids.features.search.dto.TourPackageSearchReindexResponse;
 import com.ventourkids.features.search.service.StudentImageSearchService;
+import com.ventourkids.features.search.service.TourPackageSearchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,9 +23,13 @@ import java.util.UUID;
 @RequestMapping("/api/v1/search")
 public class SearchController {
     private final StudentImageSearchService studentImageSearchService;
+    private final TourPackageSearchService tourPackageSearchService;
 
-    public SearchController(StudentImageSearchService studentImageSearchService) {
+    public SearchController(
+            StudentImageSearchService studentImageSearchService,
+            TourPackageSearchService tourPackageSearchService) {
         this.studentImageSearchService = studentImageSearchService;
+        this.tourPackageSearchService = tourPackageSearchService;
     }
 
     @Operation(summary = "Search students and primary face images by name")
@@ -47,6 +53,14 @@ public class SearchController {
         return ApiResponse.success(
                 "Student Elasticsearch index refreshed",
                 studentImageSearchService.reindexStudents());
+    }
+
+    @Operation(summary = "Reindex published tour packages from PostgreSQL into Elasticsearch")
+    @PostMapping("/tour-packages/reindex")
+    public ApiResponse<TourPackageSearchReindexResponse> reindexTourPackages() {
+        return ApiResponse.success(
+                "Tour package Elasticsearch index refreshed",
+                tourPackageSearchService.reindexPublishedTourPackages());
     }
 
     @Operation(summary = "Search approved tour media by tagged student name")

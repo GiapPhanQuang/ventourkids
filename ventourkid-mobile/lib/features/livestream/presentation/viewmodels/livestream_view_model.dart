@@ -11,6 +11,7 @@ class LivestreamViewModel extends StateNotifier<LivestreamViewState> {
   final LivestreamRepository _repository;
 
   Future<bool> startLivestream(
+    String planItemId,
     String tourId,
     String operationVehicleId,
     String checkpointId,
@@ -23,6 +24,7 @@ class LivestreamViewModel extends StateNotifier<LivestreamViewState> {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final model = await _repository.startLivestream(
+        planItemId: planItemId,
         tourId: tourId,
         operationVehicleId: operationVehicleId,
         checkpointId: checkpointId,

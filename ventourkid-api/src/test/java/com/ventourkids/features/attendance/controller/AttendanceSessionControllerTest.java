@@ -1,18 +1,27 @@
 package com.ventourkids.features.attendance.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
+import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -24,7 +33,180 @@ import static org.mockito.Mockito.when;
 
 class AttendanceSessionControllerTest {
     private final AttendanceSessionService attendanceSessionService = mock(AttendanceSessionService.class);
-    private final AttendanceSessionController controller = new AttendanceSessionController(attendanceSessionService);
+    private final VehicleInspectionService vehicleInspectionService = mock(VehicleInspectionService.class);
+    private final AttendanceSessionController controller =
+            new AttendanceSessionController(attendanceSessionService, vehicleInspectionService);
+
+    @Test
+    void listActiveToursDelegatesAuthenticatedActor() {
+        UUID actorId = UUID.randomUUID();
+        ActiveAttendanceTourResponse tour = new ActiveAttendanceTourResponse(
+                UUID.randomUUID(),
+                "Zoo field trip",
+                "IN_PROGRESS",
+                LocalDate.parse("2026-08-02"),
+                UUID.randomUUID(),
+                "Sunrise School",
+                32,
+                "ONGOING",
+                "IN_PROGRESS",
+                null,
+                null);
+        when(attendanceSessionService.listActiveTours(actorId)).thenReturn(List.of(tour));
+
+        ApiResponse<List<ActiveAttendanceTourResponse>> response = controller.listActiveTours(authentication(actorId));
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.message()).isEqualTo("Active attendance tours retrieved");
+        assertThat(response.data()).containsExactly(tour);
+        verify(attendanceSessionService).listActiveTours(actorId);
+    }
+
+    @Test
+    void listUpcomingToursDelegatesWithDays() {
+        UUID actorId = UUID.randomUUID();
+        ActiveAttendanceTourResponse tour = new ActiveAttendanceTourResponse(
+                UUID.randomUUID(),
+                "Museum trip",
+                "CONFIRMED",
+                LocalDate.parse("2026-08-20"),
+                UUID.randomUUID(),
+                "Sunrise School",
+                20,
+                "CONFIRMED",
+                "READY",
+                null,
+                null);
+        when(attendanceSessionService.listUpcomingTours(actorId, 30)).thenReturn(List.of(tour));
+
+        ApiResponse<List<ActiveAttendanceTourResponse>> response =
+                controller.listUpcomingTours(30, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Upcoming attendance tours retrieved");
+        assertThat(response.data()).containsExactly(tour);
+        verify(attendanceSessionService).listUpcomingTours(actorId, 30);
+    }
+
+    @Test
+    void listTourHistoryDelegatesWithDays() {
+        UUID actorId = UUID.randomUUID();
+        ActiveAttendanceTourResponse tour = new ActiveAttendanceTourResponse(
+                UUID.randomUUID(),
+                "Past trip",
+                "COMPLETED",
+                LocalDate.parse("2026-07-20"),
+                UUID.randomUUID(),
+                "Sunrise School",
+                18,
+                "COMPLETED",
+                "COMPLETED",
+                "COMPLETED",
+                Instant.parse("2026-07-20T15:00:00Z"));
+        when(attendanceSessionService.listTourHistory(actorId, 30)).thenReturn(List.of(tour));
+
+        ApiResponse<List<ActiveAttendanceTourResponse>> response =
+                controller.listTourHistory(30, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Tour history retrieved");
+        assertThat(response.data()).containsExactly(tour);
+        verify(attendanceSessionService).listTourHistory(actorId, 30);
+    }
+
+    @Test
+    void listActiveTourStudentsPassesOptionalVehicleFilter() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID vehicleId = UUID.randomUUID();
+        ActiveAttendanceStudentResponse student = new ActiveAttendanceStudentResponse(
+                UUID.randomUUID(),
+                "STU001",
+                "Nguyen An",
+                LocalDate.parse("2016-03-10"),
+                "M",
+                UUID.randomUUID(),
+                "3A",
+                vehicleId,
+                "Xe số 01 · 30G-505.18");
+        when(attendanceSessionService.listActiveTourStudents(actorId, tourId, vehicleId)).thenReturn(List.of(student));
+
+        ApiResponse<List<ActiveAttendanceStudentResponse>> response =
+                controller.listActiveTourStudents(tourId, vehicleId, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Active tour students retrieved");
+        assertThat(response.data()).containsExactly(student);
+        verify(attendanceSessionService).listActiveTourStudents(actorId, tourId, vehicleId);
+    }
+
+    @Test
+    void listActiveTourCheckpointsDelegatesTourId() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        ActiveAttendanceCheckpointResponse checkpoint = new ActiveAttendanceCheckpointResponse(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Gate A",
+                1,
+                "CHECKPOINT",
+                Instant.parse("2026-08-02T01:00:00Z"),
+                Instant.parse("2026-08-02T01:30:00Z"));
+        when(attendanceSessionService.listActiveTourCheckpoints(actorId, tourId)).thenReturn(List.of(checkpoint));
+
+        ApiResponse<List<ActiveAttendanceCheckpointResponse>> response =
+                controller.listActiveTourCheckpoints(tourId, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Active tour checkpoints retrieved");
+        assertThat(response.data()).containsExactly(checkpoint);
+        verify(attendanceSessionService).listActiveTourCheckpoints(actorId, tourId);
+    }
+
+    @Test
+    void getActiveTourItineraryDelegatesAuthenticatedActor() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        ActiveAttendanceItineraryResponse itinerary =
+                new ActiveAttendanceItineraryResponse(
+                        tourId,
+                        List.of(UUID.randomUUID()),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
+        when(attendanceSessionService.getActiveTourItinerary(actorId, tourId)).thenReturn(itinerary);
+
+        ApiResponse<ActiveAttendanceItineraryResponse> response =
+                controller.getActiveTourItinerary(tourId, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Active tour itinerary retrieved");
+        assertThat(response.data()).isSameAs(itinerary);
+        verify(attendanceSessionService).getActiveTourItinerary(actorId, tourId);
+    }
+
+    @Test
+    void listActiveTourSessionsDelegatesTourId() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        ActiveAttendanceSessionResponse session = new ActiveAttendanceSessionResponse(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Morning",
+                "CHECKPOINT",
+                "OPEN",
+                Instant.parse("2026-08-02T01:00:00Z"),
+                null,
+                Map.of("PRESENT", 10));
+        when(attendanceSessionService.listActiveTourSessions(actorId, tourId)).thenReturn(List.of(session));
+
+        ApiResponse<List<ActiveAttendanceSessionResponse>> response =
+                controller.listActiveTourSessions(tourId, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Active tour attendance sessions retrieved");
+        assertThat(response.data()).containsExactly(session);
+        verify(attendanceSessionService).listActiveTourSessions(actorId, tourId);
+    }
 
     @Test
     void startSessionDelegatesAuthenticatedActorAndReturnsSessionSummary() {
@@ -33,8 +215,10 @@ class AttendanceSessionControllerTest {
         UUID checkpointId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
         StartAttendanceSessionRequest request = new StartAttendanceSessionRequest(
+                UUID.randomUUID(),
                 tourId,
                 checkpointId,
+                "Morning checkpoint",
                 "CHECKPOINT",
                 null,
                 null);
@@ -42,7 +226,8 @@ class AttendanceSessionControllerTest {
                 sessionId,
                 checkpointId,
                 "OPEN",
-                24);
+                24,
+                null);
         when(attendanceSessionService.startSession(eq(actorId), eq(request))).thenReturn(serviceResponse);
 
         ApiResponse<StartAttendanceSessionResponse> response = controller.startSession(
@@ -54,6 +239,30 @@ class AttendanceSessionControllerTest {
         assertThat(response.data()).isSameAs(serviceResponse);
         assertThat(response.data().studentCount()).isEqualTo(24);
         verify(attendanceSessionService).startSession(actorId, request);
+    }
+
+    @Test
+    void getResultsReturnsSessionResultsWithoutAuthenticationLookup() {
+        UUID sessionId = UUID.randomUUID();
+        AttendanceSessionResultsResponse serviceResponse = new AttendanceSessionResultsResponse(
+                sessionId,
+                "OPEN",
+                Map.of("PRESENT", 12),
+                List.of(new AttendanceSessionResultsResponse.RecordItem(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        "Tran Binh",
+                        "PRESENT",
+                        "FACE",
+                        new BigDecimal("0.97"),
+                        null)));
+        when(attendanceSessionService.getResults(sessionId)).thenReturn(serviceResponse);
+
+        ApiResponse<AttendanceSessionResultsResponse> response = controller.getResults(sessionId);
+
+        assertThat(response.message()).isEqualTo("Attendance results retrieved");
+        assertThat(response.data().records()).hasSize(1);
+        verify(attendanceSessionService).getResults(sessionId);
     }
 
     @Test

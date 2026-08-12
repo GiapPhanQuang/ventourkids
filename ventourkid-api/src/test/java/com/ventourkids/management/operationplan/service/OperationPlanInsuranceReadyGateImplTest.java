@@ -4,6 +4,7 @@ import com.ventourkids.management.operationplan.entity.InsuranceDocument;
 import com.ventourkids.management.operationplan.entity.InsuranceStatus;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -24,9 +25,13 @@ class OperationPlanInsuranceReadyGateImplTest {
 
     private OperationPlanInsuranceReadyGateImpl gate;
 
+    @BeforeEach
+    void setUp() {
+        gate = new OperationPlanInsuranceReadyGateImpl(planRepository);
+    }
+
     @Test
     void isSatisfied_whenPendingOnly_returnsFalse() {
-        gate = new OperationPlanInsuranceReadyGateImpl(planRepository);
         UUID planId = UUID.randomUUID();
         OperationPlan plan = new OperationPlan();
         plan.setId(planId);
@@ -40,7 +45,6 @@ class OperationPlanInsuranceReadyGateImplTest {
 
     @Test
     void isSatisfied_whenAtLeastOneVerified_returnsTrue() {
-        gate = new OperationPlanInsuranceReadyGateImpl(planRepository);
         UUID planId = UUID.randomUUID();
         OperationPlan plan = new OperationPlan();
         plan.setId(planId);
@@ -54,7 +58,6 @@ class OperationPlanInsuranceReadyGateImplTest {
 
     @Test
     void isSatisfied_whenNoDocumentsUploaded_returnsFalse() {
-        gate = new OperationPlanInsuranceReadyGateImpl(planRepository);
         UUID planId = UUID.randomUUID();
         OperationPlan plan = new OperationPlan();
         plan.setId(planId);
@@ -65,7 +68,6 @@ class OperationPlanInsuranceReadyGateImplTest {
 
     @Test
     void isSatisfied_whenPlanMissing_returnsFalse() {
-        gate = new OperationPlanInsuranceReadyGateImpl(planRepository);
         UUID planId = UUID.randomUUID();
         when(planRepository.findById(planId)).thenReturn(Optional.empty());
 

@@ -14,12 +14,14 @@ import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.incident.service.IncidentService;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
@@ -51,6 +53,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -93,11 +97,21 @@ class OperationPlanServiceImplTest {
     @Mock
     private ActivityRepository activityRepository;
     @Mock
+    private TourPackageRepository tourPackageRepository;
+    @Mock
     private OperationPlanStateMachine stateMachine;
     @Mock
     private OperationPlanReadyValidator readyValidator;
     @Mock
+    private OperationPlanExecutionService executionService;
+    @Mock
+    private OperationResourceAvailabilityService resourceAvailabilityService;
+    @Mock
+    private OperationVehicleService operationVehicleService;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private IncidentService incidentService;
 
     private OperationPlanService operationPlanService;
 
@@ -107,8 +121,9 @@ class OperationPlanServiceImplTest {
                 operationCheckpointRepository, operationVehicleRepository, operationVehicleRosterRepository,
                 operationPlanItemRepository, bookingRosterStudentRepository, tourGuideProfileRepository,
                 bookingVersionRepository, bookingRepository, schoolRepository,
-                schoolRepresentativeProfileRepository, activityRepository, stateMachine,
-                readyValidator, eventPublisher);
+                schoolRepresentativeProfileRepository, activityRepository, tourPackageRepository, stateMachine,
+                readyValidator, executionService, resourceAvailabilityService, operationVehicleService, eventPublisher,
+                incidentService);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
@@ -124,6 +139,10 @@ class OperationPlanServiceImplTest {
         lenient().when(operationPlanItemRepository.deleteDuplicateBoardingAttendance(any())).thenReturn(0);
         lenient().when(operationPlanItemRepository.repointItemsFromDuplicateCheckpoints(any())).thenReturn(0);
         lenient().when(operationCheckpointRepository.deleteDuplicateCheckpointsBySortOrder(any())).thenReturn(0);
+        lenient().when(executionService.findIncompleteRequiredAttendanceItems(any())).thenReturn(List.of());
+        lenient().when(bookingRepository.findAllById(any())).thenReturn(List.of());
+        lenient().when(schoolRepository.findAllById(any())).thenReturn(List.of());
+        lenient().when(tourPackageRepository.findAllById(any())).thenReturn(List.of());
     }
 
     private BookingItineraryItem item(ActivityKind kind, String title, UUID activityId, Instant start) {
@@ -484,9 +503,10 @@ class OperationPlanServiceImplTest {
         UUID lead = UUID.randomUUID();
         OperationPlan plan = makePlan(OperationPlanStatus.APPROVED, lead);
         when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(readyValidator.check(plan)).thenReturn(new ReadyCheckResponse(false,
-                List.of(new com.ventourkids.management.operationplan.dto.ReadyGateResult(
+        when(readyValidator.check(plan)).thenReturn(ReadyCheckResponse.of(
+                List.of(com.ventourkids.management.operationplan.dto.ReadyGateResult.of(
                         "G11-roster", false, "Danh sách chưa chốt")),
+                List.of(),
                 List.of()));
 
         AppException ex = assertThrows(AppException.class,
@@ -504,7 +524,7 @@ class OperationPlanServiceImplTest {
         UUID actorAccountId = UUID.randomUUID();
         when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(readyValidator.check(plan)).thenReturn(new ReadyCheckResponse(true, List.of(), List.of()));
+        when(readyValidator.check(plan)).thenReturn(ReadyCheckResponse.of(List.of(), List.of(), List.of()));
 
         operationPlanService.lockToReady(plan.getId(), actorAccountId, lead, false);
 
@@ -670,7 +690,7 @@ class OperationPlanServiceImplTest {
     void checkReady_doesNotMutateStatus() {
         OperationPlan plan = makePlan(OperationPlanStatus.APPROVED, null);
         when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(readyValidator.check(plan)).thenReturn(new ReadyCheckResponse(true, List.of(), List.of()));
+        when(readyValidator.check(plan)).thenReturn(ReadyCheckResponse.of(List.of(), List.of(), List.of()));
 
         operationPlanService.checkReady(plan.getId());
 
@@ -688,9 +708,51 @@ class OperationPlanServiceImplTest {
         when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, "Hoàn tất chuyến");
+        operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, "Hoàn tất chuyến", false);
 
         verify(stateMachine).transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, "Hoàn tất chuyến");
+        verify(operationPlanRepository).save(plan);
+        verify(incidentService).archiveIncidentsForCompletedPlan(plan.getId(), plan.getBookingId());
+    }
+
+    @Test
+    void completeManually_whenRequiredAttendanceIncomplete_blocksLead() {
+        UUID lead = UUID.randomUUID();
+        UUID missingItem = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_PROGRESS, lead);
+        UUID actorAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(executionService.findIncompleteRequiredAttendanceItems(plan.getId()))
+                .thenReturn(List.of(missingItem));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.completeManually(
+                        plan.getId(), actorAccountId, lead, false, "Hoàn tất chuyến", false));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE");
+        verify(stateMachine, never()).transition(any(), any(), any(), any());
+        verify(operationPlanRepository, never()).save(any());
+        verify(incidentService, never()).archiveIncidentsForCompletedPlan(any(), any());
+    }
+
+    @Test
+    void completeManually_whenManagerOverridesRequiredAttendance_recordsReason() {
+        UUID missingItem = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_PROGRESS, null);
+        UUID actorAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(executionService.findIncompleteRequiredAttendanceItems(plan.getId()))
+                .thenReturn(List.of(missingItem));
+
+        operationPlanService.completeManually(
+                plan.getId(), actorAccountId, null, true, "Sự cố thiết bị", true);
+
+        verify(stateMachine).transition(eq(plan), eq(OperationPlanTransitionEvent.COMPLETE),
+                eq(actorAccountId), argThat(reason ->
+                        reason.contains("[OVERRIDE_REQUIRED_ATTENDANCE]")
+                                && reason.contains("Sự cố thiết bị")
+                                && reason.contains(missingItem.toString())));
         verify(operationPlanRepository).save(plan);
     }
 
@@ -707,7 +769,7 @@ class OperationPlanServiceImplTest {
                 .transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, null);
 
         AppException ex = assertThrows(AppException.class,
-                () -> operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, null));
+                () -> operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, null, false));
 
         assertThat(ex.getCode()).isEqualTo("OPPLAN_INVALID_STATUS_TRANSITION");
         verify(operationPlanRepository, never()).save(any());

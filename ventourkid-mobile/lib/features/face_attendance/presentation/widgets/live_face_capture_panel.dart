@@ -17,7 +17,9 @@ class LiveFaceCapturePanel extends StatefulWidget {
     this.title,
     this.subtitle,
     this.requiredStableFrames = 2,
-    this.scanInterval = const Duration(milliseconds: 850),
+    this.scanInterval = const Duration(milliseconds: 1100),
+    this.normalizeCapture = true,
+    this.relaxedDetection = false,
   });
 
   final MobileFaceEmbeddingService faceService;
@@ -29,6 +31,8 @@ class LiveFaceCapturePanel extends StatefulWidget {
   final String? subtitle;
   final int requiredStableFrames;
   final Duration scanInterval;
+  final bool normalizeCapture;
+  final bool relaxedDetection;
 
   @override
   State<LiveFaceCapturePanel> createState() => _LiveFaceCapturePanelState();
@@ -37,10 +41,13 @@ class LiveFaceCapturePanel extends StatefulWidget {
 class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   CameraController? _controller;
   Timer? _timer;
+  List<CameraDescription> _cameras = const [];
+  int? _selectedCameraIndex;
   bool _initializing = true;
   bool _analyzingFrame = false;
   bool _capturing = false;
   bool _completed = false;
+  bool _switchingCamera = false;
   int _cameraStartToken = 0;
   int _stableFrames = 0;
   DateTime _lastFrameScanAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -87,18 +94,18 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       if (cameras.isEmpty) {
         throw CameraException('NO_CAMERA', 'Không tìm thấy camera trên máy.');
       }
-      final frontCamera = cameras.firstWhere(
-        (camera) => camera.lensDirection == CameraLensDirection.front,
-        orElse: () => cameras.first,
-      );
+      _cameras = cameras;
+      final cameraIndex = _resolveCameraIndex(cameras);
+      _selectedCameraIndex = cameraIndex;
+      final selectedCamera = cameras[cameraIndex];
       CameraController? controller;
       Object? lastError;
       for (final preset in const [
-        ResolutionPreset.medium,
         ResolutionPreset.low,
+        ResolutionPreset.medium,
       ]) {
         controller = CameraController(
-          frontCamera,
+          selectedCamera,
           preset,
           enableAudio: false,
           imageFormatGroup: Platform.isAndroid
@@ -156,6 +163,10 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         controller.value.isStreamingImages) {
       return;
     }
+    if (Platform.isAndroid) {
+      _startFallbackCaptureLoop();
+      return;
+    }
     _lastFrameScanAt = DateTime.fromMillisecondsSinceEpoch(0);
     unawaited(
       controller.startImageStream(_onCameraImage).catchError((Object error) {
@@ -169,9 +180,46 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
     _timer?.cancel();
     if (!widget.enabled || _completed) return;
     _timer = Timer.periodic(
-      const Duration(milliseconds: 1600),
+      const Duration(milliseconds: 2200),
       (_) => _scanFileOnce(),
     );
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 650)).then((_) {
+        if (mounted && widget.enabled && !_completed) {
+          return _scanFileOnce();
+        }
+      }),
+    );
+  }
+
+  int _resolveCameraIndex(List<CameraDescription> cameras) {
+    final selected = _selectedCameraIndex;
+    if (selected != null && selected >= 0 && selected < cameras.length) {
+      return selected;
+    }
+    final frontIndex = cameras.indexWhere(
+      (camera) => camera.lensDirection == CameraLensDirection.front,
+    );
+    return frontIndex >= 0 ? frontIndex : 0;
+  }
+
+  Future<void> _switchCamera() async {
+    if (_switchingCamera || _cameras.length < 2) return;
+    setState(() {
+      _switchingCamera = true;
+      _completed = false;
+      _stableFrames = 0;
+      _selectedCameraIndex =
+          ((_selectedCameraIndex ?? _resolveCameraIndex(_cameras)) + 1) %
+          _cameras.length;
+    });
+    try {
+      await _startCamera();
+    } finally {
+      if (mounted) {
+        setState(() => _switchingCamera = false);
+      }
+    }
   }
 
   void _onCameraImage(CameraImage image) {
@@ -206,6 +254,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         camera: controller.description,
         deviceOrientation: controller.value.deviceOrientation,
         pose: widget.pose,
+        relaxed: widget.relaxedDetection,
       );
       if (!mounted || detection == null) return;
 
@@ -245,6 +294,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       final detection = await widget.faceService.assessImage(
         file.path,
         pose: widget.pose,
+        relaxed: widget.relaxedDetection,
       );
       if (!mounted) return;
 
@@ -314,14 +364,15 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
     if (mounted) {
       _setStatus('Đã phát hiện khuôn mặt ổn định.');
     }
-    final normalizedPath = await widget.faceService.normalizeJpegForUpload(
-      file.path,
-    );
-    final capturedFile = normalizedPath == file.path
-        ? file
-        : XFile(normalizedPath);
-    if (normalizedPath != file.path) {
-      await _deleteQuietly(file.path);
+    XFile capturedFile = file;
+    if (widget.normalizeCapture) {
+      final normalizedPath = await widget.faceService.normalizeJpegForUpload(
+        file.path,
+      );
+      capturedFile = normalizedPath == file.path ? file : XFile(normalizedPath);
+      if (normalizedPath != file.path) {
+        await _deleteQuietly(file.path);
+      }
     }
     await widget.onCaptured(capturedFile, detection);
   }
@@ -414,6 +465,26 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
                       )
                     else
                       CameraPreview(controller),
+                    if (_cameras.length > 1)
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: IconButton.filledTonal(
+                          tooltip: 'Đổi camera',
+                          onPressed:
+                              _initializing || _capturing || _switchingCamera
+                              ? null
+                              : _switchCamera,
+                          icon: _switchingCamera
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.flip_camera_ios_rounded),
+                        ),
+                      ),
                     Center(
                       child: FractionallySizedBox(
                         widthFactor: 0.72,
@@ -438,10 +509,12 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
                         child: Text(
                           _status,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                height: 1.35,
+                              ),
                         ),
                       ),
                     ),

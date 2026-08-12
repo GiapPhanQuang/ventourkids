@@ -4,10 +4,7 @@ import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.dto.RecordAuthorizationsRequest;
 import com.ventourkids.features.authorization.service.AuthorizationRecordService;
-import com.ventourkids.features.booking.controller.BookingActor;
 import com.ventourkids.features.booking.controller.BookingActorResolver;
-import com.ventourkids.management.operationplan.controller.OperationPlanActor;
-import com.ventourkids.management.operationplan.controller.OperationPlanActorResolver;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,22 +21,20 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * School-managed authorization records (BR-23/24/29) — 4 scopes per student × tour.
+ * FACE_ATTENDANCE authorization records (read + disabled paper write).
+ * Consent is parent-link or deadline auto-decline only; Ops/school paper recording is retired.
  */
 @RestController
 @RequestMapping("/api/v1/operation-plans/{operationPlanId}/authorization-records")
 public class AuthorizationRecordController {
 
     private final AuthorizationRecordService authorizationRecordService;
-    private final OperationPlanActorResolver operationPlanActorResolver;
     private final BookingActorResolver bookingActorResolver;
 
     public AuthorizationRecordController(
             AuthorizationRecordService authorizationRecordService,
-            OperationPlanActorResolver operationPlanActorResolver,
             BookingActorResolver bookingActorResolver) {
         this.authorizationRecordService = authorizationRecordService;
-        this.operationPlanActorResolver = operationPlanActorResolver;
         this.bookingActorResolver = bookingActorResolver;
     }
 
@@ -52,30 +47,28 @@ public class AuthorizationRecordController {
                 authorizationRecordService.listActive(operationPlanId, rosterStudentId)));
     }
 
-    @PostMapping("/school")
-    @PreAuthorize("hasRole('SCHOOL_REPRESENTATIVE')")
-    public ResponseEntity<ApiResponse<List<AuthorizationRecordResponse>>> recordBySchool(
-            @PathVariable UUID operationPlanId,
-            @Valid @RequestBody RecordAuthorizationsRequest request,
-            Authentication authentication) {
-        BookingActor actor = bookingActorResolver.resolve(authentication);
-        return ResponseEntity.ok(ApiResponse.success("Authorizations recorded",
-                authorizationRecordService.recordBySchoolRep(
-                        operationPlanId, actor.profileId(), actor.accountId(), request)));
-    }
-
+    /** @deprecated Paper FACE consent — disabled; kept for clients that still call the route. */
     @PostMapping
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE', 'BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<List<AuthorizationRecordResponse>>> recordByStaff(
             @PathVariable UUID operationPlanId,
             @Valid @RequestBody RecordAuthorizationsRequest request,
             Authentication authentication) {
-        OperationPlanActor actor = operationPlanActorResolver.resolve(authentication);
-        // Sales may not resolve as op-plan actor — fall back to JWT subject.
-        UUID accountId = actor.accountId() != null
-                ? actor.accountId()
-                : UUID.fromString(authentication.getName());
-        return ResponseEntity.ok(ApiResponse.success("Authorizations recorded",
+        UUID accountId = UUID.fromString(authentication.getName());
+        return ResponseEntity.ok(ApiResponse.success("Authorization records saved",
                 authorizationRecordService.recordByStaff(operationPlanId, accountId, request)));
+    }
+
+    /** @deprecated Paper FACE consent — disabled. */
+    @PostMapping("/school")
+    @PreAuthorize("hasRole('SCHOOL_REPRESENTATIVE')")
+    public ResponseEntity<ApiResponse<List<AuthorizationRecordResponse>>> recordBySchool(
+            @PathVariable UUID operationPlanId,
+            @Valid @RequestBody RecordAuthorizationsRequest request,
+            Authentication authentication) {
+        var actor = bookingActorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Authorization records saved",
+                authorizationRecordService.recordBySchool(
+                        operationPlanId, actor.accountId(), actor.profileId(), request)));
     }
 }

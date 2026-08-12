@@ -49,15 +49,13 @@ public class TrackerReplacementService {
 
         // Update old device state to REPLACED
         gpsDeviceRepository.findById(oldAssignment.getDeviceId()).ifPresent(oldDev -> {
-            oldDev.setTrackerState("REPLACED");
+            oldDev.setDeviceStatus("RETIRED");
+            oldDev.setSignalStatus("UNKNOWN");
             gpsDeviceRepository.save(oldDev);
         });
 
-        // Deactivate any active assignment for new device
-        trackerAssignmentRepository.findByDeviceIdAndActiveTrue(newDeviceId).ifPresent(existing -> {
-            existing.setActive(false);
-            trackerAssignmentRepository.save(existing);
-        });
+        // Deactivate + flush before insert (partial unique index on active device).
+        trackerAssignmentRepository.deactivateActiveByDeviceId(newDeviceId, Instant.now());
 
         // Create new replacement assignment carrying over lastLocation, geofenceStates, etaByCheckpoint
         TrackerAssignment newAssignment = TrackerAssignment.builder()
@@ -78,9 +76,9 @@ public class TrackerReplacementService {
                 .etaByCheckpoint(oldAssignment.getEtaByCheckpoint() != null ? oldAssignment.getEtaByCheckpoint() : "{}")
                 .build();
 
-        newAssignment = trackerAssignmentRepository.save(newAssignment);
+        newAssignment = trackerAssignmentRepository.saveAndFlush(newAssignment);
 
-        newDevice.setTrackerState("ACTIVE");
+        newDevice.setDeviceStatus("AVAILABLE");
         gpsDeviceRepository.save(newDevice);
 
         return TrackerAssignmentResponse.builder()
@@ -121,8 +119,8 @@ public class TrackerReplacementService {
                 "currentDeviceCode", oldDevice != null ? oldDevice.getDeviceCode() : "",
                 "newDeviceId", newDevice.getId(),
                 "newDeviceCode", newDevice.getDeviceCode(),
-                "newDeviceState", newDevice.getTrackerState(),
-                "compatible", !"REPLACED".equalsIgnoreCase(newDevice.getTrackerState())
+                "newDeviceState", newDevice.getDeviceStatus(),
+                "compatible", !"RETIRED".equalsIgnoreCase(newDevice.getDeviceStatus())
                         && !"REVOKED".equalsIgnoreCase(newDevice.getProvisioningStatus())
         );
     }

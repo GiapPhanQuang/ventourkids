@@ -1,7 +1,9 @@
 package com.ventourkids.features.booking.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.booking.dto.ConfirmContractAmountsRequest;
 import com.ventourkids.features.booking.dto.ContractResponse;
+import com.ventourkids.features.booking.dto.ContractRevenueItemResponse;
 import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingChannel;
@@ -25,6 +27,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
@@ -36,9 +39,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Vòng đời hợp đồng mới (ADR-ALT-02/03): duyệt nội dung TRƯỚC khi ký, routing có điều kiện.
- * DRAFT → submitReview → (auto) APPROVED_FOR_SIGNING hoặc PENDING_REVIEW → TM approve/reject
- * → APPROVED_FOR_SIGNING → attachSignedFile → SIGNED → finalize (booking chuyển trạng thái).
+ * Vòng đời hợp đồng (rút gọn): tạo shell → đính bản scan đã ký → finalize.
+ * Đường chuẩn hiện tại không còn sinh từ template / duyệt nội dung TM.
+ * API legacy (submitReview / approve / reject / template) vẫn giữ để tương thích dữ liệu cũ.
  */
 @Service
 public class ContractServiceImpl implements ContractService {
@@ -59,6 +62,7 @@ public class ContractServiceImpl implements ContractService {
     private final ContractTemplateService contractTemplateService;
     private final ContractExportService contractExportService;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    private final ContractAmountOcrService contractAmountOcrService;
     /** Ngưỡng tổng giá trị bắt buộc TM duyệt (BR-ALT-06) — mặc định 100 triệu, chờ stakeholder chốt. */
     private final BigDecimal reviewThreshold;
 
@@ -72,6 +76,7 @@ public class ContractServiceImpl implements ContractService {
             ContractTemplateService contractTemplateService,
             ContractExportService contractExportService,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
+            ContractAmountOcrService contractAmountOcrService,
             @Value("${booking.contract.review-threshold:100000000}") BigDecimal reviewThreshold) {
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -83,6 +88,7 @@ public class ContractServiceImpl implements ContractService {
         this.contractTemplateService = contractTemplateService;
         this.contractExportService = contractExportService;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
+        this.contractAmountOcrService = contractAmountOcrService;
         this.reviewThreshold = reviewThreshold;
     }
 
@@ -102,25 +108,28 @@ public class ContractServiceImpl implements ContractService {
 
         Contract contract = new Contract();
         contract.setBookingVersion(version);
-        contract.setStatus(ContractStatus.DRAFT);
 
         if (content != null && !content.isBlank()) {
-            // Hợp đồng tự soạn — không có clause snapshot → luôn bị coi là lệch chuẩn khi submitReview.
+            // Legacy: hợp đồng tự soạn chữ — vẫn DRAFT (cần submitReview nếu dùng API cũ).
+            contract.setStatus(ContractStatus.DRAFT);
             contract.setContent(content);
-        } else {
-            // Đường chuẩn (ADR-ALT-03): sinh từ template ACTIVE, snapshot clause + resolve biến số.
-            ContractTemplate template = contractTemplateId != null
-                    ? contractTemplateRepository.findById(contractTemplateId)
-                            .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND",
-                                    "Contract template not found", HttpStatus.NOT_FOUND))
-                    : contractTemplateService.getActiveTemplateOrThrow();
+        } else if (contractTemplateId != null) {
+            // Legacy: sinh từ template tường minh (snapshot clause + resolve biến số).
+            ContractTemplate template = contractTemplateRepository.findById(contractTemplateId)
+                    .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND",
+                            "Contract template not found", HttpStatus.NOT_FOUND));
             List<ContractClauseSnapshot> clauses = contractTemplateService.snapshotClauses(template);
             Map<String, String> variables = contractTemplateService.resolveVariables(version);
+            contract.setStatus(ContractStatus.DRAFT);
             contract.setContractTemplate(template);
             contract.setTemplateVersion(template.getVersion());
             contract.setClauses(clauses);
             contract.setVariables(variables);
             contract.setContent(contractTemplateService.renderPlainText(clauses, variables));
+        } else {
+            // Đường chuẩn: shell sẵn sàng đính bản scan đã ký — không cần template / duyệt TM.
+            contract.setStatus(ContractStatus.APPROVED_FOR_SIGNING);
+            contract.setContent("");
         }
 
         return toResponse(contractRepository.save(contract));
@@ -163,17 +172,74 @@ public class ContractServiceImpl implements ContractService {
                     "Only PDF files up to 10MB are accepted", HttpStatus.BAD_REQUEST);
         }
 
-        // BR-ALT-05 — chỉ được ký (đính scan) bản đã duyệt nội dung.
-        if (contract.getStatus() != ContractStatus.APPROVED_FOR_SIGNING) {
+        // Cho phép đính scan khi đã sẵn sàng ký, hoặc shell/DRAFT/PENDING_REVIEW (bỏ bước duyệt TM).
+        if (contract.getStatus() != ContractStatus.APPROVED_FOR_SIGNING
+                && contract.getStatus() != ContractStatus.DRAFT
+                && contract.getStatus() != ContractStatus.PENDING_REVIEW) {
             throw new AppException("BKG_CONTRACT_NOT_APPROVED_FOR_SIGNING",
-                    "Signed file can only be attached after the contract is approved for signing",
+                    "Signed file can only be attached before the contract is already signed",
                     HttpStatus.CONFLICT);
         }
 
         DocumentMetadata metadata = contractStorageService.uploadSignedContract(file);
         contract.setSignedDocumentId(metadata.getId());
         contract.setStatus(ContractStatus.SIGNED);
+        // New upload invalidates previous confirmation until Sales re-confirms.
+        contract.setAmountsConfirmedAt(null);
+        contract.setAmountsConfirmedBy(null);
+        contract.setConfirmedTotalAmount(null);
+        contract.setConfirmedDepositAmount(null);
+        contract.setConfirmedCurrency(null);
+        contract.setRevenueRecognizedAt(null);
 
+        return toResponse(contractRepository.save(contract));
+    }
+
+    @Override
+    @Transactional
+    public ContractResponse extractAmounts(UUID contractId, UUID actorProfileId, Set<String> actorRoles,
+            UUID actorAccountId) {
+        Contract contract = getOrThrow(contractId);
+        assertCanAccessContract(contract, actorProfileId, actorRoles);
+        if (contract.getSignedDocumentId() == null) {
+            throw new AppException("BKG_CONTRACT_NOT_SIGNED",
+                    "Attach signed PDF before extracting amounts", HttpStatus.CONFLICT);
+        }
+        BookingVersion version = contract.getBookingVersion();
+        byte[] pdf = contractStorageService.download(contract.getSignedDocumentId());
+        ContractAmountOcrService.ExtractionResult result = contractAmountOcrService.extract(
+                pdf,
+                version != null ? totalValue(version) : null,
+                version != null ? version.getDepositAmount() : null);
+        contract.setOcrTotalAmount(result.totalAmount());
+        contract.setOcrDepositAmount(result.depositAmount());
+        contract.setOcrCurrency(result.currency());
+        contract.setOcrConfidence(result.confidence());
+        contract.setOcrRawJson(result.rawJson());
+        contract.setOcrExtractedAt(Instant.now());
+        return toResponse(contractRepository.save(contract));
+    }
+
+    @Override
+    @Transactional
+    public ContractResponse confirmAmounts(UUID contractId, ConfirmContractAmountsRequest request,
+            UUID salesProfileId, UUID actorAccountId) {
+        Contract contract = getOrThrow(contractId);
+        if (contract.getStatus() != ContractStatus.SIGNED || contract.getSignedDocumentId() == null) {
+            throw new AppException("BKG_CONTRACT_NOT_SIGNED",
+                    "Confirm amounts only after signed PDF is attached", HttpStatus.CONFLICT);
+        }
+        if (contract.getRevenueRecognizedAt() != null) {
+            throw new AppException("BKG_CONTRACT_REVENUE_LOCKED",
+                    "Revenue already recognized — amounts cannot be changed", HttpStatus.CONFLICT);
+        }
+        contract.setConfirmedTotalAmount(request.confirmedTotalAmount());
+        contract.setConfirmedDepositAmount(
+                request.confirmedDepositAmount() != null ? request.confirmedDepositAmount() : BigDecimal.ZERO);
+        contract.setConfirmedCurrency(
+                StringUtils.hasText(request.currency()) ? request.currency().trim().toUpperCase() : "VND");
+        contract.setAmountsConfirmedAt(Instant.now());
+        contract.setAmountsConfirmedBy(actorAccountId);
         return toResponse(contractRepository.save(contract));
     }
 
@@ -192,42 +258,65 @@ public class ContractServiceImpl implements ContractService {
             throw new AppException("BKG_CONTRACT_NOT_SIGNED",
                     "Contract must have the signed scan attached before finalizing", HttpStatus.CONFLICT);
         }
+        if (contract.getAmountsConfirmedAt() == null || contract.getConfirmedTotalAmount() == null) {
+            throw new AppException("BKG_CONTRACT_AMOUNTS_REQUIRED",
+                    "Xác nhận tổng giá trị hợp đồng trước khi hoàn tất", HttpStatus.CONFLICT);
+        }
 
         BookingVersion version = contract.getBookingVersion();
         Booking booking = version.getBooking();
 
-        if (booking.getChannel() == BookingChannel.OFFLINE && booking.getStatus() == BookingStatus.PROPOSAL_SENT) {
-            version.setStatus(BookingVersionStatus.ACCEPTED);
-            version.setDecisionSource(ProposalDecisionSource.CONTRACT_SIGNED);
-            version.setDecidedAt(Instant.now());
-            bookingVersionRepository.save(version);
-            bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
-                    Set.of("SALES_STAFF"), actorAccountId, null);
-        }
+        // Idempotent: lần finalize trước đã commit booking CONFIRMED (kể cả khi notification after-commit lỗi).
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            if (booking.getChannel() == BookingChannel.OFFLINE && booking.getStatus() == BookingStatus.PROPOSAL_SENT) {
+                version.setStatus(BookingVersionStatus.ACCEPTED);
+                version.setDecisionSource(ProposalDecisionSource.CONTRACT_SIGNED);
+                version.setDecidedAt(Instant.now());
+                bookingVersionRepository.save(version);
+                bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
+                        Set.of("SALES_STAFF"), actorAccountId, null);
+            }
 
-        bookingStateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
-                Set.of("SALES_STAFF"), actorAccountId, null);
-        bookingRepository.save(booking);
+            bookingStateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
+                    Set.of("SALES_STAFF"), actorAccountId, null);
+            bookingRepository.save(booking);
+        }
 
         // Bàn giao lập kế hoạch vận hành (BR-30) — idempotent.
         operationPlanService.ensureForConfirmedBooking(booking.getId(), version.getId());
 
+        if (contract.getRevenueRecognizedAt() == null) {
+            contract.setRevenueRecognizedAt(Instant.now());
+            contractRepository.save(contract);
+        }
+
         return toResponse(contract);
     }
 
-    /** Duyệt NỘI DUNG trước khi ký (ADR-ALT-02) — không còn là duyệt bản scan. */
     @Override
-    @Transactional
-    public ContractResponse approve(UUID contractId, UUID tourManagerProfileId, UUID actorAccountId) {
-        Contract contract = getOrThrow(contractId);
-        if (contract.getStatus() != ContractStatus.PENDING_REVIEW) {
-            throw new AppException("BKG_CONTRACT_NOT_PENDING_REVIEW",
-                    "Only a contract pending review can be approved", HttpStatus.CONFLICT);
-        }
-        contract.setStatus(ContractStatus.APPROVED_FOR_SIGNING);
-        contract.setReviewedByTourManagerProfileId(tourManagerProfileId);
-        contract.setReviewedAt(Instant.now());
-        return toResponse(contractRepository.save(contract));
+    @Transactional(readOnly = true)
+    public List<ContractRevenueItemResponse> listRecognizedRevenue() {
+        return contractRepository.findByRevenueRecognizedAtIsNotNullOrderByRevenueRecognizedAtDesc().stream()
+                .filter(c -> c.getConfirmedTotalAmount() != null)
+                .map(this::toRevenueItem)
+                .toList();
+    }
+
+    private ContractRevenueItemResponse toRevenueItem(Contract contract) {
+        BookingVersion version = contract.getBookingVersion();
+        Booking booking = version != null ? version.getBooking() : null;
+        Map<String, String> vars = displayVariables(version,
+                contract.getVariables() == null ? Map.of() : contract.getVariables());
+        return new ContractRevenueItemResponse(
+                contract.getId(),
+                booking != null ? booking.getId() : null,
+                blankToNull(vars.get("ten_truong")),
+                blankToNull(vars.get("ngay_tham_quan")),
+                contract.getConfirmedTotalAmount(),
+                contract.getConfirmedDepositAmount(),
+                contract.getConfirmedCurrency() != null ? contract.getConfirmedCurrency() : "VND",
+                contract.getRevenueRecognizedAt(),
+                contract.getAmountsConfirmedAt());
     }
 
     /**
@@ -276,22 +365,6 @@ public class ContractServiceImpl implements ContractService {
         return toResponse(contractRepository.save(contract));
     }
 
-    /** TM từ chối nội dung → quay về DRAFT để sale sửa tiếp (không còn trạng thái REJECTED cụt). */
-    @Override
-    @Transactional
-    public ContractResponse reject(UUID contractId, String reason, UUID tourManagerProfileId, UUID actorAccountId) {
-        Contract contract = getOrThrow(contractId);
-        if (contract.getStatus() != ContractStatus.PENDING_REVIEW) {
-            throw new AppException("BKG_CONTRACT_NOT_PENDING_REVIEW",
-                    "Only a contract pending review can be rejected", HttpStatus.CONFLICT);
-        }
-        contract.setStatus(ContractStatus.DRAFT);
-        contract.setRejectionReason(reason);
-        contract.setReviewedByTourManagerProfileId(tourManagerProfileId);
-        contract.setReviewedAt(Instant.now());
-        return toResponse(contractRepository.save(contract));
-    }
-
     /**
      * @Transactional required: toResponse() traverses contract.getBookingVersion().getBooking() —
      * a lazy proxy two levels deep — which needs an open Hibernate session (Mockito unit tests
@@ -303,12 +376,6 @@ public class ContractServiceImpl implements ContractService {
         Contract contract = getOrThrow(contractId);
         assertCanAccessContract(contract, actorProfileId, actorRoles);
         return toResponse(contract);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<ContractResponse> findByStatus(ContractStatus status) {
-        return contractRepository.findByStatus(status).stream().map(this::toResponse).toList();
     }
 
     @Override
@@ -422,13 +489,16 @@ public class ContractServiceImpl implements ContractService {
         List<Integer> deviated = contract.getClauses() != null && contract.getContractTemplate() != null
                 ? computeDeviatedIndexes(contract)
                 : List.of();
-        Map<String, String> variables = contract.getVariables() == null ? Map.of() : contract.getVariables();
+        Map<String, String> storedVars = contract.getVariables() == null ? Map.of() : contract.getVariables();
+        // Shell upload-only không snapshot template/variables — resolve từ đề xuất để UI (drawer) có
+        // tên trường / lịch trình / ngày khởi hành.
+        Map<String, String> displayVars = displayVariables(version, storedVars);
         List<ContractClauseSnapshot> renderedClauses = contract.getClauses() == null ? null : contract.getClauses()
                 .stream()
                 .map(clause -> new ContractClauseSnapshot(
                         clause.getSortOrder(),
                         clause.getHeading(),
-                        ContractTemplateService.resolvePlaceholders(clause.getBody(), variables),
+                        ContractTemplateService.resolvePlaceholders(clause.getBody(), displayVars),
                         clause.isEditable(),
                         clause.isRequired()))
                 .toList();
@@ -436,11 +506,12 @@ public class ContractServiceImpl implements ContractService {
                 contract.getId(),
                 bookingVersionId,
                 bookingId,
-                variables.get("ten_truong"),
-                variables.get("danh_sach_hoat_dong"),
-                variables.get("ngay_tham_quan"),
+                blankToNull(displayVars.get("ten_truong")),
+                blankToNull(displayVars.get("danh_sach_hoat_dong")),
+                blankToNull(displayVars.get("ngay_tham_quan")),
                 version != null ? version.getNumberOfStudents() : 0,
                 version != null ? totalValue(version) : BigDecimal.ZERO,
+                version != null ? version.getDepositAmount() : null,
                 contract.getStatus(),
                 contract.getContent(),
                 contract.getTemplateVersion(),
@@ -452,6 +523,41 @@ public class ContractServiceImpl implements ContractService {
                 contract.getSubmittedAt(),
                 contract.getReviewedAt(),
                 contract.getCreatedAt(),
-                contract.getUpdatedAt());
+                contract.getUpdatedAt(),
+                contract.getOcrTotalAmount(),
+                contract.getOcrDepositAmount(),
+                contract.getOcrCurrency(),
+                contract.getOcrConfidence(),
+                contract.getOcrExtractedAt(),
+                contract.getConfirmedTotalAmount(),
+                contract.getConfirmedDepositAmount(),
+                contract.getConfirmedCurrency(),
+                contract.getAmountsConfirmedAt(),
+                contract.getRevenueRecognizedAt());
+    }
+
+    /** Ưu tiên biến đã lưu trên contract; thiếu thì suy từ booking version (đường upload-only). */
+    private Map<String, String> displayVariables(BookingVersion version, Map<String, String> storedVars) {
+        boolean missingDisplay = isBlank(storedVars.get("ten_truong"))
+                || isBlank(storedVars.get("danh_sach_hoat_dong"))
+                || isBlank(storedVars.get("ngay_tham_quan"));
+        if (version == null || !missingDisplay) {
+            return storedVars;
+        }
+        Map<String, String> resolved = new java.util.HashMap<>(contractTemplateService.resolveVariables(version));
+        storedVars.forEach((key, value) -> {
+            if (!isBlank(value)) {
+                resolved.put(key, value);
+            }
+        });
+        return resolved;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String blankToNull(String value) {
+        return isBlank(value) ? null : value;
     }
 }

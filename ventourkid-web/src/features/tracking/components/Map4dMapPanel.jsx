@@ -5,7 +5,7 @@ import MyLocationOutlinedIcon from '@mui/icons-material/MyLocationOutlined'
 import { env } from '../../../core/config/env'
 import { getStateMeta } from '../utils/trackerState'
 
-const DEFAULT_CENTER = { lat: 10.762622, lng: 106.660172 }
+const DEFAULT_CENTER = { lat: 21.028511, lng: 105.804817 }
 const MAP4D_SDK_ID = 'map4d-web-sdk'
 const MAP4D_CALLBACK = '__ventourKidsMap4dLoaded'
 let map4dSdkPromise
@@ -39,9 +39,16 @@ function loadMap4dSdk() {
 }
 
 function coordinateOf(value) {
-  const lat = Number(value?.latitude ?? value?.lat)
-  const lng = Number(value?.longitude ?? value?.lng)
-  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null
+  let lat = Number(value?.latitude ?? value?.lat)
+  let lng = Number(value?.longitude ?? value?.lng)
+  // Repair legacy checkpoint rows where longitude/latitude were persisted in
+  // reverse order. A latitude outside ±90 is never valid.
+  if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) > 90 && Math.abs(lng) <= 90) {
+    ;[lat, lng] = [lng, lat]
+  }
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+    ? { lat, lng }
+    : null
 }
 
 function centerOf(values) {
@@ -52,17 +59,51 @@ function centerOf(values) {
   }), { lat: 0, lng: 0 })
 }
 
+function focusCamera(map, coordinate, zoom = 15) {
+  if (!map || !coordinate) return
+  // Map4D v2 does not consistently reposition the view with setCenter alone.
+  // Prefer its animated camera APIs so selecting a vehicle always follows it.
+  if (typeof map.moveCamera === 'function') {
+    map.moveCamera({ target: coordinate, zoom }, { animate: true, duration: 450 })
+    return
+  }
+  if (typeof map.panTo === 'function') {
+    map.panTo(coordinate, { animate: true, duration: 450 })
+    map.setZoom?.(zoom)
+    return
+  }
+  map.setCenter?.(coordinate)
+  map.setZoom?.(zoom)
+}
+
 function timeLabel(value) {
   if (!value) return '-'
   return new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     .format(new Date(value))
 }
 
-export default function Map4dMapPanel({ locations = [], checkpoints = [], selectedId, onSelectLocation, style }) {
+function checkpointMarkerColor(checkpoint) {
+  const status = String(checkpoint?.progressStatus || '').toUpperCase()
+  if (status === 'COMPLETED') return '#2e7d32'
+  if (status === 'ARRIVED') return '#ed6c02'
+  if (status === 'CURRENT') return '#0288d1'
+  return '#64748b'
+}
+
+function checkpointCoordinateKey(checkpoint) {
+  const coordinate = coordinateOf(checkpoint)
+  if (!coordinate) return null
+  // A visit and lunch at the same destination share its stored coordinate.
+  return `${coordinate.lat.toFixed(6)},${coordinate.lng.toFixed(6)}`
+}
+
+export default function Map4dMapPanel({ locations = [], checkpoints = [], trail = [], selectedId, onSelectLocation, style }) {
   const nodeRef = useRef(null)
   const mapRef = useRef(null)
   const map4dRef = useRef(null)
   const overlaysRef = useRef([])
+  const overlayTimerRef = useRef(null)
+  const onSelectLocationRef = useRef(onSelectLocation)
   const initialFitDoneRef = useRef(false)
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState('')
@@ -75,10 +116,43 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
     () => checkpoints.filter((checkpoint) => coordinateOf(checkpoint)),
     [checkpoints],
   )
+  const validTrail = useMemo(() => trail.filter((point) => coordinateOf(point)), [trail])
+  const checkpointMarkers = useMemo(() => {
+    const groups = new Map()
+    validCheckpoints.forEach((checkpoint) => {
+      const key = checkpointCoordinateKey(checkpoint)
+      if (!key) return
+      const group = groups.get(key) || { coordinate: coordinateOf(checkpoint), checkpoints: [] }
+      group.checkpoints.push(checkpoint)
+      groups.set(key, group)
+    })
+    let destinationNumber = 0
+    return [...groups.values()].map((group) => {
+      const kinds = new Set(group.checkpoints.map((checkpoint) => String(checkpoint.kind || '').toUpperCase()))
+      if (kinds.has('PICKUP')) {
+        return { ...group, label: 'XP', title: 'Điểm xuất phát', color: '#2e7d32' }
+      }
+      if (kinds.has('DROPOFF')) {
+        return { ...group, label: 'KT', title: 'Điểm kết thúc', color: '#64748b' }
+      }
+      destinationNumber += 1
+      const checkpoint = group.checkpoints[group.checkpoints.length - 1]
+      return {
+        ...group,
+        label: `Đ${destinationNumber}`,
+        title: `Điểm đến ${destinationNumber}`,
+        color: checkpointMarkerColor(checkpoint),
+      }
+    })
+  }, [validCheckpoints])
   const allCoordinates = useMemo(
-    () => [...validLocations, ...validCheckpoints].map(coordinateOf),
-    [validCheckpoints, validLocations],
+    () => [...validLocations, ...validCheckpoints, ...validTrail].map(coordinateOf),
+    [validCheckpoints, validLocations, validTrail],
   )
+
+  useEffect(() => {
+    onSelectLocationRef.current = onSelectLocation
+  }, [onSelectLocation])
 
   useEffect(() => {
     if (!nodeRef.current || mapRef.current) return undefined
@@ -100,6 +174,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
 
     return () => {
       disposed = true
+      window.clearTimeout(overlayTimerRef.current)
       overlaysRef.current.forEach((overlay) => overlay.setMap?.(null))
       overlaysRef.current = []
       mapRef.current?.destroy?.()
@@ -116,45 +191,80 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
 
   useEffect(() => {
     if (!mapReady || !mapRef.current || !map4dRef.current) return
+    window.clearTimeout(overlayTimerRef.current)
     overlaysRef.current.forEach((overlay) => overlay.setMap?.(null))
     overlaysRef.current = []
-    const map4d = map4dRef.current
-    const map = mapRef.current
+    // Map4D can silently drop overlays that are added before its container has
+    // finished laying out.  Draw after the map's resize tick instead.
+    overlayTimerRef.current = window.setTimeout(() => {
+      const map4d = map4dRef.current
+      const map = mapRef.current
+      if (!map4d || !map) return
+      map.resize?.()
 
-    validCheckpoints.forEach((checkpoint, index) => {
-      const marker = new map4d.Marker({
-        map,
-        position: coordinateOf(checkpoint),
-        title: `${index === 0 ? 'Trường xuất phát' : `Điểm ${index + 1}`}: ${checkpoint.name}`,
-        label: index === 0 || checkpoint.checkpointType === 'SCHOOL' ? 'T' : String(index + 1),
-        zIndex: 5 + index,
+      checkpointMarkers.forEach((group, index) => {
+        const checkpoint = group.checkpoints[group.checkpoints.length - 1]
+        const stepNames = group.checkpoints.map((item) => item.name).filter(Boolean).join(' · ')
+        // Map4D Web SDK v2 expects the custom marker view as HTML text. Passing
+        // an HTMLElement makes the SDK stringify it to "[object HTMLDivElement]".
+        const iconView = `<div style="display: flex; flex-direction: column; align-items: center; color: ${group.color}; filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.4));"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3" fill="white"></circle></svg><span style="font-size: 12px; font-weight: 800; text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff; margin-top: -4px;">${group.label}</span></div>`
+        const marker = new map4d.Marker({
+          map,
+          position: group.coordinate,
+          title: `${group.title}: ${stepNames || checkpoint.name || '-'}`,
+          iconView,
+          zIndex: 5 + index,
+        })
+        marker.setMap?.(map)
+        overlaysRef.current.push(marker)
       })
-      marker.setMap?.(map)
-      overlaysRef.current.push(marker)
-    })
 
-    validLocations.forEach((location, index) => {
-      const state = getStateMeta(location.trackerState)
-      const marker = new map4d.Marker({
-        map,
-        position: coordinateOf(location),
-        title: `${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
-        label: location.targetType === 'SELECTED_STUDENT' ? 'H' : `X${index + 1}`,
-        zIndex: 100 + index,
+      validLocations.forEach((location, index) => {
+        const state = getStateMeta(location.signalStatus)
+        const isStudent = location.targetType === 'SELECTED_STUDENT'
+        const labelText = isStudent ? 'H' : `X${index + 1}`
+        const selected = location.assignmentId === selectedId
+        const color = state.color || '#1976d2'
+        
+        const iconSvg = isStudent 
+          ? `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="${color}" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5.5 21v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2"/></svg>`
+          : `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="${color}" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2" fill="white"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2" fill="white"/></svg>`
+          
+        const iconView = `<div style="display: flex; flex-direction: column; align-items: center; filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.4)); cursor: pointer; transform: scale(${selected ? 1.25 : 1}); transition: transform 0.2s;">${iconSvg}<span style="font-size: 13px; font-weight: 800; color: ${color}; text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff; margin-top: -2px;">${labelText}</span></div>`
+        
+        const marker = new map4d.Marker({
+          map,
+          position: coordinateOf(location),
+          title: `${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
+          iconView,
+          zIndex: (selected ? 200 : 100) + index,
+        })
+        marker.setMap?.(map)
+        marker.addListener?.('click', () => onSelectLocationRef.current?.(location))
+        overlaysRef.current.push(marker)
       })
-      marker.setMap?.(map)
-      marker.addListener?.('click', () => onSelectLocation?.(location))
-      overlaysRef.current.push(marker)
-    })
-  }, [mapReady, onSelectLocation, validCheckpoints, validLocations])
+      if (validTrail.length > 1) {
+        const polyline = new map4d.Polyline({ map, path: validTrail.map(coordinateOf), strokeColor: '#7c3aed', strokeWidth: 5, strokeOpacity: 0.85 })
+        polyline.setMap?.(map)
+        overlaysRef.current.push(polyline)
+        const last = validTrail[validTrail.length - 1]
+        const marker = new map4d.Marker({ map, position: coordinateOf(last), title: `Vị trí thiết bị ghi nhận gần nhất: ${timeLabel(last.recordedAt)}`, zIndex: 200 })
+        marker.setMap?.(map)
+        overlaysRef.current.push(marker)
+      }
+    }, 250)
+
+    return () => {
+      window.clearTimeout(overlayTimerRef.current)
+    }
+  }, [checkpointMarkers, mapReady, selectedId, validLocations, validTrail])
 
   useEffect(() => {
     if (!mapReady || !selectedId) return
     const selected = validLocations.find((location) => location.assignmentId === selectedId)
     const coordinate = coordinateOf(selected)
     if (!coordinate) return
-    mapRef.current?.setCenter?.(coordinate)
-    mapRef.current?.setZoom?.(15)
+    focusCamera(mapRef.current, coordinate)
   }, [mapReady, selectedId, validLocations])
 
   const recenter = useCallback(() => {

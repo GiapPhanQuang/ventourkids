@@ -33,6 +33,8 @@ public class TrackerServiceImpl implements TrackerService {
 
     static {
         TRANSITIONS.put(TrackerStatus.AVAILABLE, EnumSet.of(TrackerStatus.MAINTENANCE, TrackerStatus.LOST, TrackerStatus.RETIRED));
+        // IN_USE: read-only — set by assignment service; admin cannot manually transition from it.
+        TRANSITIONS.put(TrackerStatus.IN_USE, EnumSet.noneOf(TrackerStatus.class));
         TRANSITIONS.put(TrackerStatus.MAINTENANCE, EnumSet.of(TrackerStatus.AVAILABLE, TrackerStatus.LOST, TrackerStatus.RETIRED));
         TRANSITIONS.put(TrackerStatus.LOST, EnumSet.of(TrackerStatus.AVAILABLE, TrackerStatus.RETIRED));
         TRANSITIONS.put(TrackerStatus.RETIRED, EnumSet.noneOf(TrackerStatus.class));
@@ -109,6 +111,40 @@ public class TrackerServiceImpl implements TrackerService {
         eventPublisher.publishEvent(new TrackerEvents.StatusChanged(
                 saved.getId(), from.name(), to.name(), reason, actorAccountId, Instant.now()));
         return toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public void markInUseForAssignment(UUID deviceId) {
+        Tracker t = getOrThrow(deviceId);
+        TrackerStatus from = t.getStatus();
+        if (from == TrackerStatus.IN_USE) {
+            return;
+        }
+        if (from != TrackerStatus.AVAILABLE) {
+            throw new AppException("TRK_DEVICE_NOT_AVAILABLE",
+                    "Cannot assign tracker in status " + from, HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        t.setStatus(TrackerStatus.IN_USE);
+        Tracker saved = trackerRepository.save(t);
+        eventPublisher.publishEvent(new TrackerEvents.StatusChanged(
+                saved.getId(), from.name(), TrackerStatus.IN_USE.name(),
+                "ASSIGNMENT_ACTIVATED", null, Instant.now()));
+    }
+
+    @Override
+    @Transactional
+    public void markAvailableAfterRelease(UUID deviceId) {
+        Tracker t = trackerRepository.findById(deviceId).orElse(null);
+        if (t == null || t.getStatus() != TrackerStatus.IN_USE) {
+            return;
+        }
+        TrackerStatus from = t.getStatus();
+        t.setStatus(TrackerStatus.AVAILABLE);
+        Tracker saved = trackerRepository.save(t);
+        eventPublisher.publishEvent(new TrackerEvents.StatusChanged(
+                saved.getId(), from.name(), TrackerStatus.AVAILABLE.name(),
+                "ASSIGNMENT_RELEASED", null, Instant.now()));
     }
 
     private Tracker getOrThrow(UUID id) {

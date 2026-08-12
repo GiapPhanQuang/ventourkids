@@ -3,7 +3,7 @@ package com.ventourkids.features.roster.dto;
 import java.util.List;
 
 /**
- * Paginated roster student list. List items carry masked fields only (no decrypted PII).
+ * Paginated internal roster list. PII is decrypted for authenticated roster viewers.
  */
 public record RosterStudentPageResponse(
         List<RosterStudentResponse> content,
@@ -14,5 +14,9 @@ public record RosterStudentPageResponse(
         /** Distinct class names for filter dropdown (status-scoped, not query-scoped). */
         List<String> classNames,
         /** Active student count for summary badges (ignores class/query filters). */
-        long totalActive) {
+        long totalActive,
+        /**
+         * Active students with a primary ACTIVE face embedding (plan-scoped, ignores list filters).
+         */
+        long faceEnrolledCount) {
 }

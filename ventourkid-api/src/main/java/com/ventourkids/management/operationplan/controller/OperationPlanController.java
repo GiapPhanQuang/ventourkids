@@ -6,6 +6,7 @@ import com.ventourkids.features.booking.controller.BookingActorResolver;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
+import com.ventourkids.management.operationplan.dto.GuideAssignmentBoardResponse;
 import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
@@ -15,6 +16,7 @@ import com.ventourkids.management.operationplan.dto.ReviewDecisionRequest;
 import com.ventourkids.management.operationplan.dto.StartPlanRequest;
 import com.ventourkids.management.operationplan.dto.UpdateCheckpointRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.service.GuideAssignmentBoardService;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import com.ventourkids.management.operationplan.service.OperationVehicleService;
 import jakarta.validation.Valid;
@@ -46,15 +48,18 @@ public class OperationPlanController {
 
     private final OperationPlanService operationPlanService;
     private final OperationVehicleService operationVehicleService;
+    private final GuideAssignmentBoardService guideAssignmentBoardService;
     private final OperationPlanActorResolver actorResolver;
     private final BookingActorResolver bookingActorResolver;
 
     public OperationPlanController(OperationPlanService operationPlanService,
             OperationVehicleService operationVehicleService,
+            GuideAssignmentBoardService guideAssignmentBoardService,
             OperationPlanActorResolver actorResolver,
             BookingActorResolver bookingActorResolver) {
         this.operationPlanService = operationPlanService;
         this.operationVehicleService = operationVehicleService;
+        this.guideAssignmentBoardService = guideAssignmentBoardService;
         this.actorResolver = actorResolver;
         this.bookingActorResolver = bookingActorResolver;
     }
@@ -68,6 +73,12 @@ public class OperationPlanController {
             Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         UUID mineProfileId = mine ? actor.operatorProfileId() : null;
+        // `mine=true` is an ownership filter, not a request for the global queue.  Manager/admin
+        // accounts do not have an operator profile, so passing null to the service would otherwise
+        // fall through to findAll() and expose plans claimed by other operators in "Của tôi".
+        if (mine && mineProfileId == null) {
+            return ResponseEntity.ok(ApiResponse.success("Operation plans", List.of()));
+        }
         return ResponseEntity.ok(ApiResponse.success("Operation plans",
                 operationPlanService.findQueue(status, unassigned, mineProfileId)));
     }
@@ -170,15 +181,24 @@ public class OperationPlanController {
             @RequestBody(required = false) StartPlanRequest req, Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         String reason = req == null ? null : req.getReason();
+        boolean overrideRequiredItems = req != null && req.isOverrideRequiredItems();
         return ResponseEntity.ok(ApiResponse.success("Operation plan completed",
                 operationPlanService.completeManually(id, actor.accountId(), actor.operatorProfileId(),
-                        actor.isManagerOrAdmin(), reason)));
+                        actor.isManagerOrAdmin(), reason, overrideRequiredItems)));
     }
 
     @GetMapping("/{id}/ready-check")
     @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
     public ResponseEntity<ApiResponse<ReadyCheckResponse>> readyCheck(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Ready check", operationPlanService.checkReady(id)));
+    }
+
+    @GetMapping("/{id}/guide-assignment-board")
+    @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
+    public ResponseEntity<ApiResponse<GuideAssignmentBoardResponse>> guideAssignmentBoard(
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Guide assignment board", guideAssignmentBoardService.getBoard(id)));
     }
 
     @PostMapping("/{id}/students/{rosterStudentId}/vehicle")

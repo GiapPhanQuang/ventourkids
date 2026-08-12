@@ -1,0 +1,383 @@
+package com.ventourkids.features.tracking.service;
+
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.tourclosing.service.TourClosingService;
+import com.ventourkids.features.tracking.config.GeofenceCheckpointProperties;
+import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
+import com.ventourkids.features.tracking.dto.CheckpointProgressResponse.CheckpointStopStatus;
+import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
+import com.ventourkids.features.tracking.dto.OpsDto.StartJourneyRequest;
+import com.ventourkids.features.tracking.entity.OperationCheckpointEvent;
+import com.ventourkids.features.tracking.entity.VehicleJourney;
+import com.ventourkids.features.tracking.repository.OperationCheckpointEventRepository;
+import com.ventourkids.features.tracking.repository.VehicleJourneyRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Guide ticks a checkpoint complete after work at that stop (attendance/livestream).
+ * Persists {@code DEPARTURE} on {@code operation_checkpoint_events} (source=GUIDE) per vehicle journey.
+ * DROPOFF completion also syncs WF5 closing handover for that vehicle.
+ */
+@Service
+public class CheckpointProgressService {
+
+    private static final Logger log = LoggerFactory.getLogger(CheckpointProgressService.class);
+
+    private final JdbcTemplate jdbcTemplate;
+    private final VehicleJourneyRepository vehicleJourneyRepository;
+    private final OperationCheckpointEventRepository checkpointEventRepository;
+    private final VehicleJourneyService vehicleJourneyService;
+    private final OperationPlanExecutionService operationPlanExecutionService;
+    private final ObjectProvider<TourClosingService> tourClosingService;
+    private final GeofenceCheckpointProperties geofenceCheckpointProperties;
+
+    public CheckpointProgressService(
+            JdbcTemplate jdbcTemplate,
+            VehicleJourneyRepository vehicleJourneyRepository,
+            OperationCheckpointEventRepository checkpointEventRepository,
+            VehicleJourneyService vehicleJourneyService,
+            OperationPlanExecutionService operationPlanExecutionService,
+            ObjectProvider<TourClosingService> tourClosingService,
+            GeofenceCheckpointProperties geofenceCheckpointProperties) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.vehicleJourneyRepository = vehicleJourneyRepository;
+        this.checkpointEventRepository = checkpointEventRepository;
+        this.vehicleJourneyService = vehicleJourneyService;
+        this.operationPlanExecutionService = operationPlanExecutionService;
+        this.tourClosingService = tourClosingService;
+        this.geofenceCheckpointProperties = geofenceCheckpointProperties;
+    }
+
+    @Transactional(readOnly = true)
+    public CheckpointProgressResponse getProgress(UUID tourId, UUID operationVehicleId) {
+        ensureVehicleOnPlan(tourId, operationVehicleId);
+        VehicleJourney journey = findActiveJourney(tourId, operationVehicleId).orElse(null);
+        return buildProgress(tourId, operationVehicleId, journey);
+    }
+
+    /**
+     * Attendance/livestream (and similar stop ops) may run only on the vehicle's current checkpoint.
+     * Completed stops stay locked; future/pending stops are rejected until progress reaches them.
+     */
+    @Transactional(readOnly = true)
+    public void assertCheckpointActionsOpen(UUID tourId, UUID operationVehicleId, UUID checkpointId) {
+        if (tourId == null || operationVehicleId == null || checkpointId == null) {
+            return;
+        }
+        CheckpointProgressResponse progress = getProgress(tourId, operationVehicleId);
+        boolean completed = progress.checkpoints().stream()
+                .anyMatch(c -> checkpointId.equals(c.id()) && "COMPLETED".equals(c.status()));
+        if (completed) {
+            throw new AppException(
+                    "CP_ACTIONS_LOCKED",
+                    "Mốc này đã hoàn thành — không mở lại điểm danh/livestream",
+                    HttpStatus.CONFLICT);
+        }
+        if (progress.currentCheckpointId() == null
+                || !progress.currentCheckpointId().equals(checkpointId)) {
+            throw new AppException(
+                    "CP_NOT_CURRENT",
+                    "Chỉ thao tác mốc hiện tại"
+                            + (progress.currentCheckpointName() != null
+                            ? ": " + progress.currentCheckpointName()
+                            : ""),
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    @Transactional
+    public CompleteCheckpointResponse completeCheckpoint(
+            UUID actorId,
+            UUID tourId,
+            UUID operationVehicleId,
+            UUID checkpointId) {
+        ensureVehicleOnPlan(tourId, operationVehicleId);
+        CheckpointRow target = loadCheckpoint(tourId, checkpointId);
+        VehicleJourney journey = ensureActiveJourney(tourId, operationVehicleId, actorId);
+
+        CheckpointProgressResponse before = buildProgress(tourId, operationVehicleId, journey);
+        if (before.checkpoints().stream()
+                .anyMatch(c -> c.id().equals(checkpointId) && "COMPLETED".equals(c.status()))) {
+            boolean dropoff = isDropoffKind(target.kind());
+            // Idempotent re-complete still backfills WF5 handover if a prior sync failed.
+            if (dropoff) {
+                syncClosingHandoverAfterDropoff(tourId, operationVehicleId, actorId, checkpointId);
+            }
+            return toCompleteResponse(
+                    tourId, operationVehicleId, journey.getId(), target, Instant.now(), before, dropoff);
+        }
+        if (before.currentCheckpointId() == null
+                || !before.currentCheckpointId().equals(checkpointId)) {
+            throw new AppException(
+                    "CP_NOT_CURRENT",
+                    "Chỉ thao tác mốc hiện tại"
+                            + (before.currentCheckpointName() != null
+                            ? ": " + before.currentCheckpointName()
+                            : ""),
+                    HttpStatus.CONFLICT);
+        }
+
+        ensureRequiredAttendanceDone(tourId, checkpointId, operationVehicleId);
+
+        if (geofenceCheckpointProperties.isRequireArrivalBeforeComplete()) {
+            ensureArrivalRecorded(journey.getId(), checkpointId);
+        }
+
+        Instant now = Instant.now();
+        String idempotencyKey = journey.getId() + ":" + checkpointId + ":DEPARTURE:GUIDE";
+        if (checkpointEventRepository.findByIdempotencyKey(idempotencyKey).isEmpty()) {
+            checkpointEventRepository.save(OperationCheckpointEvent.builder()
+                    .journeyId(journey.getId())
+                    .checkpointId(checkpointId)
+                    .actorAccountId(actorId)
+                    .eventType("DEPARTURE")
+                    .source("GUIDE")
+                    .idempotencyKey(idempotencyKey)
+                    .occurredAt(now)
+                    .build());
+        }
+
+        if (!"AT_CHECKPOINT".equalsIgnoreCase(journey.getStatus())
+                && !"ARRIVED".equalsIgnoreCase(journey.getStatus())
+                && !"COMPLETED".equalsIgnoreCase(journey.getStatus())) {
+            journey.setStatus("AT_CHECKPOINT");
+            vehicleJourneyRepository.save(journey);
+        }
+
+        boolean dropoff = isDropoffKind(target.kind());
+        if (dropoff) {
+            syncClosingHandoverAfterDropoff(tourId, operationVehicleId, actorId, checkpointId);
+        }
+
+        CheckpointProgressResponse after = buildProgress(tourId, operationVehicleId, journey);
+        return toCompleteResponse(
+                tourId, operationVehicleId, journey.getId(), target, now, after, dropoff);
+    }
+
+    private void syncClosingHandoverAfterDropoff(
+            UUID tourId, UUID operationVehicleId, UUID actorId, UUID dropoffCheckpointId) {
+        TourClosingService closing = tourClosingService.getIfAvailable();
+        if (closing == null) {
+            return;
+        }
+        try {
+            closing.syncHandoverAfterDropoff(tourId, operationVehicleId, actorId, dropoffCheckpointId);
+        } catch (RuntimeException ex) {
+            // Checkpoint completion must not roll back if closing sync fails — Guide can still open checklist.
+            log.warn("WF5 closing handover sync after DROPOFF failed for tour={} vehicle={}: {}",
+                    tourId, operationVehicleId, ex.getMessage());
+        }
+    }
+
+    private static boolean isDropoffKind(String kind) {
+        return kind != null && "DROPOFF".equalsIgnoreCase(kind.trim());
+    }
+
+    private void ensureRequiredAttendanceDone(
+            UUID tourId, UUID checkpointId, UUID operationVehicleId) {
+        List<Map<String, Object>> required = jdbcTemplate.queryForList("""
+                SELECT i.id, i.title
+                FROM operation_plan_items i
+                WHERE i.operation_plan_id = ?
+                  AND i.anchor_checkpoint_id = ?
+                  AND i.item_kind = 'ATTENDANCE'
+                  AND i.required = true
+                  AND (i.operation_vehicle_id IS NULL OR i.operation_vehicle_id = ?)
+                ORDER BY i.sort_order
+                """, tourId, checkpointId, operationVehicleId);
+        List<String> incomplete = new ArrayList<>();
+        for (Map<String, Object> row : required) {
+            UUID planItemId = (UUID) row.get("id");
+            String status = operationPlanExecutionService.guideExecutionStatus(
+                    "ATTENDANCE", planItemId, operationVehicleId, List.of(operationVehicleId));
+            if (!"COMPLETED".equals(status)) {
+                incomplete.add(String.valueOf(row.get("title")));
+            }
+        }
+        if (!incomplete.isEmpty()) {
+            throw new AppException(
+                    "CP_ATTENDANCE_REQUIRED",
+                    "Chưa hoàn thành điểm danh bắt buộc tại mốc này: " + String.join(", ", incomplete),
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private CheckpointProgressResponse buildProgress(
+            UUID tourId, UUID operationVehicleId, VehicleJourney journey) {
+        List<CheckpointRow> stops = jdbcTemplate.query("""
+                SELECT id, sort_order, kind, name
+                FROM operation_checkpoints
+                WHERE operation_plan_id = ?
+                ORDER BY sort_order ASC, name ASC
+                """,
+                (rs, rowNum) -> new CheckpointRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getInt("sort_order"),
+                        rs.getString("kind"),
+                        rs.getString("name")),
+                tourId);
+
+        Map<UUID, Instant> arrivedAtByCheckpoint = new HashMap<>();
+        Map<UUID, Instant> completedAtByCheckpoint = new HashMap<>();
+        if (journey != null) {
+            for (OperationCheckpointEvent event : checkpointEventRepository.findByJourneyId(journey.getId())) {
+                if ("ARRIVAL".equalsIgnoreCase(event.getEventType())) {
+                    arrivedAtByCheckpoint.putIfAbsent(event.getCheckpointId(), event.getOccurredAt());
+                } else if ("DEPARTURE".equalsIgnoreCase(event.getEventType())) {
+                    completedAtByCheckpoint.putIfAbsent(event.getCheckpointId(), event.getOccurredAt());
+                }
+            }
+        }
+
+        List<CheckpointStopStatus> statuses = new ArrayList<>();
+        UUID currentId = null;
+        String currentName = null;
+        UUID nextId = null;
+        String nextName = null;
+        boolean foundActive = false;
+        for (CheckpointRow stop : stops) {
+            Instant completedAt = completedAtByCheckpoint.get(stop.id());
+            Instant arrivedAt = arrivedAtByCheckpoint.get(stop.id());
+            String status;
+            if (completedAt != null) {
+                status = "COMPLETED";
+            } else if (arrivedAt != null) {
+                status = "ARRIVED";
+                if (!foundActive) {
+                    foundActive = true;
+                    currentId = stop.id();
+                    currentName = stop.name();
+                }
+            } else if (!foundActive) {
+                status = "CURRENT";
+                foundActive = true;
+                currentId = stop.id();
+                currentName = stop.name();
+            } else {
+                status = "PENDING";
+                if (nextId == null) {
+                    nextId = stop.id();
+                    nextName = stop.name();
+                }
+            }
+            statuses.add(new CheckpointStopStatus(
+                    stop.id(), stop.sortOrder(), stop.kind(), stop.name(), status, arrivedAt, completedAt));
+        }
+
+        return new CheckpointProgressResponse(
+                tourId,
+                operationVehicleId,
+                journey == null ? null : journey.getId(),
+                currentId,
+                currentName,
+                nextId,
+                nextName,
+                statuses);
+    }
+
+    private CompleteCheckpointResponse toCompleteResponse(
+            UUID tourId,
+            UUID operationVehicleId,
+            UUID journeyId,
+            CheckpointRow completed,
+            Instant completedAt,
+            CheckpointProgressResponse progress,
+            boolean promptTourClosing) {
+        return new CompleteCheckpointResponse(
+                tourId,
+                operationVehicleId,
+                journeyId,
+                completed.id(),
+                completed.name(),
+                completed.kind(),
+                completedAt,
+                progress.currentCheckpointId(),
+                progress.currentCheckpointName(),
+                progress.nextCheckpointId(),
+                progress.nextCheckpointName(),
+                promptTourClosing);
+    }
+
+    private java.util.Optional<VehicleJourney> findActiveJourney(UUID tourId, UUID operationVehicleId) {
+        return vehicleJourneyRepository.findByOperationVehicleId(operationVehicleId).stream()
+                .filter(j -> tourId.equals(j.getOperationPlanId()))
+                .filter(j -> !"COMPLETED".equalsIgnoreCase(j.getStatus())
+                        && !"CANCELLED".equalsIgnoreCase(j.getStatus()))
+                .findFirst();
+    }
+
+    private VehicleJourney ensureActiveJourney(UUID tourId, UUID operationVehicleId, UUID actorId) {
+        return findActiveJourney(tourId, operationVehicleId)
+                .orElseGet(() -> vehicleJourneyService.startJourney(
+                        StartJourneyRequest.builder()
+                                .operationPlanId(tourId)
+                                .operationVehicleId(operationVehicleId)
+                                .serviceDate(LocalDate.now())
+                                .build(),
+                        actorId));
+    }
+
+    private void ensureVehicleOnPlan(UUID tourId, UUID operationVehicleId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM operation_vehicles
+                WHERE id = ? AND operation_plan_id = ?
+                """, Integer.class, operationVehicleId, tourId);
+        if (count == null || count == 0) {
+            throw new AppException(
+                    "CP_VEHICLE_NOT_FOUND",
+                    "Vehicle does not belong to this tour",
+                    HttpStatus.NOT_FOUND);
+        }
+    }
+
+    private CheckpointRow loadCheckpoint(UUID tourId, UUID checkpointId) {
+        List<CheckpointRow> rows = jdbcTemplate.query("""
+                SELECT id, sort_order, kind, name
+                FROM operation_checkpoints
+                WHERE id = ? AND operation_plan_id = ?
+                """,
+                (rs, rowNum) -> new CheckpointRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getInt("sort_order"),
+                        rs.getString("kind"),
+                        rs.getString("name")),
+                checkpointId,
+                tourId);
+        if (rows.isEmpty()) {
+            throw new AppException(
+                    "CP_CHECKPOINT_NOT_FOUND",
+                    "Checkpoint not found on this tour",
+                    HttpStatus.NOT_FOUND);
+        }
+        return rows.get(0);
+    }
+
+    private void ensureArrivalRecorded(UUID journeyId, UUID checkpointId) {
+        if (checkpointEventRepository
+                .findByJourneyIdAndCheckpointIdAndEventType(journeyId, checkpointId, "ARRIVAL")
+                .isEmpty()) {
+            throw new AppException(
+                    "CP_ARRIVAL_REQUIRED",
+                    "Xe chưa được xác nhận đến mốc này qua GPS — không thể hoàn thành",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private record CheckpointRow(UUID id, int sortOrder, String kind, String name) {
+    }
+}

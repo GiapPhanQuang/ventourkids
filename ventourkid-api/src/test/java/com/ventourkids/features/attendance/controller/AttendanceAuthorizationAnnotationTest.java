@@ -1,5 +1,6 @@
 package com.ventourkids.features.attendance.controller;
 
+import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.facevector.controller.FaceVectorController;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,7 +16,7 @@ class AttendanceAuthorizationAnnotationTest {
         PreAuthorize annotation = AttendanceSessionController.class.getAnnotation(PreAuthorize.class);
 
         assertThat(annotation).isNotNull();
-        assertThat(annotation.value()).isEqualTo("hasAuthority('ATTENDANCE_OPERATE')");
+        assertThat(annotation.value()).isEqualTo(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE);
     }
 
     @Test
@@ -26,7 +27,7 @@ class AttendanceAuthorizationAnnotationTest {
                         org.springframework.security.core.Authentication.class)
                 .getAnnotation(PreAuthorize.class)
                 .value())
-                .isEqualTo("hasAuthority('ATTENDANCE_OPERATE')");
+                .isEqualTo(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE);
 
         assertThat(FaceVectorController.class
                 .getMethod("captureAttendanceImage",
@@ -41,6 +42,6 @@ class AttendanceAuthorizationAnnotationTest {
                         org.springframework.security.core.Authentication.class)
                 .getAnnotation(PreAuthorize.class)
                 .value())
-                .isEqualTo("hasAuthority('ATTENDANCE_OPERATE')");
+                .isEqualTo(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE);
     }
 }

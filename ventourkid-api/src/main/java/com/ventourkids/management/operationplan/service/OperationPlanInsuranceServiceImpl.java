@@ -23,7 +23,8 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
     private final OperationPlanRepository planRepository;
     private final OperationPlanDocumentStorageService storageService;
 
-    public OperationPlanInsuranceServiceImpl(OperationPlanRepository planRepository,
+    public OperationPlanInsuranceServiceImpl(
+            OperationPlanRepository planRepository,
             OperationPlanDocumentStorageService storageService) {
         this.planRepository = planRepository;
         this.storageService = storageService;
@@ -44,11 +45,11 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
     public InsuranceDocumentResponse upload(UUID planId, MultipartFile file, UUID actorAccountId) {
         OperationPlan plan = getPlanOrThrow(planId);
 
-        DocumentMetadata metadata = storageService.uploadDocument(file);
+        DocumentMetadata fileMetadata = storageService.uploadDocument(file);
         InsuranceDocument document = new InsuranceDocument();
         document.setId(UUID.randomUUID());
-        document.setDocumentId(metadata.getId());
-        document.setOriginalFilename(metadata.getOriginalFilename());
+        document.setDocumentId(fileMetadata.getId());
+        document.setOriginalFilename(fileMetadata.getOriginalFilename());
         document.setUploadedAt(Instant.now());
         document.setUploadedByAccountId(actorAccountId);
         document.setStatus(InsuranceStatus.PENDING);
@@ -62,14 +63,11 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
     @Transactional
     public InsuranceDocumentResponse verify(UUID planId, UUID insuranceDocumentId, UUID actorAccountId) {
         OperationPlan plan = getPlanOrThrow(planId);
-        InsuranceDocument document = plan.getInsuranceDocuments().stream()
-                .filter(d -> insuranceDocumentId.equals(d.getId()))
-                .findFirst()
-                .orElseThrow(() -> new AppException("OPPLAN_INSURANCE_NOT_FOUND",
-                        "Insurance document not found", HttpStatus.NOT_FOUND));
+        InsuranceDocument document = findDocumentOrThrow(plan, insuranceDocumentId);
         if (document.getStatus() == InsuranceStatus.VERIFIED) {
             return toResponse(document);
         }
+
         document.setStatus(InsuranceStatus.VERIFIED);
         document.setVerifiedAt(Instant.now());
         document.setVerifiedByAccountId(actorAccountId);
@@ -89,6 +87,14 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
         planRepository.save(plan);
     }
 
+    private InsuranceDocument findDocumentOrThrow(OperationPlan plan, UUID insuranceDocumentId) {
+        return plan.getInsuranceDocuments().stream()
+                .filter(d -> insuranceDocumentId.equals(d.getId()))
+                .findFirst()
+                .orElseThrow(() -> new AppException("OPPLAN_INSURANCE_NOT_FOUND",
+                        "Insurance document not found", HttpStatus.NOT_FOUND));
+    }
+
     private OperationPlan getPlanOrThrow(UUID planId) {
         return planRepository.findById(planId)
                 .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND", "Operation plan not found",
@@ -103,6 +109,13 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
                 document.getId(),
                 document.getOriginalFilename(),
                 url,
+                document.getInsurerName(),
+                document.getPolicyNumber(),
+                document.getEffectiveFrom(),
+                document.getEffectiveTo(),
+                document.getCoveredParticipantCount(),
+                document.getCoverageAmountPerPerson(),
+                document.getPremiumFee(),
                 document.getUploadedAt(),
                 document.getUploadedByAccountId(),
                 document.getStatus(),

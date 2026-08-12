@@ -5,6 +5,8 @@ import com.ventourkids.features.tracking.entity.GpsDevice;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.management.gpsdevice.service.TrackerService;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +22,8 @@ public class TrackerAssignmentService {
 
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final GpsDeviceRepository gpsDeviceRepository;
-    private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
+    private final TrackerService trackerService;
+    private final OperationVehicleRepository operationVehicleRepository;
 
     @Transactional
     public TrackerAssignmentResponse assignTracker(AssignTrackerRequest request, UUID assignedByAccountId) {
@@ -38,6 +41,8 @@ public class TrackerAssignmentService {
         }
 
         validateConcreteTarget(request.getTargetType(), operationVehicleId, rosterStudentId);
+        guardTargetAlreadyAssigned(request.getTargetType(), operationVehicleId, rosterStudentId);
+
         if ("SELECTED_STUDENT".equalsIgnoreCase(request.getTargetType())) {
             if (request.getSelectedTrackerReason() == null || request.getSelectedTrackerReason().isBlank()) {
                 throw new IllegalArgumentException("SELECTED_STUDENT requires selectedTrackerReason");
@@ -49,21 +54,16 @@ public class TrackerAssignmentService {
                 throw new IllegalArgumentException(
                         "SELECTED_STUDENT requires operationPlanId and rosterStudentId");
             }
-            if (!consentGateService.isAuthorized(
-                    request.getOperationPlanId(),
-                    rosterStudentId,
-                    com.ventourkids.features.authorization.entity.AuthorizationScope.INDIVIDUAL_TRACKER)) {
-                throw new IllegalArgumentException(
-                        "SELECTED_STUDENT requires INDIVIDUAL_TRACKER authorization record for this tour");
-            }
+            guardSelectedStudentDeviceAvailable(device, request.getOperationPlanId());
+        } else {
+            // Deactivate any prior active row for this device and flush BEFORE insert so the
+            // partial unique index uq_tracker_assignments_active_device is free in this transaction.
+            // Also free registry IN_USE so replace/reassign can proceed.
+            trackerAssignmentRepository.deactivateActiveByDeviceId(device.getId(), Instant.now());
+            trackerService.markAvailableAfterRelease(device.getId());
         }
 
-        // Deactivate previous active assignment for this device if exists
-        trackerAssignmentRepository.findByDeviceIdAndActiveTrue(device.getId())
-                .ifPresent(existing -> {
-                    existing.setActive(false);
-                    trackerAssignmentRepository.save(existing);
-                });
+        guardDeviceAvailable(device.getId());
 
         TrackerAssignment assignment = TrackerAssignment.builder()
                 .deviceId(device.getId())
@@ -84,10 +84,8 @@ public class TrackerAssignmentService {
                 .etaByCheckpoint("{}")
                 .build();
 
-        assignment = trackerAssignmentRepository.save(assignment);
-
-        device.setTrackerState("ACTIVE");
-        gpsDeviceRepository.save(device);
+        assignment = trackerAssignmentRepository.saveAndFlush(assignment);
+        trackerService.markInUseForAssignment(device.getId());
 
         return mapToResponse(assignment, device.getDeviceCode());
     }
@@ -112,10 +110,11 @@ public class TrackerAssignmentService {
         assignment.setActive(false);
         trackerAssignmentRepository.save(assignment);
 
-        gpsDeviceRepository.findById(assignment.getDeviceId()).ifPresent(device -> {
-            device.setTrackerState("UNASSIGNED");
-            gpsDeviceRepository.save(device);
-        });
+        boolean stillActive = trackerAssignmentRepository.findByDeviceIdAndActiveTrue(assignment.getDeviceId())
+                .isPresent();
+        if (!stillActive) {
+            trackerService.markAvailableAfterRelease(assignment.getDeviceId());
+        }
     }
 
     public List<TrackerAssignmentResponse> getAssignmentsByOperationPlan(UUID operationPlanId) {
@@ -142,6 +141,80 @@ public class TrackerAssignmentService {
                 .lastLocationJson(a.getLastLocation())
                 .assignedAt(a.getAssignedAt())
                 .build();
+    }
+
+    private void guardSelectedStudentDeviceAvailable(GpsDevice device, UUID operationPlanId) {
+        UUID deviceId = device.getId();
+        String deviceCode = device.getDeviceCode();
+
+        try {
+            var tracker = trackerService.findById(deviceId);
+            if (tracker.status() == com.ventourkids.management.gpsdevice.entity.TrackerStatus.IN_USE) {
+                throw new IllegalArgumentException(
+                        "Device is assigned to a vehicle or another target (IN_USE). "
+                                + "Unassign it from the vehicle first.");
+            }
+        } catch (com.ventourkids.common.exception.AppException ex) {
+            if ("IN_USE".equalsIgnoreCase(device.getDeviceStatus())) {
+                throw new IllegalArgumentException(
+                        "Device is assigned to a vehicle or another target (IN_USE). "
+                                + "Unassign it from the vehicle first.");
+            }
+        }
+
+        trackerAssignmentRepository.findByDeviceIdAndActiveTrue(deviceId).ifPresent(existing -> {
+            if ("VEHICLE".equalsIgnoreCase(existing.getTargetType())) {
+                throw new IllegalArgumentException(
+                        "Device is actively assigned to a vehicle. Unassign it from the vehicle first.");
+            }
+            throw new IllegalArgumentException(
+                    "Device is actively assigned to another target. Unassign it first.");
+        });
+
+        if (operationPlanId != null && deviceCode != null && !deviceCode.isBlank()
+                && operationVehicleRepository.existsByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
+                        operationPlanId, deviceCode.trim())) {
+            throw new IllegalArgumentException(
+                    "Device is reserved for a vehicle in this operation plan. "
+                            + "Choose another device or clear the vehicle tracker first.");
+        }
+    }
+
+    private void guardDeviceAvailable(UUID deviceId) {
+        try {
+            var tracker = trackerService.findById(deviceId);
+            if (tracker.status() != com.ventourkids.management.gpsdevice.entity.TrackerStatus.AVAILABLE) {
+                throw new IllegalArgumentException(
+                        "Device is not available for assignment (state: " + tracker.status()
+                                + "). Unassign it first or use the replace endpoint.");
+            }
+        } catch (com.ventourkids.common.exception.AppException ex) {
+            // Fallback for devices not yet mirrored in registry service reads.
+            GpsDevice device = gpsDeviceRepository.findById(deviceId)
+                    .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceId));
+            if (!"AVAILABLE".equalsIgnoreCase(device.getDeviceStatus())) {
+                throw new IllegalArgumentException(
+                        "Device is not available for assignment (state: " + device.getDeviceStatus()
+                                + "). Unassign it first or use the replace endpoint.");
+            }
+        }
+    }
+
+    private void guardTargetAlreadyAssigned(String targetType, UUID operationVehicleId, UUID rosterStudentId) {
+        if ("VEHICLE".equalsIgnoreCase(targetType) && operationVehicleId != null) {
+            List<TrackerAssignment> existing = trackerAssignmentRepository
+                    .findByOperationVehicleIdAndActiveTrue(operationVehicleId);
+            if (!existing.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Vehicle already has an active tracker assignment. Unassign it first or use the replace endpoint.");
+            }
+        } else if ("SELECTED_STUDENT".equalsIgnoreCase(targetType) && rosterStudentId != null) {
+            trackerAssignmentRepository.findByRosterStudentIdAndActiveTrue(rosterStudentId)
+                    .ifPresent(a -> {
+                        throw new IllegalArgumentException(
+                                "Student already has an active tracker assignment. Unassign it first or use the replace endpoint.");
+                    });
+        }
     }
 
     private void validateConcreteTarget(String targetType, UUID operationVehicleId, UUID rosterStudentId) {

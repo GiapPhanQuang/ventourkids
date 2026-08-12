@@ -16,4 +16,6 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEvent, 
     List<TelemetryEvent> findByAssignmentIdOrderByRecordedAtAsc(UUID assignmentId);
     List<TelemetryEvent> findByAssignmentIdAndRecordedAtBetweenOrderByRecordedAtAsc(UUID assignmentId, Instant start, Instant end);
     List<TelemetryEvent> findByDeviceIdOrderByRecordedAtDesc(UUID deviceId, Pageable pageable);
+
+    long deleteByAssignmentId(UUID assignmentId);
 }

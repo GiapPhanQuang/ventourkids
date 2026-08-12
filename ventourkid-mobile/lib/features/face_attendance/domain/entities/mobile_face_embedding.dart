@@ -153,7 +153,8 @@ class OfflineFaceTemplate {
       rosterStudentId: json['rosterStudentId']?.toString() ?? '',
       embeddingId: json['embeddingId']?.toString() ?? '',
       modelName: json['modelName']?.toString() ?? 'InsightFace',
-      modelVersion: json['modelVersion']?.toString() ?? 'buffalo_l',
+      modelVersion:
+          json['modelVersion']?.toString() ?? 'buffalo_l-mobile-onnx-v1',
       embedding: rawEmbedding is List
           ? rawEmbedding
                 .whereType<num>()

@@ -3,13 +3,13 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
-  Grid,
   IconButton,
   LinearProgress,
   List,
@@ -26,8 +26,7 @@ import UploadFileIcon from '@mui/icons-material/UploadFile'
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
-import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import { toast } from 'sonner'
 
 import { rosterApi } from '../api/rosterApi'
@@ -75,49 +74,31 @@ function formatFileSize(bytes) {
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`
 }
 
-// Một luồng import duy nhất: danh sách HS (+ Số xe / Loại Xe) → tạo xe & gán.
-const REIMPORT_MODES = [
-  {
-    value: 'SKIP_EXISTING',
-    title: 'Bỏ qua bản ghi đã có (Khuyến nghị)',
-    desc: 'Chỉ thêm mới học sinh chưa tồn tại trong roster của Booking.',
-  },
-  {
-    value: 'UPDATE_EXISTING',
-    title: 'Cập nhật thông tin đã có',
-    desc: 'Thêm mới và cập nhật học sinh nếu đã tồn tại (theo mã định danh).',
-  },
-  {
-    value: 'REPLACE',
-    title: 'Ghi đè toàn bộ danh sách',
-    desc: 'Xóa toàn bộ học sinh hiện tại rồi thay bằng đúng những gì có trong file mới.',
-  },
-]
-
 function RosterImportModal({
   open,
   onClose,
   bookingId,
   bookingLabel,
+  contractedStudentCount,
   onImported,
   importScope = 'STUDENTS',
 }) {
   const [status, setStatus] = useState(STATUS.IDLE)
   const [file, setFile] = useState(null)
-  const [reImportMode, setReImportMode] = useState('SKIP_EXISTING')
+  const [replaceAll, setReplaceAll] = useState(false)
   const [result, setResult] = useState(null)
   const [errorMsg, setErrorMsg] = useState('')
   const [isDragOver, setIsDragOver] = useState(false)
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false)
   const fileInputRef = useRef(null)
 
   const scopeLabel = 'danh sách phân xe'
   const title = 'Import danh sách học sinh & phân xe'
-  const modes = REIMPORT_MODES
 
   const resetState = () => {
     setStatus(STATUS.IDLE)
     setFile(null)
-    setReImportMode('SKIP_EXISTING')
+    setReplaceAll(false)
     setResult(null)
     setErrorMsg('')
     setIsDragOver(false)
@@ -160,7 +141,7 @@ function RosterImportModal({
     setErrorMsg('')
 
     try {
-      const response = await rosterApi.uploadRoster(bookingId, file, reImportMode, importScope)
+      const response = await rosterApi.uploadRoster(bookingId, file, replaceAll, importScope)
       setResult(response)
       if (response.status === 'STARTED') {
         toast.success(`Đã bắt đầu xử lý import ${scopeLabel}.`)
@@ -216,9 +197,16 @@ function RosterImportModal({
         <Typography variant="subtitle2" fontWeight={700} color="info.dark">
           Cấu trúc file — một lần import tạo học sinh và phân xe
         </Typography>
+        {contractedStudentCount != null ? (
+          <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }} fontWeight={700}>
+            Sĩ số theo hợp đồng / đề xuất: {contractedStudentCount} học sinh — đối chiếu sau khi import
+            (hiển thị dạng đã import / theo hợp đồng, ví dụ 40/{contractedStudentCount}).
+          </Typography>
+        ) : null}
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh, Lưu ý đặc biệt,{' '}
-          <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe và gán từng học sinh.
+          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh,{' '}
+          <b>Email liên hệ</b>, Lưu ý đặc biệt, <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe
+          và gán từng học sinh. Dòng PH/GVCN/GV (ô Ngày sinh = PH/GVCN/GV): SĐT + Email liên hệ ghi thẳng cho người đi kèm.
         </Typography>
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
           &quot;Lưu ý đặc biệt&quot; lưu vào ghi chú học sinh. Chi tiết y tế cấu trúc (dị ứng / mức độ) quản lý ở tab
@@ -227,59 +215,52 @@ function RosterImportModal({
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
           Hỗ trợ Excel (.xlsx) và CSV.
         </Typography>
+        <Button
+          size="small"
+          variant="outlined"
+          color="info"
+          startIcon={<DownloadOutlinedIcon />}
+          disabled={!bookingId || downloadingTemplate}
+          sx={{ mt: 1.25, fontWeight: 700, textTransform: 'none' }}
+          onClick={async () => {
+            if (!bookingId) return
+            setDownloadingTemplate(true)
+            try {
+              await rosterApi.downloadTemplate(bookingId)
+              toast.success('Đã tải template Excel.')
+            } catch (error) {
+              toast.error(error?.message || 'Không tải được template.')
+            } finally {
+              setDownloadingTemplate(false)
+            }
+          }}
+        >
+          {downloadingTemplate ? 'Đang tải…' : 'Tải template Excel mẫu'}
+        </Button>
       </Alert>
 
-      <Box>
-        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
-          1. Chọn chế độ xử lý trùng lặp dữ liệu
-        </Typography>
-        <Grid container spacing={1.5}>
-          {modes.map((mode) => {
-            const isSelected = reImportMode === mode.value
-            return (
-              <Grid item xs={12} key={mode.value}>
-                <Paper
-                  variant="outlined"
-                  onClick={() => setReImportMode(mode.value)}
-                  sx={{
-                    p: 1.5,
-                    borderRadius: 2,
-                    cursor: 'pointer',
-                    border: '1.5px solid',
-                    borderColor: isSelected ? 'primary.main' : 'divider',
-                    bgcolor: isSelected ? 'primary.50' : 'background.paper',
-                    transition: 'all 0.15s ease',
-                    '&:hover': {
-                      borderColor: 'primary.main',
-                      bgcolor: isSelected ? 'primary.50' : 'grey.50',
-                    },
-                  }}
-                >
-                  <Stack direction="row" spacing={1.5} alignItems="flex-start">
-                    {isSelected ? (
-                      <CheckCircleIcon color="primary" sx={{ mt: 0.25, fontSize: 20 }} />
-                    ) : (
-                      <RadioButtonUncheckedIcon sx={{ mt: 0.25, fontSize: 20, color: 'text.secondary' }} />
-                    )}
-                    <Box>
-                      <Typography variant="body2" fontWeight={700} color={isSelected ? 'primary.main' : 'text.primary'}>
-                        {mode.title}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {mode.desc}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                </Paper>
-              </Grid>
-            )
-          })}
-        </Grid>
-      </Box>
+      <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, borderColor: replaceAll ? 'warning.main' : 'divider' }}>
+        <Stack direction="row" spacing={1} alignItems="flex-start">
+          <Checkbox
+            checked={replaceAll}
+            onChange={(event) => setReplaceAll(event.target.checked)}
+            color="warning"
+            sx={{ mt: -0.75, ml: -0.75 }}
+          />
+          <Box>
+            <Typography variant="subtitle2" fontWeight={700}>
+              Xóa toàn bộ danh sách hiện tại trước khi import
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Mặc định, mọi dòng hợp lệ trong file được thêm mới nguyên trạng, kể cả khi trùng dữ liệu đã có. Chỉ tích ô này khi muốn thay toàn bộ danh sách bằng file mới.
+            </Typography>
+          </Box>
+        </Stack>
+      </Paper>
 
       <Box>
         <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
-          2. Chọn file {scopeLabel}
+          1. Chọn file {scopeLabel}
         </Typography>
         {!file ? (
           <Box
@@ -384,7 +365,7 @@ function RosterImportModal({
   const renderUploadingState = () => (
     <Box sx={{ py: 6, px: 2, textAlign: 'center' }}>
       <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
-        Đang xử lý và kiểm tra dữ liệu {scopeLabel}...
+        Đang xử lý dữ liệu {scopeLabel}...
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Vui lòng không đóng trang trong quá trình hệ thống đang phân tích các dòng dữ liệu.
@@ -441,13 +422,11 @@ function RosterImportModal({
                 <b>{result?.failedCount ?? 0}</b>
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block">
-                Học sinh: thêm mới {result?.insertedCount ?? 0} • cập nhật {result?.updatedCount ?? 0} • bỏ qua{' '}
-                {result?.skippedCount ?? 0}
+                Học sinh đã thêm mới: {result?.insertedCount ?? 0}
               </Typography>
               <Typography variant="caption" color="text.secondary" display="block">
                 GV / PH: {result?.accompanyingSuccessCount ?? 0}/{result?.accompanyingTotalRows ?? 0} thành công
-                (thêm {result?.accompanyingInsertedCount ?? 0} • cập nhật {result?.accompanyingUpdatedCount ?? 0} •
-                bỏ qua {result?.accompanyingSkippedCount ?? 0})
+                (đã thêm {result?.accompanyingInsertedCount ?? 0})
               </Typography>
               {(result?.vehiclesCreated > 0 || result?.vehicleAssignmentsApplied > 0) && (
                 <Typography variant="caption" color="text.secondary" display="block">

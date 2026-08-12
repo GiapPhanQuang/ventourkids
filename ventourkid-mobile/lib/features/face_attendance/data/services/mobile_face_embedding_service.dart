@@ -40,6 +40,7 @@ class MobileFaceEmbeddingException implements Exception {
 class MobileFaceEmbeddingService {
   MobileFaceEmbeddingService({
     FaceDetector? faceDetector,
+    FaceDetector? streamFaceDetector,
     String modelAssetPath = defaultModelAssetPath,
   }) : _faceDetector =
            faceDetector ??
@@ -51,11 +52,21 @@ class MobileFaceEmbeddingService {
                enableClassification: false,
              ),
            ),
+       _streamFaceDetector =
+           streamFaceDetector ??
+           FaceDetector(
+             options: FaceDetectorOptions(
+               performanceMode: FaceDetectorMode.fast,
+               enableLandmarks: false,
+               enableContours: false,
+               enableClassification: false,
+             ),
+           ),
        _modelAssetPath = modelAssetPath;
 
   static const defaultModelAssetPath = 'assets/models/insightface_mobile.onnx';
   static const modelName = 'InsightFace';
-  static const modelVersion = 'buffalo_l';
+  static const modelVersion = 'buffalo_l-mobile-onnx-v1';
   static const _inputWidth = 112;
   static const _inputHeight = 112;
   static const _inputChannels = 3;
@@ -69,6 +80,7 @@ class MobileFaceEmbeddingService {
   ];
 
   final FaceDetector _faceDetector;
+  final FaceDetector _streamFaceDetector;
   final String _modelAssetPath;
   OrtSession? _session;
   bool _ortInitialized = false;
@@ -76,6 +88,7 @@ class MobileFaceEmbeddingService {
   Future<MobileFaceDetectionResult> assessImage(
     String imagePath, {
     MobileFacePose pose = MobileFacePose.center,
+    bool relaxed = false,
   }) async {
     final file = File(imagePath);
     if (!await file.exists()) {
@@ -108,6 +121,7 @@ class MobileFaceEmbeddingService {
       imageWidth: decoded.width.toDouble(),
       imageHeight: decoded.height.toDouble(),
       pose: pose,
+      relaxed: relaxed,
     );
   }
 
@@ -116,6 +130,7 @@ class MobileFaceEmbeddingService {
     required CameraDescription camera,
     required DeviceOrientation deviceOrientation,
     MobileFacePose pose = MobileFacePose.center,
+    bool relaxed = false,
   }) async {
     final inputImage = _inputImageFromCameraImage(
       image,
@@ -124,13 +139,13 @@ class MobileFaceEmbeddingService {
     );
     if (inputImage == null) return null;
 
-    final faces = await _faceDetector.processImage(inputImage);
+    final faces = await _streamFaceDetector.processImage(inputImage);
     return _assessFaces(
       faces,
       imageWidth: image.width.toDouble(),
       imageHeight: image.height.toDouble(),
       pose: pose,
-      relaxed: true,
+      relaxed: relaxed,
     );
   }
 
@@ -492,13 +507,18 @@ class MobileFaceEmbeddingService {
         .clamp(0.0, 1.0)
         .toDouble();
 
-    final minWidth = relaxed ? 0.16 : 0.24;
-    final minHeight = relaxed ? 0.18 : 0.28;
-    final maxWidth = relaxed ? 0.84 : 0.76;
-    final maxHeight = relaxed ? 0.92 : 0.88;
-    final maxOffsetX = relaxed ? 0.24 : 0.16;
-    final maxOffsetY = relaxed ? 0.26 : 0.18;
-    final maxRoll = relaxed ? 18 : 12;
+    final minWidth = relaxed ? 0.16 : 0.27;
+    final minHeight = switch (pose) {
+      MobileFacePose.up || MobileFacePose.down when relaxed => 0.15,
+      _ => relaxed ? 0.18 : 0.31,
+    };
+    final maxWidth = relaxed ? 0.84 : 0.72;
+    final maxHeight = relaxed ? 0.90 : 0.84;
+    final maxOffsetX = relaxed ? 0.22 : 0.12;
+    final maxOffsetY = relaxed ? 0.22 : 0.14;
+    final maxRoll = relaxed ? 16 : 8;
+    final faceCenterY = box.top + box.height / 2;
+    final normalizedCenterY = (faceCenterY - imageHeight / 2) / imageHeight;
 
     if (widthRatio < minWidth || heightRatio < minHeight) {
       return MobileFaceDetectionResult(
@@ -518,7 +538,20 @@ class MobileFaceEmbeddingService {
         pose: pose,
       );
     }
-    if (centerOffsetX > maxOffsetX || centerOffsetY > maxOffsetY) {
+    final offCenter =
+        centerOffsetX > maxOffsetX ||
+        switch (pose) {
+          MobileFacePose.up when relaxed =>
+            normalizedCenterY > 0.10 || normalizedCenterY < -0.38,
+          MobileFacePose.up =>
+            normalizedCenterY > 0.08 || normalizedCenterY < -0.30,
+          MobileFacePose.down when relaxed =>
+            normalizedCenterY < -0.10 || normalizedCenterY > 0.38,
+          MobileFacePose.down =>
+            normalizedCenterY < -0.08 || normalizedCenterY > 0.30,
+          _ => centerOffsetY > maxOffsetY,
+        };
+    if (offCenter) {
       return MobileFaceDetectionResult(
         ready: false,
         message: 'Căn mặt vào giữa khung.',
@@ -543,16 +576,15 @@ class MobileFaceEmbeddingService {
 
     final poseMessage = switch (pose) {
       MobileFacePose.center
-          when yaw.abs() > (relaxed ? 14 : 9) ||
-              pitch.abs() > (relaxed ? 14 : 10) =>
+          when yaw.abs() > (relaxed ? 12 : 6) ||
+              pitch.abs() > (relaxed ? 12 : 7) =>
         'Nhìn thẳng vào camera.',
-      MobileFacePose.right when yaw > (relaxed ? -5 : -8) =>
+      MobileFacePose.right when yaw > (relaxed ? -6 : -12) =>
         'Quay mặt nhẹ sang phải.',
-      MobileFacePose.left when yaw < (relaxed ? 5 : 8) =>
+      MobileFacePose.left when yaw < (relaxed ? 6 : 12) =>
         'Quay mặt nhẹ sang trái.',
-      MobileFacePose.up when pitch > (relaxed ? -5 : -7) =>
-        'Ngẩng mặt nhẹ lên.',
-      MobileFacePose.down when pitch < (relaxed ? 5 : 7) =>
+      MobileFacePose.up when pitch < (relaxed ? 7 : 12) => 'Ngẩng mặt nhẹ lên.',
+      MobileFacePose.down when pitch > (relaxed ? -7 : -12) =>
         'Cúi mặt nhẹ xuống.',
       _ => null,
     };
@@ -661,6 +693,7 @@ class MobileFaceEmbeddingService {
 
   void dispose() {
     _faceDetector.close();
+    _streamFaceDetector.close();
     _session?.release();
     if (_ortInitialized) {
       OrtEnv.instance.release();

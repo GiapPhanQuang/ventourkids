@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_failure.dart';
 import '../../domain/entities/register_draft.dart';
+import '../../domain/mobile_roles.dart';
 import '../../domain/repositories/auth_repository.dart';
 import 'auth_view_state.dart';
 
@@ -23,6 +24,7 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
       AuthOperation.register,
       () => _repository.register(draft, otpCode),
       fallbackMessage: 'Không thể xác minh OTP. Vui lòng thử lại.',
+      // Register API does not issue tokens — role gate belongs to login only.
     );
   }
 
@@ -31,6 +33,7 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
       AuthOperation.login,
       () => _repository.login(identifier: identifier, password: password),
       fallbackMessage: 'Không thể đăng nhập. Vui lòng thử lại.',
+      enforceMobileRole: true,
     );
   }
 
@@ -39,6 +42,7 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
       AuthOperation.googleLogin,
       () => _repository.googleLogin(googleToken: googleToken),
       fallbackMessage: 'Không thể đăng nhập bằng Google. Vui lòng thử lại.',
+      enforceMobileRole: true,
     );
   }
 
@@ -56,10 +60,35 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
     }
   }
 
+  /// Clears tokens when the JWT role is not allowed on mobile.
+  /// Returns the blocked-role message, or null if the role is allowed.
+  Future<String?> rejectIfMobileRoleBlocked() async {
+    final role = await _repository.getUserRole();
+    if (isMobileAllowedRole(role)) {
+      return null;
+    }
+    try {
+      await _repository.logout();
+    } on Object {
+      // Local session must still be cleared for blocked roles.
+    }
+    return mobileRoleBlockedMessage(role);
+  }
+
+  Future<bool> _enforceMobileRoleAllowed() async {
+    final message = await rejectIfMobileRoleBlocked();
+    if (message == null) {
+      return true;
+    }
+    state = AuthViewState(errorMessage: message);
+    return false;
+  }
+
   Future<bool> _execute(
     AuthOperation operation,
     Future<void> Function() action, {
     required String fallbackMessage,
+    bool enforceMobileRole = false,
   }) async {
     if (state.isLoading) {
       return false;
@@ -68,6 +97,9 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
     state = AuthViewState(operation: operation);
     try {
       await action();
+      if (enforceMobileRole && !await _enforceMobileRoleAllowed()) {
+        return false;
+      }
       state = const AuthViewState();
       return true;
     } on Object catch (error) {

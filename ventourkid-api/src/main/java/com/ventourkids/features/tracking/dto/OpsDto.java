@@ -88,5 +88,6 @@ public class OpsDto {
         private Double longitude;
         private List<UUID> affectedRosterStudentIds;
         private String idempotencyKey;
+        private Boolean offlineCreated;
     }
 }

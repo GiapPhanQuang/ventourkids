@@ -9,6 +9,7 @@ import java.util.UUID;
 public record LivestreamSessionResponse(
         UUID id,
         UUID tourId,
+        UUID operationPlanItemId,
         UUID guideId,
         UUID operationVehicleId,
         UUID checkpointId,

@@ -135,6 +135,18 @@ class IncidentRepositoryImpl implements IncidentRepository {
   }
 
   @override
+  Future<List<Map<String, dynamic>>> getMissingStudentCandidates(String tourId) =>
+      _remoteDataSource.getMissingStudentCandidates(tourId);
+
+  @override
+  Future<Map<String, dynamic>> getMissingStudentContext(String tourId, String rosterStudentId) =>
+      _remoteDataSource.getMissingStudentContext(tourId, rosterStudentId);
+
+  @override
+  Future<Map<String, dynamic>> getMissingStudentSnapshot(String incidentId) =>
+      _remoteDataSource.getMissingStudentSnapshot(incidentId);
+
+  @override
   Future<IncidentReport> getIncidentById(String incidentId) async {
     try {
       final model = await _remoteDataSource.getIncidentById(incidentId);
@@ -171,6 +183,23 @@ class IncidentRepositoryImpl implements IncidentRepository {
   }
 
   @override
+  Future<IncidentReport> resolveIncident({
+    required String incidentId,
+    required String resolutionNote,
+  }) async {
+    try {
+      final model = await _remoteDataSource.resolveIncident(
+        incidentId,
+        resolutionNote: resolutionNote,
+      );
+      return _toDomain(model);
+    } on DioException catch (e) {
+      throw AppFailure(
+          e.response?.data?['message'] ?? 'Không thể giải quyết sự cố');
+    }
+  }
+
+  @override
   Future<List<IncidentReport>> getIncidentsByStudent(String studentId) async {
     try {
       final models =
@@ -187,6 +216,8 @@ class IncidentRepositoryImpl implements IncidentRepository {
         id: m.id,
         tourId: m.tourId,
         tourInstanceId: m.tourInstanceId,
+        tourName: m.tourName,
+        schoolName: m.schoolName,
         reporterId: m.reporterId,
         incidentType: IncidentType.fromJson(m.incidentType),
         severity: IncidentSeverity.fromJson(m.severity),

@@ -50,7 +50,7 @@ class TelemetryIngestServiceTest {
         sampleDevice = GpsDevice.builder()
                 .id(UUID.randomUUID())
                 .deviceCode("DEV-1001")
-                .trackerState("UNASSIGNED")
+                .deviceStatus("UNASSIGNED")
                 .provisioningStatus("READY")
                 .build();
         credential = GpsDeviceCredential.builder()
@@ -84,7 +84,6 @@ class TelemetryIngestServiceTest {
         when(signatureVerifier.verify(any(), eq(secret))).thenReturn(true);
         when(signatureVerifier.nonceHash(anyString())).thenReturn("nonce-hash");
         when(signatureVerifier.signatureHash(anyString())).thenReturn("sig-hash");
-        when(telemetryEventRepository.findByNonceHash("nonce-hash")).thenReturn(Optional.empty());
         when(trackerAssignmentRepository.findByDeviceIdAndActiveTrue(sampleDevice.getId())).thenReturn(Optional.empty());
         when(telemetryEventRepository.save(any(TelemetryEvent.class))).thenAnswer(i -> {
             TelemetryEvent event = i.getArgument(0);
@@ -98,7 +97,6 @@ class TelemetryIngestServiceTest {
                 .signature("sig")
                 .latitude(new BigDecimal("10.762622"))
                 .longitude(new BigDecimal("106.660172"))
-                .speedKph(new BigDecimal("35.5"))
                 .batteryLevel(85)
                 .recordedAt(Instant.now())
                 .build();

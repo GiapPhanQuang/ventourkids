@@ -1,13 +1,13 @@
-import axios from 'axios'
+import { axiosClient } from '../../../core/network/axiosClient'
 
-const BASE_URL = '/api/v1/livestreams'
+const BASE_URL = '/v1/livestreams'
 
 /**
  * Lấy danh sách livestream đang LIVE
  * W-LS-01: Live Operations Panel
  */
 export async function getActiveLivestreamSessions() {
-  const { data } = await axios.get(`${BASE_URL}/active`)
+  const { data } = await axiosClient.get(`${BASE_URL}/active`)
   return data.data
 }
 
@@ -17,7 +17,7 @@ export async function getActiveLivestreamSessions() {
  * @param {string} [sessionId] — bắt buộc khi tour có nhiều luồng LIVE
  */
 export async function getViewerToken(tourId, sessionId) {
-  const { data } = await axios.get(`${BASE_URL}/${tourId}/watch`, {
+  const { data } = await axiosClient.get(`${BASE_URL}/${tourId}/watch`, {
     params: sessionId ? { sessionId } : {},
   })
   return data.data // { sessionId, token, wsUrl }
@@ -27,7 +27,7 @@ export async function getViewerToken(tourId, sessionId) {
  * Danh sách livestream parent được xem (cross-tour)
  */
 export async function getParentActiveLivestreams() {
-  const { data } = await axios.get('/api/v1/parent/livestreams/active')
+  const { data } = await axiosClient.get('/v1/parent/livestreams/active')
   return data.data
 }
 
@@ -35,7 +35,7 @@ export async function getParentActiveLivestreams() {
  * Admin/Manager dừng một stream đang chạy
  */
 export async function stopLivestream(tourId) {
-  const { data } = await axios.post(`${BASE_URL}/${tourId}/stop`)
+  const { data } = await axiosClient.post(`${BASE_URL}/${tourId}/stop`)
   return data
 }
 
@@ -43,7 +43,7 @@ export async function stopLivestream(tourId) {
  * Lấy danh sách chat và reaction của một session
  */
 export async function getLivestreamInteractions(sessionId) {
-  const { data } = await axios.get(`${BASE_URL}/sessions/${sessionId}/interactions`)
+  const { data } = await axiosClient.get(`${BASE_URL}/sessions/${sessionId}/interactions`)
   return data.data.content // Spring Boot Page object has 'content' array
 }
 
@@ -54,7 +54,7 @@ export async function getLivestreamInteractions(sessionId) {
  * @param {string} payload - Nội dung chat hoặc loại reaction (heart, wow, clap...)
  */
 export async function sendInteraction(sessionId, type, payload, senderName, senderRole) {
-  const { data } = await axios.post(`${BASE_URL}/interactions`, {
+  const { data } = await axiosClient.post(`${BASE_URL}/interactions`, {
     sessionId,
     type,
     payload,
@@ -69,7 +69,7 @@ export async function sendInteraction(sessionId, type, payload, senderName, send
  * W-LS-01: Live Operations Panel
  */
 export async function getRecentReplays(limit = 10) {
-  const { data } = await axios.get(`${BASE_URL}/replays/recent`, { params: { limit } })
+  const { data } = await axiosClient.get(`${BASE_URL}/replays/recent`, { params: { limit } })
   return data.data // Array of ReplaySessionResponse
 }
 
@@ -79,7 +79,7 @@ export async function getRecentReplays(limit = 10) {
  * @param {string} [sessionId] — khi tour có nhiều luồng LIVE
  */
 export async function getLivestreamSession(tourId, sessionId) {
-  const { data } = await axios.get(`${BASE_URL}/${tourId}/session`, {
+  const { data } = await axiosClient.get(`${BASE_URL}/${tourId}/session`, {
     params: sessionId ? { sessionId } : {},
   })
   return data
@@ -90,7 +90,7 @@ export async function getLivestreamSession(tourId, sessionId) {
  * W-LS-03: Replay History Page
  */
 export async function getReplaySessions(tourId) {
-  const { data } = await axios.get(`${BASE_URL}/${tourId}/replays`)
+  const { data } = await axiosClient.get(`${BASE_URL}/${tourId}/replays`)
   return data.data // Array of ReplaySessionResponse
 }
 
@@ -100,7 +100,7 @@ export async function getReplaySessions(tourId) {
  * @returns { presignedUrl, expiresAt, title, startedAt, endedAt, durationSeconds }
  */
 export async function getReplayPresignedUrl(sessionId) {
-  const { data } = await axios.get(`${BASE_URL}/sessions/${sessionId}/replay-url`)
+  const { data } = await axiosClient.get(`${BASE_URL}/sessions/${sessionId}/replay-url`)
   return data.data // ReplayUrlResponse
 }
 

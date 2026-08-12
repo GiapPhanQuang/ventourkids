@@ -3,10 +3,10 @@ package com.ventourkids.management.operationplan.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
-import com.ventourkids.management.operationplan.dto.AutoAssignVehicleResponse;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
+import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.UpdateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.service.OperationVehicleService;
 import jakarta.validation.Valid;
@@ -94,13 +94,24 @@ public class OperationVehicleController {
                 vehicleService.assignGuide(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin())));
     }
 
-    @PostMapping("/auto-assign")
+    @PostMapping("/{vehicleRowId}/guide-placement")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
-    public ResponseEntity<ApiResponse<AutoAssignVehicleResponse>> autoAssign(@PathVariable UUID planId,
+    public ResponseEntity<ApiResponse<OperationVehicleResponse>> placeGuide(@PathVariable UUID planId,
+            @PathVariable UUID vehicleRowId, @RequestBody PlaceVehicleGuideRequest req,
             Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
-        return ResponseEntity.ok(ApiResponse.success("Auto-assigned students by class",
-                vehicleService.autoAssignByClass(planId, actor.accountId(), actor.isManagerOrAdmin())));
+        return ResponseEntity.ok(ApiResponse.success("Guide placed on vehicle",
+                vehicleService.placeGuide(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin())));
+    }
+
+    @DeleteMapping("/{vehicleRowId}/guide-placement")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationVehicleResponse>> clearGuidePlacement(@PathVariable UUID planId,
+            @PathVariable UUID vehicleRowId, Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Guide cleared from vehicle",
+                vehicleService.clearGuidePlacement(planId, vehicleRowId, actor.accountId(),
+                        actor.isManagerOrAdmin())));
     }
 
     @PatchMapping("/{vehicleRowId}/tracker")

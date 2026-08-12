@@ -17,7 +17,7 @@ describe('authApi', () => {
     vi.clearAllMocks()
   })
 
-  it('AUTH-TC-WEB-001 uses the cookie-backed session without persisting raw tokens', async () => {
+  it('AUTH-TC-WEB-001 hydrates the session from the freshly issued access token without persisting raw tokens', async () => {
     axiosClient.post.mockResolvedValueOnce({
       data: {
         data: {
@@ -53,7 +53,10 @@ describe('authApi', () => {
       }),
       { skipAuthRefresh: true },
     )
-    expect(axiosClient.get).toHaveBeenCalledWith('/v1/auth/session', { skipAuthRefresh: false })
+    expect(axiosClient.get).toHaveBeenCalledWith('/v1/auth/session', {
+      skipAuthRefresh: true,
+      headers: { Authorization: 'Bearer sensitive-access-token' },
+    })
     expect(result.user).toMatchObject({ id: 'account-001', role: 'PARENT' })
 
     expect(window.localStorage).toHaveLength(1)

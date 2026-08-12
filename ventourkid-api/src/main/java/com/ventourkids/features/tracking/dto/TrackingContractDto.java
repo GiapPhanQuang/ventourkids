@@ -42,12 +42,19 @@ public class TrackingContractDto {
         private UUID targetId;
         private UUID deviceId;
         private String deviceCode;
+        private String vehicleLabel;
+        private String driverName;
+        private String driverPhone;
+        private String studentName;
+        /** DEVICE = raw tracker coords; VEHICLE_PROXY = student shown at vehicle GPS while on bus. */
+        private String locationSource;
+        private UUID coLocatedVehicleId;
         private BigDecimal latitude;
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
-        private BigDecimal speedKph;
         private String qualityStatus;
-        private String trackerState;
+        private String signalStatus;
+        private String deviceStatus;
         private Integer batteryLevel;
         private Integer signalQuality;
         private Instant recordedAt;
@@ -66,7 +73,22 @@ public class TrackingContractDto {
         private Double latitude;
         private Double longitude;
         private Instant plannedStart;
-        private Instant plannedEnd;
+        private String progressStatus;
+        private Instant arrivedAt;
+        private Instant completedAt;
+        @Builder.Default
+        private List<CheckpointVehicleArrivalView> vehicleArrivals = List.of();
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CheckpointVehicleArrivalView {
+        private UUID operationVehicleId;
+        private String vehicleLabel;
+        private Instant arrivedAt;
+        private String source;
     }
 
     @Data

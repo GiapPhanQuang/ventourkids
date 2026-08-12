@@ -1,18 +1,11 @@
 package com.ventourkids.features.authorization.service;
 
 import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.authorization.dto.AuthorizationRecordItemRequest;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.dto.RecordAuthorizationsRequest;
 import com.ventourkids.features.authorization.entity.AuthorizationRecord;
 import com.ventourkids.features.authorization.entity.AuthorizationScope;
 import com.ventourkids.features.authorization.repository.AuthorizationRecordRepository;
-import com.ventourkids.features.booking.entity.Booking;
-import com.ventourkids.features.booking.entity.BookingChannel;
-import com.ventourkids.features.booking.repository.BookingRepository;
-import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
-import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
-import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
@@ -23,8 +16,9 @@ import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,21 +27,15 @@ public class AuthorizationRecordService {
 
     private final AuthorizationRecordRepository authorizationRecordRepository;
     private final OperationPlanRepository operationPlanRepository;
-    private final BookingRepository bookingRepository;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
-    private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
 
     public AuthorizationRecordService(
             AuthorizationRecordRepository authorizationRecordRepository,
             OperationPlanRepository operationPlanRepository,
-            BookingRepository bookingRepository,
-            BookingRosterStudentRepository bookingRosterStudentRepository,
-            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository) {
+            BookingRosterStudentRepository bookingRosterStudentRepository) {
         this.authorizationRecordRepository = authorizationRecordRepository;
         this.operationPlanRepository = operationPlanRepository;
-        this.bookingRepository = bookingRepository;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
-        this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
     }
 
     @Transactional(readOnly = true)
@@ -60,111 +48,114 @@ public class AuthorizationRecordService {
     }
 
     /**
-     * School Rep (ONLINE) records authorizations for their school's plan.
-     */
-    @Transactional
-    public List<AuthorizationRecordResponse> recordBySchoolRep(
-            UUID operationPlanId,
-            UUID schoolRepProfileId,
-            UUID actorAccountId,
-            RecordAuthorizationsRequest request) {
-        OperationPlan plan = requirePlan(operationPlanId);
-        Booking booking = requireBooking(plan.getBookingId());
-        if (booking.getChannel() == BookingChannel.OFFLINE) {
-            throw new AppException("AUTHZ_OFFLINE_USE_PROXY",
-                    "OFFLINE bookings: Ops/Sale must record authorizations with phone attestation",
-                    HttpStatus.CONFLICT);
-        }
-        SchoolRepresentativeProfile profile = schoolRepresentativeProfileRepository.findById(schoolRepProfileId)
-                .orElseThrow(() -> new AppException("AUTHZ_SCHOOL_REP_NOT_FOUND",
-                        "School representative profile not found", HttpStatus.NOT_FOUND));
-        if (profile.getSchool() == null || booking.getSchoolId() == null
-                || !booking.getSchoolId().equals(profile.getSchool().getId())) {
-            throw new AppException("AUTHZ_FORBIDDEN",
-                    "Not authorized to record authorizations for this booking", HttpStatus.FORBIDDEN);
-        }
-        return persistBatch(plan, request, actorAccountId, AuthorizationRecord.CHANNEL_SCHOOL_ONLINE, false);
-    }
-
-    /**
-     * Ops/TM/Sales records authorizations. OFFLINE / unmanaged School Rep requires phone attestation.
+     * Paper / Ops / school FACE consent recording is retired.
+     * Consent is parent-link or deadline auto-decline only.
      */
     @Transactional
     public List<AuthorizationRecordResponse> recordByStaff(
-            UUID operationPlanId,
-            UUID actorAccountId,
-            RecordAuthorizationsRequest request) {
-        OperationPlan plan = requirePlan(operationPlanId);
-        Booking booking = requireBooking(plan.getBookingId());
-        boolean needsPhoneProxy = requiresPhoneProxy(booking);
-        if (needsPhoneProxy) {
-            if (request == null || !Boolean.TRUE.equals(request.schoolConfirmedViaPhone())) {
-                throw new AppException("AUTHZ_PHONE_ATTESTATION_REQUIRED",
-                        "OFFLINE / unmanaged school requires schoolConfirmedViaPhone=true",
-                        HttpStatus.CONFLICT);
-            }
-        }
-        String channel = needsPhoneProxy
-                ? AuthorizationRecord.CHANNEL_PHONE_PROXY
-                : AuthorizationRecord.CHANNEL_SCHOOL_ONLINE;
-        // Staff recording for ONLINE school still allowed (ops assist); channel SCHOOL_ONLINE if school
-        // already uses web — prefer PHONE_PROXY only when attestation path.
-        if (!needsPhoneProxy && Boolean.TRUE.equals(request != null ? request.schoolConfirmedViaPhone() : null)) {
-            channel = AuthorizationRecord.CHANNEL_PHONE_PROXY;
-        }
-        return persistBatch(plan, request, actorAccountId, channel, needsPhoneProxy);
+            UUID operationPlanId, UUID actorAccountId, RecordAuthorizationsRequest request) {
+        throw paperConsentDisabled();
     }
 
-    private List<AuthorizationRecordResponse> persistBatch(
-            OperationPlan plan,
-            RecordAuthorizationsRequest request,
+    @Transactional
+    public List<AuthorizationRecordResponse> recordBySchool(
+            UUID operationPlanId,
             UUID actorAccountId,
-            String channel,
-            boolean requireNotePreferred) {
-        if (request == null || request.records() == null || request.records().isEmpty()) {
-            throw new AppException("AUTHZ_EMPTY", "records must not be empty", HttpStatus.BAD_REQUEST);
-        }
+            UUID schoolRepresentativeProfileId,
+            RecordAuthorizationsRequest request) {
+        throw paperConsentDisabled();
+    }
+
+    private static AppException paperConsentDisabled() {
+        return new AppException(
+                "AUTHZ_PAPER_DISABLED",
+                "Ghi ủy quyền giấy đã tắt. Đồng thuận khuôn mặt chỉ qua link phụ huynh hoặc tự từ chối khi hết hạn.",
+                HttpStatus.GONE);
+    }
+
+    @Transactional
+    public AuthorizationRecordResponse recordParentFaceConsent(
+            UUID operationPlanId,
+            UUID rosterStudentId,
+            UUID parentAccountId,
+            boolean authorized,
+            String confirmationNote) {
+        OperationPlan plan = requirePlan(operationPlanId);
+        assertStudentsInPlan(plan.getId(), Set.of(rosterStudentId));
+
         Instant now = Instant.now();
-        String note = StringUtils.hasText(request.confirmationNote()) ? request.confirmationNote().trim() : null;
-        String reason = StringUtils.hasText(request.reason()) ? request.reason().trim() : null;
-        if (AuthorizationRecord.CHANNEL_PHONE_PROXY.equals(channel) && requireNotePreferred && note == null) {
-            // note optional per Wave B pattern — keep optional
+        authorizationRecordRepository.supersedeActive(
+                plan.getId(), rosterStudentId, AuthorizationScope.FACE_ATTENDANCE, now);
+
+        Map<String, Object> proof = new LinkedHashMap<>();
+        proof.put("verificationMethod", "PARENT_MOBILE_FACE_ENROLLMENT");
+        proof.put("verifiedAt", now.toString());
+        if (StringUtils.hasText(confirmationNote)) {
+            proof.put("confirmationNote", confirmationNote.trim());
         }
 
-        Set<UUID> studentIds = new HashSet<>();
-        for (AuthorizationRecordItemRequest item : request.records()) {
-            studentIds.add(item.rosterStudentId());
-        }
-        assertStudentsInPlan(plan.getId(), studentIds);
+        AuthorizationRecord row = new AuthorizationRecord();
+        row.setOperationPlanId(plan.getId());
+        row.setRosterStudentId(rosterStudentId);
+        row.setScope(AuthorizationScope.FACE_ATTENDANCE);
+        row.setAuthorized(authorized);
+        row.setConfirmationChannel(AuthorizationRecord.CHANNEL_PARENT_ONLINE);
+        row.setConfirmationNote(StringUtils.hasText(confirmationNote) ? confirmationNote.trim() : null);
+        row.setReason(authorized
+                ? "Parent granted face attendance enrollment in mobile app"
+                : "Parent revoked face attendance enrollment in mobile app");
+        row.setConfirmedBy(parentAccountId);
+        row.setConfirmedAt(now);
+        row.setConsentProof(proof);
+        return toResponse(authorizationRecordRepository.save(row));
+    }
 
-        List<AuthorizationRecordResponse> out = new ArrayList<>();
-        for (AuthorizationRecordItemRequest item : request.records()) {
-            authorizationRecordRepository.supersedeActive(
-                    plan.getId(), item.rosterStudentId(), item.scope(), now);
+    /** Parent-only batch; OTP is verified by the consent-link flow before this method is called. */
+    @Transactional
+    public List<AuthorizationRecordResponse> recordParentTripConsents(UUID planId, UUID studentId,
+            UUID parentAccountId, String noticeVersion, Map<String, Boolean> scopes) {
+        return recordParentTripConsents(planId, studentId, parentAccountId, noticeVersion, scopes, Map.of());
+    }
 
-            AuthorizationRecord row = new AuthorizationRecord();
-            row.setOperationPlanId(plan.getId());
-            row.setRosterStudentId(item.rosterStudentId());
-            row.setScope(item.scope());
-            row.setAuthorized(Boolean.TRUE.equals(item.authorized()));
-            row.setConfirmationChannel(channel);
-            row.setConfirmationNote(note);
-            row.setReason(reason);
-            row.setEvidenceDocumentId(request.evidenceDocumentId());
-            row.setConfirmedBy(actorAccountId);
-            row.setConfirmedAt(now);
-            AuthorizationRecord saved = authorizationRecordRepository.save(row);
-            out.add(toResponse(saved));
-        }
-        return out;
+    @Transactional
+    public List<AuthorizationRecordResponse> recordParentTripConsents(UUID planId, UUID studentId,
+            UUID parentAccountId, String noticeVersion, Map<String, Boolean> scopes, Map<String, Object> proofExtra) {
+        requirePlan(planId);
+        assertStudentsInPlan(planId, Set.of(studentId));
+        List<AuthorizationRecordResponse> result = new ArrayList<>();
+        Instant confirmedAt = Instant.now();
+        Map<String, Object> proof = new LinkedHashMap<>(proofExtra);
+        proof.put("noticeVersion", noticeVersion);
+        proof.put("verificationMethod", "SMS_OTP");
+        proof.put("verifiedAt", confirmedAt.toString());
+        AuthorizationScope scope = AuthorizationScope.FACE_ATTENDANCE;
+        boolean authorized = Boolean.TRUE.equals(scopes.get(scope.name()));
+        proof.putIfAbsent("acceptedMandatoryTerms", true);
+        authorizationRecordRepository.supersedeActive(planId, studentId, scope, Instant.now());
+        AuthorizationRecord row = new AuthorizationRecord();
+        row.setOperationPlanId(planId);
+        row.setRosterStudentId(studentId);
+        row.setScope(scope);
+        row.setAuthorized(authorized);
+        row.setConfirmationChannel(AuthorizationRecord.CHANNEL_PARENT_ONLINE);
+        row.setReason(authorized
+                ? "Parent granted face attendance consent, notice version " + noticeVersion
+                : "Parent declined face attendance consent, notice version " + noticeVersion);
+        row.setConfirmedBy(parentAccountId);
+        row.setConfirmedAt(confirmedAt);
+        row.setConsentProof(proof);
+        result.add(toResponse(authorizationRecordRepository.save(row)));
+        authorizationRecordRepository.flush();
+        return result;
     }
 
     private void assertStudentsInPlan(UUID planId, Set<UUID> studentIds) {
         for (UUID studentId : studentIds) {
-            BookingRosterStudent student = bookingRosterStudentRepository.findById(studentId)
-                    .orElseThrow(() -> new AppException("AUTHZ_STUDENT_NOT_FOUND",
-                            "Roster student not found: " + studentId, HttpStatus.NOT_FOUND));
-            if (student.getOperationPlanId() == null || !planId.equals(student.getOperationPlanId())) {
+            if (!bookingRosterStudentRepository.existsById(studentId)) {
+                throw new AppException("AUTHZ_STUDENT_NOT_FOUND",
+                        "Roster student not found: " + studentId, HttpStatus.NOT_FOUND);
+            }
+            if (!bookingRosterStudentRepository.existsByIdAndOperationPlan_Id(studentId, planId)) {
                 throw new AppException("AUTHZ_STUDENT_NOT_IN_PLAN",
                         "Roster student does not belong to this operation plan",
                         HttpStatus.UNPROCESSABLE_ENTITY);
@@ -172,29 +163,10 @@ public class AuthorizationRecordService {
         }
     }
 
-    private boolean requiresPhoneProxy(Booking booking) {
-        if (booking.getChannel() == BookingChannel.OFFLINE) {
-            return true;
-        }
-        UUID schoolRepId = booking.getSchoolRepresentativeProfileId();
-        if (schoolRepId == null) {
-            return true;
-        }
-        return schoolRepresentativeProfileRepository.findById(schoolRepId)
-                .map(p -> p.getAccount() == null)
-                .orElse(true);
-    }
-
     private OperationPlan requirePlan(UUID planId) {
         return operationPlanRepository.findById(planId)
                 .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
                         "Operation plan not found", HttpStatus.NOT_FOUND));
-    }
-
-    private Booking requireBooking(UUID bookingId) {
-        return bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new AppException("AUTHZ_BOOKING_NOT_FOUND",
-                        "Booking not found for operation plan", HttpStatus.NOT_FOUND));
     }
 
     private AuthorizationRecordResponse toResponse(AuthorizationRecord r) {

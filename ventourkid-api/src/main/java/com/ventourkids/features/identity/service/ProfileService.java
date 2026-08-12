@@ -70,14 +70,9 @@ public class ProfileService {
         }
 
         if (request.phoneNumber() != null) {
-            String phoneNumber = normalizeOptionalPhone(request.phoneNumber());
-            if (StringUtils.hasText(phoneNumber)
-                    && !phoneNumber.equals(account.getPhoneNumber())
-                    && accountRepository.existsByPhoneNumber(phoneNumber)) {
-                throw new AppException("AUTH_PHONE_EXISTS", "Phone number already registered", HttpStatus.CONFLICT);
+            if (applyPhoneNumberUpdate(accountId, account, request.phoneNumber())) {
+                changed = true;
             }
-            account.setPhoneNumber(phoneNumber);
-            changed = true;
         }
 
         if (changed) {
@@ -120,6 +115,33 @@ public class ProfileService {
             return null;
         }
         return phoneNumberValidator.requireE164(value);
+    }
+
+    /**
+     * @return true when the account phone number was updated
+     */
+    private boolean applyPhoneNumberUpdate(UUID accountId, Account account, String rawPhoneNumber) {
+        String phoneNumber = normalizeOptionalPhone(rawPhoneNumber);
+        String currentPhone = account.getPhoneNumber();
+        if (java.util.Objects.equals(phoneNumber, currentPhone)) {
+            return false;
+        }
+        if (hasParentRole(accountId)) {
+            throw new AppException(
+                    "PROFILE_PARENT_PHONE_LOCKED",
+                    "Parent phone number cannot be changed via profile. Contact school or tour coordinator.",
+                    HttpStatus.FORBIDDEN);
+        }
+        if (StringUtils.hasText(phoneNumber) && accountRepository.existsByPhoneNumber(phoneNumber)) {
+            throw new AppException("AUTH_PHONE_EXISTS", "Phone number already registered", HttpStatus.CONFLICT);
+        }
+        account.setPhoneNumber(phoneNumber);
+        return true;
+    }
+
+    private boolean hasParentRole(UUID accountId) {
+        return accountRoleAssignmentRepository.findRoleCodesByAccountId(accountId)
+                .contains(AccountRole.PARENT.name());
     }
 
     private AccountResponse toResponse(Account account) {

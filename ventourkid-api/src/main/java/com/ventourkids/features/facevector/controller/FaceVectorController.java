@@ -5,10 +5,12 @@ import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
+import com.ventourkids.features.facevector.dto.FaceNeedsEnrollStudentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
+import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.facevector.service.FaceVectorService;
 import com.ventourkids.features.facevector.dto.OfflineFaceTemplateResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -145,9 +147,20 @@ public class FaceVectorController {
         return ApiResponse.success("Face candidates retrieved", faceVectorService.search(request));
     }
 
+    @Operation(summary = "List consented students on the teacher's assigned vehicle(s) who still lack face enrollment")
+    @GetMapping("/tours/{tourId}/students/needs-enroll")
+    @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
+    public ApiResponse<List<FaceNeedsEnrollStudentResponse>> listStudentsNeedingFaceEnroll(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Students needing face enrollment retrieved",
+                faceVectorService.listStudentsNeedingFaceEnroll(actorId(authentication), tourId));
+    }
+
     @Operation(summary = "Download active tour face templates for mobile offline attendance")
     @GetMapping("/offline/active-tours/{tourId}/embeddings")
-    @PreAuthorize("hasAuthority('ATTENDANCE_OPERATE')")
+    @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
     public ApiResponse<List<OfflineFaceTemplateResponse>> listOfflineTemplates(
             @PathVariable UUID tourId,
             Authentication authentication) {
@@ -158,7 +171,7 @@ public class FaceVectorController {
 
     @Operation(summary = "Capture face-assisted attendance and write match log")
     @PostMapping("/attendance/captures")
-    @PreAuthorize("hasAuthority('ATTENDANCE_OPERATE')")
+    @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
     public ApiResponse<FaceAttendanceCaptureResponse> captureAttendance(
             @Valid @RequestBody FaceAttendanceCaptureRequest request,
             Authentication authentication) {
@@ -169,7 +182,7 @@ public class FaceVectorController {
 
     @Operation(summary = "Capture face-assisted attendance from an uploaded camera image")
     @PostMapping(value = "/attendance/captures/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('ATTENDANCE_OPERATE')")
+    @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
     public ApiResponse<FaceAttendanceCaptureResponse> captureAttendanceImage(
             @RequestParam UUID tourId,
             @RequestParam(required = false) UUID schoolId,

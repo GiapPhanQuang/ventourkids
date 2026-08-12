@@ -19,6 +19,9 @@ export const getAuditLogs = async (params) =>
 export const getSystemPolicies = async () =>
   unwrap(await axiosClient.get(`${BASE_URL}/system-policies`))
 
+export const getPublicAppDistribution = async () =>
+  unwrap(await axiosClient.get('/v1/public/app-distribution'))
+
 export const updateSystemPolicy = async (code, value, reason) =>
   unwrap(await axiosClient.put(`${BASE_URL}/system-policies/${code}`, { value, reason }))
 

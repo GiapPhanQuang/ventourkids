@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS public.authorization_records (
         )
     ),
     CONSTRAINT authorization_records_channel_chk CHECK (
-        confirmation_channel IN ('SCHOOL_ONLINE', 'PHONE_PROXY')
+        confirmation_channel IN ('SCHOOL_ONLINE', 'PHONE_PROXY', 'PARENT_ONLINE')
     )
 );
 
@@ -38,6 +38,6 @@ CREATE INDEX IF NOT EXISTS idx_auth_records_active
 COMMENT ON TABLE public.authorization_records IS
     'BR-23/24/29 school-managed paper authorization per student×tour×scope; immutable append-only';
 COMMENT ON COLUMN public.authorization_records.confirmation_channel IS
-    'SCHOOL_ONLINE (School Rep web) | PHONE_PROXY (Ops/Sale for OFFLINE schools)';
+    'SCHOOL_ONLINE (School Rep web) | PHONE_PROXY (Ops/Sale for OFFLINE schools) | PARENT_ONLINE (parent mobile app)';
 COMMENT ON COLUMN public.authorization_records.superseded_at IS
     'Set when a newer record for same plan+student+scope is created (BR-29)';

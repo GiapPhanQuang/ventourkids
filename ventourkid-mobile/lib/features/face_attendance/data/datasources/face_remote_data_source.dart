@@ -17,6 +17,14 @@ abstract interface class FaceRemoteDataSource {
     String? schoolId,
   });
 
+  Future<List<FaceNeedsEnrollStudent>> listStudentsNeedingEnroll(String tourId);
+
+  Future<void> authorizeFaceAttendance({
+    required String studentId,
+    required String operationPlanId,
+    bool authorized,
+  });
+
   Future<FaceAttendanceCaptureResult> captureAttendance({
     required String tourId,
     required MobileFaceEmbedding face,
@@ -117,6 +125,39 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
   }
 
   @override
+  Future<List<FaceNeedsEnrollStudent>> listStudentsNeedingEnroll(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/face/tours/$tourId/students/needs-enroll',
+    );
+    final data = response.data?['data'];
+    if (data is! List) {
+      throw const FormatException('Invalid needs-enroll response');
+    }
+    return data
+        .whereType<Map>()
+        .map((item) => FaceNeedsEnrollStudent.fromJson(
+              Map<String, dynamic>.from(item),
+            ))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<void> authorizeFaceAttendance({
+    required String studentId,
+    required String operationPlanId,
+    bool authorized = true,
+  }) async {
+    await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/parents/children/$studentId/face/authorization',
+      data: {
+        'operationPlanId': operationPlanId,
+        'authorized': authorized,
+        'confirmationNote': 'Parent confirmed in mobile face enrollment',
+      },
+    );
+  }
+
+  @override
   Future<FaceAttendanceCaptureResult> captureAttendance({
     required String tourId,
     required MobileFaceEmbedding face,
@@ -191,5 +232,31 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
       throw const FormatException('Invalid face attendance image response');
     }
     return FaceAttendanceCaptureResult.fromJson(data);
+  }
+}
+
+class FaceNeedsEnrollStudent {
+  const FaceNeedsEnrollStudent({
+    required this.rosterStudentId,
+    required this.fullName,
+    this.className,
+    this.operationVehicleId,
+    this.vehicleLabel,
+  });
+
+  final String rosterStudentId;
+  final String fullName;
+  final String? className;
+  final String? operationVehicleId;
+  final String? vehicleLabel;
+
+  factory FaceNeedsEnrollStudent.fromJson(Map<String, dynamic> json) {
+    return FaceNeedsEnrollStudent(
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      fullName: json['fullName']?.toString() ?? 'Học sinh',
+      className: json['className']?.toString(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
+      vehicleLabel: json['vehicleLabel']?.toString(),
+    );
   }
 }

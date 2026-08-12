@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Flag, Lock, Play, Radio, RefreshCw, XCircle } from 'lucide-react'
+import { CheckCircle2, Lock, Play, Radio, RefreshCw, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import {
-  completeOperationPlan,
   getOperationPlanReadyCheck,
   lockOperationPlan,
   startOperationPlan,
@@ -14,13 +14,12 @@ import {
 import { READY_GATE_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 
-function ReadyCheckTab({ plan, booking, reload }) {
+function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTab }) {
   const [check, setCheck] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [locking, setLocking] = useState(false)
   const [starting, setStarting] = useState(false)
-  const [completing, setCompleting] = useState(false)
 
   const needsPhoneProxy =
     booking?.channel === 'OFFLINE' || booking?.representativeHasAccount === false
@@ -68,20 +67,6 @@ function ReadyCheckTab({ plan, booking, reload }) {
     }
   }
 
-  const handleComplete = async () => {
-    if (!window.confirm('Xác nhận hoàn tất chuyến? Trạng thái sẽ chuyển sang COMPLETED.')) return
-    setCompleting(true)
-    try {
-      await completeOperationPlan(plan.id, { reason: 'Hoàn tất từ tab Sẵn sàng' })
-      toast.success('Đã hoàn tất chuyến (COMPLETED).')
-      reload()
-    } catch (error) {
-      toast.error(error?.message || 'Không hoàn tất được chuyến.')
-    } finally {
-      setCompleting(false)
-    }
-  }
-
   if (loading || !check) {
     return <OpPlanTableSkeleton rows={8} />
   }
@@ -92,11 +77,12 @@ function ReadyCheckTab({ plan, booking, reload }) {
   const rosterGate = check.gates.find((g) => g.code === 'G11-roster')
 
   return (
+    <>
     <div className="space-y-4">
       {needsPhoneProxy && rosterGate && !rosterGate.passed ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
           Booking này cần xác nhận sĩ số / chốt danh sách qua <strong>điện thoại (phone proxy)</strong> trên
-          tab Danh sách phân xe — không chờ trường bấm trên portal.
+          tab Danh sách — không chờ trường bấm trên portal.
         </div>
       ) : null}
 
@@ -131,8 +117,10 @@ function ReadyCheckTab({ plan, booking, reload }) {
         </div>
 
         <ul className="mt-5 divide-y divide-slate-100">
-          {check.gates.map((gate) => (
-            <li key={gate.code} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+          {check.gates.map((gate) => {
+            const canNavigate = !gate.passed && onNavigateTab && gate.fixTab
+            const content = (
+              <>
               {gate.passed ? (
                 <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden />
               ) : (
@@ -144,8 +132,24 @@ function ReadyCheckTab({ plan, booking, reload }) {
                   <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{gate.message}</p>
                 ) : null}
               </div>
-            </li>
-          ))}
+              </>
+            )
+            return canNavigate ? (
+              <li key={gate.code}>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab(gate.fixTab)}
+                  className="flex w-full cursor-pointer items-start gap-3 rounded-lg py-3 text-left transition-colors hover:bg-blue-50 first:pt-0"
+                >
+                  {content}
+                </button>
+              </li>
+            ) : (
+              <li key={gate.code} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                {content}
+              </li>
+            )
+          })}
         </ul>
 
         {check.warnings?.length > 0 ? (
@@ -159,14 +163,35 @@ function ReadyCheckTab({ plan, booking, reload }) {
         ) : null}
       </Card>
 
-      {plan.status === 'APPROVED' && (
-        <Button icon={<Lock size={14} />} onClick={handleLock} disabled={!check.ready || locking}>
-          {locking ? 'Đang khoá…' : 'Khoá & sẵn sàng'}
-        </Button>
+      {canOperate && plan.status === 'APPROVED' && (
+        <div className="relative">
+          {locking ? (
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+              <InlineSpinner size={12} />
+              Đang khoá kế hoạch & kích hoạt tracker — vui lòng chờ…
+            </div>
+          ) : null}
+          <Button
+            icon={locking ? <InlineSpinner size={14} className="border-t-white" /> : <Lock size={14} />}
+            onClick={handleLock}
+            disabled={!check.ready || locking}
+          >
+            {locking ? 'Đang khoá…' : 'Khoá & sẵn sàng'}
+          </Button>
+          {!check.ready ? (
+            <p className="mt-2 text-xs text-amber-700">
+              Nút khoá sẽ bật khi mọi điều kiện bắt buộc bên trên đều đạt.
+            </p>
+          ) : null}
+        </div>
       )}
-      {plan.status === 'READY' && (
+      {canOperate && plan.status === 'READY' && (
         <div className="flex flex-wrap gap-2">
-          <Button icon={<Play size={14} />} onClick={handleStart} disabled={starting}>
+          <Button
+            icon={starting ? <InlineSpinner size={14} className="border-t-white" /> : <Play size={14} />}
+            onClick={handleStart}
+            disabled={starting}
+          >
             {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
           </Button>
           <Link
@@ -177,11 +202,8 @@ function ReadyCheckTab({ plan, booking, reload }) {
           </Link>
         </div>
       )}
-      {plan.status === 'IN_PROGRESS' && (
+      {canOperate && plan.status === 'IN_PROGRESS' && (
         <div className="flex flex-wrap gap-2">
-          <Button icon={<Flag size={14} />} onClick={handleComplete} disabled={completing}>
-            {completing ? 'Đang hoàn tất…' : 'Hoàn tất chuyến'}
-          </Button>
           <Link
             to={`/tracking?operationPlanId=${plan.id}`}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50"
@@ -190,12 +212,13 @@ function ReadyCheckTab({ plan, booking, reload }) {
           </Link>
         </div>
       )}
-      {plan.status !== 'APPROVED' && plan.status !== 'READY' && plan.status !== 'IN_PROGRESS' && (
+      {canOperate && plan.status !== 'APPROVED' && plan.status !== 'READY' && plan.status !== 'IN_PROGRESS' && (
         <p className="text-xs text-slate-500">
           Chỉ khoá được sau khi Quản lý tour duyệt (trạng thái &quot;Đã duyệt&quot;). Sau READY có thể bắt đầu chuyến và mở Tracking.
         </p>
       )}
     </div>
+    </>
   )
 }
 

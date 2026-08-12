@@ -2,8 +2,10 @@ package com.ventourkids.features.tracking.service;
 
 import com.ventourkids.features.tracking.dto.OpsDto.*;
 import com.ventourkids.features.tracking.entity.TrackingAlert;
+import com.ventourkids.features.tracking.event.TrackingAlertRaisedEvent;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +18,7 @@ import java.util.UUID;
 public class TrackingAlertService {
 
     private final TrackingAlertRepository trackingAlertRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public List<TrackingAlert> getAlertsByPlan(UUID operationPlanId, String status) {
         if (status != null && !status.isEmpty()) {
@@ -52,26 +55,14 @@ public class TrackingAlertService {
         return trackingAlertRepository.save(alert);
     }
 
-    @Transactional
-    public TrackingAlert raiseSos(UUID operationPlanId, UUID assignmentId, String message, UUID actorAccountId) {
-        String dedupeKey = "SOS:" + (assignmentId != null ? assignmentId : operationPlanId);
-        return trackingAlertRepository.findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, dedupeKey, "OPEN")
-                .map(existing -> {
-                    existing.setLastOccurredAt(Instant.now());
-                    existing.setMessage(message != null ? message : existing.getMessage());
-                    return trackingAlertRepository.save(existing);
-                })
-                .orElseGet(() -> trackingAlertRepository.save(TrackingAlert.builder()
-                        .operationPlanId(operationPlanId)
-                        .assignmentId(assignmentId)
-                        .alertType("SOS")
-                        .severity("CRITICAL")
-                        .status("OPEN")
-                        .dedupeKey(dedupeKey)
-                        .title("SOS Signal Triggered")
-                        .message(message != null ? message : "Manual SOS from field staff")
-                        .firstOccurredAt(Instant.now())
-                        .lastOccurredAt(Instant.now())
-                        .build()));
+    private void publishRaised(TrackingAlert alert) {
+        eventPublisher.publishEvent(new TrackingAlertRaisedEvent(
+                alert.getId(),
+                alert.getOperationPlanId(),
+                alert.getAlertType(),
+                alert.getSeverity(),
+                alert.getTitle(),
+                alert.getMessage(),
+                Instant.now()));
     }
 }

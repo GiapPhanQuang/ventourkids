@@ -27,9 +27,30 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     final response = await _dio.dio.get('/v1/parent/livestreams/active');
     final list = response.data['data'] as List<dynamic>? ?? [];
     return list
-        .map((e) => ParentActiveLivestream.fromJson(
-            Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => ParentActiveLivestream.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
         .toList();
+  }
+
+  @override
+  Future<List<ParentActiveLivestream>> getActiveLivestreams({
+    String? tourId,
+  }) async {
+    final response = await _dio.dio.get(
+      '/v1/livestreams/active',
+      queryParameters: tourId == null || tourId.isEmpty
+          ? null
+          : {'tourId': tourId},
+    );
+    final list = response.data['data'] as List<dynamic>? ?? [];
+    return list.map((e) {
+      final json = Map<String, dynamic>.from(e as Map);
+      json['sessionId'] = json['sessionId'] ?? json['id'];
+      return ParentActiveLivestream.fromJson(json);
+    }).toList();
   }
 
   @override
@@ -46,6 +67,7 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
 
   @override
   Future<LivestreamTokenModel> startLivestream({
+    required String planItemId,
     required String tourId,
     required String operationVehicleId,
     required String checkpointId,
@@ -55,20 +77,20 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     String audienceScope = 'VEHICLE',
     List<String>? audienceVehicleIds,
   }) async {
-    final response = await _dio.dio.post(
-      '/v1/livestreams/start',
-      data: {
-        'tourId': tourId,
-        'operationVehicleId': operationVehicleId,
-        'checkpointId': checkpointId,
-        'audienceScope': audienceScope,
-        'title': title,
-        if (description != null) 'description': description,
-        if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
-        if (audienceVehicleIds != null && audienceVehicleIds.isNotEmpty)
-          'audienceVehicleIds': audienceVehicleIds,
-      },
-    );
+    final data = <String, dynamic>{
+      'planItemId': planItemId,
+      'tourId': tourId,
+      'operationVehicleId': operationVehicleId,
+      'checkpointId': checkpointId,
+      'audienceScope': audienceScope,
+      'title': title,
+    };
+    if (description != null) data['description'] = description;
+    if (thumbnailUrl != null) data['thumbnailUrl'] = thumbnailUrl;
+    if (audienceVehicleIds != null && audienceVehicleIds.isNotEmpty) {
+      data['audienceVehicleIds'] = audienceVehicleIds;
+    }
+    final response = await _dio.dio.post('/v1/livestreams/start', data: data);
     return LivestreamTokenModel.fromJson(response.data['data']);
   }
 
@@ -85,16 +107,14 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     String? senderName,
     String? senderRole,
   }) async {
-    await _dio.dio.post(
-      '/v1/livestreams/interactions',
-      data: {
-        'sessionId': sessionId,
-        'type': type,
-        'payload': payload,
-        if (senderName != null) 'senderName': senderName,
-        if (senderRole != null) 'senderRole': senderRole,
-      },
-    );
+    final data = <String, dynamic>{
+      'sessionId': sessionId,
+      'type': type,
+      'payload': payload,
+    };
+    if (senderName != null) data['senderName'] = senderName;
+    if (senderRole != null) data['senderRole'] = senderRole;
+    await _dio.dio.post('/v1/livestreams/interactions', data: data);
   }
 
   @override
@@ -104,8 +124,11 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     final response = await _dio.dio.get('/v1/livestreams/$tourId/replays');
     final list = response.data['data'] as List<dynamic>? ?? [];
     return list
-        .map((e) => LivestreamReplaySession.fromJson(
-            Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => LivestreamReplaySession.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
         .toList();
   }
 

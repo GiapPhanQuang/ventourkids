@@ -290,6 +290,7 @@ function RolePermissionManagementPage() {
 
   return (
     <>
+      <div className={isDirty ? 'pb-28' : undefined}>
       <PageHeader
         eyebrow="Quản trị hệ thống"
         title="Vai trò & Quyền"
@@ -334,7 +335,7 @@ function RolePermissionManagementPage() {
               />
             </div>
           </div>
-          <div className="max-h-[calc(100vh-280px)] overflow-y-auto divide-y divide-neutral-100">
+          <div className="sidebar-scroll-hide max-h-[calc(100vh-280px)] overflow-y-auto divide-y divide-neutral-100">
             {filteredRoles.length === 0 ? (
               <p className="px-4 py-6 text-center text-sm text-neutral-400">Không tìm thấy vai trò.</p>
             ) : (
@@ -488,10 +489,11 @@ function RolePermissionManagementPage() {
           )}
         </div>
       </div>
+      </div>
 
-      {/* Sticky save bar */}
+      {/* Sticky save bar — offset past permanent drawer (MUI lg = 1200px, width 260) */}
       {isDirty ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 px-4 py-3 shadow-[0_-4px_24px_rgba(0,0,0,.06)] backdrop-blur-sm">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 px-4 py-3 shadow-[0_-4px_24px_rgba(0,0,0,.06)] backdrop-blur-sm min-[1200px]:left-[260px]">
           <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <AlertTriangle size={16} className="shrink-0 text-amber-500" />
@@ -500,7 +502,7 @@ function RolePermissionManagementPage() {
                 placeholder="Lý do thay đổi (bắt buộc — ghi audit log)..."
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className={`${inputClass} py-2`}
+                className={`${inputClass} min-w-0 flex-1 py-2`}
               />
             </div>
             <div className="flex shrink-0 items-center gap-2">

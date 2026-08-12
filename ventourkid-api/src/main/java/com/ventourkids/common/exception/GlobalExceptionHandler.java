@@ -15,6 +15,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+
+import java.io.IOException;
 import java.util.Locale;
 /**
  * A global exception handler that intercepts exceptions thrown by controllers and provides
@@ -165,6 +167,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Client closed the socket mid-response (tab refresh, navigation, SSE disconnect).
+     * Common on Windows: "An established connection was aborted by the software in your host machine".
+     */
+    @ExceptionHandler(IOException.class)
+    public void handleIOException(IOException exception, HttpServletResponse response) {
+        if (isBenignClientDisconnect(exception) || response.isCommitted()) {
+            log.debug("Client disconnected before response completed: {}", exception.getMessage());
+            return;
+        }
+        log.warn("IO error before response committed: {}", exception.getMessage());
+    }
+
+    /**
      * Handles unknown exceptions and returns a structured error response.
      * @param exception
      * @param locale
@@ -172,7 +187,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale, HttpServletResponse response) {
-        if (response.isCommitted()) {
+        if (isBenignClientDisconnect(exception) || response.isCommitted()) {
             // Streaming response (e.g. text/event-stream) already started — a JSON error body
             // can no longer be written. Typical for SSE connections aborted by the browser.
             log.debug("Exception after response committed (likely client disconnect): {}", exception.toString());
@@ -204,5 +219,25 @@ public class GlobalExceptionHandler {
             return value.substring(1, value.length() - 1);
         }
         return value;
+    }
+
+    static boolean isBenignClientDisconnect(Throwable throwable) {
+        for (Throwable current = throwable; current != null; current = current.getCause()) {
+            if (current instanceof AsyncRequestNotUsableException) {
+                return true;
+            }
+            String message = current.getMessage();
+            if (message == null) {
+                continue;
+            }
+            String lower = message.toLowerCase(Locale.ROOT);
+            if (lower.contains("connection reset")
+                    || lower.contains("connection was aborted")
+                    || lower.contains("broken pipe")
+                    || lower.contains("forcibly closed")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

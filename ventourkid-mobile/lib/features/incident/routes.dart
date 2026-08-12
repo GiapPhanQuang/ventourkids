@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import 'presentation/views/attach_evidence_screen.dart';
 import 'presentation/views/create_incident_screen.dart';
 import 'presentation/views/incident_detail_screen.dart';
 import 'presentation/views/incident_list_screen.dart';
@@ -21,14 +22,22 @@ final incidentRoutes = [
     path: '/incident/list',
     builder: (context, state) {
       final tourId = state.uri.queryParameters['tourId'] ?? '';
-      return IncidentListScreen(tourId: tourId);
+      final readOnly = _isTruthyQueryParam(state.uri.queryParameters['readOnly']) ||
+          _isTruthyQueryParam(state.uri.queryParameters['tourCompleted']);
+      return IncidentListScreen(tourId: tourId, readOnly: readOnly);
     },
   ),
   GoRoute(
     path: '/incident/create',
     builder: (context, state) {
       final tourId = state.uri.queryParameters['tourId'] ?? '';
-      return CreateIncidentScreen(tourId: tourId);
+      final reporterRole = state.uri.queryParameters['reporterRole'];
+      final studentId = state.uri.queryParameters['studentId'] ?? '';
+      return CreateIncidentScreen(
+        tourId: tourId,
+        reporterRole: reporterRole ?? 'TOUR_GUIDE',
+        initialAffectedStudentIds: studentId.isEmpty ? const [] : [studentId],
+      );
     },
   ),
   GoRoute(
@@ -42,7 +51,25 @@ final incidentRoutes = [
     path: '/incident/:id',
     builder: (context, state) {
       final incidentId = state.pathParameters['id'] ?? '';
-      return IncidentDetailScreen(incidentId: incidentId);
+      final readOnly = _isTruthyQueryParam(state.uri.queryParameters['readOnly']) ||
+          _isTruthyQueryParam(state.uri.queryParameters['tourCompleted']);
+      return IncidentDetailScreen(incidentId: incidentId, readOnly: readOnly);
+    },
+  ),
+  GoRoute(
+    path: '/incident/:id/evidence',
+    builder: (context, state) {
+      final incidentId = state.pathParameters['id'] ?? '';
+      final tourId = state.uri.queryParameters['tourId'] ?? '';
+      return AttachEvidenceScreen(incidentId: incidentId, tourId: tourId);
     },
   ),
 ];
+
+bool _isTruthyQueryParam(String? value) {
+  final normalized = value?.trim().toLowerCase();
+  return normalized == '1' ||
+      normalized == 'true' ||
+      normalized == 'yes' ||
+      normalized == 'y';
+}

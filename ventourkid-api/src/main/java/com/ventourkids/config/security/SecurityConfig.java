@@ -99,6 +99,8 @@ public class SecurityConfig {
                                                 // require authentication (ADR-09, UC-PUB-02/03/04).
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/public/**")
                                                 .permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/public/consents/**")
+                                                .permitAll()
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/livekit")
                                                 .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
@@ -110,6 +112,8 @@ public class SecurityConfig {
                                                 .requestMatchers("/api/v1/admin/audit-logs/**")
                                                 .hasAuthority("AUDIT_LOG_VIEW")
                                                 .requestMatchers("/api/v1/admin/system-policies/**")
+                                                .hasAuthority("SYSTEM_POLICY_MANAGE")
+                                                .requestMatchers("/api/v1/admin/contact-site/**")
                                                 .hasAuthority("SYSTEM_POLICY_MANAGE")
                                                 .requestMatchers("/api/v1/admin/ai-chatbot/**")
                                                 .hasAuthority("AI_CHATBOT_MANAGE")

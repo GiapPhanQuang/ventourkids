@@ -31,10 +31,19 @@ public class TrackingDeviceAdminController {
     public ApiResponse<Page<GpsDevice>> listDevices(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String credentialStatus,
-            @RequestParam(required = false) String trackerState,
+            @RequestParam(required = false) String deviceStatus,
             @PageableDefault(size = 10) Pageable pageable) {
         return ApiResponse.success("Devices",
-                deviceRegistryService.search(keyword, credentialStatus, trackerState, pageable));
+                deviceRegistryService.search(keyword, credentialStatus, deviceStatus, pageable));
+    }
+
+    /** Danh sách thiết bị sẵn sàng để gán (trackerState=UNASSIGNED, credentialStatus=ACTIVE). */
+    @GetMapping("/available")
+    public ApiResponse<Page<GpsDevice>> listAvailableDevices(
+            @RequestParam(required = false) String keyword,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ApiResponse.success("Available devices",
+                deviceRegistryService.search(keyword, "ACTIVE", "UNASSIGNED", pageable));
     }
 
     @PostMapping

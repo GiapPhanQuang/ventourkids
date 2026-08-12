@@ -49,7 +49,32 @@ import {
 } from '../api/gpsDeviceAdminApi'
 
 const CREDENTIAL_STATUS_OPTIONS = ['', 'ACTIVE', 'ROTATED', 'REVOKED', 'EXPIRED']
-const TRACKER_STATE_OPTIONS = ['', 'UNASSIGNED', 'ACTIVE', 'STALE', 'OFFLINE', 'LOW_BATTERY', 'REPLACED', 'LAST_KNOWN']
+const DEVICE_STATUS_OPTIONS = ['', 'AVAILABLE', 'IN_USE']
+
+const STATUS_LABELS = {
+  ACTIVE: 'Đang hiệu lực',
+  ROTATED: 'Đã xoay',
+  REVOKED: 'Đã thu hồi',
+  EXPIRED: 'Hết hạn',
+  READY: 'Sẵn sàng',
+  PROVISIONING: 'Đang cấp phát',
+  BROKER_SYNC_FAILED: 'Lỗi đồng bộ broker',
+  AVAILABLE: 'Sẵn sàng gán',
+  IN_USE: 'Đang dùng',
+  UNASSIGNED: 'Chưa gán',
+  STALE: 'Lỗi thời',
+  OFFLINE: 'Ngoại tuyến',
+  ONLINE: 'Trực tuyến',
+  LOW_BATTERY: 'Pin yếu',
+  REPLACED: 'Đã thay',
+  LAST_KNOWN: 'Vị trí cuối',
+  UNKNOWN: 'Chưa rõ',
+}
+
+function statusLabel(status) {
+  if (!status) return '—'
+  return STATUS_LABELS[status] || status
+}
 
 function statusColor(status) {
   if (['ACTIVE', 'READY'].includes(status)) return 'success'
@@ -75,16 +100,31 @@ function formatTime(value) {
 }
 
 function normalizeDeviceCode(value) {
-  return value.trim()
+  return String(value ?? '').trim()
+}
+
+function normalizeDevicesPage(response, fallbackSize = 10) {
+  const page = response?.page ?? {}
+  return {
+    content: Array.isArray(response?.content) ? response.content : [],
+    number: response?.number ?? page.number ?? 0,
+    size: response?.size ?? page.size ?? fallbackSize,
+    totalElements: response?.totalElements ?? page.totalElements ?? 0,
+    totalPages: response?.totalPages ?? page.totalPages ?? 0,
+  }
+}
+
+function deviceTrackerStatus(device) {
+  return device?.trackerState || device?.deviceStatus || device?.signalStatus || ''
 }
 
 function ProvisioningPanel({ provisioning }) {
   const copy = async (value, label) => {
     try {
       await navigator.clipboard.writeText(value)
-      toast.success(`Da sao chep ${label}`)
+      toast.success(`Đã sao chép ${label}`)
     } catch {
-      toast.error('Khong the sao chep')
+      toast.error('Không thể sao chép')
     }
   }
 
@@ -107,15 +147,15 @@ function ProvisioningPanel({ provisioning }) {
   }
 
   const rows = [
-    { label: 'Credential ref', value: provisioning.credentialRef },
-    { label: 'HMAC secret', value: provisioning.secret },
-    { label: 'MQTT broker', value: provisioning.mqttBrokerUrl },
+    { label: 'Mã credential', value: provisioning.credentialRef },
+    { label: 'Mã bí mật HMAC', value: provisioning.secret },
+    { label: 'Máy chủ MQTT', value: provisioning.mqttBrokerUrl },
     { label: 'MQTT client ID', value: provisioning.mqttClientId },
-    { label: 'MQTT username', value: provisioning.mqttUsername },
-    { label: 'MQTT password', value: provisioning.mqttPassword },
-    { label: 'MQTT topic', value: provisioning.mqttTopic },
-    { label: 'HTTPS endpoint', value: provisioning.httpsEndpoint },
-    { label: 'QR payload', value: provisioning.qrPayload },
+    { label: 'Tên đăng nhập MQTT', value: provisioning.mqttUsername },
+    { label: 'Mật khẩu MQTT', value: provisioning.mqttPassword },
+    { label: 'Topic MQTT', value: provisioning.mqttTopic },
+    { label: 'Điểm HTTPS', value: provisioning.httpsEndpoint },
+    { label: 'Nội dung QR', value: provisioning.qrPayload },
   ]
 
   return (
@@ -126,7 +166,7 @@ function ProvisioningPanel({ provisioning }) {
         </Alert>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
           <KeyIcon color="primary" fontSize="small" />
-          <Typography sx={{ fontWeight: 800 }}>Provisioning credential</Typography>
+          <Typography sx={{ fontWeight: 800 }}>Thông tin cấp phát</Typography>
         </Stack>
 
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 180px' }, alignItems: 'start' }}>
@@ -145,8 +185,8 @@ function ProvisioningPanel({ provisioning }) {
                 <Typography sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }} variant="body2">
                   {row.value || '-'}
                 </Typography>
-                <Tooltip title={`Sao chep ${row.label}`}>
-                  <IconButton aria-label={`Sao chep ${row.label}`} disabled={!row.value} onClick={() => copy(row.value, row.label)} size="small">
+                <Tooltip title={`Sao chép ${row.label}`}>
+                  <IconButton aria-label={`Sao chép ${row.label}`} disabled={!row.value} onClick={() => copy(row.value, row.label)} size="small">
                     <ContentCopyOutlinedIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
@@ -157,7 +197,7 @@ function ProvisioningPanel({ provisioning }) {
           <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5, textAlign: 'center' }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'center', mb: 1 }}>
               <QrCode2OutlinedIcon color="primary" fontSize="small" />
-              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Device QR</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Mã QR thiết bị</Typography>
             </Stack>
             {provisioning.qrCodeDataUri ? (
               <Box
@@ -167,15 +207,15 @@ function ProvisioningPanel({ provisioning }) {
                 sx={{ width: 148, height: 148, display: 'block', mx: 'auto', mb: 1 }}
               />
             ) : (
-              <Alert severity="warning" sx={{ mb: 1 }}>QR chua san sang.</Alert>
+              <Alert severity="warning" sx={{ mb: 1 }}>QR chưa sẵn sàng.</Alert>
             )}
             <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
-              <Tooltip title="Sao chep QR payload">
-                <IconButton disabled={!provisioning.qrPayload} onClick={() => copy(provisioning.qrPayload, 'QR payload')} size="small">
+              <Tooltip title="Sao chép nội dung QR">
+                <IconButton disabled={!provisioning.qrPayload} onClick={() => copy(provisioning.qrPayload, 'nội dung QR')} size="small">
                   <ContentCopyOutlinedIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
-              <Tooltip title="Tai QR PNG">
+              <Tooltip title="Tải QR PNG">
                 <IconButton disabled={!provisioning.qrCodeDataUri} onClick={downloadQr} size="small">
                   <DownloadOutlinedIcon fontSize="small" />
                 </IconButton>
@@ -198,6 +238,7 @@ function DeviceListPanel({
   onRowsPerPageChange,
   onResetFilters,
   onSelectDevice,
+  selectedDeviceCode,
 }) {
   const devices = devicesPage?.content ?? []
   const page = devicesPage?.number ?? 0
@@ -216,7 +257,7 @@ function DeviceListPanel({
         >
           <TextField
             fullWidth
-            label="Tim theo device code / credential"
+            label="Tìm theo mã thiết bị / credential"
             onChange={(event) => onFilterChange('keyword', event.target.value)}
             size="small"
             value={filters.keyword}
@@ -237,29 +278,29 @@ function DeviceListPanel({
               value={filters.credentialStatus}
             >
               {CREDENTIAL_STATUS_OPTIONS.map((status) => (
-                <MenuItem key={status || 'all'} value={status}>{status || 'Tat ca credential'}</MenuItem>
+                <MenuItem key={status || 'all'} value={status}>{status ? statusLabel(status) : 'Tất cả credential'}</MenuItem>
               ))}
             </Select>
           </FormControl>
           <FormControl fullWidth size="small" sx={{ minWidth: { md: 180 } }}>
-            <InputLabel id="tracker-state-filter-label">Tracker</InputLabel>
+            <InputLabel id="device-status-filter-label">Trạng thái TB</InputLabel>
             <Select
-              label="Tracker"
-              labelId="tracker-state-filter-label"
-              onChange={(event) => onFilterChange('trackerState', event.target.value)}
-              value={filters.trackerState}
+              label="Trạng thái TB"
+              labelId="device-status-filter-label"
+              onChange={(event) => onFilterChange('deviceStatus', event.target.value)}
+              value={filters.deviceStatus}
             >
-              {TRACKER_STATE_OPTIONS.map((state) => (
-                <MenuItem key={state || 'all'} value={state}>{state || 'Tat ca tracker'}</MenuItem>
+              {DEVICE_STATUS_OPTIONS.map((state) => (
+                <MenuItem key={state || 'all'} value={state}>{state ? statusLabel(state) : 'Tất cả trạng thái'}</MenuItem>
               ))}
             </Select>
           </FormControl>
           <Stack direction="row" spacing={1} sx={{ justifyContent: { xs: 'stretch', md: 'flex-end' } }}>
             <Button disabled={loading} startIcon={<SearchOutlinedIcon />} type="submit" variant="contained">
-              Loc
+              Lọc
             </Button>
             <Button disabled={loading} onClick={onResetFilters} variant="outlined">
-              Xoa
+              Xóa
             </Button>
           </Stack>
         </Stack>
@@ -268,14 +309,14 @@ function DeviceListPanel({
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Device code</TableCell>
-                <TableCell>Credential ref</TableCell>
+                <TableCell>Mã thiết bị</TableCell>
+                <TableCell>Mã credential</TableCell>
                 <TableCell>Credential</TableCell>
-                <TableCell>Provisioning</TableCell>
-                <TableCell>Tracker</TableCell>
-                <TableCell>Last seen</TableCell>
-                <TableCell>Last authenticated</TableCell>
-                <TableCell align="right">Thao tac</TableCell>
+                <TableCell>Cấp phát</TableCell>
+                <TableCell>Trạng thái TB</TableCell>
+                <TableCell>Lần thấy gần nhất</TableCell>
+                <TableCell>Lần xác thực gần nhất</TableCell>
+                <TableCell align="right">Thao tác</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -287,7 +328,11 @@ function DeviceListPanel({
                 </TableRow>
               ) : devices.length ? (
                 devices.map((device) => (
-                  <TableRow hover key={device.id || device.deviceCode}>
+                  <TableRow
+                    hover
+                    key={String(device.deviceCode || device.id)}
+                    selected={normalizeDeviceCode(device.deviceCode) === selectedDeviceCode}
+                  >
                     <TableCell>
                       <Typography sx={{ fontWeight: 700 }}>{device.deviceCode}</Typography>
                     </TableCell>
@@ -295,21 +340,21 @@ function DeviceListPanel({
                       {device.credentialRef}
                     </TableCell>
                     <TableCell>
-                      <Chip color={statusColor(device.credentialStatus)} label={device.credentialStatus} size="small" />
+                      <Chip color={statusColor(device.credentialStatus)} label={statusLabel(device.credentialStatus)} size="small" />
                     </TableCell>
                     <TableCell>
                       <Tooltip title={device.brokerSyncError || ''}>
-                        <Chip color={statusColor(device.provisioningStatus)} label={device.provisioningStatus || 'READY'} size="small" />
+                        <Chip color={statusColor(device.provisioningStatus)} label={statusLabel(device.provisioningStatus || 'READY')} size="small" />
                       </Tooltip>
                     </TableCell>
                     <TableCell>
-                      <Chip color={statusColor(device.trackerState)} label={device.trackerState} size="small" />
+                      <Chip color={statusColor(deviceTrackerStatus(device))} label={statusLabel(deviceTrackerStatus(device))} size="small" />
                     </TableCell>
                     <TableCell>{formatTime(device.lastSeenAt)}</TableCell>
                     <TableCell>{formatTime(device.lastAuthenticatedAt)}</TableCell>
                     <TableCell align="right">
                       <Button onClick={() => onSelectDevice(device)} size="small" variant="outlined">
-                        Chon
+                        Chọn
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -317,7 +362,7 @@ function DeviceListPanel({
               ) : (
                 <TableRow>
                   <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
-                    <Typography color="text.secondary">Chua co thiet bi GPS nao phu hop.</Typography>
+                    <Typography color="text.secondary">Chưa có thiết bị GPS nào phù hợp.</Typography>
                   </TableCell>
                 </TableRow>
               )}
@@ -326,6 +371,10 @@ function DeviceListPanel({
           <TablePagination
             component="div"
             count={totalElements}
+            labelDisplayedRows={({ from, to, count }) =>
+              `${from}–${to} / ${count !== -1 ? count : `hơn ${to}`}`
+            }
+            labelRowsPerPage="Số dòng mỗi trang"
             onPageChange={onPageChange}
             onRowsPerPageChange={onRowsPerPageChange}
             page={page}
@@ -343,36 +392,36 @@ function DeviceSummary({ device }) {
     return (
       <Paper elevation={0} sx={{ border: '1px dashed', borderColor: 'divider', borderRadius: 2, p: 3, textAlign: 'center' }}>
         <GpsFixedOutlinedIcon color="disabled" sx={{ fontSize: 40, mb: 1 }} />
-        <Typography color="text.secondary">Chua chon thiet bi GPS</Typography>
+        <Typography color="text.secondary">Chưa chọn thiết bị GPS</Typography>
       </Paper>
     )
   }
 
   return (
-    <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+    <Paper key={device.deviceCode || device.id} elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
       <Table size="small">
         <TableHead>
           <TableRow>
-            <TableCell>Device code</TableCell>
+            <TableCell>Mã thiết bị</TableCell>
+            <TableCell>Mã credential</TableCell>
+            <TableCell>Cấp phát</TableCell>
+            <TableCell>Trạng thái TB</TableCell>
             <TableCell>Credential</TableCell>
-            <TableCell>Provisioning</TableCell>
-            <TableCell>Tracker state</TableCell>
-            <TableCell>Credential state</TableCell>
-            <TableCell>Last seen</TableCell>
-            <TableCell>Last authenticated</TableCell>
+            <TableCell>Lần thấy gần nhất</TableCell>
+            <TableCell>Lần xác thực gần nhất</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
-          <TableRow>
+          <TableRow key={device.deviceCode || device.id}>
             <TableCell>
-              <Typography sx={{ fontWeight: 700 }}>{device.deviceCode}</Typography>
+              <Typography sx={{ fontWeight: 700 }}>{device.deviceCode || '—'}</Typography>
             </TableCell>
             <TableCell sx={{ fontFamily: 'monospace', maxWidth: 260, overflowWrap: 'anywhere' }}>
               {device.credentialRef}
             </TableCell>
-            <TableCell><Chip color={statusColor(device.provisioningStatus)} label={device.provisioningStatus || 'READY'} size="small" /></TableCell>
-            <TableCell><Chip color={statusColor(device.trackerState)} label={device.trackerState} size="small" /></TableCell>
-            <TableCell><Chip color={statusColor(device.credentialStatus)} label={device.credentialStatus} size="small" /></TableCell>
+            <TableCell><Chip color={statusColor(device.provisioningStatus)} label={statusLabel(device.provisioningStatus || 'READY')} size="small" /></TableCell>
+            <TableCell><Chip color={statusColor(deviceTrackerStatus(device))} label={statusLabel(deviceTrackerStatus(device))} size="small" /></TableCell>
+            <TableCell><Chip color={statusColor(device.credentialStatus)} label={statusLabel(device.credentialStatus)} size="small" /></TableCell>
             <TableCell>{formatTime(device.lastSeenAt)}</TableCell>
             <TableCell>{formatTime(device.lastAuthenticatedAt)}</TableCell>
           </TableRow>
@@ -399,11 +448,11 @@ function GpsDeviceManagementPage() {
   const [filters, setFilters] = useState({
     keyword: '',
     credentialStatus: '',
-    trackerState: '',
+    deviceStatus: '',
   })
   const [appliedFilters, setAppliedFilters] = useState(filters)
 
-  const selectedDeviceCode = currentDevice?.deviceCode ?? ''
+  const selectedDeviceCode = normalizeDeviceCode(currentDevice?.deviceCode)
   const canRotate = Boolean(selectedDeviceCode) && currentDevice?.provisioningStatus !== 'REVOKED'
   const canReveal = Boolean(selectedDeviceCode) && currentDevice?.provisioningStatus === 'READY' && !provisioning
   const canRetry = Boolean(selectedDeviceCode)
@@ -421,11 +470,11 @@ function GpsDeviceManagementPage() {
         sort: 'createdAt,desc',
         keyword: normalizeDeviceCode(nextFilters.keyword) || undefined,
         credentialStatus: nextFilters.credentialStatus || undefined,
-        trackerState: nextFilters.trackerState || undefined,
+        deviceStatus: nextFilters.deviceStatus || undefined,
       })
-      setDevicesPage(response)
+      setDevicesPage(normalizeDevicesPage(response, size))
     } catch (error) {
-      toast.error(error.message || 'Khong the tai danh sach thiet bi GPS')
+      toast.error(error.message || 'Không thể tải danh sách thiết bị GPS')
     } finally {
       setLoadingDevices(false)
     }
@@ -437,8 +486,9 @@ function GpsDeviceManagementPage() {
   }, [fetchDevices])
 
   const syncDevice = (device) => {
-    setCurrentDevice(device)
-    setLookupCode(device.deviceCode ?? '')
+    const deviceCode = normalizeDeviceCode(device?.deviceCode)
+    setCurrentDevice(device ? { ...device, deviceCode } : null)
+    setLookupCode(deviceCode)
   }
 
   const handleFilterChange = (field, value) => {
@@ -452,7 +502,7 @@ function GpsDeviceManagementPage() {
   }
 
   const handleResetFilters = () => {
-    const resetFilters = { keyword: '', credentialStatus: '', trackerState: '' }
+    const resetFilters = { keyword: '', credentialStatus: '', deviceStatus: '' }
     setFilters(resetFilters)
     setAppliedFilters(resetFilters)
     setDevicesPage((current) => ({ ...current, number: 0 }))
@@ -490,7 +540,7 @@ function GpsDeviceManagementPage() {
       await fetchDevices()
       toast.success(response.provisioning ? 'Đã tạo thiết bị và cấp bundle.' : 'Đã tạo thiết bị, đang đồng bộ broker.')
     } catch (error) {
-      toast.error(error.message || 'Khong the tao thiet bi GPS')
+      toast.error(error.message || 'Không thể tạo thiết bị GPS')
     } finally {
       setBusyAction(null)
     }
@@ -506,9 +556,9 @@ function GpsDeviceManagementPage() {
       syncDevice(device)
       setProvisioning(null)
       await fetchDevices()
-      toast.success('Da tai thiet bi GPS')
+      toast.success('Đã tải thiết bị GPS')
     } catch (error) {
-      toast.error(error.message || 'Khong tim thay thiet bi GPS')
+      toast.error(error.message || 'Không tìm thấy thiết bị GPS')
     } finally {
       setBusyAction(null)
     }
@@ -526,7 +576,7 @@ function GpsDeviceManagementPage() {
       await fetchDevices()
       toast.success(response.provisioning ? 'Đã xoay credential.' : 'Credential mới đang đồng bộ broker.')
     } catch (error) {
-      toast.error(error.message || 'Khong the xoay credential')
+      toast.error(error.message || 'Không thể xoay credential')
     } finally {
       setBusyAction(null)
     }
@@ -541,7 +591,7 @@ function GpsDeviceManagementPage() {
       setProvisioning({ ...response.provisioning, deviceCode: response.device?.deviceCode })
       toast.success('Bundle đã được mở. Hãy lưu cấu hình thiết bị ngay.')
     } catch (error) {
-      toast.error(error.message || 'Không thể mở provisioning bundle')
+      toast.error(error.message || 'Không thể mở bundle cấu hình')
     } finally {
       setBusyAction(null)
     }
@@ -582,8 +632,8 @@ function GpsDeviceManagementPage() {
   return (
     <Box>
       <AppPageHeader
-        title="Quan ly thiet bi GPS"
-        description="Admin dang ky thiet bi vao database va lay credential/QR de cau hinh thiet bi vat ly."
+        title="Quản lý thiết bị GPS"
+        description="Đăng ký thiết bị vào hệ thống và lấy credential/QR để cấu hình thiết bị vật lý."
         action={(
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button disabled={!canReveal || Boolean(busyAction)} onClick={handleReveal} startIcon={<KeyIcon />} variant="contained">
@@ -612,6 +662,7 @@ function GpsDeviceManagementPage() {
         onResetFilters={handleResetFilters}
         onRowsPerPageChange={handleRowsPerPageChange}
         onSelectDevice={handleSelectDevice}
+        selectedDeviceCode={selectedDeviceCode}
       />
 
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: 'minmax(360px, 440px) 1fr' } }}>
@@ -620,13 +671,13 @@ function GpsDeviceManagementPage() {
             <CardContent>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
                 <AddCircleOutlineIcon color="primary" fontSize="small" />
-                <Typography sx={{ fontWeight: 800 }}>Tao thiet bi</Typography>
+                <Typography sx={{ fontWeight: 800 }}>Tạo thiết bị</Typography>
               </Stack>
               <Stack spacing={2}>
                 <TextField
                   autoComplete="off"
                   fullWidth
-                  label="Device code"
+                  label="Mã thiết bị"
                   onChange={(event) => setCreateCode(event.target.value)}
                   placeholder="VTK-GPS-001"
                   size="small"
@@ -650,20 +701,20 @@ function GpsDeviceManagementPage() {
             <CardContent>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
                 <SearchOutlinedIcon color="primary" fontSize="small" />
-                <Typography sx={{ fontWeight: 800 }}>Tra cuu thiet bi</Typography>
+                <Typography sx={{ fontWeight: 800 }}>Tra cứu thiết bị</Typography>
               </Stack>
               <Stack spacing={2}>
                 <TextField
                   autoComplete="off"
                   fullWidth
-                  label="Device code"
+                  label="Mã thiết bị"
                   onChange={(event) => setLookupCode(event.target.value)}
                   placeholder="VTK-GPS-001"
                   size="small"
                   value={lookupCode}
                 />
                 <Button disabled={lookupDisabled || busyAction === 'lookup'} type="submit" variant="outlined">
-                  Tai thiet bi
+                  Tải thiết bị
                 </Button>
               </Stack>
             </CardContent>

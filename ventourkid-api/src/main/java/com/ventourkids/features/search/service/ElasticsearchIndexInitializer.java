@@ -21,16 +21,19 @@ public class ElasticsearchIndexInitializer {
     private final String studentsIndex;
     private final String faceSamplesIndex;
     private final String mediaIndex;
+    private final String tourPackagesIndex;
 
     public ElasticsearchIndexInitializer(
             ElasticsearchClient client,
             @Value("${elasticsearch.indexes.students:ventourkids-students}") String studentsIndex,
             @Value("${elasticsearch.indexes.face-samples:ventourkids-face-samples}") String faceSamplesIndex,
-            @Value("${elasticsearch.indexes.media:ventourkids-media}") String mediaIndex) {
+            @Value("${elasticsearch.indexes.media:ventourkids-media}") String mediaIndex,
+            @Value("${elasticsearch.indexes.tour-packages:ventourkids-tour-packages}") String tourPackagesIndex) {
         this.client = client;
         this.studentsIndex = studentsIndex;
         this.faceSamplesIndex = faceSamplesIndex;
         this.mediaIndex = mediaIndex;
+        this.tourPackagesIndex = tourPackagesIndex;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -38,6 +41,7 @@ public class ElasticsearchIndexInitializer {
         createIfMissing(studentsIndex, studentsMapping());
         createIfMissing(faceSamplesIndex, faceSamplesMapping());
         createIfMissing(mediaIndex, mediaMapping());
+        createIfMissing(tourPackagesIndex, tourPackagesMapping());
     }
 
     private void createIfMissing(String index, String mappingJson) {
@@ -142,6 +146,32 @@ public class ElasticsearchIndexInitializer {
                       "takenAt": {"type": "date"},
                       "checkpoint": {"type": "keyword"},
                       "visibilityScope": {"type": "keyword"}
+                    }
+                  }
+                }
+                """.formatted(analysis());
+    }
+
+    private String tourPackagesMapping() {
+        return """
+                {
+                  %s,
+                  "mappings": {
+                    "properties": {
+                      "tourPackageId": {"type": "keyword"},
+                      "name": {"type": "text", "analyzer": "vietnamese_analyzer", "fields": {"keyword": {"type": "keyword"}}},
+                      "nameSearch": {"type": "text", "analyzer": "standard"},
+                      "targetGrade": {"type": "keyword"},
+                      "description": {"type": "text", "analyzer": "vietnamese_analyzer"},
+                      "durationDays": {"type": "integer"},
+                      "minCapacity": {"type": "integer"},
+                      "maxCapacity": {"type": "integer"},
+                      "basePrice": {"type": "scaled_float", "scaling_factor": 100},
+                      "status": {"type": "keyword"},
+                      "destinationNames": {"type": "text", "analyzer": "vietnamese_analyzer", "fields": {"keyword": {"type": "keyword"}}},
+                      "tagNames": {"type": "keyword"},
+                      "activityNames": {"type": "text", "analyzer": "vietnamese_analyzer"},
+                      "updatedAt": {"type": "date"}
                     }
                   }
                 }

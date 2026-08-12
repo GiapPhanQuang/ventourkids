@@ -16,6 +16,7 @@ import java.util.UUID;
 @Repository
 public interface GpsDeviceCredentialRepository extends JpaRepository<GpsDeviceCredential, UUID> {
     Optional<GpsDeviceCredential> findByCredentialRef(String credentialRef);
+    Optional<GpsDeviceCredential> findByMqttUsernameAndStatus(String mqttUsername, String status);
     List<GpsDeviceCredential> findByDeviceIdAndStatus(UUID deviceId, String status);
     Optional<GpsDeviceCredential> findByDeviceIdAndStatusAndCredentialRef(UUID deviceId, String status, String credentialRef);
     List<GpsDeviceCredential> findByDeviceId(UUID deviceId);

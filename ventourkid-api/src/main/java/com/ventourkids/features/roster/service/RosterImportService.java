@@ -42,16 +42,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Orchestrates booking-scoped roster import validation, duplicate detection, persistence, and audit emission.
+ * Orchestrates booking-scoped roster import validation, persistence, and audit emission.
  */
 @Service
 public class RosterImportService {
@@ -64,7 +64,6 @@ public class RosterImportService {
     private final RosterImportBatchService batchService;
     private final RosterRowValidator rowValidator;
     private final AccompanyingRowValidator accompanyingRowValidator;
-    private final RosterDuplicateDetector duplicateDetector;
     private final AccompanyingDuplicateDetector accompanyingDuplicateDetector;
     private final ClassNameNormalizer classNameNormalizer;
     private final BookingRosterService bookingRosterService;
@@ -88,7 +87,6 @@ public class RosterImportService {
                                RosterImportBatchService batchService,
                                RosterRowValidator rowValidator,
                                AccompanyingRowValidator accompanyingRowValidator,
-                               RosterDuplicateDetector duplicateDetector,
                                AccompanyingDuplicateDetector accompanyingDuplicateDetector,
                                ClassNameNormalizer classNameNormalizer,
                                BookingRosterService bookingRosterService,
@@ -109,7 +107,6 @@ public class RosterImportService {
         this.batchService = batchService;
         this.rowValidator = rowValidator;
         this.accompanyingRowValidator = accompanyingRowValidator;
-        this.duplicateDetector = duplicateDetector;
         this.accompanyingDuplicateDetector = accompanyingDuplicateDetector;
         this.classNameNormalizer = classNameNormalizer;
         this.bookingRosterService = bookingRosterService;
@@ -297,8 +294,6 @@ public class RosterImportService {
         List<String> softFieldWarnings = new ArrayList<>();
         Set<Integer> failedStudentRowNumbers = new HashSet<>();
         Set<Integer> failedAccompanyingRowNumbers = new HashSet<>();
-        Set<String> seenStudentKeys = new HashSet<>();
-        Set<String> seenAccompanyingKeys = new HashSet<>();
         Map<String, ClassImportSummary> classSummary = new LinkedHashMap<>();
         Map<String, RoleImportSummary> roleSummary = new LinkedHashMap<>();
         List<BookingRosterService.BookingRosterRow> rosterRows = new ArrayList<>();
@@ -308,13 +303,6 @@ public class RosterImportService {
         int skippedRows = 0;
         int accompanyingSkippedRows = 0;
         RosterReImportMode mode = request.reImportMode();
-        RosterDuplicateDetector.ExistingRosterIndex existingRosterIndex = mode == RosterReImportMode.REPLACE
-                ? RosterDuplicateDetector.ExistingRosterIndex.empty()
-                : duplicateDetector.loadExistingActive(operationPlan.getId());
-        AccompanyingDuplicateDetector.ExistingAccompanyingIndex existingAccompanyingIndex =
-                mode == RosterReImportMode.REPLACE
-                        ? AccompanyingDuplicateDetector.ExistingAccompanyingIndex.empty()
-                        : accompanyingDuplicateDetector.loadExistingActive(operationPlan.getId());
         long existingIndexLoadedNanos = System.nanoTime();
 
         for (RosterRow row : rows) {
@@ -322,8 +310,6 @@ public class RosterImportService {
             String rosterIdentityHash = null;
             if (rowErrors.isEmpty()) {
                 rosterIdentityHash = identityService.rosterIdentityHash(operationPlan.getId(), schoolId, row);
-                duplicateDetector.duplicateInFile(rosterIdentityHash, row, seenStudentKeys)
-                        .ifPresent(rowErrors::add);
             }
             if (!rowErrors.isEmpty()) {
                 errors.addAll(rowErrors);
@@ -341,31 +327,12 @@ public class RosterImportService {
                     operationPlan, schoolId, batch, row, normalizedClassName, studentCodeHash, rosterIdentityHash,
                     parentPhoneHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
 
-            if (mode != RosterReImportMode.REPLACE) {
-                var existing = existingRosterIndex.find(rosterIdentityHash, studentCodeHash);
-                if (existing.isPresent() && mode == RosterReImportMode.SKIP_EXISTING) {
-                    skippedRows++;
-                    incrementClassSummary(classSummary, row, normalizedClassName);
-                    continue;
-                }
-                if (existing.isPresent() && mode == RosterReImportMode.UPDATE_EXISTING) {
-                    rosterUpdates.add(new BookingRosterService.BookingRosterUpdate(
-                            bookingRosterService.referenceById(existing.get()), rosterRow));
-                    incrementClassSummary(classSummary, row, normalizedClassName);
-                    continue;
-                }
-            }
-
             rosterRows.add(rosterRow);
             incrementClassSummary(classSummary, row, normalizedClassName);
         }
 
         for (AccompanyingRow row : accompanyingRows) {
             List<RosterRowError> rowErrors = new ArrayList<>(accompanyingRowValidator.validate(row));
-            if (rowErrors.isEmpty() && row.participantRole() != null) {
-                accompanyingDuplicateDetector.duplicateInFile(operationPlan.getId(), row, seenAccompanyingKeys)
-                        .ifPresent(rowErrors::add);
-            }
             if (!rowErrors.isEmpty()) {
                 errors.addAll(rowErrors);
                 failedAccompanyingRowNumbers.add(row.rowNumber());
@@ -378,21 +345,6 @@ public class RosterImportService {
             BookingRosterAccompanyingService.AccompanyingPersistRow persistRow =
                     new BookingRosterAccompanyingService.AccompanyingPersistRow(
                             operationPlan, schoolId, batch, row, phoneHash, accompanyingIdentityHash, retentionExpiresAt);
-
-            if (mode != RosterReImportMode.REPLACE) {
-                var existing = existingAccompanyingIndex.find(accompanyingIdentityHash);
-                if (existing.isPresent() && mode == RosterReImportMode.SKIP_EXISTING) {
-                    accompanyingSkippedRows++;
-                    incrementRoleSummary(roleSummary, row);
-                    continue;
-                }
-                if (existing.isPresent() && mode == RosterReImportMode.UPDATE_EXISTING) {
-                    accompanyingUpdates.add(new BookingRosterAccompanyingService.AccompanyingUpdate(
-                            accompanyingService.referenceById(existing.get()), persistRow));
-                    incrementRoleSummary(roleSummary, row);
-                    continue;
-                }
-            }
 
             accompanyingInserts.add(persistRow);
             incrementRoleSummary(roleSummary, row);
@@ -409,9 +361,13 @@ public class RosterImportService {
             boolean replaceAccompanying = !accompanyingInserts.isEmpty()
                     || (!accompanyingRows.isEmpty() && failedAccompanyingRowNumbers.size() < accompanyingRows.size());
             if (replaceStudents) {
+                // Student IDs are recreated below. Old active vehicle-roster rows must be closed first;
+                // otherwise they continue to count toward a vehicle after the source student is soft-deleted.
+                vehicleAssignmentService.clearActiveStudentAssignments(operationPlan.getId(), deletedAt);
                 bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
             }
             if (replaceAccompanying) {
+                // REPLACE PH/GVCN/GV từ file trường — không xoá TOUR_GUIDE đã gán xe (Ops).
                 accompanyingService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
             }
         }

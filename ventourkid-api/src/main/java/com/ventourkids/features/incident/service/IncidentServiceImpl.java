@@ -17,11 +17,15 @@ import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.entity.IncidentType;
 import com.ventourkids.features.incident.entity.ReporterRole;
 import com.ventourkids.features.incident.event.IncidentCreatedEvent;
+import com.ventourkids.features.incident.event.IncidentResolvedEvent;
 import com.ventourkids.features.incident.event.MissingStudentEscalatedEvent;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.roster.service.RosterStudentNameResolver;
+import com.ventourkids.features.tracking.entity.TrackerAssignment;
+import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,18 +34,22 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
  * Implementation of field-side incident operations (UC-INC-01, UC-INC-02, UC-EMG-01).
  *
- * <p>TODO (Phase 4): Wire in Tracker and Checkpoint cross-context lookups
- * for auto-attach on LOST_STUDENT incidents when those APIs are available.</p>
+ * <p>LOST_STUDENT reports auto-attach the latest tracker assignment snapshot
+ * when a student or vehicle tracker is available.</p>
  */
 @Service
 public class IncidentServiceImpl implements IncidentService {
@@ -52,25 +60,38 @@ public class IncidentServiceImpl implements IncidentService {
     private final IncidentTourContextResolver tourContextResolver;
     private final IncidentDisplayContextService displayContextService;
     private final MediaStorageService mediaStorageService;
+    private final TrackerAssignmentRepository trackerAssignmentRepository;
+    private final IncidentAccessPolicyService accessPolicy;
+    private final MissingStudentContextResolver missingStudentContextResolver;
+    private final RosterStudentNameResolver rosterStudentNameResolver;
 
     public IncidentServiceImpl(IncidentReportRepository incidentRepository,
             ApplicationEventPublisher eventPublisher,
             ObjectMapper objectMapper,
             IncidentTourContextResolver tourContextResolver,
             IncidentDisplayContextService displayContextService,
-            MediaStorageService mediaStorageService) {
+            MediaStorageService mediaStorageService,
+            TrackerAssignmentRepository trackerAssignmentRepository,
+            IncidentAccessPolicyService accessPolicy,
+            MissingStudentContextResolver missingStudentContextResolver,
+            RosterStudentNameResolver rosterStudentNameResolver) {
         this.incidentRepository = incidentRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
         this.tourContextResolver = tourContextResolver;
         this.displayContextService = displayContextService;
         this.mediaStorageService = mediaStorageService;
+        this.trackerAssignmentRepository = trackerAssignmentRepository;
+        this.accessPolicy = accessPolicy;
+        this.missingStudentContextResolver = missingStudentContextResolver;
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
     }
 
     @Override
     @Transactional
     public IncidentReportResponse createIncident(CreateIncidentRequest req, UUID actorId) {
         TourContext tour = tourContextResolver.resolve(req.getTourId(), req.getTourInstanceId());
+        accessPolicy.assertCanCreateReportOnTour(actorId, tour);
 
         IncidentReport report = new IncidentReport();
         report.setTourId(tour.bookingId());
@@ -111,6 +132,8 @@ public class IncidentServiceImpl implements IncidentService {
     @Transactional
     public IncidentEvidenceResponse attachEvidence(UUID incidentId, AttachEvidenceRequest req, UUID actorId) {
         IncidentReport report = getReportOrThrow(incidentId);
+        accessPolicy.assertCanReportOnTour(
+                actorId, new TourContext(report.getTourId(), report.getTourInstanceId(), false));
         if (report.getStatus() == IncidentStatus.CLOSED) {
             throw new AppException("INC_ALREADY_CLOSED",
                     "Cannot attach evidence to a closed incident", HttpStatus.CONFLICT);
@@ -140,6 +163,7 @@ public class IncidentServiceImpl implements IncidentService {
                     "Only image files are supported for incident evidence", HttpStatus.BAD_REQUEST);
         }
         TourContext tour = tourContextResolver.resolve(tourId, tourId);
+        accessPolicy.assertCanReportOnTour(actorId, tour);
         UUID storageTourId = tour.operationPlanId() != null ? tour.operationPlanId() : tour.bookingId();
         try {
             byte[] bytes = file.getBytes();
@@ -157,6 +181,7 @@ public class IncidentServiceImpl implements IncidentService {
     @Transactional
     public IncidentReportResponse handleMissingStudent(MissingStudentRequest req, UUID actorId) {
         TourContext tour = tourContextResolver.resolve(req.getTourId(), null);
+        accessPolicy.assertCanCreateReportOnTour(actorId, tour);
 
         // UC-EMG-01: Create a LOST_STUDENT / CRITICAL incident with auto-attached context.
         IncidentReport report = new IncidentReport();
@@ -173,13 +198,14 @@ public class IncidentServiceImpl implements IncidentService {
         report.setLatitude(req.getReporterLatitude());
         report.setLongitude(req.getReporterLongitude());
         report.setAffectedStudentIds(serializeIds(List.of(req.getMissingStudentId())));
-        report.setLastCheckpointId(req.getLastCheckpointId());
-        report.setLastTrackerSnapshot(buildMissingStudentTrackerSnapshot(req));
+        Map<String, Object> operationalContext = new LinkedHashMap<>(missingStudentContextResolver.resolve(
+                tour.operationPlanId(), req.getMissingStudentId()));
+        operationalContext.put("reporterLocation", reporterLocationSnapshot(req));
+        report.setOperationalContextSnapshot(operationalContext);
+        report.setLastCheckpointId(resolveSnapshotCheckpoint(operationalContext, req.getLastCheckpointId()));
+        report.setLastTrackerSnapshot(writeSnapshot(operationalContext.get("studentTrackerLocation")));
         report.setOfflineCreated(req.isOfflineCreated());
         report.setEvidences(IncidentEvidenceSupport.emptyList());
-
-        // TODO (Phase 4): replace the placeholder telemetry envelope with
-        // live Tracker/Checkpoint service lookups when those APIs are available.
 
         IncidentReport saved = incidentRepository.save(report);
 
@@ -188,23 +214,74 @@ public class IncidentServiceImpl implements IncidentService {
                 req.getMissingStudentId(), actorId,
                 saved.getLastCheckpointId(),
                 saved.getLastTrackerSnapshot(),
-                normalizeTrackerType(req.getTrackerType()),
-                req.getVehicleId(),
-                req.getStudentDeviceId(),
+                operationalContext.get("studentTrackerLocation") instanceof Map<?, ?> tracker
+                        && "FOUND".equals(tracker.get("status")) ? "STUDENT_GPS" : "NONE",
+                null,
+                null,
                 Instant.now()));
 
         return toDetailResponse(saved);
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> previewMissingStudentContext(UUID tourId, UUID rosterStudentId, UUID actorId) {
+        TourContext tour = tourContextResolver.resolve(tourId, null);
+        accessPolicy.assertCanCreateReportOnTour(actorId, tour);
+        return missingStudentContextResolver.resolve(tour.operationPlanId(), rosterStudentId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listMissingStudentCandidates(UUID tourId, UUID actorId) {
+        TourContext tour = tourContextResolver.resolve(tourId, null);
+        accessPolicy.assertCanCreateReportOnTour(actorId, tour);
+        return missingStudentContextResolver.listCandidates(tour.operationPlanId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getMissingStudentSnapshot(UUID incidentId, UUID actorId) {
+        IncidentReport report = getReportOrThrow(incidentId);
+        if (report.getIncidentType() != IncidentType.LOST_STUDENT) {
+            throw new AppException("INC_CONTEXT_NOT_AVAILABLE", "Operational context is only available for missing-student incidents", HttpStatus.NOT_FOUND);
+        }
+        accessPolicy.assertCanViewIncident(actorId, report);
+        accessPolicy.assertCanViewActiveMissingStudentContext(actorId, report);
+        Map<String, Object> snapshot = report.getOperationalContextSnapshot();
+        if (snapshot == null || snapshot.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> response = new LinkedHashMap<>(snapshot);
+        UUID rosterStudentId = response.get("rosterStudentId") instanceof UUID value ? value : null;
+        if (rosterStudentId != null) {
+            String displayName = rosterStudentNameResolver
+                    .resolveByRosterStudentIds(List.of(rosterStudentId))
+                    .get(rosterStudentId);
+            if (displayName != null && !displayName.isBlank()) {
+                response.put("studentDisplayName", displayName);
+            }
+        }
+        return response;
+    }
+
+    @Override
     public IncidentReportResponse getIncidentById(UUID incidentId, UUID actorId) {
         IncidentReport report = getReportOrThrow(incidentId);
+        accessPolicy.assertCanViewIncident(actorId, report);
+        if (report.getIncidentType() == IncidentType.LOST_STUDENT
+                && report.getOperationalContextSnapshot() != null
+                && !report.getOperationalContextSnapshot().isEmpty()) {
+            accessPolicy.assertCanViewActiveMissingStudentContext(actorId, report);
+        }
         return toDetailResponse(report);
     }
 
     @Override
-    public List<IncidentSummaryResponse> getIncidentsByTour(UUID tourId, IncidentStatus statusFilter) {
+    public List<IncidentSummaryResponse> getIncidentsByTour(
+            UUID tourId, IncidentStatus statusFilter, UUID actorId) {
         TourContext tour = tourContextResolver.resolve(tourId, null);
+        accessPolicy.assertCanViewTour(actorId, tour);
         List<IncidentReport> reports = tour.incomingWasOperationPlan() && tour.operationPlanId() != null
                 ? listByOperationPlan(tour.operationPlanId(), statusFilter)
                 : listByBooking(tour.bookingId(), statusFilter);
@@ -231,9 +308,60 @@ public class IncidentServiceImpl implements IncidentService {
 
     @Override
     public List<IncidentSummaryResponse> getIncidentsByStudent(UUID studentId, UUID requestingParentId) {
-        // TODO: validate that requestingParentId is actually linked to studentId (UC-PAR-09, BR-59).
+        accessPolicy.assertParentLinkedToStudent(requestingParentId, studentId, null);
         return incidentRepository.findByAffectedStudentId(studentId.toString())
                 .stream().map(this::toSummaryResponse).toList();
+    }
+
+    @Override
+    @Transactional
+    public IncidentReportResponse resolveFieldIncident(UUID incidentId, String resolutionNote, UUID actorId) {
+        String note = requireResolutionNote(resolutionNote);
+        IncidentReport report = getReportOrThrow(incidentId);
+        accessPolicy.assertCanFieldResolve(actorId, report);
+        if (report.getStatus() == IncidentStatus.CLOSED) {
+            throw new AppException("INC_ALREADY_CLOSED",
+                    "Cannot resolve a closed incident", HttpStatus.CONFLICT);
+        }
+        if (report.getStatus() == IncidentStatus.RESOLVED) {
+            throw new AppException("INC_ALREADY_RESOLVED",
+                    "Incident is already resolved", HttpStatus.CONFLICT);
+        }
+
+        report.setStatus(IncidentStatus.RESOLVED);
+        report.setResolvedBy(actorId);
+        report.setResolvedAt(Instant.now());
+        report.setResolutionNote(note);
+        IncidentReport saved = incidentRepository.save(report);
+
+        eventPublisher.publishEvent(new IncidentResolvedEvent(
+                saved.getId(), saved.getTourId(), actorId, note, Instant.now()));
+
+        return toDetailResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public void archiveIncidentsForCompletedPlan(UUID operationPlanId, UUID bookingId) {
+        Set<UUID> seen = new LinkedHashSet<>();
+        List<IncidentReport> reports = new ArrayList<>();
+        if (operationPlanId != null) {
+            reports.addAll(incidentRepository.findByTourInstanceIdOrderByCreatedAtDesc(operationPlanId));
+            reports.addAll(incidentRepository.findByTourIdOrderByCreatedAtDesc(operationPlanId));
+        }
+        if (bookingId != null) {
+            reports.addAll(incidentRepository.findByTourIdOrderByCreatedAtDesc(bookingId));
+        }
+        for (IncidentReport report : reports) {
+            if (report.getId() == null || !seen.add(report.getId())) {
+                continue;
+            }
+            if (report.getStatus() == IncidentStatus.CLOSED) {
+                continue;
+            }
+            report.setStatus(IncidentStatus.CLOSED);
+            incidentRepository.save(report);
+        }
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
@@ -241,6 +369,18 @@ public class IncidentServiceImpl implements IncidentService {
     private IncidentReport getReportOrThrow(UUID id) {
         return incidentRepository.findById(id)
                 .orElseThrow(() -> new AppException("INC_NOT_FOUND", "Incident not found", HttpStatus.NOT_FOUND));
+    }
+
+    private static String requireResolutionNote(String resolutionNote) {
+        if (resolutionNote == null || resolutionNote.isBlank()) {
+            throw new AppException("INC_NOTE_REQUIRED", "Resolution note is required", HttpStatus.BAD_REQUEST);
+        }
+        String note = resolutionNote.trim();
+        if (note.length() < 10 || note.length() > 3000) {
+            throw new AppException("INC_NOTE_REQUIRED",
+                    "Resolution note must be between 10 and 3000 characters", HttpStatus.BAD_REQUEST);
+        }
+        return note;
     }
 
     private String serializeIds(List<UUID> ids) {
@@ -264,16 +404,27 @@ public class IncidentServiceImpl implements IncidentService {
         snapshot.put("reporterLongitude", req.getReporterLongitude());
         snapshot.put("reportedAt", Instant.now().toString());
 
+        Optional<TrackerAssignment> assignment = Optional.empty();
         if ("STUDENT_GPS".equals(trackerType)) {
             snapshot.put("studentDeviceId", req.getStudentDeviceId());
-            snapshot.put("lookupStatus", req.getStudentDeviceId() == null
-                    ? "DEVICE_ID_NOT_PROVIDED"
-                    : "PENDING_TRACKER_MODULE");
+            assignment = trackerAssignmentRepository.findByRosterStudentIdAndActiveTrue(req.getMissingStudentId());
         } else if ("VEHICLE_GPS".equals(trackerType)) {
             snapshot.put("vehicleId", req.getVehicleId());
+            if (req.getVehicleId() != null) {
+                assignment = trackerAssignmentRepository.findByOperationVehicleIdAndActiveTrue(req.getVehicleId())
+                        .stream()
+                        .findFirst();
+            }
+        }
+
+        if (assignment.isPresent()) {
+            appendTrackerAssignmentSnapshot(snapshot, assignment.get());
+        } else if ("STUDENT_GPS".equals(trackerType)) {
+            snapshot.put("lookupStatus", "STUDENT_TRACKER_NOT_FOUND");
+        } else if ("VEHICLE_GPS".equals(trackerType)) {
             snapshot.put("lookupStatus", req.getVehicleId() == null
                     ? "VEHICLE_ID_NOT_PROVIDED"
-                    : "PENDING_TRACKER_MODULE");
+                    : "VEHICLE_TRACKER_NOT_FOUND");
         } else {
             snapshot.put("lookupStatus", "NO_TRACKER_AVAILABLE");
         }
@@ -305,6 +456,31 @@ public class IncidentServiceImpl implements IncidentService {
         };
     }
 
+    private void appendTrackerAssignmentSnapshot(Map<String, Object> snapshot, TrackerAssignment assignment) {
+        snapshot.put("lookupStatus", "FOUND");
+        snapshot.put("assignmentId", assignment.getId());
+        snapshot.put("deviceId", assignment.getDeviceId());
+        snapshot.put("operationPlanId", assignment.getOperationPlanId());
+        snapshot.put("operationVehicleId", assignment.getOperationVehicleId());
+        snapshot.put("rosterStudentId", assignment.getRosterStudentId());
+        snapshot.put("targetType", assignment.getTargetType());
+        snapshot.put("targetId", assignment.getTargetId());
+        snapshot.put("assignmentVersion", assignment.getVersion());
+        snapshot.put("assignmentUpdatedAt", assignment.getUpdatedAt());
+        snapshot.put("lastLocation", parseTrackerLastLocation(assignment.getLastLocation()));
+    }
+
+    private Object parseTrackerLastLocation(String lastLocationJson) {
+        if (lastLocationJson == null || lastLocationJson.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(lastLocationJson, Object.class);
+        } catch (Exception ignored) {
+            return Map.of("raw", lastLocationJson);
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private List<UUID> deserializeIds(String json) {
         if (json == null || json.isBlank()) return List.of();
@@ -318,6 +494,30 @@ public class IncidentServiceImpl implements IncidentService {
 
     private int countAffectedStudents(String json) {
         return deserializeIds(json).size();
+    }
+
+    private Map<String, Object> reporterLocationSnapshot(MissingStudentRequest req) {
+        if (req.getReporterLatitude() == null || req.getReporterLongitude() == null) {
+            return Map.of("status", "NOT_SHARED");
+        }
+        return Map.of("status", "SHARED", "latitude", req.getReporterLatitude(),
+                "longitude", req.getReporterLongitude(), "capturedAt", Instant.now().toString());
+    }
+
+    private UUID resolveSnapshotCheckpoint(Map<String, Object> context, UUID fallback) {
+        Object attendance = context.get("lastAttendance");
+        if (attendance instanceof Map<?, ?> map && map.get("checkpointId") instanceof UUID checkpointId) {
+            return checkpointId;
+        }
+        return fallback;
+    }
+
+    private String writeSnapshot(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value == null ? Map.of("status", "NOT_AVAILABLE") : value);
+        } catch (JsonProcessingException exception) {
+            return "{\"status\":\"SNAPSHOT_SERIALIZATION_FAILED\"}";
+        }
     }
 
     private IncidentReportResponse toDetailResponse(IncidentReport r) {
@@ -340,6 +540,7 @@ public class IncidentServiceImpl implements IncidentService {
                         r.getId(),
                         r.getEvidences(),
                         item -> IncidentEvidenceSupport.resolveFileUrl(item, mediaStorageService)),
+                r.getOperationalContextSnapshot(),
                 r.getCreatedAt(), r.getUpdatedAt());
     }
 

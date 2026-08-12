@@ -1,6 +1,10 @@
 package com.ventourkids.features.livestream.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.livestream.config.LiveKitConfig;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.repository.AccountRepository;
@@ -27,9 +31,13 @@ import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlanItem;
+import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -51,6 +59,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import javax.crypto.SecretKey;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,6 +67,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -94,7 +104,9 @@ import java.util.concurrent.CompletableFuture;
 public class LivestreamService {
 
     private static final Logger log = LoggerFactory.getLogger(LivestreamService.class);
-    private static final int EGRESS_POLL_ATTEMPTS = 12;
+    private static final ObjectMapper JSON = new ObjectMapper();
+    /** ~3 minutes — S3 upload after stop can exceed 60s on LiveKit Cloud. */
+    private static final int EGRESS_POLL_ATTEMPTS = 36;
     private static final long EGRESS_POLL_INTERVAL_MS = 5_000L;
 
     private final LivestreamSessionRepository sessionRepository;
@@ -103,12 +115,14 @@ public class LivestreamService {
     private final LiveKitAdminClient liveKitAdminClient;
     private final LivestreamAccessService accessService;
     private final OperationCheckpointRepository checkpointRepository;
+    private final OperationPlanItemRepository planItemRepository;
     private final OperationVehicleRepository vehicleRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final AccountRepository accountRepository;
     private final KafkaEventPublisher kafkaEventPublisher;
     private final NotificationService notificationService;
     private final JdbcTemplate jdbcTemplate;
+    private final CheckpointProgressService checkpointProgressService;
 
     @Value("${aws.access-key}")
     private String awsAccessKey;
@@ -121,6 +135,15 @@ public class LivestreamService {
 
     @Value("${aws.bucket-name}")
     private String awsBucketName;
+
+    @Value("${livestream.recording.retention-days:30}")
+    private int recordingRetentionDays;
+
+    @Value("${livestream.recording.retention-policy:DELETE_AFTER_RETENTION}")
+    private String recordingRetentionPolicy;
+
+    @Value("${livestream.recording.presigned-url-ttl-minutes:120}")
+    private long replayUrlTtlMinutes;
 
     /**
      * Constructor injection — tất cả dependency bắt buộc.
@@ -136,24 +159,28 @@ public class LivestreamService {
             LiveKitAdminClient liveKitAdminClient,
             LivestreamAccessService accessService,
             OperationCheckpointRepository checkpointRepository,
+            OperationPlanItemRepository planItemRepository,
             OperationVehicleRepository vehicleRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             AccountRepository accountRepository,
             KafkaEventPublisher kafkaEventPublisher,
             NotificationService notificationService,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            CheckpointProgressService checkpointProgressService) {
         this.sessionRepository = sessionRepository;
         this.audienceRepository = audienceRepository;
         this.liveKitConfig = liveKitConfig;
         this.liveKitAdminClient = liveKitAdminClient;
         this.accessService = accessService;
         this.checkpointRepository = checkpointRepository;
+        this.planItemRepository = planItemRepository;
         this.vehicleRepository = vehicleRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.accountRepository = accountRepository;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.notificationService = notificationService;
         this.jdbcTemplate = jdbcTemplate;
+        this.checkpointProgressService = checkpointProgressService;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -169,7 +196,8 @@ public class LivestreamService {
      *   <li>Gọi LiveKit API tạo phòng (Twirp: {@code /twirp/livekit.RoomService/CreateRoom}).</li>
      *   <li>Khởi động Egress ghi hình ra S3 ({@code /twirp/livekit.Egress/StartRoomCompositeEgress}).</li>
      *   <li>Lưu {@link LivestreamSession} vào DB với status {@link LivestreamStatus#LIVE}.</li>
-     *   <li>Sinh Access Token JWT với quyền {@code canPublish=true, canSubscribe=false}.</li>
+     *   <li>Sinh Access Token JWT với quyền {@code canPublish=true, canSubscribe=true}
+     *       (subscribe cần để Guide nhận chat/reaction data từ phụ huynh).</li>
      * </ol>
      *
      * @param tourId  UUID của tour cần phát sóng.
@@ -179,14 +207,25 @@ public class LivestreamService {
      * @throws AppException {@code LIV-005 500} nếu LiveKit Server không phản hồi.
      */
     public LivestreamTokenResponse startLivestream(StartLivestreamRequest request, UUID guideId) {
-        UUID tourId = request.tourId();
-        UUID operationVehicleId = request.operationVehicleId();
-        UUID checkpointId = request.checkpointId();
-        LivestreamAudienceScope audienceScope = request.resolvedAudienceScope();
+        PlannedLivestreamItem item = loadPlannedLivestreamItem(request.planItemId());
+        UUID tourId = item.operationPlanId();
+        UUID operationVehicleId = item.operationVehicleId();
+        UUID checkpointId = item.checkpointId();
+        // Guide mobile chọn audience lúc start — ưu tiên request; thiếu thì lấy từ plan item.
+        LivestreamAudienceScope audienceScope = request.audienceScope() != null
+                ? request.audienceScope()
+                : item.audienceScope();
+        List<UUID> audienceVehicleIds = request.audienceVehicleIds() != null
+                && !request.audienceVehicleIds().isEmpty()
+                ? List.copyOf(request.audienceVehicleIds())
+                : item.audienceVehicleIds();
+        validateLegacyLivestreamFields(request, item);
+        ensurePlanExecutable(tourId);
 
         accessService.assertCanStartGuide(guideId, tourId, operationVehicleId);
         accessService.validateCheckpointOnTour(tourId, checkpointId);
-        accessService.validateAudienceVehicles(tourId, operationVehicleId, audienceScope, request.audienceVehicleIds());
+        accessService.validateAudienceVehicles(tourId, operationVehicleId, audienceScope, audienceVehicleIds);
+        checkpointProgressService.assertCheckpointActionsOpen(tourId, operationVehicleId, checkpointId);
 
         Optional<LivestreamSession> existing = sessionRepository
                 .findFirstByTourIdAndOperationVehicleIdAndStatusOrderByStartedAtDesc(
@@ -194,14 +233,28 @@ public class LivestreamService {
 
         if (existing.isPresent()) {
             LivestreamSession liveSession = existing.get();
-            if (liveSession.getGuideId().equals(guideId) && isLiveKitRoomActive(liveSession.getLivekitRoomId())) {
-                String resumeToken = buildToken(guideId.toString(), liveSession.getLivekitRoomId(), true, false);
-                return new LivestreamTokenResponse(liveSession.getId(), resumeToken, liveKitAdminClient.getServerUrl());
+            if (liveSession.getGuideId().equals(guideId)
+                    && request.planItemId().equals(liveSession.getOperationPlanItemId())
+                    && isLiveKitRoomActive(liveSession.getLivekitRoomId())) {
+                String resumeToken = buildToken(guideId.toString(), liveSession.getLivekitRoomId(), true, true);
+                return new LivestreamTokenResponse(
+                        liveSession.getId(), resumeToken, liveKitAdminClient.getServerUrl(),
+                        OperationPlanExecutionService.scheduleWarning(
+                                item.plannedStart(), item.plannedEnd(), liveSession.getStartedAt()));
             }
             if (liveSession.getGuideId().equals(guideId)) {
+                String previousEgressId = liveSession.getEgressId();
+                try {
+                    liveKitAdminClient.stopEgress(previousEgressId);
+                    liveKitAdminClient.deleteRoom(liveSession.getLivekitRoomId());
+                } catch (Exception e) {
+                    log.warn("[LivestreamService] Failed to stop previous LiveKit room '{}': {}",
+                            liveSession.getLivekitRoomId(), e.getMessage());
+                }
                 liveSession.setStatus(LivestreamStatus.ENDED);
                 liveSession.setEndedAt(Instant.now());
                 sessionRepository.save(liveSession);
+                scheduleEgressFinalization(previousEgressId);
             } else {
                 throw new AppException(
                         "LIV_ALREADY_LIVE_ON_VEHICLE",
@@ -231,26 +284,31 @@ public class LivestreamService {
         session.setTourId(tourId);
         session.setOperationVehicleId(operationVehicleId);
         session.setCheckpointId(checkpointId);
+        session.setOperationPlanItemId(request.planItemId());
         session.setAudienceScope(audienceScope);
         session.setGuideId(guideId);
         session.setLivekitRoomId(roomName);
         session.setEgressId(egressId);
-        if (!LiveKitAdminClient.isPlaceholderEgressId(egressId)) {
-            session.setS3Url(s3Key);
-        }
         session.setStatus(LivestreamStatus.LIVE);
         session.setStartedAt(Instant.now());
         session.setViewerCount(0);
-        session.setTitle(request.title());
+        session.setTitle(item.title());
         session.setDescription(request.description());
         session.setThumbnailUrl(request.thumbnailUrl());
         session = sessionRepository.save(session);
 
-        saveAudienceVehicles(session.getId(), audienceScope, operationVehicleId, request.audienceVehicleIds());
-        publishLivestreamStartedEvent(session, request.audienceVehicleIds());
+        saveAudienceVehicles(session.getId(), audienceScope, operationVehicleId, audienceVehicleIds);
+        publishLivestreamStartedEvent(session, audienceVehicleIds);
+        String scheduleWarning = OperationPlanExecutionService.scheduleWarning(
+                item.plannedStart(), item.plannedEnd(), session.getStartedAt());
+        if (scheduleWarning != null) {
+            writeScheduleAudit(session, request.planItemId(), scheduleWarning);
+        }
 
-        String token = buildToken(guideId.toString(), roomName, true, false);
-        return new LivestreamTokenResponse(session.getId(), token, liveKitAdminClient.getServerUrl());
+        String token = buildToken(guideId.toString(), roomName, true, true);
+        return new LivestreamTokenResponse(
+                session.getId(), token, liveKitAdminClient.getServerUrl(),
+                scheduleWarning);
     }
 
     /**
@@ -264,11 +322,11 @@ public class LivestreamService {
      * @return {@link LivestreamTokenResponse} chứa subscribe token.
      * @throws AppException {@code LIV-004 404} nếu không tìm thấy stream đang phát.
      */
-    @Transactional(readOnly = true)
     public LivestreamTokenResponse getViewerToken(UUID tourId, UUID userId, UUID sessionId) {
         LivestreamSession session = resolveWatchableSession(tourId, userId, sessionId);
         String token = buildToken(userId.toString(), session.getLivekitRoomId(), false, true);
-        return new LivestreamTokenResponse(session.getId(), token, liveKitAdminClient.getServerUrl());
+        recordLivestreamAudit(session, userId, "VIEWER_TOKEN_ISSUED", liveViewerAuditPayload(session));
+        return new LivestreamTokenResponse(session.getId(), token, liveKitAdminClient.getServerUrl(), null);
     }
 
     /**
@@ -293,32 +351,38 @@ public class LivestreamService {
 
         // Đóng phòng trên LiveKit — trigger Egress finalization
         String egressId = session.getEgressId();
+        String roomName = session.getLivekitRoomId();
         try {
             liveKitAdminClient.stopEgress(egressId);
-            liveKitAdminClient.deleteRoom(session.getLivekitRoomId());
+            liveKitAdminClient.deleteRoom(roomName);
         } catch (Exception e) {
             log.warn("[LivestreamService] Failed to stop LiveKit room '{}': {}",
-                    session.getLivekitRoomId(), e.getMessage());
+                    roomName, e.getMessage());
         }
 
         session.setStatus(LivestreamStatus.ENDED);
         session.setEndedAt(Instant.now());
         sessionRepository.save(session);
 
-        scheduleEgressFinalization(egressId);
+        scheduleEgressFinalization(egressId, roomName);
     }
 
     private void scheduleEgressFinalization(String egressId) {
+        scheduleEgressFinalization(egressId, null);
+    }
+
+    private void scheduleEgressFinalization(String egressId, String roomName) {
         if (LiveKitAdminClient.isPlaceholderEgressId(egressId)) {
             return;
         }
         CompletableFuture.runAsync(() -> {
             for (int attempt = 1; attempt <= EGRESS_POLL_ATTEMPTS; attempt++) {
                 try {
-                    Optional<String> s3Key = liveKitAdminClient.fetchCompletedEgressS3Key(egressId);
+                    Optional<String> s3Key = liveKitAdminClient.fetchCompletedEgressS3Key(egressId, roomName);
                     if (s3Key.isPresent()) {
                         handleEgressEndedWebhook(egressId, s3Key.get());
-                        log.info("[LivestreamService] Egress {} finalized via polling", egressId);
+                        log.info("[LivestreamService] Egress {} finalized via polling (attempt {})",
+                                egressId, attempt);
                         return;
                     }
                     Thread.sleep(EGRESS_POLL_INTERVAL_MS);
@@ -330,7 +394,17 @@ public class LivestreamService {
                             attempt, EGRESS_POLL_ATTEMPTS, egressId, e.getMessage());
                 }
             }
-            log.warn("[LivestreamService] Timed out waiting for egress {} to upload recording to S3", egressId);
+            log.warn("[LivestreamService] Timed out waiting for egress {} to upload recording to S3 "
+                            + "(~{}s). Opening VOD later will retry LiveKit lookup. Check LiveKit Cloud egress "
+                            + "status and AWS IAM PutObject on bucket '{}'.",
+                    egressId,
+                    (EGRESS_POLL_ATTEMPTS * EGRESS_POLL_INTERVAL_MS) / 1000,
+                    System.getenv().getOrDefault("AWS_BUCKET_NAME", "AWS_BUCKET_NAME"));
+            try {
+                liveKitAdminClient.fetchCompletedEgressS3Key(egressId, roomName);
+            } catch (Exception ignored) {
+                // already logged inside client
+            }
         });
     }
 
@@ -345,12 +419,9 @@ public class LivestreamService {
      */
     public void handleEgressEndedWebhook(String egressId, String s3Url) {
         sessionRepository.findByEgressId(egressId).ifPresent(session -> {
-            session.setS3Url(s3Url);
-            if (session.getStatus() != LivestreamStatus.ENDED) {
-                session.setStatus(LivestreamStatus.ENDED);
-                session.setEndedAt(Instant.now());
-            }
-            sessionRepository.save(session);
+            applyRecordingReady(session, s3Url);
+            recordLivestreamAudit(session, session.getGuideId(), "RECORDING_READY",
+                    recordingReadyAuditPayload(session, session.getS3Url()));
         });
     }
 
@@ -396,14 +467,146 @@ public class LivestreamService {
                                 v.getId(), formatVehicleLabel(v)))
                         .toList();
 
-        List<UUID> myVehicleIds = tourGuideProfileRepository.findByAccount_Id(guideAccountId)
-                .map(profile -> vehicleEntities.stream()
-                        .filter(v -> profile.getId().equals(v.getTourGuideProfileId()))
-                        .map(OperationVehicle::getId)
-                        .toList())
-                .orElse(List.of());
+        List<UUID> myVehicleIds = accessService.findGuideVehicleIds(guideAccountId, tourId);
 
-        return new GuideLivestreamSetupOptionsResponse(tourId, checkpoints, vehicles, myVehicleIds);
+        List<GuideLivestreamSetupOptionsResponse.LivestreamSetupPlanItemOption> planItems =
+                loadGuideLivestreamItems(tourId, myVehicleIds);
+        return new GuideLivestreamSetupOptionsResponse(
+                tourId, checkpoints, vehicles, myVehicleIds, planItems);
+    }
+
+    private PlannedLivestreamItem loadPlannedLivestreamItem(UUID planItemId) {
+        OperationPlanItem entity = planItemRepository.findById(planItemId)
+                .filter(value -> "LIVESTREAM".equals(value.getItemKind()))
+                .orElseThrow(() -> new AppException(
+                        "LIV_PLAN_ITEM_INVALID",
+                        "Livestream plan item not found",
+                        HttpStatus.NOT_FOUND));
+        Map<String, Object> config = readPlanItemConfig(entity.getLivestreamConfig());
+        LivestreamAudienceScope scope;
+        try {
+            scope = parseAudienceScope(String.valueOf(config.getOrDefault("audienceScope", "VEHICLE")));
+        } catch (IllegalArgumentException exception) {
+            throw new AppException(
+                    "LIV_PLAN_ITEM_INCOMPLETE",
+                    "Livestream audienceScope is invalid",
+                    HttpStatus.CONFLICT);
+        }
+        List<UUID> audienceVehicleIds = parseAudienceVehicleIds(config);
+        PlannedLivestreamItem item = new PlannedLivestreamItem(
+                entity.getId(), entity.getOperationPlanId(), entity.getAnchorCheckpointId(),
+                entity.getOperationVehicleId(), entity.getTitle(), entity.getPlannedStart(),
+                entity.getPlannedEnd(), scope, audienceVehicleIds);
+        if (item.checkpointId() == null || item.operationVehicleId() == null) {
+            throw new AppException(
+                    "LIV_PLAN_ITEM_INCOMPLETE",
+                    "Livestream plan item is missing checkpoint or vehicle",
+                    HttpStatus.CONFLICT);
+        }
+        return item;
+    }
+
+    private List<GuideLivestreamSetupOptionsResponse.LivestreamSetupPlanItemOption>
+            loadGuideLivestreamItems(UUID tourId, List<UUID> myVehicleIds) {
+        return planItemRepository.findByOperationPlanIdAndItemKindOrderBySortOrderAsc(
+                        tourId, "LIVESTREAM").stream()
+                .filter(item -> myVehicleIds.contains(item.getOperationVehicleId()))
+                .map(item -> {
+                    Map<String, Object> config = readPlanItemConfig(item.getLivestreamConfig());
+                    List<UUID> audiences = parseAudienceVehicleIds(config);
+                    return new GuideLivestreamSetupOptionsResponse.LivestreamSetupPlanItemOption(
+                            item.getId(), item.getAnchorCheckpointId(), item.getOperationVehicleId(),
+                            item.getTitle(), item.getPlannedStart(), item.getPlannedEnd(),
+                            String.valueOf(config.getOrDefault("audienceScope", "VEHICLE")),
+                            audiences);
+                })
+                .toList();
+    }
+
+    private static LivestreamAudienceScope parseAudienceScope(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return LivestreamAudienceScope.VEHICLE;
+        }
+        String normalized = raw.trim();
+        // Legacy alias từ ready-gate cũ.
+        if ("ALL_TOUR".equalsIgnoreCase(normalized)) {
+            return LivestreamAudienceScope.TOUR;
+        }
+        return LivestreamAudienceScope.valueOf(normalized);
+    }
+
+    private Map<String, Object> readPlanItemConfig(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return Map.of();
+        }
+        try {
+            return JSON.readValue(raw, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception exception) {
+            throw new AppException(
+                    "LIV_PLAN_ITEM_INCOMPLETE",
+                    "Livestream config is invalid",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private List<UUID> parseAudienceVehicleIds(Map<String, Object> config) {
+        if (!(config.get("audienceVehicleIds") instanceof List<?> values)) {
+            return List.of();
+        }
+        try {
+            return values.stream().map(String::valueOf).map(UUID::fromString).toList();
+        } catch (IllegalArgumentException exception) {
+            throw new AppException(
+                    "LIV_PLAN_ITEM_INCOMPLETE",
+                    "Livestream audienceVehicleIds contains an invalid vehicle id",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private void writeScheduleAudit(
+            LivestreamSession session, UUID planItemId, String scheduleWarning) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("planItemId", planItemId);
+        payload.put("operationPlanId", session.getTourId());
+        payload.put("checkpointId", session.getCheckpointId());
+        payload.put("operationVehicleId", session.getOperationVehicleId());
+        payload.put("scheduleWarning", scheduleWarning);
+        jdbcTemplate.update("""
+                INSERT INTO audit_logs
+                    (id, domain, action, actor_account_id, target_id, target_type, payload, created_at)
+                VALUES (?, 'LIVESTREAM', 'SESSION_STARTED_OUTSIDE_SCHEDULE', ?, ?, 'LIVESTREAM_SESSION', ?::jsonb, now())
+                """,
+                UUID.randomUUID(),
+                session.getGuideId(),
+                session.getId(),
+                toJson(payload));
+    }
+
+    private void validateLegacyLivestreamFields(
+            StartLivestreamRequest request, PlannedLivestreamItem item) {
+        if (request.tourId() != null && !request.tourId().equals(item.operationPlanId())
+                || request.operationVehicleId() != null
+                        && !request.operationVehicleId().equals(item.operationVehicleId())
+                || request.checkpointId() != null
+                        && !request.checkpointId().equals(item.checkpointId())) {
+            throw new AppException(
+                    "LIV_PLAN_ITEM_MISMATCH",
+                    "Legacy tour/checkpoint/vehicle fields do not match planItemId",
+                    HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private void ensurePlanExecutable(UUID operationPlanId) {
+        String status = jdbcTemplate.queryForObject(
+                "SELECT status FROM operation_plans WHERE id = ?",
+                String.class,
+                operationPlanId);
+        if (!List.of("READY", "IN_PROGRESS").contains(status)) {
+            throw new AppException(
+                    "LIV_PLAN_NOT_EXECUTABLE",
+                    "Operation plan must be READY or IN_PROGRESS",
+                    HttpStatus.CONFLICT);
+        }
     }
 
     /**
@@ -434,7 +637,11 @@ public class LivestreamService {
         interactionMap.put("type", request.type().name());
         interactionMap.put("payload", request.payload());
         interactionMap.put("createdAt", now.toString());
-        session.getInteractions().add(interactionMap);
+        // Copy the JSONB list so Hibernate dirty-checks and persists the new interaction.
+        java.util.List<java.util.Map<String, Object>> next =
+                new java.util.ArrayList<>(session.getInteractions());
+        next.add(interactionMap);
+        session.setInteractions(next);
         sessionRepository.save(session);
 
         return new LivestreamInteractionResponse(
@@ -479,7 +686,7 @@ public class LivestreamService {
      * @throws AppException {@code LIV-004 404} nếu không tìm thấy.
      */
     @Transactional(readOnly = true)
-    public LivestreamSessionResponse getSessionInfo(UUID tourId, UUID sessionId) {
+    public LivestreamSessionResponse getSessionInfo(UUID tourId, UUID sessionId, UUID accountId) {
         LivestreamSession session;
         if (sessionId != null) {
             session = sessionRepository.findById(sessionId)
@@ -488,11 +695,18 @@ public class LivestreamService {
                     .orElseThrow(() -> new AppException(
                             "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND));
         } else {
-            session = sessionRepository
-                    .findFirstByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
-                    .orElseThrow(() -> new AppException(
-                            "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND));
+            List<LivestreamSession> watchable = sessionRepository
+                    .findAllByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
+                    .stream()
+                    .filter(s -> accessService.canWatchSession(accountId, s))
+                    .toList();
+            if (watchable.isEmpty()) {
+                throw new AppException(
+                        "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND);
+            }
+            session = watchable.get(0);
         }
+        accessService.assertCanWatch(accountId, session);
         return mapSession(session);
     }
 
@@ -509,13 +723,13 @@ public class LivestreamService {
      * @param tourId UUID của tour cần tra cứu.
      * @return Danh sách {@link ReplaySessionResponse} sắp xếp mới nhất trước.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<ReplaySessionResponse> getReplaySessions(UUID tourId, UUID accountId) {
         return sessionRepository
                 .findAllByTourIdAndStatusOrderByEndedAtDesc(tourId, LivestreamStatus.ENDED)
                 .stream()
-                .filter(session -> accessService.canWatchSession(accountId, session))
-                .map(this::mapReplaySession)
+                .filter(session -> accessService.canWatchReplay(accountId, session))
+                .map(this::reconcileAndMapReplaySession)
                 .toList();
     }
 
@@ -529,21 +743,25 @@ public class LivestreamService {
      * @throws AppException {@code LIV-007 404} nếu session không tồn tại.
      * @throws AppException {@code LIV-008 404} nếu recording chưa sẵn sàng (s3Url chưa có).
      */
-    @Transactional(readOnly = true)
     public ReplayUrlResponse getReplayPresignedUrl(UUID sessionId, UUID accountId) {
         LivestreamSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new AppException(
                         "LIV-007", "Replay session not found", HttpStatus.NOT_FOUND));
-        accessService.assertCanWatch(accountId, session);
+        accessService.assertCanWatchReplay(accountId, session);
+
+        // If stop-time polling / webhook missed the upload, recover from LiveKit now.
+        session = tryFinalizeRecording(session, true);
 
         String s3Key = session.getS3Url();
         if (s3Key == null || s3Key.isBlank()) {
             throw new AppException(
                     "LIV-008", "Recording is not ready yet. Please try again later.", HttpStatus.NOT_FOUND);
         }
+        s3Key = normalizeRecordingKey(s3Key);
+        ensureRecordingNotExpired(session);
 
         // Sinh presigned URL qua AWS SDK v2 S3Presigner
-        Duration expiry = Duration.ofHours(2);
+        Duration expiry = Duration.ofMinutes(normalizedReplayUrlTtlMinutes());
         Instant expiresAt = Instant.now().plus(expiry);
 
         AwsBasicCredentials credentials = AwsBasicCredentials.create(awsAccessKey, awsSecretKey);
@@ -570,6 +788,9 @@ public class LivestreamService {
 
             log.info("[LivestreamService] Generated presigned URL for session {}, expires at {}", sessionId, expiresAt);
 
+            recordLivestreamAudit(session, accountId, "REPLAY_URL_ISSUED",
+                    replayUrlAuditPayload(session, s3Key, expiresAt, expiry));
+
             return new ReplayUrlResponse(
                     session.getId(),
                     presignedUrl,
@@ -577,7 +798,11 @@ public class LivestreamService {
                     session.getTitle(),
                     session.getStartedAt(),
                     session.getEndedAt(),
-                    durationSec
+                    durationSec,
+                    session.getRecordingReadyAt(),
+                    session.getRecordingRetentionExpiresAt(),
+                    session.getRecordingRetentionDays(),
+                    session.getRecordingRetentionPolicy()
             );
         }
     }
@@ -585,13 +810,82 @@ public class LivestreamService {
     /**
      * Map {@link LivestreamSession} sang {@link ReplaySessionResponse} cho tính năng VOD.
      */
+    private ReplaySessionResponse reconcileAndMapReplaySession(LivestreamSession session) {
+        LivestreamSession current = tryFinalizeRecording(session, false);
+        return mapReplaySession(current);
+    }
+
+    /**
+     * If LiveKit already finished uploading but webhook/poll missed it, attach s3 key now.
+     *
+     * @param waitForCompletion when true (opening a VOD player), retry briefly while egress is still pending
+     */
+    private LivestreamSession tryFinalizeRecording(LivestreamSession session, boolean waitForCompletion) {
+        if (session == null) {
+            return session;
+        }
+        if (session.getS3Url() != null && !session.getS3Url().isBlank()) {
+            return session;
+        }
+        String egressId = session.getEgressId();
+        if (LiveKitAdminClient.isPlaceholderEgressId(egressId)) {
+            return session;
+        }
+
+        int attempts = waitForCompletion ? 8 : 1;
+        long delayMs = waitForCompletion ? 2_500L : 0L;
+        for (int attempt = 1; attempt <= attempts; attempt++) {
+            LiveKitAdminClient.EgressRecordingLookup lookup =
+                    liveKitAdminClient.lookupEgressRecording(egressId, session.getLivekitRoomId());
+            if (lookup.state() == LiveKitAdminClient.EgressRecordingState.READY && lookup.s3Key() != null) {
+                applyRecordingReady(session, lookup.s3Key());
+                if (lookup.egressId() != null && !lookup.egressId().equals(egressId)) {
+                    session.setEgressId(lookup.egressId());
+                    sessionRepository.save(session);
+                }
+                recordLivestreamAudit(session, session.getGuideId(), "RECORDING_READY",
+                        recordingReadyAuditPayload(session, session.getS3Url()));
+                return sessionRepository.findById(session.getId()).orElse(session);
+            }
+            if (lookup.state() != LiveKitAdminClient.EgressRecordingState.PENDING || attempt == attempts) {
+                return session;
+            }
+            try {
+                Thread.sleep(delayMs);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return session;
+            }
+        }
+        return session;
+    }
+
+    private void applyRecordingReady(LivestreamSession session, String s3Url) {
+        String s3Key = normalizeRecordingKey(s3Url);
+        Instant now = Instant.now();
+        int retentionDays = normalizedRetentionDays();
+        session.setS3Url(s3Key);
+        session.setRecordingReadyAt(now);
+        session.setRecordingRetentionDays(retentionDays);
+        session.setRecordingRetentionPolicy(normalizedRetentionPolicy());
+        session.setRecordingRetentionExpiresAt(now.plus(Duration.ofDays(retentionDays)));
+        if (session.getStatus() != LivestreamStatus.ENDED) {
+            session.setStatus(LivestreamStatus.ENDED);
+            session.setEndedAt(now);
+        }
+        sessionRepository.save(session);
+    }
+
     private ReplaySessionResponse mapReplaySession(LivestreamSession session) {
         long durationSec = (session.getStartedAt() != null && session.getEndedAt() != null)
                 ? Duration.between(session.getStartedAt(), session.getEndedAt()).getSeconds()
                 : -1L;
+        boolean hasRecording = session.getS3Url() != null && !session.getS3Url().isBlank();
+        String recordingStatus = resolveRecordingStatus(session, hasRecording);
         return new ReplaySessionResponse(
                 session.getId(),
                 session.getTourId(),
+                session.getOperationPlanItemId(),
                 session.getGuideId(),
                 session.getOperationVehicleId(),
                 session.getCheckpointId(),
@@ -602,8 +896,175 @@ public class LivestreamService {
                 session.getStartedAt(),
                 session.getEndedAt(),
                 durationSec,
-                session.getS3Url() != null && !session.getS3Url().isBlank()
+                hasRecording,
+                recordingStatus,
+                session.getRecordingReadyAt(),
+                session.getRecordingRetentionExpiresAt(),
+                session.getRecordingRetentionDays(),
+                session.getRecordingRetentionPolicy()
         );
+    }
+
+    private String resolveRecordingStatus(LivestreamSession session, boolean hasRecording) {
+        if (hasRecording) {
+            return "READY";
+        }
+        if (LiveKitAdminClient.isPlaceholderEgressId(session.getEgressId())) {
+            // AWS/LiveKit egress never started — will never become playable.
+            return "UNAVAILABLE";
+        }
+        Instant endedAt = session.getEndedAt();
+        if (endedAt != null && endedAt.isBefore(Instant.now().minus(Duration.ofMinutes(30)))) {
+            // Poll/webhook already had time; treat as permanently missing for parents.
+            return "UNAVAILABLE";
+        }
+        return "PROCESSING";
+    }
+
+    private String normalizeRecordingKey(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            throw new AppException(
+                    "LIV_RECORDING_KEY_INVALID",
+                    "Recording object key is missing",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        String key = raw.trim().replace('\\', '/');
+        if (key.startsWith("s3://")) {
+            URI uri = URI.create(key);
+            if (StringUtils.hasText(uri.getHost())
+                    && StringUtils.hasText(awsBucketName)
+                    && !awsBucketName.equals(uri.getHost())) {
+                throw new AppException(
+                        "LIV_RECORDING_BUCKET_MISMATCH",
+                        "Recording object belongs to a different S3 bucket",
+                        HttpStatus.BAD_REQUEST);
+            }
+            key = trimLeadingSlash(uri.getPath());
+        } else if (key.startsWith("http://") || key.startsWith("https://")) {
+            URI uri = URI.create(key);
+            key = trimLeadingSlash(uri.getPath());
+            if (StringUtils.hasText(awsBucketName) && key.startsWith(awsBucketName + "/")) {
+                key = key.substring(awsBucketName.length() + 1);
+            }
+        } else {
+            key = trimLeadingSlash(key);
+        }
+
+        if (!key.startsWith("recordings/")
+                || key.contains("..")
+                || !key.toLowerCase().endsWith(".mp4")) {
+            throw new AppException(
+                    "LIV_RECORDING_KEY_INVALID",
+                    "Recording object key is outside the livestream recording namespace",
+                    HttpStatus.BAD_REQUEST);
+        }
+        return key;
+    }
+
+    private String trimLeadingSlash(String value) {
+        String out = value == null ? "" : value.trim();
+        while (out.startsWith("/")) {
+            out = out.substring(1);
+        }
+        return out;
+    }
+
+    private void ensureRecordingNotExpired(LivestreamSession session) {
+        Instant expiresAt = session.getRecordingRetentionExpiresAt();
+        if (expiresAt != null && Instant.now().isAfter(expiresAt)) {
+            throw new AppException(
+                    "LIV_RECORDING_EXPIRED",
+                    "Recording retention window has expired",
+                    HttpStatus.GONE);
+        }
+    }
+
+    private int normalizedRetentionDays() {
+        return recordingRetentionDays > 0 ? recordingRetentionDays : 30;
+    }
+
+    private long normalizedReplayUrlTtlMinutes() {
+        return replayUrlTtlMinutes > 0 ? replayUrlTtlMinutes : 120L;
+    }
+
+    private String normalizedRetentionPolicy() {
+        return StringUtils.hasText(recordingRetentionPolicy)
+                ? recordingRetentionPolicy.trim()
+                : "DELETE_AFTER_RETENTION";
+    }
+
+    private Map<String, Object> liveViewerAuditPayload(LivestreamSession session) {
+        Map<String, Object> payload = baseSessionAuditPayload(session);
+        payload.put("viewerMode", "LIVE");
+        payload.put("livekitRoomId", session.getLivekitRoomId());
+        return payload;
+    }
+
+    private Map<String, Object> recordingReadyAuditPayload(LivestreamSession session, String s3Key) {
+        Map<String, Object> payload = baseSessionAuditPayload(session);
+        payload.put("recordingKeySha256", HashUtils.sha256(s3Key));
+        payload.put("retentionProof", true);
+        return payload;
+    }
+
+    private Map<String, Object> replayUrlAuditPayload(
+            LivestreamSession session, String s3Key, Instant urlExpiresAt, Duration ttl) {
+        Map<String, Object> payload = baseSessionAuditPayload(session);
+        payload.put("viewerMode", "REPLAY");
+        payload.put("urlExpiresAt", urlExpiresAt.toString());
+        payload.put("urlTtlSeconds", ttl.toSeconds());
+        payload.put("recordingKeySha256", HashUtils.sha256(s3Key));
+        return payload;
+    }
+
+    private Map<String, Object> baseSessionAuditPayload(LivestreamSession session) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("sessionId", session.getId());
+        payload.put("tourId", session.getTourId());
+        payload.put("operationPlanItemId", session.getOperationPlanItemId());
+        payload.put("operationVehicleId", session.getOperationVehicleId());
+        payload.put("checkpointId", session.getCheckpointId());
+        payload.put("audienceScope", session.getAudienceScope() == null ? null : session.getAudienceScope().name());
+        payload.put("status", session.getStatus() == null ? null : session.getStatus().name());
+        putInstant(payload, "startedAt", session.getStartedAt());
+        putInstant(payload, "endedAt", session.getEndedAt());
+        putInstant(payload, "recordingReadyAt", session.getRecordingReadyAt());
+        putInstant(payload, "recordingRetentionExpiresAt", session.getRecordingRetentionExpiresAt());
+        payload.put("recordingRetentionDays", session.getRecordingRetentionDays());
+        payload.put("recordingRetentionPolicy", session.getRecordingRetentionPolicy());
+        return payload;
+    }
+
+    private void putInstant(Map<String, Object> payload, String key, Instant value) {
+        if (value != null) {
+            payload.put(key, value.toString());
+        }
+    }
+
+    private void recordLivestreamAudit(
+            LivestreamSession session, UUID actorAccountId, String action, Map<String, Object> payload) {
+        jdbcTemplate.update("""
+                INSERT INTO audit_logs
+                    (id, domain, action, actor_account_id, target_id, target_type, payload, created_at)
+                VALUES (?, 'LIVESTREAM', ?, ?, ?, 'LIVESTREAM_SESSION', ?::jsonb, now())
+                """,
+                UUID.randomUUID(),
+                action,
+                actorAccountId,
+                session.getId(),
+                toJson(payload));
+    }
+
+    private String toJson(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new AppException(
+                    "LIV_AUDIT_PAYLOAD_INVALID",
+                    "Unable to serialize livestream audit payload",
+                    HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     private LivestreamSession resolveWatchableSession(UUID tourId, UUID userId, UUID sessionId) {
@@ -695,7 +1156,7 @@ public class LivestreamService {
         String actionPath = "/tours/" + session.getTourId() + "/livestream?sessionId=" + session.getId();
 
         UUID notificationId = notificationService.createInApp(
-                NotificationType.SYSTEM,
+                NotificationType.LIVESTREAM_STARTED,
                 NotificationPriority.HIGH,
                 NotificationCategory.ACTIVITY,
                 "Livestream đã bắt đầu",
@@ -895,6 +1356,7 @@ public class LivestreamService {
         return new LivestreamSessionResponse(
                 session.getId(),
                 session.getTourId(),
+                session.getOperationPlanItemId(),
                 session.getGuideId(),
                 session.getOperationVehicleId(),
                 session.getCheckpointId(),
@@ -924,5 +1386,17 @@ public class LivestreamService {
         String payload = (String) m.get("payload");
         java.time.Instant createdAt = m.get("createdAt") != null ? java.time.Instant.parse(m.get("createdAt").toString()) : java.time.Instant.now();
         return new LivestreamInteractionResponse(id, sessionId, userId, senderName, senderRole, type, payload, createdAt);
+    }
+
+    private record PlannedLivestreamItem(
+            UUID id,
+            UUID operationPlanId,
+            UUID checkpointId,
+            UUID operationVehicleId,
+            String title,
+            Instant plannedStart,
+            Instant plannedEnd,
+            LivestreamAudienceScope audienceScope,
+            List<UUID> audienceVehicleIds) {
     }
 }

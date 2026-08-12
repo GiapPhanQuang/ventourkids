@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
+import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import { listPublicTourPackages } from '../../../tourpackage/api/publicTourPackageApi'
 import { createBooking } from '../../api/bookingApi'
@@ -22,8 +23,6 @@ function CreateBookingRequestPage() {
   const {
     register,
     handleSubmit,
-    setError,
-    control,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(createBookingRequestSchema),
@@ -36,9 +35,6 @@ function CreateBookingRequestPage() {
     },
   })
 
-  const selectedPackageId = useWatch({ control, name: 'tourPackageId' }) || packageId || ''
-  const selectedPackage = packages.find((tourPackage) => tourPackage.id === selectedPackageId)
-
   useEffect(() => {
     listPublicTourPackages()
       .then(setPackages)
@@ -48,22 +44,6 @@ function CreateBookingRequestPage() {
 
   const onSubmit = async (values) => {
     const tourPackageId = values.tourPackageId || packageId || undefined
-    const tourPackage = packages.find((item) => item.id === tourPackageId)
-    const studentCount = Number(values.expectedStudentCount)
-    if (tourPackage?.minCapacity != null && studentCount < tourPackage.minCapacity) {
-      setError('expectedStudentCount', {
-        type: 'capacity',
-        message: `Gói này yêu cầu tối thiểu ${tourPackage.minCapacity} học sinh`,
-      })
-      return
-    }
-    if (tourPackage?.maxCapacity != null && studentCount > tourPackage.maxCapacity) {
-      setError('expectedStudentCount', {
-        type: 'capacity',
-        message: `Gói này chỉ phục vụ tối đa ${tourPackage.maxCapacity} học sinh`,
-      })
-      return
-    }
 
     try {
       const payload = { ...values, tourPackageId }
@@ -119,8 +99,7 @@ function CreateBookingRequestPage() {
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số học sinh dự kiến</span>
               <input
                 type="number"
-                min={selectedPackage?.minCapacity ?? 1}
-                max={selectedPackage?.maxCapacity ?? 1000}
+                min={0}
                 placeholder="Ví dụ: 84"
                 onWheel={(e) => e.currentTarget.blur()}
                 className={inputClass(errors.expectedStudentCount)}
@@ -129,12 +108,6 @@ function CreateBookingRequestPage() {
               {errors.expectedStudentCount && (
                 <p className="mt-1 text-xs text-red-500">{errors.expectedStudentCount.message}</p>
               )}
-              {!errors.expectedStudentCount && selectedPackage
-                && (selectedPackage.minCapacity != null || selectedPackage.maxCapacity != null) ? (
-                <p className="mt-1 text-xs text-neutral-400">
-                  Sức chứa: {selectedPackage.minCapacity ?? 1}–{selectedPackage.maxCapacity ?? 1000} học sinh
-                </p>
-              ) : null}
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Ngày chuyến tham quan dự kiến</span>
@@ -162,7 +135,14 @@ function CreateBookingRequestPage() {
           </div>
           <div className="mt-5 flex gap-2">
             <Button type="submit" disabled={isSubmitting}>
-              Gửi yêu cầu
+              {isSubmitting ? (
+                <>
+                  <InlineSpinner size={12} className="border-t-white" />
+                  Đang gửi…
+                </>
+              ) : (
+                'Gửi yêu cầu'
+              )}
             </Button>
           </div>
         </form>

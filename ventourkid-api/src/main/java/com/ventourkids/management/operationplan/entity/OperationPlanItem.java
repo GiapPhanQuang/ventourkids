@@ -13,8 +13,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Operational item on the op-plan itinerary spine (ATTENDANCE / LIVESTREAM).
- * CONTENT remains {@link OperationCheckpoint}; GPS / class seating stay plan-level tabs.
+ * Operational item on the op-plan itinerary spine (ATTENDANCE / LIVESTREAM / VEHICLE_INSPECTION).
+ * Kind-specific JSON lives in dedicated columns — not a shared config bag.
  */
 @Entity
 @Table(name = "operation_plan_items")
@@ -25,7 +25,7 @@ public class OperationPlanItem {
     @Column(name = "operation_plan_id", nullable = false)
     private UUID operationPlanId;
 
-    /** ATTENDANCE | LIVESTREAM */
+    /** ATTENDANCE | LIVESTREAM | VEHICLE_INSPECTION */
     @Column(name = "item_kind", nullable = false, length = 20)
     private String itemKind;
 
@@ -34,6 +34,9 @@ public class OperationPlanItem {
 
     @Column(name = "activity_id")
     private UUID activityId;
+
+    @Column(name = "operation_vehicle_id")
+    private UUID operationVehicleId;
 
     @Column(name = "required", nullable = false)
     private boolean required;
@@ -51,8 +54,16 @@ public class OperationPlanItem {
     private int sortOrder;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "config", columnDefinition = "jsonb", nullable = false)
-    private String config = "{}";
+    @Column(name = "attendance_config", columnDefinition = "jsonb", nullable = false)
+    private String attendanceConfig = "{}";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "livestream_config", columnDefinition = "jsonb", nullable = false)
+    private String livestreamConfig = "{}";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "vehicle_inspection_config", columnDefinition = "jsonb", nullable = false)
+    private String vehicleInspectionConfig = "{}";
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -66,9 +77,9 @@ public class OperationPlanItem {
         if (id == null) {
             id = UUID.randomUUID();
         }
-        if (config == null || config.isBlank()) {
-            config = "{}";
-        }
+        attendanceConfig = blankToEmptyJson(attendanceConfig);
+        livestreamConfig = blankToEmptyJson(livestreamConfig);
+        vehicleInspectionConfig = blankToEmptyJson(vehicleInspectionConfig);
         createdAt = now;
         updatedAt = now;
     }
@@ -76,6 +87,42 @@ public class OperationPlanItem {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        attendanceConfig = blankToEmptyJson(attendanceConfig);
+        livestreamConfig = blankToEmptyJson(livestreamConfig);
+        vehicleInspectionConfig = blankToEmptyJson(vehicleInspectionConfig);
+    }
+
+    /** Active JSON for this item's kind (API / callers that don't care about the column name). */
+    public String getActiveConfig() {
+        if ("ATTENDANCE".equalsIgnoreCase(itemKind)) {
+            return blankToEmptyJson(attendanceConfig);
+        }
+        if ("LIVESTREAM".equalsIgnoreCase(itemKind)) {
+            return blankToEmptyJson(livestreamConfig);
+        }
+        if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
+            return blankToEmptyJson(vehicleInspectionConfig);
+        }
+        return "{}";
+    }
+
+    public void setActiveConfig(String configJson) {
+        String normalized = blankToEmptyJson(configJson);
+        if ("ATTENDANCE".equalsIgnoreCase(itemKind)) {
+            attendanceConfig = normalized;
+            return;
+        }
+        if ("LIVESTREAM".equalsIgnoreCase(itemKind)) {
+            livestreamConfig = normalized;
+            return;
+        }
+        if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
+            vehicleInspectionConfig = normalized;
+        }
+    }
+
+    private static String blankToEmptyJson(String value) {
+        return value == null || value.isBlank() ? "{}" : value;
     }
 
     public UUID getId() {
@@ -118,6 +165,14 @@ public class OperationPlanItem {
         this.activityId = activityId;
     }
 
+    public UUID getOperationVehicleId() {
+        return operationVehicleId;
+    }
+
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
+    }
+
     public boolean isRequired() {
         return required;
     }
@@ -158,12 +213,40 @@ public class OperationPlanItem {
         this.sortOrder = sortOrder;
     }
 
-    public String getConfig() {
-        return config;
+    public String getAttendanceConfig() {
+        return blankToEmptyJson(attendanceConfig);
     }
 
+    public void setAttendanceConfig(String attendanceConfig) {
+        this.attendanceConfig = blankToEmptyJson(attendanceConfig);
+    }
+
+    public String getLivestreamConfig() {
+        return blankToEmptyJson(livestreamConfig);
+    }
+
+    public void setLivestreamConfig(String livestreamConfig) {
+        this.livestreamConfig = blankToEmptyJson(livestreamConfig);
+    }
+
+    public String getVehicleInspectionConfig() {
+        return blankToEmptyJson(vehicleInspectionConfig);
+    }
+
+    public void setVehicleInspectionConfig(String vehicleInspectionConfig) {
+        this.vehicleInspectionConfig = blankToEmptyJson(vehicleInspectionConfig);
+    }
+
+    /** @deprecated use {@link #getActiveConfig()} or kind-specific getters */
+    @Deprecated
+    public String getConfig() {
+        return getActiveConfig();
+    }
+
+    /** @deprecated use {@link #setActiveConfig(String)} or kind-specific setters */
+    @Deprecated
     public void setConfig(String config) {
-        this.config = config;
+        setActiveConfig(config);
     }
 
     public Instant getCreatedAt() {

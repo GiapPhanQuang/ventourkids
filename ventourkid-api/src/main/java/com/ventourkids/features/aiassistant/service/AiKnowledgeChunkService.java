@@ -10,6 +10,7 @@ import com.ventourkids.features.aiassistant.event.AiKnowledgeReindexEvent;
 import com.ventourkids.features.aiassistant.model.AiKnowledgeChunkSourceType;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
 import com.ventourkids.features.aiassistant.repository.AiKnowledgeChunkRepository;
+import com.ventourkids.features.identity.entity.DocumentMetadata;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -115,6 +116,16 @@ public class AiKnowledgeChunkService {
             String sectionOverride,
             String sourceRef,
             UUID actorId) {
+        return importFromMarkdown(lines, sectionOverride, sourceRef, actorId, null);
+    }
+
+    @Transactional
+    public int importFromMarkdown(
+            List<String> lines,
+            String sectionOverride,
+            String sourceRef,
+            UUID actorId,
+            DocumentMetadata documentMetadata) {
         if (!StringUtils.hasText(sourceRef)) {
             throw new AppException("AI_KB_SOURCE_REF_REQUIRED", "sourceRef is required for markdown import",
                     HttpStatus.BAD_REQUEST);
@@ -145,6 +156,7 @@ public class AiKnowledgeChunkService {
                     ),
                     AiKnowledgeChunkSourceType.IMPORT,
                     normalizedSourceRef,
+                    documentMetadata,
                     actorId
             );
             chunkRepository.save(entity);
@@ -168,6 +180,18 @@ public class AiKnowledgeChunkService {
         triggerSourceReindex(normalizedSourceRef, removedKeys);
     }
 
+    @Transactional
+    public void deleteImportedChunksByDocumentMetadataId(UUID documentMetadataId) {
+        if (documentMetadataId == null) {
+            return;
+        }
+        List<String> removedKeys = chunkRepository.findByDocumentMetadata_Id(documentMetadataId).stream()
+                .map(AiKnowledgeChunk::getChunkKey)
+                .toList();
+        chunkRepository.deleteByDocumentMetadata_Id(documentMetadataId);
+        removedKeys.forEach(this::triggerChunkRemove);
+    }
+
     @Transactional(readOnly = true)
     public List<KnowledgeChunk> loadApprovedKnowledgeChunks() {
         return chunkRepository.findAllByEnabledTrueOrderBySortOrderAscSectionAscQuestionAsc().stream()
@@ -186,6 +210,17 @@ public class AiKnowledgeChunkService {
     @Transactional(readOnly = true)
     public List<KnowledgeChunk> loadIndexableChunksBySourceRef(String sourceRef) {
         return chunkRepository.findBySourceRef(normalizeSourceRef(sourceRef)).stream()
+                .filter(chunk -> chunk.isEnabled() && isIndexable(chunk))
+                .map(this::toKnowledgeChunk)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<KnowledgeChunk> loadIndexableChunksByDocumentMetadataId(UUID documentMetadataId) {
+        if (documentMetadataId == null) {
+            return List.of();
+        }
+        return chunkRepository.findByDocumentMetadata_Id(documentMetadataId).stream()
                 .filter(chunk -> chunk.isEnabled() && isIndexable(chunk))
                 .map(this::toKnowledgeChunk)
                 .toList();
@@ -245,6 +280,15 @@ public class AiKnowledgeChunkService {
             String sourceType,
             String sourceRef,
             UUID actorId) {
+        return fromKnowledgeChunk(parsedChunk, sourceType, sourceRef, null, actorId);
+    }
+
+    private AiKnowledgeChunk fromKnowledgeChunk(
+            KnowledgeChunk parsedChunk,
+            String sourceType,
+            String sourceRef,
+            DocumentMetadata documentMetadata,
+            UUID actorId) {
         AiKnowledgeChunk entity = new AiKnowledgeChunk();
         entity.setChunkKey(parsedChunk.chunkId());
         entity.setSection(parsedChunk.section());
@@ -256,6 +300,7 @@ public class AiKnowledgeChunkService {
         entity.setSortOrder(0);
         entity.setSourceType(sourceType);
         entity.setSourceRef(sourceRef);
+        entity.setDocumentMetadata(documentMetadata);
         entity.setUpdatedBy(actorId);
         return entity;
     }
@@ -313,6 +358,9 @@ public class AiKnowledgeChunkService {
     }
 
     private AiKnowledgeChunkResponse toResponse(AiKnowledgeChunk entity) {
+        UUID documentMetadataId = entity.getDocumentMetadata() != null
+                ? entity.getDocumentMetadata().getId()
+                : null;
         return new AiKnowledgeChunkResponse(
                 entity.getId(),
                 entity.getChunkKey(),
@@ -325,6 +373,7 @@ public class AiKnowledgeChunkService {
                 entity.getSortOrder(),
                 entity.getSourceType(),
                 entity.getSourceRef(),
+                documentMetadataId,
                 entity.getUpdatedAt()
         );
     }

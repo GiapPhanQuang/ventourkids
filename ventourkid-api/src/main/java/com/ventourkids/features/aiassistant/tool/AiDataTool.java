@@ -29,5 +29,5 @@ public interface AiDataTool {
 
     boolean matches(String question);
 
-    AiDataToolResult execute(AiQueryClientContext context);
+    AiDataToolResult execute(String question, AiQueryClientContext context);
 }

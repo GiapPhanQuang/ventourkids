@@ -23,5 +23,9 @@ public record ReplayUrlResponse(
         String title,
         Instant startedAt,
         Instant endedAt,
-        long durationSeconds
+        long durationSeconds,
+        Instant recordingReadyAt,
+        Instant recordingRetentionExpiresAt,
+        Integer recordingRetentionDays,
+        String recordingRetentionPolicy
 ) {}

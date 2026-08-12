@@ -1,51 +1,54 @@
 package com.ventourkids.features.booking.service;
 
+import com.ventourkids.features.booking.dto.ConfirmContractAmountsRequest;
 import com.ventourkids.features.booking.dto.ContractResponse;
+import com.ventourkids.features.booking.dto.ContractRevenueItemResponse;
 import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
-import com.ventourkids.features.booking.entity.ContractStatus;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Vòng đời hợp đồng theo ADR-ALT-02 (duyệt TRƯỚC khi ký):
- * DRAFT → submitReview → PENDING_REVIEW | APPROVED_FOR_SIGNING → attachSignedFile → SIGNED → finalize.
+ * Vòng đời hợp đồng rút gọn:
+ * shell (APPROVED_FOR_SIGNING) → attachSignedFile → extract/confirm amounts → finalize.
+ * API legacy template/submitReview/approve vẫn giữ cho dữ liệu cũ.
  */
 public interface ContractService {
-    /** Tour Manager queue — PendingContractsPage (status=PENDING_REVIEW: duyệt nội dung trước ký). */
-    List<ContractResponse> findByStatus(ContractStatus status);
-
     /**
-     * Tạo Contract DRAFT (chưa có file ký; ADR-04 §4 single-active-contract vẫn áp dụng).
-     * Đường chuẩn: sinh từ template ACTIVE (snapshot clause + resolve biến số — ADR-ALT-03);
-     * {@code content} tường minh tạo hợp đồng tự soạn (không clause → luôn phải TM duyệt).
+     * Tạo contract (ADR-04 §4 single-active vẫn áp dụng).
+     * Đường chuẩn: không content / không templateId → shell {@code APPROVED_FOR_SIGNING} sẵn upload bản ký.
+     * Legacy: {@code contractTemplateId} → DRAFT từ template; {@code content} → DRAFT tự soạn.
      */
     ContractResponse createDraft(UUID bookingVersionId, UUID contractTemplateId, String content, UUID salesProfileId,
             UUID actorAccountId);
 
     /**
-     * Gửi duyệt nội dung (routing có điều kiện — BR-ALT-06): khớp template + dưới ngưỡng + kênh
-     * ONLINE → auto APPROVED_FOR_SIGNING; ngược lại → PENDING_REVIEW chờ Tour Manager.
+     * Legacy — gửi duyệt nội dung (routing có điều kiện). Không còn dùng trên đường chuẩn upload-only.
      */
     ContractResponse submitReview(UUID contractId, UUID salesProfileId, UUID actorAccountId);
 
-    /** Đính bản scan đã ký — BR-ALT-05: chỉ khi APPROVED_FOR_SIGNING; sau khi đính → SIGNED. */
+    /** Đính bản scan đã ký (PDF ≤10MB) → SIGNED. Cho phép DRAFT / PENDING_REVIEW / APPROVED_FOR_SIGNING. */
     ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
             java.util.Set<String> actorRoles, UUID actorAccountId);
 
+    /** VietOCR local assist — đọc tổng/cọc từ PDF đã ký (gợi ý, chưa ghi doanh thu). */
+    ContractResponse extractAmounts(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,
+            UUID actorAccountId);
+
+    /** Sales xác nhận số tiền — nguồn sự thật trước finalize. */
+    ContractResponse confirmAmounts(UUID contractId, ConfirmContractAmountsRequest request, UUID salesProfileId,
+            UUID actorAccountId);
+
     /**
-     * Hoàn tất hợp đồng SIGNED. Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
+     * Hoàn tất hợp đồng SIGNED (yêu cầu đã confirm amounts). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
      * (contract-as-acceptance) → PROPOSAL_ACCEPTED rồi TOUR_CONFIRMED; kênh ONLINE: TOUR_CONFIRMED.
-     * Cả hai: tạo OperationPlan (BR-30, idempotent).
+     * Ghi nhận doanh thu = confirmed_total_amount.
      */
     ContractResponse finalizeSignedContract(UUID contractId, UUID salesProfileId, UUID actorAccountId);
 
-    /** TM duyệt NỘI DUNG trước ký: PENDING_REVIEW → APPROVED_FOR_SIGNING. */
-    ContractResponse approve(UUID contractId, UUID tourManagerProfileId, UUID actorAccountId);
-
-    /** TM từ chối nội dung: PENDING_REVIEW → DRAFT kèm lý do (sale sửa tiếp). */
-    ContractResponse reject(UUID contractId, String reason, UUID tourManagerProfileId, UUID actorAccountId);
+    /** Doanh thu từ hợp đồng đã finalize (revenue_recognized_at not null). */
+    List<ContractRevenueItemResponse> listRecognizedRevenue();
 
     /**
      * Sale sửa câu chữ điều khoản (chỉ khi DRAFT, chỉ clause editable=true) — thay cho việc tải file

@@ -35,6 +35,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ventourkids.management.admin.entity.ExpirationAction;
 import com.ventourkids.management.admin.entity.SystemPolicy;
 import com.ventourkids.management.admin.repository.SystemPolicyRepository;
+import com.ventourkids.features.appdistribution.service.AppDistributionPolicyService;
+import com.ventourkids.features.authorization.service.ConsentConfigurationService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -46,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -178,11 +181,30 @@ public class AdminManagementService {
     public SystemPolicyResponse updateSystemPolicy(UUID actorId, String code, UpdateSystemPolicyRequest request) {
         SystemPolicy policy = systemPolicyRepository.findByCode(code)
                 .orElseThrow(() -> new AppException("ADM_POLICY_NOT_FOUND", "System policy not found", HttpStatus.NOT_FOUND));
-        policy.setValueText(request.value().trim());
+        String value = request.value().trim();
+        if (AppDistributionPolicyService.APK_DOWNLOAD_URL_POLICY.equals(policy.getCode()) && !value.isEmpty()) {
+            validateApkDownloadUrl(value);
+        }
+        if (ConsentConfigurationService.PUBLIC_BASE_URL_POLICY.equals(policy.getCode())) {
+            value = ConsentConfigurationService.normalizeAndValidate(value);
+        }
+        policy.setValueText(value);
         policy.setUpdatedBy(actorId);
         auditEventService.write(actorId, actorId, "SYSTEM_POLICY_UPDATED",
                 policy.getCode() + ": " + normalizeReason(request.reason()));
         return toSystemPolicyResponse(policy);
+    }
+
+    private void validateApkDownloadUrl(String value) {
+        try {
+            URI uri = URI.create(value);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || !StringUtils.hasText(uri.getHost())) {
+                throw new IllegalArgumentException();
+            }
+        } catch (IllegalArgumentException exception) {
+            throw new AppException("ADM_POLICY_INVALID_VALUE",
+                    "Android APK download URL must be an absolute HTTPS URL", HttpStatus.BAD_REQUEST);
+        }
     }
 
     @Transactional(readOnly = true)

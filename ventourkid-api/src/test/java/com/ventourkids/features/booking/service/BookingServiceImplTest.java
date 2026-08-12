@@ -160,33 +160,20 @@ class BookingServiceImplTest {
     }
 
     @Test
-    void create_whenStudentCountIsBelowMinimumCapacity_shouldThrow() {
+    void create_whenStudentCountOutsidePackageCapacity_shouldStillSucceed() {
+        // min/maxCapacity trên gói chỉ mang tính tham khảo — không chặn tạo booking.
         when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
                 .thenReturn(Optional.of(packageWithCapacity(81, 120)));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        AppException ex = assertThrows(AppException.class, () ->
-                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
-                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
+        BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
 
-        assertThat(ex.getCode()).isEqualTo("BKG_PACKAGE_CAPACITY_MISMATCH");
-        assertThat(ex.getMessage()).contains("81-120");
+        assertThat(response.expectedStudentCount()).isEqualTo(80);
     }
 
     @Test
-    void create_whenStudentCountIsAboveMaximumCapacity_shouldThrow() {
-        when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
-                .thenReturn(Optional.of(packageWithCapacity(40, 79)));
-
-        AppException ex = assertThrows(AppException.class, () ->
-                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
-                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
-
-        assertThat(ex.getCode()).isEqualTo("BKG_PACKAGE_CAPACITY_MISMATCH");
-        assertThat(ex.getMessage()).contains("40-79");
-    }
-
-    @Test
-    void create_withOpenCapacityBounds_shouldOnlyApplyPresentBound() {
+    void create_withOpenCapacityBounds_shouldSucceedWithoutEnforcingMax() {
         when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
                 .thenReturn(Optional.of(packageWithCapacity(null, 80)));
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -395,6 +382,25 @@ class BookingServiceImplTest {
                 Set.of("SCHOOL_REPRESENTATIVE"));
 
         assertThat(response.id()).isEqualTo(BOOKING_ID);
+    }
+
+    @Test
+    void findById_withSchoolRepresentativeFromDifferentSchool_shouldThrowAccessDenied() {
+        UUID bookingSchoolId = UUID.randomUUID();
+        UUID otherSchoolSeatProfileId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setSchoolId(bookingSchoolId);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(schoolRepresentativeProfileRepository.findById(otherSchoolSeatProfileId))
+                .thenReturn(Optional.of(profileOfSchool(UUID.randomUUID())));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingService.findById(
+                BOOKING_ID,
+                otherSchoolSeatProfileId,
+                Set.of("SCHOOL_REPRESENTATIVE")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     // === create() — kênh OFFLINE (ADR-ALT-01): sale tạo hộ, tự sở hữu, không round-robin ===

@@ -56,20 +56,30 @@ class ParentCurrentTourModel {
     this.bookingStatus,
     this.plannedDate,
     this.tripLinkStatus,
+    this.currentCheckpointName,
+    this.nextCheckpointName,
   });
 
   factory ParentCurrentTourModel.fromJson(Map<String, dynamic> json) {
     return ParentCurrentTourModel(
       tourId: json['tour_id']?.toString() ?? json['tourId']?.toString() ?? '',
-      tourName: json['tour_name'] as String? ??
+      tourName:
+          json['tour_name'] as String? ??
           json['tourName'] as String? ??
           'Hoạt động trải nghiệm',
-      planStatus: json['plan_status'] as String? ?? json['planStatus'] as String?,
+      planStatus:
+          json['plan_status'] as String? ?? json['planStatus'] as String?,
       bookingStatus:
           json['booking_status'] as String? ?? json['bookingStatus'] as String?,
-      plannedDate: json['planned_date']?.toString() ?? json['plannedDate']?.toString(),
+      plannedDate:
+          json['planned_date']?.toString() ?? json['plannedDate']?.toString(),
       tripLinkStatus:
-          json['trip_link_status'] as String? ?? json['tripLinkStatus'] as String?,
+          json['trip_link_status'] as String? ??
+          json['tripLinkStatus'] as String?,
+      currentCheckpointName: json['current_checkpoint_name'] as String? ??
+          json['currentCheckpointName'] as String?,
+      nextCheckpointName: json['next_checkpoint_name'] as String? ??
+          json['nextCheckpointName'] as String?,
     );
   }
 
@@ -79,6 +89,27 @@ class ParentCurrentTourModel {
   final String? bookingStatus;
   final String? plannedDate;
   final String? tripLinkStatus;
+  final String? currentCheckpointName;
+  final String? nextCheckpointName;
 
   bool get isEmpty => tourId.isEmpty;
+}
+
+class ParentConsentOtpModel {
+  const ParentConsentOtpModel({
+    required this.maskedPhone,
+    required this.expiresInSeconds,
+  });
+
+  factory ParentConsentOtpModel.fromJson(Map<String, dynamic> json) =>
+      ParentConsentOtpModel(
+        maskedPhone:
+            json['parentPhoneMasked']?.toString() ??
+            json['maskedPhone']?.toString() ??
+            'số điện thoại đã đăng ký',
+        expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 0,
+      );
+
+  final String maskedPhone;
+  final int expiresInSeconds;
 }

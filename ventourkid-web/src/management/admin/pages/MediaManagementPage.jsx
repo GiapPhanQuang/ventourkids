@@ -107,7 +107,7 @@ function MediaManagementPage() {
       setNextToken(data.nextContinuationToken || null)
       if (reset) setTokenStack([])
     } catch (error) {
-      toast.error(error.message || 'Khong the tai danh sach S3')
+      toast.error(error.message || 'Không thể tải danh sách S3')
     } finally {
       setLoading(false)
     }
@@ -248,7 +248,7 @@ function MediaManagementPage() {
       const data = await getS3DownloadUrl(key)
       window.open(data.url, '_blank', 'noopener,noreferrer')
     } catch (error) {
-      toast.error(error.message || 'Khong the tao link tai xuong')
+      toast.error(error.message || 'Không thể tạo link tải xuống')
     }
   }
 
@@ -264,7 +264,7 @@ function MediaManagementPage() {
       setUploadFile(null)
       load({ reset: true })
     } catch (error) {
-      toast.error(error.message || 'Khong the upload len S3')
+      toast.error(error.message || 'Không thể upload lên S3')
     } finally {
       setUploading(false)
     }
@@ -293,7 +293,7 @@ function MediaManagementPage() {
       return
     }
     if (nextKey === renameTarget.key) {
-      toast.error('Object key moi phai khac key hien tai')
+      toast.error('Object key mới phải khác key hiện tại')
       return
     }
 
@@ -308,7 +308,7 @@ function MediaManagementPage() {
       closeRenameDialog({ force: true })
       load({ reset: true })
     } catch (error) {
-      toast.error(error.message || 'Khong the doi object key')
+      toast.error(error.message || 'Không thể đổi object key')
     } finally {
       setRenaming(false)
     }
@@ -322,7 +322,7 @@ function MediaManagementPage() {
       setDeleteTarget(null)
       load({ reset: true })
     } catch (error) {
-      toast.error(error.message || 'Khong the xoa object S3')
+      toast.error(error.message || 'Không thể xóa object S3')
     }
   }
 
@@ -339,12 +339,12 @@ function MediaManagementPage() {
             <FolderOutlinedIcon color="primary" />
             <Box>
               <Typography color="text.secondary" variant="caption">Bucket</Typography>
-              <Typography sx={{ fontWeight: 800 }}>{bucketName || 'Dang tai...'}</Typography>
+              <Typography sx={{ fontWeight: 800 }}>{bucketName || 'Đang tải...'}</Typography>
             </Box>
           </Stack>
         </Paper>
         <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, p: 2 }}>
-          <Typography color="text.secondary" variant="caption">Objects hien thi</Typography>
+          <Typography color="text.secondary" variant="caption">Objects hiển thị</Typography>
           <Typography sx={{ fontWeight: 800 }}>{objects.length}</Typography>
         </Paper>
         <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, p: 2 }}>
@@ -385,7 +385,7 @@ function MediaManagementPage() {
             {PAGE_SIZES.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
           </TextField>
           <Button onClick={handleSearch} variant="contained">Loc</Button>
-          <Tooltip title="Tai lai">
+          <Tooltip title="Tải lại">
             <IconButton onClick={() => load({ reset: true })}>
               <RefreshOutlinedIcon />
             </IconButton>
@@ -408,7 +408,7 @@ function MediaManagementPage() {
           </Button>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography noWrap color="text.secondary" variant="body2">
-              {uploadFile ? `${uploadFile.name} - ${formatBytes(uploadFile.size)}` : 'Chua chon file'}
+              {uploadFile ? `${uploadFile.name} - ${formatBytes(uploadFile.size)}` : 'Chưa chọn file'}
             </Typography>
           </Box>
           {uploadPreviewUrl ? (
@@ -454,7 +454,7 @@ function MediaManagementPage() {
             {!loading && !objects.length ? (
               <TableRow>
                 <TableCell colSpan={6}>
-                  <Alert severity="info">Khong co object nao voi prefix hien tai.</Alert>
+                  <Alert severity="info">Không có object nào với prefix hiện tại.</Alert>
                 </TableCell>
               </TableRow>
             ) : objects.map((row) => (
@@ -502,12 +502,12 @@ function MediaManagementPage() {
                         }}
                       >
                         <Typography color="text.secondary" variant="caption">
-                          {previewLoadingKeys[row.key] ? 'Dang tai' : 'Khong xem duoc'}
+                          {previewLoadingKeys[row.key] ? 'Đang tải' : 'Không xem được'}
                         </Typography>
                       </Box>
                     )
                   ) : (
-                    <Typography color="text.secondary" variant="caption">Khong phai anh</Typography>
+                    <Typography color="text.secondary" variant="caption">Không phải ảnh</Typography>
                   )}
                 </TableCell>
                 <TableCell sx={{ maxWidth: 620 }}>
@@ -518,7 +518,7 @@ function MediaManagementPage() {
                 <TableCell><Chip label={row.storageClass || 'STANDARD'} size="small" /></TableCell>
                 <TableCell>{row.lastModified ? new Date(row.lastModified).toLocaleString() : '-'}</TableCell>
                 <TableCell align="right">
-                  <Tooltip title="Tai xuong">
+                  <Tooltip title="Tải xuống">
                     <IconButton onClick={() => handleDownload(row.key)}>
                       <DownloadOutlinedIcon />
                     </IconButton>
@@ -528,7 +528,7 @@ function MediaManagementPage() {
                       <DriveFileRenameOutlineOutlinedIcon />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Xoa object">
+                  <Tooltip title="Xóa object">
                     <IconButton color="error" onClick={() => setDeleteTarget(row)}>
                       <DeleteOutlineOutlinedIcon />
                     </IconButton>
@@ -554,7 +554,7 @@ function MediaManagementPage() {
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <TextField
-              label="Key hien tai"
+              label="Key hiện tại"
               value={renameTarget?.key || ''}
               size="small"
               InputProps={{ readOnly: true }}
@@ -586,17 +586,17 @@ function MediaManagementPage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeRenameDialog}>Huy</Button>
-          <Button disabled={renaming} onClick={confirmRename} variant="contained">Luu</Button>
+          <Button onClick={closeRenameDialog}>Hủy</Button>
+          <Button disabled={renaming} onClick={confirmRename} variant="contained">Lưu</Button>
         </DialogActions>
       </Dialog>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Xoa object S3"
-        description={deleteTarget ? `Xoa vinh vien object: ${deleteTarget.key}` : ''}
-        confirmText="Xoa"
-        cancelText="Huy"
+        title="Xóa object S3"
+        description={deleteTarget ? `Xóa vĩnh viễn object: ${deleteTarget.key}` : ''}
+        confirmText="Xóa"
+        cancelText="Hủy"
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
       />

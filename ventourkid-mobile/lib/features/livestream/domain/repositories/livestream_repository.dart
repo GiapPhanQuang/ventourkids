@@ -7,7 +7,10 @@ abstract interface class LivestreamRepository {
 
   Future<List<ParentActiveLivestream>> getParentActiveLivestreams();
 
+  Future<List<ParentActiveLivestream>> getActiveLivestreams({String? tourId});
+
   Future<LivestreamTokenModel> startLivestream({
+    required String planItemId,
     required String tourId,
     required String operationVehicleId,
     required String checkpointId,

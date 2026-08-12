@@ -8,8 +8,7 @@ export const createBookingRequestSchema = z.object({
   expectedStudentCount: z
     .coerce.number({ invalid_type_error: 'Vui lòng nhập số học sinh dự kiến' })
     .int()
-    .min(1, 'Số học sinh phải lớn hơn 0')
-    .max(1000, 'Số học sinh tối đa 1000'),
+    .min(0, 'Số học sinh không được âm'),
   targetGrade: z.string().min(1, 'Vui lòng chọn khối lớp mục tiêu'),
   desiredTourDate: z
     .string()
@@ -21,7 +20,7 @@ export const createBookingRequestSchema = z.object({
 // UC-SAL-04 — CreateProposalPage. Chỉ giữ các trường cốt lõi cho báo giá: số HS, giá, đặt cọc,
 // thông tin khác. Xe/HDV/tracker được xử lý về sau ở operation plan / roster import.
 export const createProposalSchema = z.object({
-  numberOfStudents: z.coerce.number().int().min(1, 'Số học sinh phải lớn hơn 0'),
+  numberOfStudents: z.coerce.number().int().min(0, 'Số học sinh không được âm'),
   pricePerStudent: z.coerce.number().positive('Giá/học sinh phải lớn hơn 0'),
   depositPercent: z.coerce
     .number({ invalid_type_error: 'Vui lòng nhập % đặt cọc' })

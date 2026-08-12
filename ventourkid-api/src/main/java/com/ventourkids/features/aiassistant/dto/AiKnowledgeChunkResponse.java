@@ -16,6 +16,7 @@ public record AiKnowledgeChunkResponse(
         int sortOrder,
         String sourceType,
         String sourceRef,
+        UUID documentMetadataId,
         Instant updatedAt
 ) {
 }

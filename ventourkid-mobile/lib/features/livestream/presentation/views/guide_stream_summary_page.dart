@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
+import '../../../../shared/widgets/app_back_leading.dart';
+
 class GuideStreamSummaryPage extends StatelessWidget {
   const GuideStreamSummaryPage({
-    super.key, 
+    super.key,
     required this.durationSeconds,
     required this.title,
     required this.maxViewers,
@@ -29,6 +31,7 @@ class GuideStreamSummaryPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: const Text('Tổng kết phát sóng'),
         elevation: 0,
         backgroundColor: Colors.transparent,
@@ -45,7 +48,11 @@ class GuideStreamSummaryPage extends StatelessWidget {
                 color: Colors.green.shade50,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Iconsax.video_tick, size: 64, color: Colors.green),
+              child: const Icon(
+                Iconsax.video_tick,
+                size: 64,
+                color: Colors.green,
+              ),
             ),
             const SizedBox(height: 32),
             const Text(
@@ -55,7 +62,11 @@ class GuideStreamSummaryPage extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               title,
-              style: const TextStyle(fontSize: 18, color: Colors.blueAccent, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 18,
+                color: Colors.blueAccent,
+                fontWeight: FontWeight.w600,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
@@ -64,7 +75,11 @@ class GuideStreamSummaryPage extends StatelessWidget {
               style: TextStyle(fontSize: 16, color: Colors.grey),
             ),
             const SizedBox(height: 48),
-            _buildStatCard('Thời lượng', _formatDuration(durationSeconds), Iconsax.timer),
+            _buildStatCard(
+              'Thời lượng',
+              _formatDuration(durationSeconds),
+              Iconsax.timer,
+            ),
             const SizedBox(height: 16),
             _buildStatCard('Người xem tối đa', '$maxViewers', Iconsax.people),
             const Spacer(),
@@ -83,7 +98,11 @@ class GuideStreamSummaryPage extends StatelessWidget {
                 ),
                 child: const Text(
                   'VỀ BẢNG ĐIỀU KHIỂN',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),
@@ -106,9 +125,15 @@ class GuideStreamSummaryPage extends StatelessWidget {
         children: [
           Icon(icon, color: Colors.blueGrey, size: 28),
           const SizedBox(width: 16),
-          Text(title, style: const TextStyle(fontSize: 16, color: Colors.black87)),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 16, color: Colors.black87),
+          ),
           const Spacer(),
-          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
         ],
       ),
     );

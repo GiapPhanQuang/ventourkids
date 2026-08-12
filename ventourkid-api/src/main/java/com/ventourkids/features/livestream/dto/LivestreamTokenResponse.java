@@ -15,5 +15,6 @@ import java.util.UUID;
 public record LivestreamTokenResponse(
         UUID sessionId,
         String token,
-        String wsUrl
+        String wsUrl,
+        String scheduleWarning
 ) {}

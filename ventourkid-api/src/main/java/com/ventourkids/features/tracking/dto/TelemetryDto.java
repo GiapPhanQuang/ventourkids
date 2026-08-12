@@ -27,7 +27,6 @@ public class TelemetryDto {
         private BigDecimal latitude;
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
-        private BigDecimal speedKph;
         private BigDecimal headingDegrees;
         private BigDecimal altitudeMeters;
         private Integer batteryLevel;
@@ -37,6 +36,10 @@ public class TelemetryDto {
         private String firmwareVersion;
         private Boolean buffered;
         private Instant recordedAt;
+        private Integer cellMcc;
+        private Integer cellMnc;
+        private Long cellTac;
+        private Long cellId;
         private String nonce;
         private String signature;
     }
@@ -57,7 +60,7 @@ public class TelemetryDto {
         private UUID eventId;
         private UUID deviceId;
         private UUID assignmentId;
-        private String trackerState;
+        private String signalStatus;
         private String status;
         private String message;
         private Instant receivedAt;

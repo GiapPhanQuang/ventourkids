@@ -5,6 +5,7 @@ const axiosState = vi.hoisted(() => ({}))
 vi.mock('axios', () => {
   const mainClient = vi.fn(async (request) => ({ data: { retried: true }, request }))
   mainClient.interceptors = {
+    request: { use: vi.fn() },
     response: {
       use: vi.fn((_successHandler, errorHandler) => {
         axiosState.errorHandler = errorHandler
@@ -14,6 +15,10 @@ vi.mock('axios', () => {
 
   const refreshClient = {
     post: vi.fn(),
+    interceptors: {
+      request: { use: vi.fn() },
+      response: { use: vi.fn() },
+    },
   }
   const create = vi.fn()
     .mockReturnValueOnce(mainClient)

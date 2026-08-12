@@ -64,6 +64,26 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
   }
 
   @override
+  Future<List<Map<String, dynamic>>> getMissingStudentCandidates(String tourId) async {
+    final response = await _dio.dio.get('$_base/missing-student-candidates', queryParameters: {'tourId': tourId});
+    return (response.data['data'] as List<dynamic>).map((item) => Map<String, dynamic>.from(item as Map)).toList();
+  }
+
+  @override
+  Future<Map<String, dynamic>> getMissingStudentContext(String tourId, String rosterStudentId) async {
+    final response = await _dio.dio.get('$_base/missing-student-context', queryParameters: {
+      'tourId': tourId, 'rosterStudentId': rosterStudentId,
+    });
+    return Map<String, dynamic>.from(response.data['data'] as Map);
+  }
+
+  @override
+  Future<Map<String, dynamic>> getMissingStudentSnapshot(String incidentId) async {
+    final response = await _dio.dio.get('$_base/$incidentId/missing-student-snapshot');
+    return Map<String, dynamic>.from(response.data['data'] as Map);
+  }
+
+  @override
   Future<IncidentReportModel> getIncidentById(String incidentId) async {
     final response = await _dio.dio.get('$_base/$incidentId');
     return _toIncidentReportModel(response.data['data']);
@@ -94,5 +114,17 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
         await _dio.dio.get('$_base/by-student/$studentId');
     final List<dynamic> items = response.data['data'];
     return items.map(_toIncidentReportModel).toList();
+  }
+
+  @override
+  Future<IncidentReportModel> resolveIncident(
+    String incidentId, {
+    required String resolutionNote,
+  }) async {
+    final response = await _dio.dio.patch(
+      '$_base/$incidentId/resolve',
+      data: {'resolutionNote': resolutionNote},
+    );
+    return _toIncidentReportModel(response.data['data']);
   }
 }

@@ -83,6 +83,7 @@ public class TrackingIncidentService {
                 .longitude(request.getLongitude())
                 .affectedStudentIds(affectedIdsStr)
                 .idempotencyKey(request.getIdempotencyKey())
+                .isOfflineCreated(Boolean.TRUE.equals(request.getOfflineCreated()))
                 .trackingSnapshots(snapshotsJson)
                 .evidences("[]")
                 .build();
@@ -90,20 +91,4 @@ public class TrackingIncidentService {
         return incidentReportRepository.save(incident);
     }
 
-    public List<IncidentReport> getIncidentsByPlan(UUID operationPlanId) {
-        return incidentReportRepository.findByOperationPlanId(operationPlanId);
-    }
-
-    @Transactional
-    public IncidentReport resolveIncident(UUID incidentId, String resolutionNote, UUID resolverAccountId) {
-        IncidentReport incident = incidentReportRepository.findById(incidentId)
-                .orElseThrow(() -> new IllegalArgumentException("Incident not found: " + incidentId));
-
-        incident.setStatus("RESOLVED");
-        incident.setResolvedBy(resolverAccountId);
-        incident.setResolvedAt(Instant.now());
-        incident.setResolutionNote(resolutionNote);
-
-        return incidentReportRepository.save(incident);
-    }
 }

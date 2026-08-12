@@ -11,13 +11,20 @@ class ParentDashboardMapper {
     List<ParentChildSummary> children = const [],
     ParentCurrentTourModel? currentTour,
     List<ParentActiveLivestream> activeLivestreams = const [],
+    List<ParentPostTourHistory> postTourHistory = const [],
   }) {
     if (child == null) {
-      return base.copyWith(clearTrip: true, child: null, children: children);
+      return base.copyWith(
+        clearTrip: true,
+        clearChild: true,
+        children: children,
+        postTourHistory: postTourHistory,
+      );
     }
 
     final tourId = currentTour?.tourId;
-    final hasLive = tourId != null &&
+    final hasLive =
+        tourId != null &&
         activeLivestreams.any((session) => session.tourId == tourId);
 
     return base.copyWith(
@@ -25,6 +32,7 @@ class ParentDashboardMapper {
       child: mapChild(child),
       children: children,
       currentJourney: mapJourney(currentTour, child, base.currentJourney),
+      clearTrip: currentTour == null,
       trip: currentTour == null
           ? null
           : mapTrip(
@@ -33,12 +41,62 @@ class ParentDashboardMapper {
               fallback: base.trip,
               livestreamActive: hasLive,
             ),
+      postTourHistory: postTourHistory,
     );
+  }
+
+  static ParentPostTourHistory mapTourHistoryRow(Map<String, dynamic> row) {
+    final tourId = (row['tour_id'] ?? row['tourId'] ?? '').toString();
+    final tourName = (row['tour_name'] ?? row['tourName'] ?? 'Chuyến tham quan')
+        .toString();
+    final dateRaw = row['date'] ?? row['desired_tour_date'];
+    final attendance =
+        (row['attendance_status'] ?? row['attendanceStatus'] ?? 'PENDING')
+            .toString();
+    final mediaCount = row['media_count'] ?? row['mediaCount'] ?? 0;
+    final incidentCount = row['incident_count'] ?? row['incidentCount'] ?? 0;
+    final daysRemaining =
+        row['media_retention_days_remaining'] ??
+        row['mediaRetentionDaysRemaining'];
+    final showBanner =
+        row['show_media_retention_banner'] == true ||
+        row['showMediaRetentionBanner'] == true;
+    final retentionLabel = showBanner && daysRemaining is num
+        ? 'Ảnh tour còn ${daysRemaining.toInt()} ngày trước khi xóa'
+        : 'Trong thời hạn xem lại sau tour';
+
+    return ParentPostTourHistory(
+      tourId: tourId,
+      tourName: tourName,
+      dateLabel: _formatDate(dateRaw?.toString()),
+      retentionLabel: retentionLabel,
+      attendanceSummary: _attendanceLabel(attendance),
+      incidentSummary: '$incidentCount sự cố',
+      mediaSummary: '$mediaCount ảnh/video đã duyệt',
+      canSubmitFeedback: tourId.isNotEmpty,
+      mediaRetentionDaysRemaining: daysRemaining is num
+          ? daysRemaining.toInt()
+          : null,
+      showMediaRetentionBanner: showBanner,
+    );
+  }
+
+  static String _attendanceLabel(String status) {
+    switch (status.toUpperCase()) {
+      case 'PRESENT':
+        return 'Có mặt';
+      case 'ABSENT':
+      case 'LATE':
+        return 'Vắng';
+      default:
+        return status;
+    }
   }
 
   static ParentChildSummary mapChild(LinkedChildModel child) {
     return ParentChildSummary(
       rosterStudentId: child.rosterStudentId,
+      operationPlanId: child.operationPlanId,
       name: child.displayLabel,
       statusLabel: _tripLinkStatusLabel(child.tripLinkStatus),
       schoolName: child.schoolName ?? '—',
@@ -50,7 +108,8 @@ class ParentDashboardMapper {
       medicalNote: child.medicalNotes?.trim().isNotEmpty == true
           ? child.medicalNotes!.trim()
           : 'Chưa có ghi chú y tế.',
-      linkedAtLabel: 'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
+      linkedAtLabel:
+          'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
     );
   }
 
@@ -71,7 +130,8 @@ class ParentDashboardMapper {
 
     return ParentJourneySummary(
       name: currentTour.tourName,
-      statusLabel: currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE',
+      statusLabel:
+          currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE',
       remainingDistance: fallback.remainingDistance,
       estimatedArrival: fallback.estimatedArrival,
       punctualityLabel: fallback.punctualityLabel,
@@ -90,10 +150,16 @@ class ParentDashboardMapper {
       tourName: currentTour.tourName,
       tourDate: _formatDate(currentTour.plannedDate),
       vehicleLabel: fallback?.vehicleLabel ?? '—',
-      locationSummary: fallback?.locationSummary ??
+      locationSummary:
+          fallback?.locationSummary ??
           'Vị trí chi tiết sẽ hiển thị khi tour đang diễn ra.',
-      currentCheckpoint: fallback?.currentCheckpoint ?? '—',
-      nextCheckpoint: fallback?.nextCheckpoint ?? '—',
+      currentCheckpoint:
+          currentTour.currentCheckpointName?.trim().isNotEmpty == true
+          ? currentTour.currentCheckpointName!.trim()
+          : (fallback?.currentCheckpoint ?? 'Chưa có dữ liệu'),
+      nextCheckpoint: currentTour.nextCheckpointName?.trim().isNotEmpty == true
+          ? currentTour.nextCheckpointName!.trim()
+          : (fallback?.nextCheckpoint ?? 'Chưa có dữ liệu'),
       attendanceLabel: fallback?.attendanceLabel ?? '—',
       attendanceTime: fallback?.attendanceTime ?? '—',
       approvedMediaCount: fallback?.approvedMediaCount ?? 0,

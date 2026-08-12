@@ -36,12 +36,13 @@ public class AiChatIntentService {
     private static final Pattern POLITE_PATTERN = Pattern.compile(
             "(lam\\s+phien|co\\s+the\\s+(hoi|nho|lam\\s+phien)|cho\\s+(em\\s+)?hoi|"
                     + "ban\\s+co\\s+the\\s+giup|giup\\s+(toi|minh)\\s+(voi|duoc)|"
-                    + "xin\\s+phien|phien\\s+ban|duoc\\s+khong\\s*\\??$|"
+                    + "xin\\s+phien|phien\\s+ban|"
                     + "toi\\s+hoi\\s+(ban|mot\\s+chut))",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern FACTUAL_QUERY_PATTERN = Pattern.compile(
-            "(la gi|nhu the nao|quy trinh|chinh sach|dang ky|dat tour|ventourkids|"
+            "(la gi|nhu the nao|quy trinh|chinh sach|dang\\s*k[yi]|dat tour|ventourkids|"
+                    + "tai\\s+khoan|dang\\s+nhap|tao\\s+tai\\s+khoan|"
                     + "phu huynh|hoc sinh|nha truong|huong dan vien|diem danh|livestream|"
                     + "bao gia|chi phi|thanh toan|hoan tien|bao hiem)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);

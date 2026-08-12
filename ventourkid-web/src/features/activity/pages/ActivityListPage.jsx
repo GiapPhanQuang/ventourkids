@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Activity, Plus, TrendingUp, XCircle } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -15,6 +15,22 @@ import { listActivities } from '../api/activityApi'
 
 const STATUS_OPTIONS = ['ACTIVE', 'INACTIVE']
 const STATUS_LABELS = { ACTIVE: 'Đang cung cấp', INACTIVE: 'Ngừng cung cấp' }
+
+function StatCard({ icon: Icon, label, value, colorClass, bgClass }) {
+  return (
+    <div className="flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
+      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${bgClass}`}>
+        <Icon size={20} className={colorClass} />
+      </div>
+      <div>
+        <p className="text-xs font-medium text-neutral-500">{label}</p>
+        <p className="mt-0.5 text-2xl font-bold tracking-tight text-neutral-900" data-i18n-ignore="true">
+          {value}
+        </p>
+      </div>
+    </div>
+  )
+}
 
 // KTBMS-ACTIVITY-EDS-002 §4.1 — destination filter deliberately lists ALL
 // destinations (any status) so staff can inspect activities under an INACTIVE
@@ -34,8 +50,8 @@ function ActivityListPage() {
   useEffect(() => {
     Promise.all([listActivities(), listDestinations()])
       .then(([activityData, destinationData]) => {
-        setActivities(activityData)
-        setDestinations(destinationData)
+        setActivities(Array.isArray(activityData) ? activityData : [])
+        setDestinations(Array.isArray(destinationData) ? destinationData : [])
       })
       .catch((error) => toast.error(error?.message || 'Không tải được danh sách hoạt động.'))
       .finally(() => setLoading(false))
@@ -56,6 +72,15 @@ function ActivityListPage() {
       return matchesStatus && matchesDestination && matchesSearch
     })
   }, [activities, statusFilter, destinationFilter, search, destinationNameById])
+
+  const stats = useMemo(
+    () => ({
+      total: activities.length,
+      active: activities.filter((a) => a.status === 'ACTIVE').length,
+      inactive: activities.filter((a) => a.status === 'INACTIVE').length,
+    }),
+    [activities],
+  )
 
   const columns = [
     {
@@ -83,8 +108,6 @@ function ActivityListPage() {
     },
   ]
 
-  if (loading) return null
-
   return (
     <>
       <PageHeader
@@ -99,6 +122,31 @@ function ActivityListPage() {
           ) : undefined
         }
       />
+
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          icon={Activity}
+          label="Tổng hoạt động"
+          value={loading ? '—' : stats.total}
+          colorClass="text-blue-600"
+          bgClass="bg-blue-50"
+        />
+        <StatCard
+          icon={TrendingUp}
+          label="Đang cung cấp"
+          value={loading ? '—' : stats.active}
+          colorClass="text-emerald-600"
+          bgClass="bg-emerald-50"
+        />
+        <StatCard
+          icon={XCircle}
+          label="Ngừng cung cấp"
+          value={loading ? '—' : stats.inactive}
+          colorClass="text-neutral-500"
+          bgClass="bg-neutral-100"
+        />
+      </div>
+
       <FilterBar placeholder="Tìm theo tên hoạt động..." value={search} onChange={setSearch}>
         <FilterSelect label="Trạng thái" options={STATUS_OPTIONS} value={statusFilter} onChange={setStatusFilter} />
         <FilterSelect
@@ -108,7 +156,9 @@ function ActivityListPage() {
           onChange={setDestinationFilter}
         />
       </FilterBar>
-      {rows.length > 0 ? (
+      {loading ? (
+        <p className="text-sm text-neutral-500">Đang tải...</p>
+      ) : rows.length > 0 ? (
         <DataTable columns={columns} rows={rows} onRowClick={(a) => navigate(`/management/activities/${a.id}`)} />
       ) : (
         <p className="text-sm text-neutral-500">Chưa có hoạt động nào.</p>

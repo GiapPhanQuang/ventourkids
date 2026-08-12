@@ -12,7 +12,6 @@ public record OperationCheckpointResponse(
         String name,
         String description,
         Instant plannedStart,
-        Instant plannedEnd,
         Double latitude,
         Double longitude,
         Instant mealAllergyConfirmedAt,

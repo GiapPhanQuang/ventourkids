@@ -12,8 +12,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -44,6 +43,12 @@ public class TourMedia {
     @Column(name = "document_metadata_id", nullable = false)
     private UUID documentMetadataId;
 
+    /**
+     * When set, this media is retained under INCIDENT policy and excluded from MEDIA retention purge.
+     */
+    @Column(name = "incident_id")
+    private UUID incidentId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "media_type", nullable = false, length = 16)
     private MediaType mediaType;
@@ -65,6 +70,10 @@ public class TourMedia {
     @Column(name = "face_processing_error", length = 500)
     private String faceProcessingError;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> interactions = new LinkedHashMap<>();
+
     @Column(name = "reviewed_by_account_id")
     private UUID reviewedByAccountId;
 
@@ -80,15 +89,14 @@ public class TourMedia {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "face_matches", nullable = false, columnDefinition = "jsonb")
-    private List<java.util.Map<String, Object>> faceMatches = new ArrayList<>();
-
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();
         if (id == null) {
             id = UUID.randomUUID();
+        }
+        if (interactions == null) {
+            interactions = new LinkedHashMap<>();
         }
         createdAt = now;
         updatedAt = now;
@@ -97,10 +105,6 @@ public class TourMedia {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
-    }
-
-    public void addFaceMatch(Map<String, Object> match) {
-        faceMatches.add(match);
     }
 
     public UUID getId() {
@@ -167,6 +171,14 @@ public class TourMedia {
         this.documentMetadataId = documentMetadataId;
     }
 
+    public UUID getIncidentId() {
+        return incidentId;
+    }
+
+    public void setIncidentId(UUID incidentId) {
+        this.incidentId = incidentId;
+    }
+
     public MediaType getMediaType() {
         return mediaType;
     }
@@ -215,6 +227,14 @@ public class TourMedia {
         this.faceProcessingError = faceProcessingError;
     }
 
+    public Map<String, Object> getInteractions() {
+        return interactions;
+    }
+
+    public void setInteractions(Map<String, Object> interactions) {
+        this.interactions = interactions == null ? new LinkedHashMap<>() : interactions;
+    }
+
     public UUID getReviewedByAccountId() {
         return reviewedByAccountId;
     }
@@ -247,11 +267,4 @@ public class TourMedia {
         return updatedAt;
     }
 
-    public List<Map<String, Object>> getFaceMatches() {
-        return faceMatches;
-    }
-
-    public void setFaceMatches(List<Map<String, Object>> faceMatches) {
-        this.faceMatches = faceMatches != null ? faceMatches : new ArrayList<>();
-    }
 }

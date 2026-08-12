@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,9 +17,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Ensures system roles exist. New roles are seeded with default {@code ROLE_GRANTS}.
- * Existing {@code roles.permissions} are never overwritten — admin UI / DB jsonb is source of truth.
- * {@link com.ventourkids.features.identity.catalog.PermissionCatalog} is metadata only (codes + labels).
+ * Seeds system roles and their default {@code ROLE_GRANTS} only when the {@code roles}
+ * table is empty. Once roles exist, the database is the source of truth for RBAC grants;
+ * in particular, administrator changes must survive application restarts.
+ * {@link PermissionCatalog} is metadata only.
  */
 @Component
 public class RbacBootstrapRunner implements ApplicationRunner {
@@ -35,9 +35,11 @@ public class RbacBootstrapRunner implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if (roleRepository.count() > 0) {
+            return;
+        }
         for (AccountRole accountRole : AccountRole.values()) {
-            roleRepository.findByCode(accountRole.name())
-                    .orElseGet(() -> roleRepository.save(newRole(accountRole)));
+            roleRepository.save(newRole(accountRole));
         }
     }
 
@@ -48,7 +50,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         role.setName(roleName(accountRole));
         role.setDescription(roleName(accountRole) + " account role");
         role.setSystemRole(true);
-        role.setPermissions(new ArrayList<>(ROLE_GRANTS.getOrDefault(accountRole, Set.of())));
+        role.setPermissions(List.copyOf(ROLE_GRANTS.getOrDefault(accountRole, Set.of())));
         return role;
     }
 
@@ -69,7 +71,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "MESSAGE_VIEW", "BOOKING_VIEW", "BOOKING_MANAGE", "BOOKING_CONFIRM",
                 "CONTRACT_VIEW", "CONTRACT_MANAGE", "CONTRACT_APPROVE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
-                "MEDIA_VIEW", "MEDIA_MODERATE",
+                "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE", "MEDIA_SEARCH_ALL_STUDENTS",
                 // ADR-05 catalog/registry/operation-plan permissions (§ tourcatalog, resource-management,
                 // operation-plan-core) — restored 2026-07-21: missing here since this Java-driven bootstrap
                 // became the sole source of roles.permissions, silently locking every role (incl. ADMIN)
@@ -80,10 +82,11 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "VEHICLE_VIEW", "VEHICLE_MANAGE", "TRACKER_VIEW", "TRACKER_MANAGE",
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE", "OPERATIONPLAN_APPROVE",
                 "AI_CHATBOT_MANAGE", "BLOG_MANAGE", "MEDIA_MANAGE",
+                "ATTENDANCE_OPERATE",
                 "INCIDENT_REPORT", "INCIDENT_VIEW", "INCIDENT_VIEW_CHILD", "INCIDENT_MANAGE"));
         grants.put(AccountRole.PARENT, union(base,
                 "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
-                "INCIDENT_VIEW_CHILD", "ATTENDANCE_OPERATE"));
+                "INCIDENT_REPORT", "INCIDENT_VIEW_CHILD", "ATTENDANCE_OPERATE"));
         grants.put(AccountRole.SCHOOL_REPRESENTATIVE, union(base,
                 "DASHBOARD_SCHOOL_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "TOUR_REQUEST_CREATE",
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "ROSTER_VIEW", "DOCUMENT_REVIEW",
@@ -103,6 +106,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "BOOKING_MANAGE", "BOOKING_CONFIRM", "CONTRACT_VIEW", "CONTRACT_MANAGE",
                 "CONTRACT_APPROVE",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "MEDIA_SEARCH_ALL_STUDENTS",
                 "INCIDENT_VIEW", "INCIDENT_MANAGE",
                 "DATA_RETENTION_MANAGE", "TRACKING_ALERT_MANAGE", "TRACKING_POLICY_MANAGE",
                 "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE", "ROSTER_VIEW",
@@ -118,7 +122,8 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         grants.put(AccountRole.TOUR_OPERATOR_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
-                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "TRACKING_ASSIGN",
+                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "MEDIA_SEARCH_ALL_STUDENTS",
+                "TRACKING_ASSIGN",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
                 "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
                 "TRACKER_VIEW", "TRACKER_MANAGE", "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE",
@@ -126,10 +131,11 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
-                "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
+                "MEDIA_SEARCH_ALL_STUDENTS", "FACE_ENROLLMENT_CAPTURE", "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
         grants.put(AccountRole.TOUR_GUIDE, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "MEDIA_SEARCH_ALL_STUDENTS",
                 "TRACKING_REPLACE", "TRACKING_ALERT_MANAGE", "TRACKING_INCIDENT_MANAGE",
                 "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
         return grants;

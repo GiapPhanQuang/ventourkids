@@ -143,6 +143,7 @@ public class TrackingOperationQueryService {
 
     private enum Scope {
         PARENT,
+        TEACHER,
         TOUR_GUIDE,
         TOUR_MANAGER,
         STAFF_ALL
@@ -159,6 +160,9 @@ public class TrackingOperationQueryService {
         }
         if (roles.contains(AccountRole.TOUR_GUIDE.name())) {
             return Scope.TOUR_GUIDE;
+        }
+        if (roles.contains(AccountRole.TEACHER.name())) {
+            return Scope.TEACHER;
         }
         if (roles.contains(AccountRole.PARENT.name()) || roles.stream().noneMatch(STAFF_ROLES::contains)) {
             return Scope.PARENT;
@@ -181,6 +185,28 @@ public class TrackingOperationQueryService {
                           AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
                     )
                     AND op.status NOT IN ('COMPLETED')
+                    """;
+            case TEACHER -> """
+                    AND (
+                        EXISTS (
+                            SELECT 1
+                            FROM booking_roster_accompanying accompanying
+                            WHERE accompanying.operation_plan_id = op.id
+                              AND accompanying.account_id = :accountId
+                              AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                              AND accompanying.roster_status = 'ACTIVE'
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM trip_field_grants tfg
+                            WHERE tfg.operation_plan_id = op.id
+                              AND tfg.account_id = :accountId
+                              AND tfg.status = 'ACTIVE'
+                              AND tfg.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                              AND (tfg.expires_at IS NULL OR tfg.expires_at > now())
+                        )
+                    )
+                    AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                     """;
             case TOUR_GUIDE -> """
                     AND (

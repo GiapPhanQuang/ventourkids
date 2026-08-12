@@ -217,7 +217,7 @@ function ParentSecuritySettingsCard() {
         <DialogTitle sx={{ fontWeight: 800 }}>Xác nhận đăng xuất</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            Phụ huynh có chắc chắn muốn đăng xuất khỏi ứng dụng giám sát an toàn VentourKids không?
+            Phụ huynh có chắc chắn muốn đăng xuất khỏi VentourKids không?
           </Typography>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>

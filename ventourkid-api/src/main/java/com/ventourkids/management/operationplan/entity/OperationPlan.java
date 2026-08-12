@@ -62,6 +62,12 @@ public class OperationPlan {
     private String schoolRosterConfirmationNote;
 
     /** Operator sở hữu plan (self-claim). */
+    @Column(name = "pretrip_checklist_confirmed_at")
+    private Instant pretripChecklistConfirmedAt;
+
+    @Column(name = "pretrip_checklist_confirmed_by")
+    private UUID pretripChecklistConfirmedBy;
+
     @Column(name = "lead_operator_staff_profile_id")
     private UUID leadOperatorStaffProfileId;
 
@@ -81,6 +87,11 @@ public class OperationPlan {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "insurance_documents", columnDefinition = "jsonb")
     private List<InsuranceDocument> insuranceDocuments = new ArrayList<>();
+
+    /** Immutable-at-send consent notice package; version and text are snapshotted per invitation. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "parent_consent_package", columnDefinition = "jsonb")
+    private Map<String, Object> parentConsentPackage = new HashMap<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -147,6 +158,11 @@ public class OperationPlan {
         return rosterLockedAt;
     }
 
+    public Map<String, Object> getParentConsentPackage() { return parentConsentPackage; }
+    public void setParentConsentPackage(Map<String, Object> parentConsentPackage) {
+        this.parentConsentPackage = parentConsentPackage == null ? new HashMap<>() : new HashMap<>(parentConsentPackage);
+    }
+
     public void setRosterLockedAt(Instant rosterLockedAt) {
         this.rosterLockedAt = rosterLockedAt;
     }
@@ -181,6 +197,22 @@ public class OperationPlan {
 
     public void setSchoolRosterConfirmationNote(String schoolRosterConfirmationNote) {
         this.schoolRosterConfirmationNote = schoolRosterConfirmationNote;
+    }
+
+    public Instant getPretripChecklistConfirmedAt() {
+        return pretripChecklistConfirmedAt;
+    }
+
+    public void setPretripChecklistConfirmedAt(Instant pretripChecklistConfirmedAt) {
+        this.pretripChecklistConfirmedAt = pretripChecklistConfirmedAt;
+    }
+
+    public UUID getPretripChecklistConfirmedBy() {
+        return pretripChecklistConfirmedBy;
+    }
+
+    public void setPretripChecklistConfirmedBy(UUID pretripChecklistConfirmedBy) {
+        this.pretripChecklistConfirmedBy = pretripChecklistConfirmedBy;
     }
 
     public UUID getLeadOperatorStaffProfileId() {

@@ -38,9 +38,9 @@ function GpsDeviceReplacementPage() {
       })
       setAssignment(response)
       setForm({ oldAssignmentId: '', newDeviceQrPayload: '', reason: '' })
-      toast.success('Da thay thiet bi GPS')
+      toast.success('Đã thay thiết bị GPS')
     } catch (error) {
-      toast.error(error.message || 'Khong the thay thiet bi GPS')
+      toast.error(error.message || 'Không thể thay thiết bị GPS')
     } finally {
       setBusy(false)
     }
@@ -49,20 +49,20 @@ function GpsDeviceReplacementPage() {
   return (
     <Box>
       <AppPageHeader
-        title="Thay thiet bi GPS"
-        description="Tour guide quet QR thiet bi moi de thay cho assignment dang gap su co trong chuyen di."
+        title="Thay thiết bị GPS"
+        description="Tour guide quét QR thiết bị mới để thay cho assignment đang gặp sự cố trong chuyến đi."
       />
 
       <Card component="form" onSubmit={handleReplace} variant="outlined" sx={{ borderRadius: 2, maxWidth: 840 }}>
         <CardContent>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
             <QrCode2OutlinedIcon color="primary" fontSize="small" />
-            <Typography sx={{ fontWeight: 800 }}>Thong tin thay thiet bi</Typography>
+            <Typography sx={{ fontWeight: 800 }}>Thông tin thay thiết bị</Typography>
           </Stack>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
             <TextField
               fullWidth
-              label="Assignment ID cu"
+              label="Mã phân công cũ"
               onChange={update('oldAssignmentId')}
               required
               size="small"
@@ -71,7 +71,7 @@ function GpsDeviceReplacementPage() {
             <TextField
               autoFocus
               fullWidth
-              label="QR payload hoac device code moi"
+              label="Nội dung QR hoặc mã thiết bị mới"
               onChange={update('newDeviceQrPayload')}
               placeholder="ventourkids:gps-device:v1:VTK-GPS-002"
               required
@@ -80,7 +80,7 @@ function GpsDeviceReplacementPage() {
             />
             <TextField
               fullWidth
-              label="Ly do thay thiet bi"
+              label="Lý do thay thiết bị"
               onChange={update('reason')}
               required
               size="small"
@@ -96,7 +96,7 @@ function GpsDeviceReplacementPage() {
 
       {assignment && (
         <Alert severity="success" sx={{ mt: 2 }} variant="outlined">
-          Assignment moi {assignment.id} dang active cho {assignment.targetType}.
+          Assignment mới {assignment.id} đang active cho {assignment.targetType}.
         </Alert>
       )}
     </Box>

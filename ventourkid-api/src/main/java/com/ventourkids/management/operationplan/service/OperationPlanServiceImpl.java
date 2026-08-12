@@ -18,6 +18,8 @@ import com.ventourkids.features.roster.repository.BookingRosterStudentRepository
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
@@ -37,7 +39,10 @@ import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskCategory;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskSource;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.event.OperationPlanEvents;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
@@ -46,6 +51,7 @@ import com.ventourkids.management.operationplan.repository.OperationPlanReposito
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.incident.service.IncidentService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -72,6 +78,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String KIND_ATTENDANCE = "ATTENDANCE";
     private static final String KIND_LIVESTREAM = "LIVESTREAM";
+    private static final String KIND_VEHICLE_INSPECTION = "VEHICLE_INSPECTION";
     public static final String ROSTER_CONFIRM_SCHOOL_ONLINE = "SCHOOL_ONLINE";
     public static final String ROSTER_CONFIRM_PHONE_PROXY = "PHONE_PROXY";
 
@@ -87,9 +94,14 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final SchoolRepository schoolRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final ActivityRepository activityRepository;
+    private final TourPackageRepository tourPackageRepository;
     private final OperationPlanStateMachine stateMachine;
     private final OperationPlanReadyValidator readyValidator;
+    private final OperationPlanExecutionService executionService;
+    private final OperationResourceAvailabilityService resourceAvailabilityService;
+    private final OperationVehicleService operationVehicleService;
     private final ApplicationEventPublisher eventPublisher;
+    private final IncidentService incidentService;
 
     public OperationPlanServiceImpl(OperationPlanRepository operationPlanRepository,
             OperationCheckpointRepository operationCheckpointRepository,
@@ -103,9 +115,14 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             SchoolRepository schoolRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             ActivityRepository activityRepository,
+            TourPackageRepository tourPackageRepository,
             OperationPlanStateMachine stateMachine,
             OperationPlanReadyValidator readyValidator,
-            ApplicationEventPublisher eventPublisher) {
+            OperationPlanExecutionService executionService,
+            OperationResourceAvailabilityService resourceAvailabilityService,
+            OperationVehicleService operationVehicleService,
+            ApplicationEventPublisher eventPublisher,
+            IncidentService incidentService) {
         this.operationPlanRepository = operationPlanRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
         this.operationVehicleRepository = operationVehicleRepository;
@@ -118,9 +135,14 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.schoolRepository = schoolRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.activityRepository = activityRepository;
+        this.tourPackageRepository = tourPackageRepository;
         this.stateMachine = stateMachine;
         this.readyValidator = readyValidator;
+        this.executionService = executionService;
+        this.resourceAvailabilityService = resourceAvailabilityService;
+        this.operationVehicleService = operationVehicleService;
         this.eventPublisher = eventPublisher;
+        this.incidentService = incidentService;
     }
 
     @Override
@@ -133,6 +155,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         dedupeCheckpointsBySortOrder(plan.getId());
         seedBoardingAttendanceIfEmpty(plan);
         dedupeBoardingAttendance(plan.getId());
+        seedDefaultPrepTasksIfEmpty(plan);
         backfillSchoolCoordsOnSchoolSlots(plan);
         return plan;
     }
@@ -272,7 +295,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     @Transactional
     public OperationPlanDetailResponse getDetail(UUID planId) {
         OperationPlan plan = getOrThrow(planId);
-        backfillSeedIfEmpty(plan);
+        // Only seed when empty — avoid long write TX on every workspace open (remote DB).
+        if (!operationCheckpointRepository.existsByOperationPlanId(planId)
+                || !operationVehicleRepository.existsByOperationPlanId(planId)) {
+            backfillSeedIfEmpty(plan);
+        }
         return toDetail(plan);
     }
 
@@ -282,7 +309,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         OperationPlan plan = operationPlanRepository.findByBookingId(bookingId)
                 .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
                         "Operation plan not found for booking", HttpStatus.NOT_FOUND));
-        backfillSeedIfEmpty(plan);
+        if (!operationCheckpointRepository.existsByOperationPlanId(plan.getId())
+                || !operationVehicleRepository.existsByOperationPlanId(plan.getId())) {
+            backfillSeedIfEmpty(plan);
+        }
         return toDetail(plan);
     }
 
@@ -312,6 +342,59 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         dedupeBoardingAttendance(plan.getId());
         // Plans seeded before school-coords inheritance: fill PICKUP/DROPOFF if still blank.
         backfillSchoolCoordsOnSchoolSlots(plan);
+        seedDefaultPrepTasksIfEmpty(plan);
+    }
+
+    /** Idempotent default important checklist so G-PREP is actionable without manual create. */
+    private void seedDefaultPrepTasksIfEmpty(OperationPlan plan) {
+        if (plan.getPrepTasks() != null && !plan.getPrepTasks().isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        plan.getPrepTasks().add(seededPrep(
+                "Xác nhận sĩ số và chốt danh sách",
+                "Đối chiếu hợp đồng, import roster, xác nhận BR-55 và lock roster.",
+                OperationPrepTaskCategory.STAFF, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Phân xe và kiểm tra sức chứa",
+                "Xếp học sinh/người đi kèm đủ chỗ trên từng xe.",
+                OperationPrepTaskCategory.STAFF, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Gán tracker GPS cho xe đang chở HS",
+                "Mỗi xe có học sinh phải có thiết bị GPS trước READY.",
+                OperationPrepTaskCategory.OTHER, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Xếp hướng dẫn viên lên từng xe",
+                "Mỗi xe đang chở học sinh phải có HDV ACTIVE.",
+                OperationPrepTaskCategory.STAFF, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Rà soát lịch trình và toạ độ",
+                "Bổ sung toạ độ checkpoint; xác nhận dị ứng nếu có bữa MEAL.",
+                OperationPrepTaskCategory.EXPERIENCE, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Theo dõi đồng thuận khuôn mặt",
+                "Theo dõi PH phản hồi qua link; hết hạn chưa trả lời thì hệ thống tự từ chối khuôn mặt.",
+                OperationPrepTaskCategory.MEDIA, false, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Hoàn tất đăng ký khuôn mặt còn thiếu",
+                "Sau khi PH đã đồng thuận: nhắc PH hoặc GV trên xe hỗ trợ enroll HS còn thiếu dữ liệu khuôn mặt (không chặn READY).",
+                OperationPrepTaskCategory.MEDIA, false, now));
+        operationPlanRepository.save(plan);
+    }
+
+    private OperationPrepTaskItem seededPrep(
+            String title, String description, OperationPrepTaskCategory category, boolean important, Instant now) {
+        OperationPrepTaskItem task = new OperationPrepTaskItem();
+        task.setId(UUID.randomUUID());
+        task.setTitle(title);
+        task.setDescription(description);
+        task.setCategory(category);
+        task.setImportant(important);
+        task.setSource(OperationPrepTaskSource.SEEDED);
+        task.setStatus(OperationPrepTaskStatus.TODO);
+        task.setCreatedAt(now);
+        task.setUpdatedAt(now);
+        return task;
     }
 
     /**
@@ -373,14 +456,20 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         Map<UUID, String> schoolNamesById = schoolRepository
                 .findAllById(bookingsById.values().stream().map(Booking::getSchoolId).filter(Objects::nonNull).toList())
                 .stream().collect(Collectors.toMap(School::getId, School::getName));
+        Map<UUID, String> tourNamesById = tourPackageRepository
+                .findAllById(bookingsById.values().stream().map(Booking::getTourPackageId).filter(Objects::nonNull).toList())
+                .stream().collect(Collectors.toMap(TourPackage::getId, TourPackage::getName));
 
         return plans.stream()
                 .map(p -> {
                     Booking booking = bookingsById.get(p.getBookingId());
                     String schoolName = booking != null ? schoolNamesById.get(booking.getSchoolId()) : null;
+                    String tourName = booking != null && booking.getTourPackageId() != null
+                            ? tourNamesById.get(booking.getTourPackageId())
+                            : null;
                     Integer studentCount = booking != null ? booking.getExpectedStudentCount() : null;
                     return new OperationPlanSummaryResponse(p.getId(), p.getBookingId(), p.getStatus().name(),
-                            p.getPlannedDate(), p.getLeadOperatorStaffProfileId(), schoolName, studentCount);
+                            p.getPlannedDate(), p.getLeadOperatorStaffProfileId(), schoolName, tourName, studentCount);
                 })
                 .toList();
     }
@@ -430,6 +519,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         OperationPlan plan = getOrThrow(planId);
         OperationPlanTransitionEvent event = Boolean.TRUE.equals(req.getApprove())
                 ? OperationPlanTransitionEvent.APPROVE : OperationPlanTransitionEvent.RETURN;
+        if (event == OperationPlanTransitionEvent.APPROVE) {
+            resourceAvailabilityService.validatePlanResources(plan);
+        }
         stateMachine.transition(plan, event, tmAccountId, req.getNote());
         return toDetail(operationPlanRepository.save(plan));
     }
@@ -449,8 +541,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             throw new AppException("OPPLAN_READY_PRECONDITION_FAILED",
                     "Operation plan is not ready to lock: " + missing, HttpStatus.CONFLICT);
         }
+        resourceAvailabilityService.validatePlanResources(plan);
         stateMachine.transition(plan, OperationPlanTransitionEvent.LOCK, actorAccountId, null);
         OperationPlan saved = operationPlanRepository.save(plan);
+        operationVehicleService.activateReservedTrackers(saved.getId(), actorAccountId);
         eventPublisher.publishEvent(new OperationPlanEvents.Ready(saved.getId(), actorAccountId, Instant.now()));
         return toDetail(saved);
     }
@@ -566,11 +660,53 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     @Override
     @Transactional
     public OperationPlanDetailResponse completeManually(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
-            boolean actorIsManagerOrAdmin, String reason) {
+            boolean actorIsManagerOrAdmin, String reason, boolean overrideRequiredItems) {
         OperationPlan plan = getOrThrow(planId);
         requireLeadOrManager(plan, actorOperatorProfileId, actorIsManagerOrAdmin);
+        List<UUID> incomplete = executionService.findIncompleteRequiredAttendanceItems(planId);
+        if (!incomplete.isEmpty()) {
+            boolean validOverride = actorIsManagerOrAdmin
+                    && overrideRequiredItems
+                    && reason != null
+                    && !reason.isBlank();
+            if (!validOverride) {
+                throw new AppException("OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE",
+                        "Required attendance items are incomplete: " + incomplete,
+                        HttpStatus.CONFLICT);
+            }
+            reason = "[OVERRIDE_REQUIRED_ATTENDANCE] " + reason.trim()
+                    + " | incompleteItems=" + incomplete;
+        }
         stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, reason);
         OperationPlan saved = operationPlanRepository.save(plan);
+        operationVehicleService.deactivatePlanTrackers(saved.getId());
+        incidentService.archiveIncidentsForCompletedPlan(saved.getId(), saved.getBookingId());
+        return toDetail(saved);
+    }
+
+    @Override
+    @Transactional
+    public OperationPlanDetailResponse completeFromClosingChecklist(
+            UUID planId, UUID actorAccountId, String reason) {
+        OperationPlan plan = getOrThrow(planId);
+        if (plan.getStatus() != OperationPlanStatus.IN_PROGRESS) {
+            throw new AppException("OPPLAN_INVALID_STATUS",
+                    "Operation plan must be IN_PROGRESS to complete from closing",
+                    HttpStatus.CONFLICT);
+        }
+        String effectiveReason = (reason != null && !reason.isBlank())
+                ? reason.trim()
+                : "AUTO_COMPLETE_CLOSING_GATES";
+        List<UUID> incomplete = executionService.findIncompleteRequiredAttendanceItems(planId);
+        if (!incomplete.isEmpty()) {
+            throw new AppException("OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE",
+                    "Cannot complete from closing while required attendance is incomplete: " + incomplete,
+                    HttpStatus.CONFLICT);
+        }
+        stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, effectiveReason);
+        OperationPlan saved = operationPlanRepository.save(plan);
+        operationVehicleService.deactivatePlanTrackers(saved.getId());
+        incidentService.archiveIncidentsForCompletedPlan(saved.getId(), saved.getBookingId());
         return toDetail(saved);
     }
 
@@ -605,9 +741,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         }
         if (req.getPlannedStart() != null) {
             cp.setPlannedStart(req.getPlannedStart());
-        }
-        if (req.getPlannedEnd() != null) {
-            cp.setPlannedEnd(req.getPlannedEnd());
+            resourceAvailabilityService.validatePlanResources(plan);
         }
         if (req.getLatitude() != null) {
             cp.setLatitude(req.getLatitude());
@@ -653,6 +787,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         item.setItemKind(kind);
         item.setAnchorCheckpointId(req.getAnchorCheckpointId());
         item.setActivityId(req.getActivityId());
+        item.setOperationVehicleId(resolveVehicleId(req.getOperationVehicleId(), req.getConfig()));
         item.setRequired(Boolean.TRUE.equals(req.getRequired()));
         item.setTitle(req.getTitle() != null && !req.getTitle().isBlank()
                 ? req.getTitle().trim()
@@ -662,10 +797,15 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         item.setSortOrder(nextPlanItemSortOrder(planId));
         Map<String, Object> config = req.getConfig() != null ? new HashMap<>(req.getConfig()) : new HashMap<>();
         if (KIND_ATTENDANCE.equals(kind)) {
+            item.setOperationVehicleId(null);
             config.putIfAbsent("perVehicle", true);
             config.putIfAbsent("legType", "OPTIONAL");
+        } else {
+            config.putIfAbsent("audienceScope", "VEHICLE");
         }
-        item.setConfig(writeConfig(config));
+        config.remove("operationVehicleId");
+        validatePlanItem(planId, item);
+        item.setActiveConfig(writeConfig(config));
         return toPlanItemResponse(operationPlanItemRepository.save(item));
     }
 
@@ -676,22 +816,38 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         OperationPlan plan = getOrThrow(planId);
         requirePlanEditable(plan, actorIsManagerOrAdmin);
         OperationPlanItem item = getPlanItemOrThrow(planId, itemId);
+        boolean hasSessions = executionService.hasRuntimeSessions(itemId);
         if (req.getTitle() != null && !item.isRequired()) {
             item.setTitle(req.getTitle().trim());
+        }
+        if (hasSessions && req.getOperationVehicleId() != null
+                && !Objects.equals(req.getOperationVehicleId(), item.getOperationVehicleId())) {
+            throw new AppException("OPPLAN_ITEM_ALREADY_EXECUTED",
+                    "Cannot change the vehicle of an item that already has runtime sessions",
+                    HttpStatus.CONFLICT);
+        }
+        if (!hasSessions && KIND_LIVESTREAM.equals(item.getItemKind())) {
+            item.setOperationVehicleId(req.getOperationVehicleId());
         }
         item.setPlannedStart(req.getPlannedStart());
         item.setPlannedEnd(req.getPlannedEnd());
         if (req.getConfig() != null) {
             if (item.isRequired() && KIND_ATTENDANCE.equals(item.getItemKind())) {
-                Map<String, Object> merged = new HashMap<>(readConfig(item.getConfig()));
+                Map<String, Object> merged = new HashMap<>(readConfig(item.getActiveConfig()));
                 merged.putAll(req.getConfig());
                 merged.put("perVehicle", true);
                 merged.put("legType", "BOARDING");
-                item.setConfig(writeConfig(merged));
+                item.setActiveConfig(writeConfig(merged));
             } else {
-                item.setConfig(writeConfig(req.getConfig()));
+                Map<String, Object> normalized = new HashMap<>(req.getConfig());
+                normalized.remove("operationVehicleId");
+                if (KIND_LIVESTREAM.equals(item.getItemKind())) {
+                    normalized.putIfAbsent("audienceScope", "VEHICLE");
+                }
+                item.setActiveConfig(writeConfig(normalized));
             }
         }
+        validatePlanItem(planId, item);
         return toPlanItemResponse(operationPlanItemRepository.save(item));
     }
 
@@ -704,6 +860,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         if (item.isRequired()) {
             throw new AppException("OPPLAN_ITEM_REQUIRED",
                     "Required boarding ATTENDANCE items cannot be deleted", HttpStatus.CONFLICT);
+        }
+        if (executionService.hasRuntimeSessions(itemId)) {
+            throw new AppException("OPPLAN_ITEM_ALREADY_EXECUTED",
+                    "Cannot delete an item that already has runtime sessions",
+                    HttpStatus.CONFLICT);
         }
         operationPlanItemRepository.delete(item);
     }
@@ -727,6 +888,58 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         return item;
     }
 
+    private void validatePlanItem(UUID planId, OperationPlanItem item) {
+        if (item.getPlannedStart() != null && item.getPlannedEnd() != null
+                && !item.getPlannedEnd().isAfter(item.getPlannedStart())) {
+            throw new AppException("OPPLAN_ITEM_TIME_INVALID",
+                    "plannedEnd must be after plannedStart", HttpStatus.BAD_REQUEST);
+        }
+        if (item.getAnchorCheckpointId() == null) {
+            throw new AppException("OPPLAN_ITEM_CHECKPOINT_REQUIRED",
+                    "anchorCheckpointId is required", HttpStatus.BAD_REQUEST);
+        }
+        OperationCheckpoint checkpoint = operationCheckpointRepository.findById(item.getAnchorCheckpointId())
+                .orElseThrow(() -> new AppException("OPPLAN_ITEM_CHECKPOINT_INVALID",
+                        "Checkpoint not found", HttpStatus.BAD_REQUEST));
+        if (!planId.equals(checkpoint.getOperationPlanId())) {
+            throw new AppException("OPPLAN_ITEM_CHECKPOINT_INVALID",
+                    "Checkpoint does not belong to this operation plan", HttpStatus.BAD_REQUEST);
+        }
+        if (item.getActivityId() != null && !item.getActivityId().equals(checkpoint.getActivityId())) {
+            throw new AppException("OPPLAN_ITEM_ACTIVITY_INVALID",
+                    "Activity does not match the anchor checkpoint", HttpStatus.BAD_REQUEST);
+        }
+        if (KIND_LIVESTREAM.equals(item.getItemKind())) {
+            if (item.getOperationVehicleId() == null) {
+                throw new AppException("OPPLAN_ITEM_VEHICLE_REQUIRED",
+                        "operationVehicleId is required for livestream", HttpStatus.BAD_REQUEST);
+            }
+            OperationVehicle vehicle = operationVehicleRepository.findById(item.getOperationVehicleId())
+                    .orElseThrow(() -> new AppException("OPPLAN_ITEM_VEHICLE_INVALID",
+                            "Vehicle not found", HttpStatus.BAD_REQUEST));
+            if (!planId.equals(vehicle.getOperationPlanId())) {
+                throw new AppException("OPPLAN_ITEM_VEHICLE_INVALID",
+                        "Vehicle does not belong to this operation plan", HttpStatus.BAD_REQUEST);
+            }
+        }
+    }
+
+    private UUID resolveVehicleId(UUID typedVehicleId, Map<String, Object> config) {
+        if (typedVehicleId != null) {
+            return typedVehicleId;
+        }
+        Object legacy = config == null ? null : config.get("operationVehicleId");
+        if (legacy == null || legacy.toString().isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(legacy.toString());
+        } catch (IllegalArgumentException exception) {
+            throw new AppException("OPPLAN_ITEM_VEHICLE_INVALID",
+                    "operationVehicleId must be a UUID", HttpStatus.BAD_REQUEST);
+        }
+    }
+
     private int nextPlanItemSortOrder(UUID planId) {
         return operationPlanItemRepository.findByOperationPlanIdOrderBySortOrderAsc(planId).stream()
                 .mapToInt(OperationPlanItem::getSortOrder)
@@ -735,7 +948,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     /**
-     * Seed ATTENDANCE bắt buộc mỗi chân chuyển điểm (PICKUP→dest, dest→dest, dest→DROPOFF).
+     * Seed các bước an toàn bắt buộc: điểm danh lên xe ở mỗi chân chuyển điểm và kiểm soát
+     * sĩ số khi xuống xe tại mỗi điểm đến/trả học sinh.  HEADCOUNT dùng phiên điểm danh thủ
+     * công; không yêu cầu quét khuôn mặt.
      * Idempotent theo từng anchor checkpoint.
      */
     private void seedBoardingAttendanceIfEmpty(OperationPlan plan) {
@@ -745,13 +960,73 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             return;
         }
         Map<UUID, ActivityMeta> meta = loadActivityMeta(checkpoints);
-        Set<UUID> anchorsWithAttendance = operationPlanItemRepository
-                .findByOperationPlanIdAndItemKindOrderBySortOrderAsc(plan.getId(), KIND_ATTENDANCE)
-                .stream()
+        List<OperationPlanItem> allItems = operationPlanItemRepository
+                .findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
+        List<OperationPlanItem> attendanceItems = allItems.stream()
+                .filter(item -> KIND_ATTENDANCE.equals(item.getItemKind()))
+                .toList();
+        Set<UUID> anchorsWithAttendance = attendanceItems.stream()
+                .map(OperationPlanItem::getAnchorCheckpointId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<UUID> anchorsWithAlightingHeadcount = attendanceItems.stream()
+                .filter(item -> "ALIGHTING".equals(readConfig(item.getActiveConfig()).get("legType")))
                 .map(OperationPlanItem::getAnchorCheckpointId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         List<OperationPlanItem> toSave = new ArrayList<>();
+        // Backfill old plans: restore the original boarding item then create the separate required
+        // inspection activity.  The UI orders inspection before boarding at the same checkpoint.
+        checkpoints.stream()
+                .filter(cp -> "PICKUP".equalsIgnoreCase(cp.getKind()))
+                .findFirst()
+                .ifPresent(pickup -> {
+                    attendanceItems.stream()
+                        .filter(item -> pickup.getId().equals(item.getAnchorCheckpointId()))
+                        .filter(OperationPlanItem::isRequired)
+                        .findFirst()
+                        .ifPresent(item -> {
+                            Map<String, Object> config = new HashMap<>(readConfig(item.getActiveConfig()));
+                            if (config.remove("vehicleInspectionRequired") != null
+                                    || config.remove("vehicleInspectionItems") != null) {
+                                item.setActiveConfig(writeConfig(config));
+                                if (item.getTitle().startsWith("Giáo viên kiểm tra xe")) {
+                                    item.setTitle("Điểm danh lên xe — đón tại trường");
+                                }
+                                toSave.add(item);
+                            }
+                        });
+                    List<OperationPlanItem> pickupInspections = allItems.stream()
+                            .filter(item -> KIND_VEHICLE_INSPECTION.equals(item.getItemKind()))
+                            .filter(item -> pickup.getId().equals(item.getAnchorCheckpointId()))
+                            .toList();
+                    if (pickupInspections.isEmpty()) {
+                        OperationPlanItem inspection = new OperationPlanItem();
+                        inspection.setOperationPlanId(plan.getId());
+                        inspection.setItemKind(KIND_VEHICLE_INSPECTION);
+                        inspection.setAnchorCheckpointId(pickup.getId());
+                        // Gate mở điểm danh PICKUP: AttendanceSessionService.ensureRequiredVehicleInspectionConfirmed
+                        inspection.setRequired(true);
+                        inspection.setTitle("Giáo viên kiểm tra tình trạng xe");
+                        inspection.setPlannedStart(pickup.getPlannedStart());
+                        inspection.setSortOrder(-1);
+                        inspection.setVehicleInspectionConfig(writeConfig(Map.of(
+                                "perVehicle", true,
+                                "actorRole", "TEACHER",
+                                "guideVisibility", "WAIT_ONLY",
+                                "checklist", List.of("camera", "antiForgetAlarm", "seatBelts", "vehicleManager", "safeCapacity"))));
+                        toSave.add(inspection);
+                    } else {
+                        // Các plan cũ từng seed item này là optional. Chuẩn hóa lại ngay khi
+                        // load/seed plan để gate mở điểm danh PICKUP không bị bỏ qua.
+                        pickupInspections.stream()
+                                .filter(item -> !item.isRequired())
+                                .forEach(item -> {
+                                    item.setRequired(true);
+                                    toSave.add(item);
+                                });
+                    }
+                });
         int order = nextPlanItemSortOrder(plan.getId());
         int i = 0;
         while (i < checkpoints.size()) {
@@ -773,17 +1048,46 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     item.setActivityId(anchor.getActivityId());
                     item.setRequired(true);
                     item.setTitle(boardingTitle(anchor, meta));
-                    item.setPlannedStart(
-                            anchor.getPlannedEnd() != null ? anchor.getPlannedEnd() : anchor.getPlannedStart());
+                    item.setPlannedStart(anchor.getPlannedStart());
                     item.setSortOrder(order++);
-                    item.setConfig(writeConfig(Map.of(
-                            "perVehicle", true,
-                            "legType", "BOARDING")));
+                    Map<String, Object> boardingConfig = new HashMap<>();
+                    boardingConfig.put("perVehicle", true);
+                    boardingConfig.put("legType", "BOARDING");
+                    boardingConfig.put("attendanceMode", "BOARDING");
+                    item.setAttendanceConfig(writeConfig(boardingConfig));
                     toSave.add(item);
                     anchorsWithAttendance.add(anchor.getId());
                 }
             }
             i = j + 1;
+        }
+
+        // Khi đến một địa điểm mới (kể cả DROPOFF), giáo viên chỉ cần kiểm soát sĩ số xuống xe.
+        // Neo tại checkpoint đầu tiên của địa điểm để không tạo lặp cho các activity cùng điểm đến.
+        for (int index = 1; index < checkpoints.size(); index++) {
+            OperationCheckpoint arrival = checkpoints.get(index);
+            if (placeKey(arrival, meta).equals(placeKey(checkpoints.get(index - 1), meta))) {
+                continue;
+            }
+            if (anchorsWithAlightingHeadcount.contains(arrival.getId())) {
+                continue;
+            }
+            OperationPlanItem item = new OperationPlanItem();
+            item.setOperationPlanId(plan.getId());
+            item.setItemKind(KIND_ATTENDANCE);
+            item.setAnchorCheckpointId(arrival.getId());
+            item.setActivityId(arrival.getActivityId());
+            item.setRequired(true);
+            item.setTitle("Kiểm soát sĩ số xuống xe");
+            item.setPlannedStart(arrival.getPlannedStart());
+            item.setSortOrder(order++);
+            item.setAttendanceConfig(writeConfig(Map.of(
+                    "perVehicle", true,
+                    "legType", "ALIGHTING",
+                    "attendanceMode", "HEADCOUNT",
+                    "faceRecognitionRequired", false)));
+            toSave.add(item);
+            anchorsWithAlightingHeadcount.add(arrival.getId());
         }
         if (!toSave.isEmpty()) {
             operationPlanItemRepository.saveAll(toSave);
@@ -861,8 +1165,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         List<OperationPrepTaskResponse> prepTasks = plan.getPrepTasks().stream()
                 .sorted(java.util.Comparator.comparing(OperationPrepTaskItem::getCreatedAt))
                 .map(t -> new OperationPrepTaskResponse(t.getId(), t.getTitle(), t.getDescription(),
-                        t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(),
-                        t.getDueOffsetDays()))
+                        t.getNote(), t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(),
+                        t.isImportant(), t.getDueOffsetDays()))
                 .toList();
         List<OperationPlanItemResponse> planItems = operationPlanItemRepository
                 .findByOperationPlanIdOrderBySortOrderAsc(plan.getId())
@@ -880,17 +1184,26 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     private OperationPlanItemResponse toPlanItemResponse(OperationPlanItem item) {
+        Map<String, Object> attendance = readConfig(item.getAttendanceConfig());
+        Map<String, Object> livestream = readConfig(item.getLivestreamConfig());
+        Map<String, Object> vehicleInspection = readConfig(item.getVehicleInspectionConfig());
+        Map<String, Object> active = readConfig(item.getActiveConfig());
         return new OperationPlanItemResponse(
                 item.getId(),
                 item.getItemKind(),
                 item.getAnchorCheckpointId(),
                 item.getActivityId(),
+                item.getOperationVehicleId(),
                 item.isRequired(),
                 item.getTitle(),
                 item.getPlannedStart(),
                 item.getPlannedEnd(),
                 item.getSortOrder(),
-                readConfig(item.getConfig()));
+                active,
+                attendance,
+                livestream,
+                vehicleInspection,
+                executionService.summarize(item));
     }
 
     private Map<String, Object> readConfig(String raw) {
@@ -936,7 +1249,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         return new OperationCheckpointResponse(
                 saved.getId(), saved.getSortOrder(), saved.getKind(),
                 saved.getActivityId(), saved.getName(), saved.getDescription(), saved.getPlannedStart(),
-                saved.getPlannedEnd(), saved.getLatitude(), saved.getLongitude(),
+                saved.getLatitude(), saved.getLongitude(),
                 saved.getMealAllergyConfirmedAt(),
                 meta != null ? meta.activityName() : null,
                 meta != null ? meta.destinationName() : null);

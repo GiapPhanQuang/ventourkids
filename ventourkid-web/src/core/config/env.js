@@ -1,8 +1,21 @@
 const runtimeEnv = typeof window === 'undefined' ? {} : window.__VENTOURKID_ENV__ || {}
 
+function splitUrls(value) {
+  return String(value || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
 export const env = {
   appEnv: runtimeEnv.APP_ENV || runtimeEnv.WEB_APP_ENV || import.meta.env.VITE_APP_ENV || 'local',
   apiBaseUrl: runtimeEnv.API_BASE_URL || runtimeEnv.WEB_API_BASE_URL || import.meta.env.VITE_API_BASE_URL || '/api',
+  apiFallbackBaseUrls: splitUrls(
+    runtimeEnv.API_FALLBACK_BASE_URLS ||
+      runtimeEnv.WEB_API_FALLBACK_BASE_URLS ||
+      import.meta.env.VITE_API_FALLBACK_BASE_URLS ||
+      '',
+  ),
   googleClientId:
     runtimeEnv.GOOGLE_CLIENT_ID ||
     runtimeEnv.WEB_GOOGLE_CLIENT_ID ||
@@ -18,12 +31,6 @@ export const env = {
     import.meta.env.VITE_MAP4D_WEB_API_KEY ||
     import.meta.env.WEB_MAP4D_API_KEY ||
     import.meta.env.MAP4D_WEB_API_KEY ||
-    '',
-  /** Direct APK download URL for sideloaded Android distribution (not Play Store). */
-  apkDownloadUrl:
-    runtimeEnv.APK_DOWNLOAD_URL ||
-    runtimeEnv.VITE_APK_DOWNLOAD_URL ||
-    import.meta.env.VITE_APK_DOWNLOAD_URL ||
     '',
 }
 

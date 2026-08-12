@@ -7,6 +7,7 @@ import { Toaster } from 'sonner'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import { env } from '../core/config/env'
 import { theme } from './theme/theme'
+import I18nRuntime from '../shared/i18n/I18nRuntime'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +34,7 @@ export function AppProviders({ children }) {
           <GoogleProvider>
             <CssBaseline />
             {children}
+            <I18nRuntime />
             <Toaster richColors position="top-right" />
           </GoogleProvider>
         </ThemeProvider>

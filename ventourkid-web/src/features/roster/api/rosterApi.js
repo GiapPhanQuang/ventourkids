@@ -31,6 +31,7 @@ export const rosterApi = {
         totalPages: 0,
         classNames: [],
         totalActive: 0,
+        faceEnrolledCount: 0,
       }
     }
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students`, {
@@ -50,6 +51,7 @@ export const rosterApi = {
       totalPages: 0,
       classNames: [],
       totalActive: 0,
+      faceEnrolledCount: 0,
     })
   },
 
@@ -57,6 +59,39 @@ export const rosterApi = {
     if (!bookingId || !studentId) return null
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students/${studentId}`)
     return unwrap(response)
+  },
+
+  createStudent: async (bookingId, payload) => {
+    const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/students`, payload)
+    return unwrap(response)
+  },
+
+  updateStudent: async (bookingId, studentId, payload) => {
+    const response = await axiosClient.put(`/v1/bookings/${bookingId}/rosters/students/${studentId}`, payload)
+    return unwrap(response)
+  },
+
+  deleteStudent: async (bookingId, studentId) => {
+    const response = await axiosClient.delete(`/v1/bookings/${bookingId}/rosters/students/${studentId}`)
+    return unwrap(response)
+  },
+
+  downloadTemplate: async (bookingId) => {
+    if (!bookingId) throw new Error('Chọn booking trước khi tải template.')
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/template`, {
+      responseType: 'blob',
+    })
+    const blob = new Blob([response.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const url = window.URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'ventourkids-roster-template-v3.xlsx'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    window.URL.revokeObjectURL(url)
   },
 
   listStudentNotes: async (bookingId) => {
@@ -97,6 +132,14 @@ export const rosterApi = {
     return unwrap(response)
   },
 
+  updateAccompanying: async (bookingId, accompanyingId, payload) => {
+    const response = await axiosClient.put(
+      `/v1/bookings/${bookingId}/rosters/accompanying/${accompanyingId}`,
+      payload,
+    )
+    return unwrap(response)
+  },
+
   deleteAccompanying: async (bookingId, accompanyingId) => {
     const response = await axiosClient.delete(`/v1/bookings/${bookingId}/rosters/accompanying/${accompanyingId}`)
     return unwrap(response)
@@ -120,14 +163,20 @@ export const rosterApi = {
     return data?.operationPlanId || data?.id || null
   },
 
-  uploadRoster: async (bookingId, file, reImportMode = 'SKIP_EXISTING', importScope = 'STUDENTS') => {
+  getOperationPlanRef: async (bookingId) => {
+    if (!bookingId) return null
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/operation-plan`)
+    return unwrap(response, null)
+  },
+
+  uploadRoster: async (bookingId, file, replaceAll = false, importScope = 'STUDENTS') => {
     if (!bookingId) {
       throw new Error('Please select a booking before importing.')
     }
 
     const formData = new FormData()
     formData.append('file', file)
-    formData.append('reImportMode', reImportMode)
+    formData.append('replaceAll', String(replaceAll))
     formData.append('importScope', importScope)
 
     const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/import`, formData, {

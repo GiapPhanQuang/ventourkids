@@ -83,7 +83,7 @@ function connectionMeta(state) {
 }
 
 function TrackerRow({ location, eta, selected, onSelect }) {
-  const state = getStateMeta(location.trackerState)
+  const state = getStateMeta(location.signalStatus)
   return (
     <ListItemButton
       onClick={onSelect}
@@ -102,13 +102,14 @@ function TrackerRow({ location, eta, selected, onSelect }) {
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography variant="body2" noWrap sx={{ fontWeight: 750 }}>
-            {location.targetType === 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : 'Xe tour'}
+            {location.targetType === 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : (location.vehicleLabel || 'Xe chưa có thông tin')}
           </Typography>
           <Typography variant="caption" sx={{ color: state.color, fontWeight: 700 }}>{state.label}</Typography>
         </Stack>
         <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-          {location.assignmentId?.slice(0, 8) || 'Chưa có mã'} · {formatTime(location.recordedAt)}
+          {location.deviceCode || location.assignmentId?.slice(0, 8) || 'Chưa có mã'} · {location.latitude == null || location.longitude == null ? 'Chưa nhận vị trí' : formatTime(location.recordedAt)}
         </Typography>
+        {location.targetType === 'VEHICLE' && (location.driverName || location.driverPhone) && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{location.driverName || 'Chưa rõ tài xế'}{location.driverPhone ? ` · ${location.driverPhone}` : ''}</Typography>}
         {eta?.estimatedArrivalAt && (
           <Typography variant="caption" color={eta.delayed ? 'warning.main' : 'text.secondary'}>
             ETA {formatTime(eta.estimatedArrivalAt)}
@@ -124,10 +125,10 @@ function LocationDetails({ location }) {
     return <Typography variant="body2" color="text.secondary">Chọn một xe để xem dữ liệu gần nhất.</Typography>
   }
   const details = [
+    ['Vị trí', location.latitude == null || location.longitude == null ? 'Chưa nhận telemetry' : `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`],
     ['Ghi nhận', formatTime(location.recordedAt, true)],
     ['Độ trễ', location.lastSeenAgeSeconds == null ? '-' : `${location.lastSeenAgeSeconds} giây`],
     ['Độ chính xác', location.accuracyMeters == null ? '-' : `${Math.round(location.accuracyMeters)} m`],
-    ['Tốc độ', location.speedKph == null ? '-' : `${Number(location.speedKph).toFixed(1)} km/h`],
     ['Pin', location.batteryLevel == null ? '-' : `${location.batteryLevel}%`],
     ['Chất lượng', location.qualityStatus || '-'],
   ]
@@ -143,13 +144,27 @@ function LocationDetails({ location }) {
   )
 }
 
+function checkpointStatusLabel(checkpoint) {
+  const status = String(checkpoint.progressStatus || '').toUpperCase()
+  if (status === 'COMPLETED') return { label: 'Đã hoàn thành', color: 'success' }
+  if (status === 'ARRIVED') return { label: 'Xe đã đến', color: 'warning' }
+  if (status === 'CURRENT') return { label: 'Đang hướng tới', color: 'info' }
+  if (checkpoint.candidate) return { label: `Chờ xác nhận ${checkpoint.candidate}`, color: 'warning' }
+  return null
+}
+
 function CheckpointList({ checkpoints }) {
   if (!checkpoints.length) return <Typography variant="body2" color="text.secondary">Chưa có checkpoint.</Typography>
   return (
     <Stack spacing={0} divider={<Divider flexItem />}>
-      {checkpoints.map((checkpoint, index) => (
+      {checkpoints.map((checkpoint, index) => {
+        const status = checkpointStatusLabel(checkpoint)
+        const vehicleArrivals = Array.isArray(checkpoint.vehicleArrivals)
+          ? checkpoint.vehicleArrivals
+          : []
+        return (
         <Stack key={checkpoint.id} direction="row" spacing={1.25} sx={{ py: 1 }}>
-          <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: index === 0 ? 'success.main' : 'grey.200', color: index === 0 ? 'common.white' : 'text.primary', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800, flex: '0 0 auto' }}>
+          <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: checkpoint.progressStatus === 'COMPLETED' ? 'success.main' : checkpoint.progressStatus === 'ARRIVED' ? 'warning.main' : index === 0 ? 'success.main' : 'grey.200', color: (checkpoint.progressStatus === 'COMPLETED' || checkpoint.progressStatus === 'ARRIVED' || index === 0) ? 'common.white' : 'text.primary', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800, flex: '0 0 auto' }}>
             {index + 1}
           </Box>
           <Box sx={{ minWidth: 0 }}>
@@ -157,12 +172,37 @@ function CheckpointList({ checkpoints }) {
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
               {index === 0 || checkpoint.checkpointType === 'SCHOOL' ? 'Điểm xuất phát từ trường' : checkpoint.address || checkpoint.checkpointType}
             </Typography>
-            {checkpoint.candidate && (
-              <Chip label={`Chờ xác nhận ${checkpoint.candidate}`} color="warning" size="small" sx={{ mt: 0.5 }} />
+            {status && (
+              <Chip label={status.label} color={status.color} size="small" sx={{ mt: 0.5 }} />
+            )}
+            {checkpoint.arrivedAt && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                GPS đến: {new Date(checkpoint.arrivedAt).toLocaleString('vi-VN')}
+              </Typography>
+            )}
+            {vehicleArrivals.length > 0 && (
+              <Box sx={{ mt: 0.75 }}>
+                <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: 'success.dark' }}>
+                  Xe đã đến ({vehicleArrivals.length})
+                </Typography>
+                <Stack spacing={0.5} alignItems="flex-start" sx={{ mt: 0.5, minWidth: 0 }}>
+                  {vehicleArrivals.map((arrival) => (
+                    <Chip
+                      key={`${arrival.operationVehicleId}-${arrival.arrivedAt}`}
+                      size="small"
+                      color="success"
+                      variant="outlined"
+                      sx={{ maxWidth: '100%' }}
+                      label={`${arrival.vehicleLabel || 'Xe'} · ${formatTime(arrival.arrivedAt)}`}
+                    />
+                  ))}
+                </Stack>
+              </Box>
             )}
           </Box>
         </Stack>
-      ))}
+        )
+      })}
     </Stack>
   )
 }
@@ -269,7 +309,7 @@ export default function TrackingPage() {
   const filteredLocations = useMemo(() => {
     const query = deviceFilter.trim().toLowerCase()
     if (!query) return tracking.locations
-    return tracking.locations.filter((item) => [item.assignmentId, item.targetType, item.trackerState]
+    return tracking.locations.filter((item) => [item.assignmentId, item.deviceCode, item.targetType, item.signalStatus]
       .some((value) => value?.toLowerCase().includes(query)))
   }, [deviceFilter, tracking.locations])
 
@@ -283,8 +323,8 @@ export default function TrackingPage() {
   const connection = connectionMeta(tracking.connectionState)
   const stats = {
     vehicles: tracking.locations.filter((item) => item.targetType === 'VEHICLE').length,
-    online: tracking.locations.filter((item) => item.trackerState === 'ACTIVE').length,
-    offline: tracking.locations.filter((item) => ['STALE', 'OFFLINE'].includes(item.trackerState)).length,
+    online: tracking.locations.filter((item) => item.signalStatus === 'ONLINE').length,
+    offline: tracking.locations.filter((item) => ['STALE', 'OFFLINE'].includes(item.signalStatus)).length,
     alerts: tracking.activeAlerts.length,
   }
   const canAcknowledge = hasAnyPermission(user, [PERMISSIONS.TRACKING_ALERT_MANAGE])
@@ -458,7 +498,7 @@ export default function TrackingPage() {
                   />
                 ))}
               </List>
-              {!filteredLocations.length && !tracking.loading && <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>Chưa có vị trí hợp lệ.</Typography>}
+              {!filteredLocations.length && !tracking.loading && <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>Chưa có thiết bị GPS đang hoạt động cho chuyến đi này.</Typography>}
               {tracking.loading && <CircularProgress size={24} sx={{ alignSelf: 'center', my: 3 }} />}
               <Divider sx={{ my: 1 }} />
               <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.5 }}>Vị trí gần nhất</Typography>
@@ -486,7 +526,7 @@ export default function TrackingPage() {
               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1, flex: 1 }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                   <BatteryAlertOutlinedIcon color={tracking.activeAlerts.length ? 'warning' : 'disabled'} fontSize="small" />
-                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Cảnh báo an toàn</Typography>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Cảnh báo & sự kiện hành trình</Typography>
                 </Stack>
                 <AlertList
                   alerts={tracking.activeAlerts}

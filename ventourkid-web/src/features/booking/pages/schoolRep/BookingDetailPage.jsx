@@ -24,8 +24,16 @@ import {
   listProposalVersions,
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
+import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatusPanel'
+import PostTourFeedbackPanel from './PostTourFeedbackPanel'
+import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
 
-const TABS = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
+function buildTabs(hasOperationPlan) {
+  const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
+  if (hasOperationPlan) tabs.splice(1, 0, 'Kế hoạch vận hành')
+  tabs.push('Đánh giá sau tour')
+  return tabs
+}
 
 function BookingDetailPage() {
   const { id } = useParams()
@@ -35,7 +43,7 @@ function BookingDetailPage() {
   const [versions, setVersions] = useState([])
   const [contract, setContract] = useState(null)
   const [history, setHistory] = useState([])
-  const [tab, setTab] = useState(TABS[0])
+  const [tab, setTab] = useState('Thông tin')
   const [loading, setLoading] = useState(true)
   const [uploadingContract, setUploadingContract] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -53,7 +61,7 @@ function BookingDetailPage() {
             .then((pkg) => isMounted() && setTourPackage(pkg))
             .catch(() => isMounted() && setTourPackage(null))
         }
-        if (data?.status === 'CONFIRMED' && data?.channel !== 'OFFLINE') {
+        if (['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(data?.status) && data?.channel !== 'OFFLINE') {
           getOperationPlanByBooking(data.id)
             .then((plan) => isMounted() && setOperationPlan(plan))
             .catch(() => isMounted() && setOperationPlan(null))
@@ -110,7 +118,7 @@ function BookingDetailPage() {
   // ADR-ALT-01: OFFLINE bookings are sales-owned — school cannot cancel on portal.
   const canCancel = !isOffline && ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const acceptedVersion = versions.find((v) => v.status === 'ACCEPTED') || versions[0]
-  const canUploadSignedContract = contract?.status === 'APPROVED_FOR_SIGNING'
+  const canUploadSignedContract = ['DRAFT', 'PENDING_REVIEW', 'APPROVED_FOR_SIGNING'].includes(contract?.status)
 
   const handleSignedContractUpload = async (event) => {
     const file = event.target.files?.[0]
@@ -165,6 +173,11 @@ function BookingDetailPage() {
     operationPlan &&
     !operationPlan.schoolRosterConfirmedAt
 
+  const hasOperationPlan = Boolean(
+    operationPlan && ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status),
+  )
+  const tabs = buildTabs(hasOperationPlan)
+
   return (
     <>
       <PageHeader
@@ -194,11 +207,18 @@ function BookingDetailPage() {
         }
       />
 
-      <Tabs tabs={TABS} active={tab} onChange={setTab} />
+      {operationPlan?.rosterLockedAt ? (
+        <ConsentStatusPanel plan={operationPlan} schoolView />
+      ) : null}
+
+      <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       <div className="mt-6">
         {tab === 'Thông tin' && (
           <div className="grid gap-4 sm:grid-cols-2">
+            {hasOperationPlan ? (
+              <SchoolRepPrepProgressCard plan={operationPlan} bookingId={booking.id} />
+            ) : null}
             <Card>
               <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
                 <PackageOpen size={13} /> Gói chuyến tham quan
@@ -254,14 +274,27 @@ function BookingDetailPage() {
                 ) : null}
                 {operationPlan && booking.channel !== 'OFFLINE' ? (
                   <p className="text-neutral-500">
-                    Ủy quyền giấy (face/media/livestream/GPS): ghi nhận trên trang Roster — chọn học sinh rồi
-                    bấm &quot;Ghi ủy quyền&quot;.
+                    Đồng thuận khuôn mặt: Ops gửi link cho phụ huynh trên tab Đồng thuận; hết hạn chưa phản hồi thì hệ thống tự từ chối khuôn mặt.
                   </p>
                 ) : null}
               </div>
             </Card>
           </div>
         )}
+
+        {tab === 'Kế hoạch vận hành' && hasOperationPlan ? (
+          <div className="space-y-4">
+            <SchoolRepPrepProgressCard plan={operationPlan} bookingId={booking.id} compact />
+            <Card>
+              <p className="text-sm text-neutral-600">
+                Xem lịch trình chi tiết, phương tiện, hướng dẫn viên và tiến độ chuẩn bị đầy đủ trên trang kế hoạch vận hành.
+              </p>
+              <div className="mt-4">
+                <Button to={`/school-rep/bookings/${booking.id}/plan`}>Mở kế hoạch vận hành</Button>
+              </div>
+            </Card>
+          </div>
+        ) : null}
 
         {tab === 'Đề xuất' && (
           <div className="space-y-4">
@@ -373,6 +406,10 @@ function BookingDetailPage() {
               </div>
             )}
           </Card>
+        )}
+
+        {tab === 'Đánh giá sau tour' && (
+          <PostTourFeedbackPanel planId={operationPlan?.id} bookingStatus={booking.status} />
         )}
       </div>
 

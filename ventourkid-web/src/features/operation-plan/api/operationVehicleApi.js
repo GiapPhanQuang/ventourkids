@@ -36,15 +36,25 @@ export async function assignOperationVehicleTracker(planId, vehicleRowId, payloa
   return unwrap(response)
 }
 
-export async function autoAssignOperationVehicles(planId) {
-  const response = await axiosClient.post(`/v1/operation-plans/${planId}/vehicles/auto-assign`)
-  return unwrap(response)
-}
-
 export async function assignAccompanyingVehicle(planId, accompanyingId, payload) {
   const response = await axiosClient.post(
     `/v1/operation-plans/${planId}/accompanying/${accompanyingId}/vehicle`,
     payload,
+  )
+  return unwrap(response)
+}
+
+export async function placeVehicleGuide(planId, vehicleRowId, payload) {
+  const response = await axiosClient.post(
+    `/v1/operation-plans/${planId}/vehicles/${vehicleRowId}/guide-placement`,
+    payload,
+  )
+  return unwrap(response)
+}
+
+export async function clearVehicleGuidePlacement(planId, vehicleRowId) {
+  const response = await axiosClient.delete(
+    `/v1/operation-plans/${planId}/vehicles/${vehicleRowId}/guide-placement`,
   )
   return unwrap(response)
 }

@@ -13,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
 import java.util.Set;
@@ -36,11 +37,14 @@ class BookingStateMachineImplTest {
     @Mock
     private AuditLogRepository auditLogRepository;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private BookingStateMachine stateMachine;
 
     @BeforeEach
     void setUp() {
-        stateMachine = new BookingStateMachineImpl(auditLogRepository);
+        stateMachine = new BookingStateMachineImpl(auditLogRepository, eventPublisher);
     }
 
     private Booking bookingWithStatus(BookingStatus status) {

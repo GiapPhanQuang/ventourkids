@@ -29,6 +29,9 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import SendIcon from '@mui/icons-material/Send'
 import ReplayIcon from '@mui/icons-material/Replay'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
+import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined'
 import IconButton from '@mui/material/IconButton'
 import TablePagination from '@mui/material/TablePagination'
 
@@ -82,7 +85,6 @@ export function RosterTable({
   onSelectionChange,
   onInvite,
   onResend,
-  onRecordAuthorization,
   inviteStatusMap = {}, // map[studentId -> outcome string] from invitation status query
   // Server-side pagination
   totalElements = 0,
@@ -91,6 +93,10 @@ export function RosterTable({
   onPageChange,
   onPageSizeChange,
   onViewDetail,
+  canEditRoster = false,
+  onAddStudent,
+  onEditStudent,
+  onDeleteStudent,
 }) {
   const selectableStudents = visibleStudents.filter((s) => s.rosterStatus === 'ACTIVE')
   const allSelected =
@@ -116,8 +122,7 @@ export function RosterTable({
   }
 
   const showInviteFeature = !!operationPlanId && !!onInvite
-  const showAuthFeature = !!operationPlanId && !!onRecordAuthorization
-  const showSelection = showInviteFeature || showAuthFeature
+  const showSelection = showInviteFeature
 
   return (
     <Paper
@@ -147,6 +152,19 @@ export function RosterTable({
               </Typography>
             </Box>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+              {canEditRoster && onAddStudent ? (
+                <Button
+                  size="small"
+                  variant="contained"
+                  color="secondary"
+                  startIcon={<PersonAddAlt1OutlinedIcon />}
+                  disabled={!selectedBookingId || studentsLoading}
+                  onClick={onAddStudent}
+                  sx={{ fontWeight: 700, textTransform: 'none' }}
+                >
+                  Thêm học sinh
+                </Button>
+              ) : null}
               {/* Invite/Resend buttons — shown only when operationPlanId available */}
               {showInviteFeature && (
                 <>
@@ -178,19 +196,6 @@ export function RosterTable({
                   )}
                 </>
               )}
-              {showAuthFeature && (
-                <Button
-                  id="roster-record-auth-btn"
-                  size="small"
-                  variant="outlined"
-                  color="secondary"
-                  disabled={selectedIds.length === 0 || studentsLoading}
-                  onClick={() => onRecordAuthorization(selectedIds)}
-                  sx={{ fontWeight: 700, textTransform: 'none' }}
-                >
-                  Ghi ủy quyền ({selectedIds.length})
-                </Button>
-              )}
               {onRefresh && (
                 <Chip
                   label="Làm mới"
@@ -207,7 +212,7 @@ export function RosterTable({
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
             <TextField
               label="Tìm kiếm học sinh"
-              placeholder="Nhập họ tên (masked), SĐT, lớp..."
+              placeholder="Nhập họ tên, SĐT, lớp..."
               size="small"
               fullWidth
               value={studentFilters.query}
@@ -289,7 +294,9 @@ export function RosterTable({
                 {showInviteFeature && (
                   <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lời mời</TableCell>
                 )}
-                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3, width: 72 }}>Chi tiết</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3, width: canEditRoster ? 140 : 72 }}>
+                  Thao tác
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -383,11 +390,11 @@ export function RosterTable({
                     </TableCell>
 
                     <TableCell>
-                      {student.parentPhoneMasked || student.parentPhone ? (
+                      {student.parentPhone || student.parentPhoneMasked ? (
                         <Stack direction="row" spacing={0.5} alignItems="center">
                           <PhoneOutlinedIcon sx={{ color: 'text.secondary', fontSize: 15 }} />
                           <Typography variant="body2" fontWeight={600} color="text.primary">
-                            {student.parentPhoneMasked || student.parentPhone}
+                            {student.parentPhone || student.parentPhoneMasked}
                           </Typography>
                         </Stack>
                       ) : (
@@ -430,18 +437,43 @@ export function RosterTable({
                     )}
 
                     <TableCell sx={{ pr: 2 }}>
-                      {onViewDetail && (
-                        <Tooltip title="Xem chi tiết (giải mã PII)">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            onClick={() => onViewDetail(student.id)}
-                            aria-label="Xem chi tiết học sinh"
-                          >
-                            <VisibilityOutlinedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
+                      <Stack direction="row" spacing={0.25} justifyContent="flex-end">
+                        {onViewDetail ? (
+                          <Tooltip title="Xem chi tiết">
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              onClick={() => onViewDetail(student.id)}
+                              aria-label="Xem chi tiết học sinh"
+                            >
+                              <VisibilityOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : null}
+                        {canEditRoster && isActive && onEditStudent ? (
+                          <Tooltip title="Sửa">
+                            <IconButton
+                              size="small"
+                              onClick={() => onEditStudent(student)}
+                              aria-label="Sửa học sinh"
+                            >
+                              <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : null}
+                        {canEditRoster && isActive && onDeleteStudent ? (
+                          <Tooltip title="Xoá">
+                            <IconButton
+                              size="small"
+                              color="error"
+                              onClick={() => onDeleteStudent(student)}
+                              aria-label="Xoá học sinh"
+                            >
+                              <DeleteOutlineOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : null}
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 )

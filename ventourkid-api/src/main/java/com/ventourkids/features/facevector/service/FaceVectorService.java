@@ -9,6 +9,7 @@ import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
+import com.ventourkids.features.facevector.dto.FaceNeedsEnrollStudentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
@@ -52,6 +53,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -79,6 +81,8 @@ public class FaceVectorService {
     private final String expectedFaceModelVersion;
     private final int expectedEmbeddingDimension;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
+    private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
+    private final int prepLeadDays;
 
     public FaceVectorService(
             DocumentMetadataRepository documentMetadataRepository,
@@ -91,7 +95,11 @@ public class FaceVectorService {
             @Value("${media.insightface.embedding-model-name:InsightFace}") String expectedFaceModelName,
             @Value("${media.insightface.embedding-model-version:buffalo_l}") String expectedFaceModelVersion,
             @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension,
-            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
+            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
+        this.prepLeadDays = Math.max(0, prepLeadDays);
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;
         this.jdbcTemplate = jdbcTemplate;
@@ -120,7 +128,7 @@ public class FaceVectorService {
     public FaceEnrollmentResponse enroll(UUID actorId, FaceEnrollmentRequest request) {
         boolean accepted = request.accepted() == null || request.accepted();
         RosterFaceRow roster = resolveRosterStudent(request.studentId(), request.schoolId());
-        assertFaceAttendanceAuthorized(roster);
+        assertFaceAttendanceAuthorized(actorId, roster);
         if (accepted) {
             updateRosterProfileImage(roster.rosterStudentId(), request.imageUrl(), request.capturedAt());
         }
@@ -220,6 +228,10 @@ public class FaceVectorService {
             String modelVersion,
             List<Double> embedding,
             Boolean primaryEmbedding) {
+        // Authorize before persisting the source image so an out-of-class GVCN cannot upload
+        // biometric data for a student they are not allowed to handle.
+        RosterFaceRow roster = resolveRosterStudent(studentId, schoolId);
+        assertFaceAttendanceAuthorized(actorId, roster);
         FaceImageUploadResponse upload = uploadEnrollmentImage(studentId, file);
         List<Double> resolvedEmbedding = embedding == null || embedding.isEmpty() ? upload.embedding() : embedding;
         String resolvedModelName = StringUtils.hasText(modelName) ? modelName : expectedFaceModelName;
@@ -283,7 +295,7 @@ public class FaceVectorService {
             MultipartFile down,
             boolean updateExisting) {
         RosterFaceRow roster = resolveRosterStudent(studentId, schoolId);
-        assertFaceAttendanceAuthorized(roster);
+        assertFaceAttendanceAuthorized(actorId, roster);
         if (updateExisting && countEmbeddings(roster.rosterStudentId()) == 0) {
             throw new AppException(
                     "FACE-018",
@@ -527,6 +539,12 @@ public class FaceVectorService {
             }
         }
 
+        if (isRecognizedAttendanceResult(result)
+                && !studentBelongsToAttendanceSessionVehicle(effectiveAttendanceSessionId, detectedRosterStudentId)) {
+            result = "OUT_OF_VEHICLE";
+            matchedRosterStudentId = null;
+        }
+
         int elapsedMs = (int) Math.min(Integer.MAX_VALUE, Duration.between(startedAt, Instant.now()).toMillis());
         UUID logId = insertAttendanceMatchLog(
                 request,
@@ -538,13 +556,15 @@ public class FaceVectorService {
                 result,
                 actorId,
                 elapsedMs);
-        updateAttendanceRecordFromCapture(
-                effectiveAttendanceSessionId,
-                request.checkpointId(),
-                detectedRosterStudentId,
-                logId,
-                result,
-                confidence);
+        if (!"OUT_OF_VEHICLE".equals(result)) {
+            updateAttendanceRecordFromCapture(
+                    effectiveAttendanceSessionId,
+                    request.checkpointId(),
+                    detectedRosterStudentId,
+                    logId,
+                    result,
+                    confidence);
+        }
 
         Map<String, Object> attendancePayload = new LinkedHashMap<>();
         attendancePayload.put("logId", logId);
@@ -705,6 +725,41 @@ public class FaceVectorService {
                         HttpStatus.BAD_REQUEST);
             }
         }
+    }
+
+    private boolean isRecognizedAttendanceResult(String result) {
+        return "MATCHED".equals(result) || "LOW_CONFIDENCE".equals(result);
+    }
+
+    private boolean studentBelongsToAttendanceSessionVehicle(UUID attendanceSessionId, UUID rosterStudentId) {
+        if (attendanceSessionId == null || rosterStudentId == null) {
+            return true;
+        }
+        if (!hasColumn("public", "attendance_sessions", "operation_vehicle_id")
+                || !hasTable("public", "operation_vehicle_rosters")) {
+            return true;
+        }
+        Boolean belongs = jdbcTemplate.queryForObject("""
+                SELECT COALESCE((
+                    SELECT CASE
+                        WHEN s.operation_vehicle_id IS NULL THEN true
+                        ELSE EXISTS (
+                            SELECT 1
+                            FROM operation_vehicle_rosters ovr
+                            WHERE ovr.operation_plan_id = s.tour_id
+                              AND ovr.operation_vehicle_id = s.operation_vehicle_id
+                              AND ovr.roster_student_id = ?
+                              AND ovr.active = true
+                        )
+                    END
+                    FROM attendance_sessions s
+                    WHERE s.id = ?
+                ), true)
+                """,
+                Boolean.class,
+                rosterStudentId,
+                attendanceSessionId);
+        return Boolean.TRUE.equals(belongs);
     }
 
     private UUID insertAttendanceMatchLog(
@@ -1068,7 +1123,7 @@ public class FaceVectorService {
         }
         String schoolFilter = "";
         if (schoolId != null) {
-            schoolFilter = " AND school_id = ?";
+            schoolFilter = "AND school_id = ?";
             params.add(schoolId);
         }
         List<RosterFaceRow> rows = jdbcTemplate.query("""
@@ -1076,10 +1131,10 @@ public class FaceVectorService {
                 FROM booking_roster_students
                 WHERE %s
                   AND roster_status = 'ACTIVE'
-                """.formatted(profileImageSelect, profileImageUploadedAtSelect, lookupCondition) + schoolFilter + """
+                  %s
                 ORDER BY updated_at DESC NULLS LAST
                 LIMIT 1
-                """,
+                """.formatted(profileImageSelect, profileImageUploadedAtSelect, lookupCondition, schoolFilter),
                 (rs, rowNum) -> new RosterFaceRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject("school_id", UUID.class),
@@ -1095,10 +1150,23 @@ public class FaceVectorService {
         return rows.get(0);
     }
 
-    private void assertFaceAttendanceAuthorized(RosterFaceRow roster) {
+    private void assertFaceAttendanceAuthorized(UUID actorId, RosterFaceRow roster) {
         if (roster.operationPlanId() == null) {
             return;
         }
+        // Linked parent may enroll their own child (mobile re-grants consent on submit).
+        if (actorHasActiveParentTripLink(actorId, roster)) {
+            return;
+        }
+
+        boolean teacherCaptureScope = hasAssignedTeacherFaceCaptureScope(actorId, roster);
+        if (teacherCaptureScope) {
+            // Teachers may enroll only when FACE_ATTENDANCE is actively granted
+            // (parent consent or deadline auto-decline). Explicit decline blocks.
+            assertTeacherFaceEnrollmentConsent(roster);
+            return;
+        }
+
         if (!consentGateService.isAuthorized(
                 roster.operationPlanId(),
                 roster.rosterStudentId(),
@@ -1108,6 +1176,230 @@ public class FaceVectorService {
                     "Student is not authorized for FACE_ATTENDANCE on this tour",
                     HttpStatus.FORBIDDEN);
         }
+    }
+
+    private void assertTeacherFaceEnrollmentConsent(RosterFaceRow roster) {
+        if (consentGateService.isAuthorized(
+                roster.operationPlanId(),
+                roster.rosterStudentId(),
+                com.ventourkids.features.authorization.entity.AuthorizationScope.FACE_ATTENDANCE)) {
+            return;
+        }
+        if (consentGateService.isFaceAttendanceDeclined(
+                roster.operationPlanId(), roster.rosterStudentId())) {
+            throw new AppException(
+                    "FACE-AUTHZ-DECLINED",
+                    "Phụ huynh đã từ chối đồng thuận thu thập khuôn mặt. Giáo viên không được lấy dữ liệu khuôn mặt hộ học sinh này.",
+                    HttpStatus.FORBIDDEN);
+        }
+        throw new AppException(
+                "FACE-AUTHZ-001",
+                "Student is not authorized for FACE_ATTENDANCE on this tour",
+                HttpStatus.FORBIDDEN);
+    }
+
+    /**
+     * Teachers/GVCN assigned to a vehicle with FACE_ENROLLMENT_CAPTURE may enroll faces only for
+     * students actively rostered on that same vehicle, and only when FACE_ATTENDANCE is granted.
+     */
+    private boolean hasAssignedTeacherFaceCaptureScope(UUID actorId, RosterFaceRow roster) {
+        if (actorId == null || roster.rosterStudentId() == null) {
+            return false;
+        }
+        Integer assignments = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM booking_roster_accompanying
+                WHERE operation_plan_id = ?
+                  AND account_id = ?
+                  AND participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND roster_status = 'ACTIVE'
+                """, Integer.class, roster.operationPlanId(), actorId);
+        if (assignments == null || assignments == 0) {
+            return false;
+        }
+        Integer allowed = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM booking_roster_accompanying accompanying
+                -- alias "field_grant": GRANT là từ khoá bảo lưu của Postgres,
+                -- dùng làm alias không trích dẫn sẽ lỗi cú pháp.
+                JOIN trip_field_grants field_grant ON field_grant.accompanying_id = accompanying.id
+                WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.account_id = ?
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND field_grant.status = 'ACTIVE'
+                  AND field_grant.expires_at > now()
+                  AND field_grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                """, Integer.class, roster.operationPlanId(), actorId);
+        if (allowed == null || allowed == 0) {
+            throw new AppException("FACE-TEACHER-SCOPE-001",
+                    "Teachers may enroll faces only within their assigned tour",
+                    HttpStatus.FORBIDDEN);
+        }
+        Integer onVehicle = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM booking_roster_accompanying accompanying
+                JOIN trip_field_grants tfg ON tfg.accompanying_id = accompanying.id
+                JOIN operation_vehicle_rosters ovr
+                  ON ovr.operation_plan_id = accompanying.operation_plan_id
+                 AND ovr.roster_student_id = ?
+                 AND ovr.active = true
+                 AND ovr.operation_vehicle_id = accompanying.operation_vehicle_id
+                WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.account_id = ?
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND accompanying.operation_vehicle_id IS NOT NULL
+                  AND tfg.status = 'ACTIVE'
+                  AND tfg.expires_at > now()
+                  AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                """, Integer.class, roster.rosterStudentId(), roster.operationPlanId(), actorId);
+        if (onVehicle == null || onVehicle == 0) {
+            throw new AppException(
+                    "FACE-TEACHER-VEHICLE-001",
+                    "Giáo viên chỉ được đăng ký khuôn mặt cho học sinh trên xe được phân công.",
+                    HttpStatus.FORBIDDEN);
+        }
+        return true;
+    }
+
+    /**
+     * Students on the actor's assigned vehicle(s) who already have FACE_ATTENDANCE consent
+     * but still lack an ACTIVE primary face embedding — for late teacher-assisted enrollment.
+     * Available before trip day (unlike offline attendance templates).
+     */
+    @Transactional(readOnly = true)
+    public List<FaceNeedsEnrollStudentResponse> listStudentsNeedingFaceEnroll(UUID actorId, UUID tourId) {
+        ensureTeacherFaceAssistAccess(actorId, tourId);
+        List<UUID> vehicleIds = findTeacherAssignedVehicleIds(actorId, tourId);
+        if (vehicleIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = vehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", "));
+        List<Object> args = new ArrayList<>();
+        args.add(tourId);
+        args.addAll(vehicleIds);
+        return jdbcTemplate.query("""
+                SELECT
+                    brs.id AS roster_student_id,
+                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
+                    brs.class_name,
+                    ovr.operation_vehicle_id,
+                    COALESCE(ov.vehicle_type, ov.plate_number, 'Xe') AS vehicle_label
+                FROM booking_roster_students brs
+                JOIN operation_vehicle_rosters ovr
+                  ON ovr.roster_student_id = brs.id
+                 AND ovr.active = true
+                LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
+                JOIN authorization_records ar
+                  ON ar.operation_plan_id = brs.operation_plan_id
+                 AND ar.roster_student_id = brs.id
+                 AND ar.scope = 'FACE_ATTENDANCE'
+                 AND ar.authorized = true
+                 AND ar.superseded_at IS NULL
+                WHERE brs.operation_plan_id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                  AND ovr.operation_vehicle_id IN (%s)
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM face_embedding fe
+                      WHERE fe.roster_student_id = brs.id
+                        AND fe.status = 'ACTIVE'
+                        AND fe.is_primary = true
+                  )
+                ORDER BY brs.class_name, full_name
+                """.formatted(placeholders),
+                (rs, rowNum) -> new FaceNeedsEnrollStudentResponse(
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getString("full_name"),
+                        rs.getString("class_name"),
+                        rs.getObject("operation_vehicle_id", UUID.class),
+                        rs.getString("vehicle_label")),
+                args.toArray());
+    }
+
+    private void ensureTeacherFaceAssistAccess(UUID actorId, UUID tourId) {
+        try {
+            Boolean ok = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM operation_plans op
+                        JOIN booking_roster_accompanying accompanying
+                          ON accompanying.operation_plan_id = op.id
+                        JOIN trip_field_grants tfg ON tfg.accompanying_id = accompanying.id
+                        WHERE op.id = ?
+                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                          AND accompanying.account_id = ?
+                          AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                          AND accompanying.roster_status = 'ACTIVE'
+                          AND tfg.status = 'ACTIVE'
+                          AND tfg.expires_at > now()
+                          AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                    )
+                    """,
+                    Boolean.class,
+                    tourId,
+                    actorId);
+            if (!Boolean.TRUE.equals(ok)) {
+                throw new AppException(
+                        "FACE-TEACHER-SCOPE-001",
+                        "Teachers may enroll faces only within their assigned tour",
+                        HttpStatus.FORBIDDEN);
+            }
+        } catch (EmptyResultDataAccessException exception) {
+            throw new AppException(
+                    "FACE-TEACHER-SCOPE-001",
+                    "Teachers may enroll faces only within their assigned tour",
+                    HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private List<UUID> findTeacherAssignedVehicleIds(UUID actorId, UUID tourId) {
+        return jdbcTemplate.query("""
+                SELECT DISTINCT accompanying.operation_vehicle_id
+                FROM booking_roster_accompanying accompanying
+                JOIN trip_field_grants tfg ON tfg.accompanying_id = accompanying.id
+                WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.account_id = ?
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND accompanying.operation_vehicle_id IS NOT NULL
+                  AND tfg.status = 'ACTIVE'
+                  AND tfg.expires_at > now()
+                  AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                """,
+                (rs, rowNum) -> rs.getObject("operation_vehicle_id", UUID.class),
+                tourId,
+                actorId);
+    }
+
+    private boolean actorHasActiveParentTripLink(UUID actorId, RosterFaceRow roster) {
+        if (actorId == null || roster.operationPlanId() == null) {
+            return false;
+        }
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM parent_links ptl
+                WHERE ptl.roster_student_id = ?
+                  AND ptl.operation_plan_id = ?
+                  AND ptl.status = 'ACTIVE'
+                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                  AND (
+                      ptl.parent_user_id = ?
+                      OR ptl.parent_profile_id IN (
+                          SELECT up.id
+                          FROM user_profiles up
+                          WHERE up.account_id = ?
+                            AND up.role_type = 'PARENT'
+                      )
+                  )
+                """,
+                Integer.class,
+                roster.rosterStudentId(),
+                roster.operationPlanId(),
+                actorId,
+                actorId);
+        return count != null && count > 0;
     }
 
     private List<FaceSearchResult> searchSimilar(UUID schoolId, List<Double> embedding, int topK) {
@@ -1213,8 +1505,10 @@ public class FaceVectorService {
     }
 
     private void validateEmbeddingModel(String modelName, String modelVersion) {
+        String trimmedModelVersion = trimToEmpty(modelVersion);
         if (!expectedFaceModelName.equalsIgnoreCase(trimToEmpty(modelName))
-                || !expectedFaceModelVersion.equalsIgnoreCase(trimToEmpty(modelVersion))) {
+                || (!expectedFaceModelVersion.equalsIgnoreCase(trimmedModelVersion)
+                && !(expectedFaceModelVersion + "-mobile-onnx-v1").equalsIgnoreCase(trimmedModelVersion))) {
             throw new AppException(
                     "FACE-021",
                     "Face embedding model must be " + expectedFaceModelName + "/" + expectedFaceModelVersion,
@@ -1368,6 +1662,11 @@ public class FaceVectorService {
         return null;
     }
 
+    /**
+     * Cửa sổ và tập actor phải khớp {@code AttendanceSessionService.ensureManagedTourInPrepWindow}:
+     * cùng một tour hiện trên dashboard thì mọi màn chuẩn bị phải mở được. Trước đây guard này ép
+     * đúng ngày đi và bỏ sót HDV/GV chỉ có bản ghi trong booking_roster_accompanying.
+     */
     private void ensureManagedActiveTour(UUID actorId, UUID tourId) {
         try {
             Boolean active = jdbcTemplate.queryForObject("""
@@ -1378,7 +1677,9 @@ public class FaceVectorService {
                         WHERE op.id = ?
                           AND (
                               b.status = 'ONGOING'
-                              OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
+                              OR (b.status = 'CONFIRMED'
+                                  AND b.desired_tour_date >= current_date
+                                  AND b.desired_tour_date <= current_date + ?)
                           )
                           AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                           AND (
@@ -1394,15 +1695,39 @@ public class FaceVectorService {
                               )
                               OR EXISTS (
                                   SELECT 1
+                                  FROM booking_roster_accompanying bra
+                                  JOIN user_profiles guide
+                                    ON guide.id = bra.user_profile_id
+                                  WHERE bra.operation_plan_id = op.id
+                                    AND bra.participant_role = 'TOUR_GUIDE'
+                                    AND bra.roster_status = 'ACTIVE'
+                                    AND bra.operation_vehicle_id IS NOT NULL
+                                    AND guide.account_id = ?
+                                    AND guide.role_type = 'TOUR_GUIDE'
+                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                              )
+                              OR EXISTS (
+                                  SELECT 1
                                   FROM jsonb_array_elements(COALESCE(op.staff, '[]'::jsonb)) staff_entry
                                   WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
                                     AND COALESCE((staff_entry->>'active')::boolean, true)
+                              )
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM booking_roster_accompanying accompanying
+                                  WHERE accompanying.operation_plan_id = op.id
+                                    AND accompanying.account_id = ?
+                                    AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                                    AND accompanying.roster_status = 'ACTIVE'
                               )
                           )
                     )
                     """,
                     Boolean.class,
                     tourId,
+                    prepLeadDays,
+                    actorId,
+                    actorId,
                     actorId,
                     actorId);
             if (!Boolean.TRUE.equals(active)) {
@@ -1657,5 +1982,57 @@ public class FaceVectorService {
         cleanPayload.put("aggregateType", aggregateType);
         cleanPayload.put("aggregateId", aggregateId);
         kafkaEventPublisher.publishElasticsearchSyncEvent(eventType, cleanPayload);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<FaceSearchResult> findBestTourMediaMatch(
+            UUID tourId,
+            UUID groupId,
+            List<Double> embedding,
+            BigDecimal candidateMinConfidence) {
+        if (tourId == null) {
+            return Optional.empty();
+        }
+        UUID schoolId = resolveSchoolIdForTour(tourId, null);
+        // KHÔNG lọc theo nhóm khi nhận diện media: groupId của media là nhóm album/khuôn mặt,
+        // không phải nhóm lớp (class_id) trong roster; hơn nữa một ảnh có thể chứa học sinh
+        // khác lớp. Nhận diện theo toàn bộ roster của tour (school + operation_plan).
+        List<FaceSearchResult> results = searchSimilar(
+                schoolId,
+                tourId,
+                null,
+                validateEmbedding(embedding),
+                1);
+        if (results.isEmpty()) {
+            return Optional.empty();
+        }
+        FaceSearchResult best = results.get(0);
+        if (candidateMinConfidence != null
+                && best.confidence() != null
+                && best.confidence().compareTo(candidateMinConfidence) < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(best);
+    }
+
+    @Transactional(readOnly = true)
+    public String lookupRosterStudentDisplayName(UUID rosterStudentId) {
+        if (rosterStudentId == null) {
+            return null;
+        }
+        // CỐ Ý trả tên đã che: giá trị này được ghi vào media_face_matches.student_display_name,
+        // tức là nằm lại trong DB. Tên đầy đủ chỉ được giải mã ở tầng đọc khi trả về API
+        // (xem TourMediaService.resolveFullNames) để dữ liệu tại chỗ luôn ở dạng che.
+        try {
+            return jdbcTemplate.queryForObject("""
+                    SELECT COALESCE(brs.full_name_masked, 'Student ' || brs.row_number)
+                    FROM booking_roster_students brs
+                    WHERE brs.id = ?
+                    """,
+                    String.class,
+                    rosterStudentId);
+        } catch (EmptyResultDataAccessException exception) {
+            return null;
+        }
     }
 }

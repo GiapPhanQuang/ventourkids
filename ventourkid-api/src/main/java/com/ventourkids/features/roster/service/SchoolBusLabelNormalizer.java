@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
  */
 public final class SchoolBusLabelNormalizer {
 
-    private static final Pattern XE_SO = Pattern.compile("xe\\s*so\\s*0*(\\d+)", Pattern.CASE_INSENSITIVE);
+    // Chấp nhận cả "Xe Số 01" (mẫu đầy đủ) lẫn cách ghi gọn thường gặp trong Excel: "Xe 01" / "xe01".
+    private static final Pattern XE_SO = Pattern.compile("xe\\s*(?:so\\s*)?0*(\\d+)", Pattern.CASE_INSENSITIVE);
 
     private SchoolBusLabelNormalizer() {
     }

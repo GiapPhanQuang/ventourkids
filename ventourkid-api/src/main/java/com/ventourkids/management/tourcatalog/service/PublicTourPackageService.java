@@ -14,8 +14,13 @@ import java.util.UUID;
 public interface PublicTourPackageService {
 
     /** Optional filters — only PUBLISHED packages are ever returned. */
+    default List<PublicTourPackageResponse> searchPublic(String targetGrade, Integer durationDays,
+            String destinationName, String tag, BigDecimal minPrice, BigDecimal maxPrice, String keyword) {
+        return searchPublic(targetGrade, durationDays, destinationName, tag, minPrice, maxPrice, keyword, false);
+    }
+
     List<PublicTourPackageResponse> searchPublic(String targetGrade, Integer durationDays, String destinationName,
-            String tag, BigDecimal minPrice, BigDecimal maxPrice, String keyword);
+            String tag, BigDecimal minPrice, BigDecimal maxPrice, String keyword, boolean summary);
 
     /**
      * Throws PKG_TOURPACKAGE_NOT_FOUND (404) for BOTH a missing id and a

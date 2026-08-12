@@ -1,3 +1,5 @@
+/* eslint-disable react-refresh/only-export-components -- route configuration intentionally owns lazy page components. */
+import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 
 import DashboardLayout from './layouts/DashboardLayout'
@@ -8,21 +10,25 @@ import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
 import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage'
 import InviteLandingPage from '../features/auth/pages/InviteLandingPage'
 import LoginPage from '../features/auth/pages/LoginPage'
+import MobileAppPortalPage from '../features/auth/pages/MobileAppPortalPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
 import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
 import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
 import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
+import ParentTourHistoryDetailPage from '../features/dashboard/pages/ParentTourHistoryDetailPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import ContactPage from '../shared/landing/pages/ContactPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 import ReplayHistoryPage from '../features/livestream/pages/ReplayHistoryPage'
 import ReplayPlayerPage from '../features/livestream/pages/ReplayPlayerPage'
+import ParentVodPickerPage from '../features/livestream/pages/ParentVodPickerPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
@@ -34,6 +40,7 @@ import RolePermissionManagementPage from '../management/admin/pages/RolePermissi
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
+import ContactSiteManagementPage from '../management/admin/pages/ContactSiteManagementPage'
 import MediaManagementPage from '../management/admin/pages/MediaManagementPage'
 import MediaReviewPage from '../management/admin/pages/MediaReviewPage'
 import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
@@ -45,12 +52,14 @@ import SalesBookingDetailPage from '../features/booking/pages/sales/BookingDetai
 import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPage'
 import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
 import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPage'
+import ContractRevenuePage from '../features/booking/pages/sales/ContractRevenuePage'
+import SalesAnalyticsPage from '../features/analytics/pages/SalesAnalyticsPage'
+import TourManagerAnalyticsPage from '../features/analytics/pages/TourManagerAnalyticsPage'
 import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
 import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage'
 import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
 import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
-import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
-import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
+import ReviewOperationPlanPage from '../features/booking/pages/schoolRep/ReviewOperationPlanPage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
 import ActivityListPage from '../features/activity/pages/ActivityListPage'
@@ -74,10 +83,24 @@ import VehicleListPage from '../features/resource/pages/VehicleListPage'
 import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
 import TrackerListPage from '../features/resource/pages/TrackerListPage'
 import TrackerDetailPage from '../features/resource/pages/TrackerDetailPage'
-import OperationPlanQueuePage from '../features/operation-plan/pages/OperationPlanQueuePage'
-import OperationPlanWorkspacePage from '../features/operation-plan/pages/OperationPlanWorkspacePage'
-import OperationPlanReviewQueuePage from '../features/operation-plan/pages/OperationPlanReviewQueuePage'
-import OperationPlanReviewPage from '../features/operation-plan/pages/OperationPlanReviewPage'
+import PublicConsentPage from '../features/consent/pages/PublicConsentPage'
+const OperationPlanQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanQueuePage'))
+const OperationPlanWorkspacePage = lazy(() => import('../features/operation-plan/pages/OperationPlanWorkspacePage'))
+const OperationPlanReviewQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanReviewQueuePage'))
+const OperationPlanReviewPage = lazy(() => import('../features/operation-plan/pages/OperationPlanReviewPage'))
+const CompletedTourReportsPage = lazy(() => import('../features/operation-plan/pages/CompletedTourReportsPage'))
+const CompletedTourReportDetailPage = lazy(() => import('../features/operation-plan/pages/CompletedTourReportDetailPage'))
+
+function OperationPlanRouteFallback() {
+  return (
+    <div className="flex min-h-56 items-center justify-center" role="status" aria-live="polite">
+      <span className="size-7 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" aria-hidden />
+      <span className="ml-3 text-sm font-medium text-slate-600">Đang mở kế hoạch vận hành…</span>
+    </div>
+  )
+}
+
+const operationPlanRoute = (page) => <Suspense fallback={<OperationPlanRouteFallback />}>{page}</Suspense>
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -111,12 +134,24 @@ export const router = createBrowserRouter([
         element: <LandingPage />,
       },
       {
+        path: '/contact',
+        element: <ContactPage />,
+      },
+      {
         path: '/login',
         element: <LoginPage />,
       },
       {
+        path: '/mobile-app',
+        element: <MobileAppPortalPage />,
+      },
+      {
         path: '/invite/:token',
         element: <InviteLandingPage />,
+      },
+      {
+        path: '/consent/:token',
+        element: <PublicConsentPage />,
       },
       {
         path: '/forgot-password',
@@ -164,16 +199,24 @@ export const router = createBrowserRouter([
             children: [
               { path: '/dashboard', element: <DashboardPage /> },
               {
+                path: '/parent/tours/:tourId/history',
+                element: <ParentTourHistoryDetailPage />,
+              },
+              {
+                path: '/parent/vod',
+                element: <ParentVodPickerPage />,
+              },
+              {
                 path: '/schedule',
                 element: schoolOnly(<ModulePlaceholderPage title="Lịch trình" description="Theo dõi lịch tour, sự kiện và các hạn chót của nhà trường." />, PERMISSIONS.TOUR_VIEW),
               },
               {
                 path: '/tour-requests',
-                element: schoolOnly(<BookingListPage />, PERMISSIONS.TOUR_REQUEST_VIEW),
+                element: <Navigate to="/school-rep/bookings" replace />,
               },
               {
                 path: '/tour-requests/new',
-                element: schoolOnly(<CreateBookingRequestPage />, PERMISSIONS.TOUR_REQUEST_VIEW),
+                element: <Navigate to="/school-rep/bookings/new" replace />,
               },
               // === Booking feature (MF02) — School Representative ===
               // packageId route param optional — Tour Package Management module chưa có, cho phép
@@ -183,6 +226,7 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings', element: schoolOnly(<BookingListPage />) },
               { path: '/school-rep/bookings/:id', element: schoolOnly(<SchoolRepBookingDetailPage />) },
               { path: '/school-rep/bookings/:id/proposal', element: schoolOnly(<ProposalReviewPage />) },
+              { path: '/school-rep/bookings/:id/plan', element: schoolOnly(<ReviewOperationPlanPage />) },
               // === Booking feature (MF02) — Sales Staff ===
               { path: '/sales/bookings', element: requirePerm(<BookingQueuePage />, PERMISSIONS.BOOKING_VIEW) },
               // Kênh OFFLINE (ADR-ALT-01): sale tạo booking hộ trường không dùng hệ thống.
@@ -191,9 +235,29 @@ export const router = createBrowserRouter([
               { path: '/sales/bookings/:id/proposal/new', element: requirePerm(<CreateProposalPage />, PERMISSIONS.BOOKING_MANAGE) },
               { path: '/sales/bookings/:id/contract/upload', element: requirePerm(<UploadContractPage />, PERMISSIONS.CONTRACT_MANAGE) },
               { path: '/sales/contracts/:contractId/submit', element: requirePerm(<SubmitApprovalPage />, PERMISSIONS.CONTRACT_MANAGE) },
-              // === Booking feature (MF02) — Tour Manager contract review ===
-              { path: '/tour-manager/contracts', element: requirePerm(<PendingContractsPage />, PERMISSIONS.CONTRACT_APPROVE) },
-              { path: '/tour-manager/contracts/:id/review', element: requirePerm(<ContractReviewPage />, PERMISSIONS.CONTRACT_APPROVE) },
+              { path: '/sales/contract-revenue', element: requirePerm(<ContractRevenuePage />, PERMISSIONS.CONTRACT_MANAGE) },
+              {
+                path: '/sales/analytics',
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.SALES_STAFF]}
+                    permissions={[PERMISSIONS.CONTRACT_MANAGE, PERMISSIONS.BOOKING_VIEW]}
+                  >
+                    <SalesAnalyticsPage />
+                  </AccessRoute>
+                ),
+              },
+              {
+                path: '/tour-manager/analytics',
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.TOUR_MANAGER]}
+                    permissions={[PERMISSIONS.OPERATIONPLAN_VIEW, PERMISSIONS.OPERATIONPLAN_APPROVE]}
+                  >
+                    <TourManagerAnalyticsPage />
+                  </AccessRoute>
+                ),
+              },
               // === Incident Management (Epic 17) ===
               { path: '/tour-manager/incidents', element: requirePerm(<IncidentManagementPage />, PERMISSIONS.INCIDENT_MANAGE) },
               { path: '/tour-manager/incidents/statistics', element: requirePerm(<IncidentStatisticsPage />, PERMISSIONS.INCIDENT_MANAGE) },
@@ -257,6 +321,10 @@ export const router = createBrowserRouter([
               {
                 path: '/management/system-policies',
                 element: adminOnly(<SystemPoliciesPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
+              },
+              {
+                path: '/management/contact-site',
+                element: adminOnly(<ContactSiteManagementPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
               },
               {
                 path: '/management/ai-assistant',
@@ -388,19 +456,27 @@ export const router = createBrowserRouter([
               // === Operation Plan (ADR-OPPLAN-state-machine-and-seed — KTBMS-OPPLAN-EDS-003) ===
               {
                 path: '/operator/operation-plans',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}><OperationPlanQueuePage /></AccessRoute>,
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<OperationPlanQueuePage />)}</AccessRoute>,
               },
               {
                 path: '/operator/operation-plans/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}><OperationPlanWorkspacePage /></AccessRoute>,
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<OperationPlanWorkspacePage />)}</AccessRoute>,
               },
               {
                 path: '/tour-manager/operation-plans',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}><OperationPlanReviewQueuePage /></AccessRoute>,
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}>{operationPlanRoute(<OperationPlanReviewQueuePage />)}</AccessRoute>,
               },
               {
                 path: '/tour-manager/operation-plans/:id/review',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}><OperationPlanReviewPage /></AccessRoute>,
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}>{operationPlanRoute(<OperationPlanReviewPage />)}</AccessRoute>,
+              },
+              {
+                path: '/tour-manager/post-tour-reports',
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<CompletedTourReportsPage />)}</AccessRoute>,
+              },
+              {
+                path: '/tour-manager/operation-plans/:id/post-tour-report',
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<CompletedTourReportDetailPage />)}</AccessRoute>,
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },

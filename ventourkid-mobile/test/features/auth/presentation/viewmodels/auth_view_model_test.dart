@@ -115,6 +115,9 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<String?> getAccountId() async => null;
+
+  @override
   Future<AcceptInvitationModel> acceptInvitation({required String token}) async {
     return const AcceptInvitationModel(
       challengeToken: 'challenge-token',

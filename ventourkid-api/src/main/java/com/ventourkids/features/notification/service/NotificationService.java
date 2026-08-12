@@ -21,7 +21,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
@@ -38,19 +41,27 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final NotificationRecipientRepository notificationRecipientRepository;
     private final NotificationRealtimePublisher realtimePublisher;
+    private final FcmPushService fcmPushService;
     private final boolean demoEnabled;
 
     public NotificationService(NotificationRepository notificationRepository,
                                NotificationRecipientRepository notificationRecipientRepository,
                                NotificationRealtimePublisher realtimePublisher,
+                               FcmPushService fcmPushService,
                                @Value("${notification.demo.enabled:true}") boolean demoEnabled) {
         this.notificationRepository = notificationRepository;
         this.notificationRecipientRepository = notificationRecipientRepository;
         this.realtimePublisher = realtimePublisher;
+        this.fcmPushService = fcmPushService;
         this.demoEnabled = demoEnabled;
     }
 
-    @Transactional
+    /**
+     * REQUIRES_NEW: {@code @TransactionalEventListener(AFTER_COMMIT)} chạy trong
+     * {@code afterCompletion} của TX gốc — lúc đó synchronization vẫn active nên
+     * {@code REQUIRED} sẽ “join” TX đã commit → Hibernate báo "no transaction is in progress".
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public UUID createInApp(NotificationType type,
                             NotificationPriority priority,
                             NotificationCategory category,
@@ -197,14 +208,33 @@ public class NotificationService {
         for (UUID accountId : uniqueRecipients) {
             recipients.add(NotificationRecipient.forAccount(notification, accountId));
         }
-        return notificationRecipientRepository.saveAll(recipients);
+        return notificationRecipientRepository.saveAllAndFlush(recipients);
     }
 
     private void notifyRecipients(List<NotificationRecipient> recipients) {
         for (NotificationRecipient recipient : recipients) {
-            long unread = notificationRecipientRepository.countByAccountIdAndReadAtIsNull(recipient.getAccountId());
-            realtimePublisher.publishCreated(recipient.getAccountId(), toResponse(recipient), unread);
+            UUID accountId = recipient.getAccountId();
+            long unread = notificationRecipientRepository.countByAccountIdAndReadAtIsNull(accountId);
+            NotificationResponse response = toResponse(recipient);
+            // Publish after commit so clients that immediately REST-refresh do not race an open TX.
+            runAfterCommit(() -> {
+                realtimePublisher.publishCreated(accountId, response, unread);
+                fcmPushService.pushToAccounts(Set.of(accountId), response);
+            });
         }
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+            return;
+        }
+        action.run();
     }
 
     private boolean isAdmin(Authentication authentication) {

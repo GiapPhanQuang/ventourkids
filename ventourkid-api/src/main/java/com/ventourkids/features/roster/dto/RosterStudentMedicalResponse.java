@@ -7,6 +7,7 @@ import java.util.UUID;
 
 public record RosterStudentMedicalResponse(
         UUID rosterStudentId,
+        String fullName,
         String fullNameMasked,
         String className,
         UUID operationVehicleId,

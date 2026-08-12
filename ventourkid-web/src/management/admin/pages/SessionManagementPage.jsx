@@ -38,7 +38,7 @@ function SessionManagementPage() {
       setRows(data.content)
       setTotal(data.totalElements)
     } catch (error) {
-      toast.error(error.message || 'Khong the tai sessions')
+      toast.error(error.message || 'Không thể tải phiên đăng nhập')
     } finally {
       setLoading(false)
     }
@@ -53,10 +53,10 @@ function SessionManagementPage() {
   const revoke = async (sessionId) => {
     try {
       await revokeSession(sessionId)
-      toast.success('Da invalidate session')
+      toast.success('Đã vô hiệu hóa phiên đăng nhập')
       load()
     } catch (error) {
-      toast.error(error.message || 'Khong the invalidate session')
+      toast.error(error.message || 'Không thể vô hiệu hóa phiên đăng nhập')
     }
   }
 
@@ -64,7 +64,7 @@ function SessionManagementPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
         <Typography variant="h4" sx={{ fontWeight: 800 }}>Session Management</Typography>
-        <Typography color="text.secondary">Xem va invalidate refresh sessions dang hoat dong.</Typography>
+        <Typography color="text.secondary">Xem và vô hiệu hóa các refresh session đang hoạt động.</Typography>
       </Box>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
@@ -76,7 +76,7 @@ function SessionManagementPage() {
           size="small"
           sx={{ minWidth: 220 }}
         >
-          <MenuItem value="">Tat ca</MenuItem>
+          <MenuItem value="">Tất cả</MenuItem>
           <MenuItem value="true">Active</MenuItem>
           <MenuItem value="false">Inactive</MenuItem>
         </TextField>
@@ -96,7 +96,7 @@ function SessionManagementPage() {
           </TableHead>
           <TableBody>
             {loading ? (
-              <TableRow><TableCell colSpan={6}>Dang tai...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={6}>Đang tải...</TableCell></TableRow>
             ) : rows.length ? rows.map((row) => (
               <TableRow key={row.sessionId} hover>
                 <TableCell>
@@ -114,7 +114,7 @@ function SessionManagementPage() {
                 </TableCell>
               </TableRow>
             )) : (
-              <TableRow><TableCell colSpan={6}>Khong co session.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={6}>Không có phiên đăng nhập.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
