@@ -197,26 +197,21 @@ public class AttendanceSessionService {
 
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
-        // Operational window: running today / in progress / just completed (24h).
+        // Operational window: running today / in progress. Completed tours go to listTourHistory.
         // Prep beyond today lives in listUpcomingTours.
         return queryGuideTours("""
                 WHERE op.status <> 'CANCELLED'
+                  AND op.status <> 'COMPLETED'
                   AND (
                       b.status = 'ONGOING'
                       OR op.status = 'IN_PROGRESS'
                       OR (
-                          op.status = 'COMPLETED'
-                          AND op.updated_at >= now() - interval '24 hours'
-                      )
-                      OR (
                           b.status = 'CONFIRMED'
                           AND b.desired_tour_date = current_date
-                          AND op.status <> 'COMPLETED'
                       )
                   )
                 """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
                 ORDER BY
-                    CASE WHEN op.status = 'COMPLETED' THEN 1 ELSE 0 END ASC,
                     b.desired_tour_date ASC,
                     tour_name ASC
                 """,

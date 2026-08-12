@@ -51,7 +51,9 @@ final incidentRoutes = [
     path: '/incident/:id',
     builder: (context, state) {
       final incidentId = state.pathParameters['id'] ?? '';
-      return IncidentDetailScreen(incidentId: incidentId);
+      final readOnly = _isTruthyQueryParam(state.uri.queryParameters['readOnly']) ||
+          _isTruthyQueryParam(state.uri.queryParameters['tourCompleted']);
+      return IncidentDetailScreen(incidentId: incidentId, readOnly: readOnly);
     },
   ),
   GoRoute(

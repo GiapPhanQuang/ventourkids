@@ -72,4 +72,10 @@ abstract class IncidentRepository {
 
   /// List incidents involving a specific student (UC-PAR-09 — parent view).
   Future<List<IncidentReport>> getIncidentsByStudent(String studentId);
+
+  /// Field resolve (Guide/Teacher). Note required.
+  Future<IncidentReport> resolveIncident({
+    required String incidentId,
+    required String resolutionNote,
+  });
 }

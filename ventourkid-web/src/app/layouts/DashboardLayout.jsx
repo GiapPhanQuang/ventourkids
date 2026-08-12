@@ -236,11 +236,11 @@ const parentNavSections = [
 
 const rolePresentation = {
   [USER_ROLES.ADMIN]: {
-    workspace: 'System Administration',
-    contextTitle: 'VentourKids Administration',
+    workspace: 'Quản trị hệ thống',
+    contextTitle: 'Quản trị VentourKids',
     contextSubtitle: 'Quản trị nền tảng, truy cập và hoạt động hệ thống',
     fallbackName: 'Quản trị viên',
-    roleLabel: 'Administrator',
+    roleLabel: 'Quản trị viên',
     homePath: '/dashboard',
   },
   [USER_ROLES.SCHOOL_REPRESENTATIVE]: {

@@ -54,7 +54,7 @@ class AttendanceTour {
     return day.isAfter(today);
   }
 
-  /// Active-tab grace window after COMPLETED (matches API `op.updated_at + 24h`).
+  /// Legacy 24h active-tab grace (COMPLETED now goes to history immediately).
   static const activeCompletedGrace = Duration(hours: 24);
 
   /// History retention hint (matches API history window default).

@@ -8,9 +8,10 @@ import '../../domain/entities/incident_severity.dart';
 
 /// Card widget for displaying an incident summary in the list.
 class IncidentCard extends StatelessWidget {
-  const IncidentCard({super.key, required this.incident});
+  const IncidentCard({super.key, required this.incident, this.readOnly = false});
 
   final IncidentReport incident;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +22,10 @@ class IncidentCard extends StatelessWidget {
         color: AppTheme.surface,
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         child: InkWell(
-          onTap: () => context.push('/incident/${incident.id}'),
+          onTap: () {
+            final query = readOnly ? '?readOnly=true' : '';
+            context.push('/incident/${incident.id}$query');
+          },
           borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           child: Container(
             padding: const EdgeInsets.all(16),

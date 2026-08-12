@@ -51,6 +51,7 @@ import com.ventourkids.management.operationplan.repository.OperationPlanReposito
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.incident.service.IncidentService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -100,6 +101,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final OperationResourceAvailabilityService resourceAvailabilityService;
     private final OperationVehicleService operationVehicleService;
     private final ApplicationEventPublisher eventPublisher;
+    private final IncidentService incidentService;
 
     public OperationPlanServiceImpl(OperationPlanRepository operationPlanRepository,
             OperationCheckpointRepository operationCheckpointRepository,
@@ -119,7 +121,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             OperationPlanExecutionService executionService,
             OperationResourceAvailabilityService resourceAvailabilityService,
             OperationVehicleService operationVehicleService,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            IncidentService incidentService) {
         this.operationPlanRepository = operationPlanRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
         this.operationVehicleRepository = operationVehicleRepository;
@@ -139,6 +142,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.resourceAvailabilityService = resourceAvailabilityService;
         this.operationVehicleService = operationVehicleService;
         this.eventPublisher = eventPublisher;
+        this.incidentService = incidentService;
     }
 
     @Override
@@ -676,6 +680,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, reason);
         OperationPlan saved = operationPlanRepository.save(plan);
         operationVehicleService.deactivatePlanTrackers(saved.getId());
+        incidentService.archiveIncidentsForCompletedPlan(saved.getId(), saved.getBookingId());
         return toDetail(saved);
     }
 
@@ -701,6 +706,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, effectiveReason);
         OperationPlan saved = operationPlanRepository.save(plan);
         operationVehicleService.deactivatePlanTrackers(saved.getId());
+        incidentService.archiveIncidentsForCompletedPlan(saved.getId(), saved.getBookingId());
         return toDetail(saved);
     }
 

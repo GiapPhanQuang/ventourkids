@@ -200,6 +200,35 @@ class IncidentViewModel extends StateNotifier<IncidentViewState> {
     }
   }
 
+  Future<bool> resolveIncident({
+    required String incidentId,
+    required String resolutionNote,
+    String? tourId,
+  }) async {
+    state = state.copyWith(isSubmitting: true, errorMessage: null);
+    try {
+      final updated = await _repository.resolveIncident(
+        incidentId: incidentId,
+        resolutionNote: resolutionNote,
+      );
+      final incidents = state.incidents
+          .map((item) => item.id == updated.id ? updated : item)
+          .toList();
+      state = state.copyWith(
+        isSubmitting: false,
+        selectedIncident: updated,
+        incidents: incidents,
+      );
+      if (tourId != null && tourId.isNotEmpty) {
+        await loadIncidentsByTour(tourId);
+      }
+      return true;
+    } on AppFailure catch (e) {
+      state = state.copyWith(isSubmitting: false, errorMessage: e.message);
+      return false;
+    }
+  }
+
   void clearError() {
     state = state.copyWith(errorMessage: null);
   }

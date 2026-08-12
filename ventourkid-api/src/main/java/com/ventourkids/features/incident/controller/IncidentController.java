@@ -13,7 +13,9 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import com.ventourkids.management.incidentreview.dto.ResolveIncidentRequest;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -125,6 +127,21 @@ public class IncidentController {
             @PathVariable UUID id, Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.success("Missing student snapshot retrieved",
                 incidentService.getMissingStudentSnapshot(id, actorId(authentication))));
+    }
+
+    /**
+     * Field resolve — Guide/Teacher assigned to the tour (or original reporter).
+     * Allowed from OPEN / ACKNOWLEDGED / ESCALATED. CLOSED is locked.
+     */
+    @PatchMapping("/{id}/resolve")
+    @PreAuthorize(FIELD_REPORT)
+    public ResponseEntity<ApiResponse<IncidentReportResponse>> resolve(
+            @PathVariable UUID id,
+            @Valid @RequestBody ResolveIncidentRequest req,
+            Authentication authentication) {
+        IncidentReportResponse response = incidentService.resolveFieldIncident(
+                id, req.getResolutionNote(), actorId(authentication));
+        return ResponseEntity.ok(ApiResponse.success("Incident resolved successfully", response));
     }
 
     /**

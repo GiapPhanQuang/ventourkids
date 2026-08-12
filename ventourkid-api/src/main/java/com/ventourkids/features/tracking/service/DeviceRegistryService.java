@@ -1,5 +1,6 @@
 package com.ventourkids.features.tracking.service;
 
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.tracking.config.BrokerProvisioningProperties;
 import com.ventourkids.features.tracking.dto.DeviceDto.*;
 import com.ventourkids.features.tracking.entity.GpsDevice;
@@ -10,8 +11,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.List;
@@ -34,7 +37,8 @@ public class DeviceRegistryService {
     public DeviceProvisioningResult registerDevice(RegisterDeviceRequest request) {
         String deviceCode = request.getDeviceCode();
         if (gpsDeviceRepository.existsByDeviceCode(deviceCode)) {
-            throw new IllegalArgumentException("Device code already exists: " + deviceCode);
+            throw new AppException("GPS_DEVICE_EXISTS",
+                    "Mã thiết bị đã tồn tại: " + deviceCode, HttpStatus.CONFLICT);
         }
 
         String credentialRef = "CR-" + UUID.randomUUID().toString().substring(0, 8);
@@ -88,14 +92,20 @@ public class DeviceRegistryService {
     @Transactional
     public DeviceProvisioningResult revealProvisioningBundle(String deviceCode) {
         GpsDevice device = getDeviceByCode(deviceCode);
-        if (!"READY".equals(device.getProvisioningStatus())) {
-            throw new IllegalStateException("Device is not READY yet, cannot reveal provisioning bundle");
+        if ("REVOKED".equalsIgnoreCase(device.getProvisioningStatus())) {
+            throw new AppException("GPS_DEVICE_REVOKED",
+                    "Thiết bị đã bị thu hồi, không thể lấy bundle cấu hình", HttpStatus.CONFLICT);
         }
+        if (!"READY".equalsIgnoreCase(device.getProvisioningStatus())) {
+            throw new AppException("GPS_DEVICE_NOT_READY",
+                    "Thiết bị chưa sẵn sàng cấp bundle cấu hình", HttpStatus.CONFLICT);
+        }
+        boolean brokerEnabled = mosquittoClient.isEnabled();
         GpsDeviceCredential credential = gpsDeviceCredentialRepository
                 .findByDeviceIdAndStatus(device.getId(), "ACTIVE")
                 .stream()
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("No active credential for device"));
+                .orElseGet(() -> issueMissingCredential(device, brokerEnabled));
         credential.setRevealedAt(Instant.now());
         credential = gpsDeviceCredentialRepository.save(credential);
 
@@ -103,6 +113,20 @@ public class DeviceRegistryService {
                 .device(device)
                 .provisioning(toBundle(device, credential))
                 .build();
+    }
+
+    private GpsDeviceCredential issueMissingCredential(GpsDevice device, boolean brokerEnabled) {
+        String credentialRef = StringUtils.hasText(device.getCredentialRef())
+                ? device.getCredentialRef()
+                : "CR-" + UUID.randomUUID().toString().substring(0, 8);
+        if (gpsDeviceCredentialRepository.findByCredentialRef(credentialRef).isPresent()) {
+            credentialRef = "CR-" + UUID.randomUUID().toString().substring(0, 8);
+        }
+        device.setCredentialRef(credentialRef);
+        device.setCredentialStatus("ACTIVE");
+        GpsDevice saved = gpsDeviceRepository.save(device);
+        log.warn("Issued missing ACTIVE credential for device {}", saved.getDeviceCode());
+        return issueCredential(saved, credentialRef, 1, brokerEnabled);
     }
 
     private GpsDeviceCredential issueCredential(GpsDevice device, String credentialRef, Integer protocolVersion,
@@ -177,7 +201,8 @@ public class DeviceRegistryService {
         GpsDeviceCredential credential = gpsDeviceCredentialRepository.findByDeviceIdAndStatus(device.getId(), "ACTIVE")
                 .stream()
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("No active credential for device"));
+                .orElseThrow(() -> new AppException("GPS_CREDENTIAL_NOT_FOUND",
+                        "Thiết bị chưa có credential đang hiệu lực", HttpStatus.CONFLICT));
         credential.setBrokerSyncStatus("PENDING");
         credential.setBrokerSyncNextAttemptAt(Instant.now());
         gpsDeviceCredentialRepository.save(credential);
@@ -218,7 +243,13 @@ public class DeviceRegistryService {
     }
 
     public GpsDevice getDeviceByCode(String deviceCode) {
-        return gpsDeviceRepository.findByDeviceCode(deviceCode)
-                .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceCode));
+        if (!StringUtils.hasText(deviceCode)) {
+            throw new AppException("GPS_DEVICE_NOT_FOUND", "Chưa chọn mã thiết bị", HttpStatus.BAD_REQUEST);
+        }
+        String code = deviceCode.trim();
+        return gpsDeviceRepository.findByDeviceCode(code)
+                .or(() -> gpsDeviceRepository.findByDeviceCodeIgnoreCase(code))
+                .orElseThrow(() -> new AppException("GPS_DEVICE_NOT_FOUND",
+                        "Không tìm thấy thiết bị: " + code, HttpStatus.NOT_FOUND));
     }
 }

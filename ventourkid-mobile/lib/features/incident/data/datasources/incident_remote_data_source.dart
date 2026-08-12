@@ -19,4 +19,8 @@ abstract class IncidentRemoteDataSource {
       {String? status});
   Future<List<IncidentReportModel>> getMyIncidents();
   Future<List<IncidentReportModel>> getIncidentsByStudent(String studentId);
+  Future<IncidentReportModel> resolveIncident(
+    String incidentId, {
+    required String resolutionNote,
+  });
 }

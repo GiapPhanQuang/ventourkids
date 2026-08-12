@@ -62,6 +62,26 @@ public class IncidentAccessPolicyService {
     }
 
     /**
+     * Field resolve: assigned Guide/Teacher (or reporter). Parents cannot resolve.
+     */
+    public void assertCanFieldResolve(UUID actorId, IncidentReport report) {
+        requireActor(actorId);
+        if (report == null) {
+            throw new AppException("INC_NOT_FOUND", "Incident not found", HttpStatus.NOT_FOUND);
+        }
+        if (isParentOnlyViewer()) {
+            throw new AppException(
+                    "INC_TOUR_FORBIDDEN",
+                    "You are not assigned to this tour and cannot resolve incidents for it",
+                    HttpStatus.FORBIDDEN);
+        }
+        if (actorId.equals(report.getReporterId())) {
+            return;
+        }
+        assertCanReportOnTour(actorId, new TourContext(report.getTourId(), report.getTourInstanceId(), false));
+    }
+
+    /**
      * New field reports are blocked once the operation plan is COMPLETED
      * (post-tour grace is view-only for guides/teachers).
      */

@@ -115,4 +115,16 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
     final List<dynamic> items = response.data['data'];
     return items.map(_toIncidentReportModel).toList();
   }
+
+  @override
+  Future<IncidentReportModel> resolveIncident(
+    String incidentId, {
+    required String resolutionNote,
+  }) async {
+    final response = await _dio.dio.patch(
+      '$_base/$incidentId/resolve',
+      data: {'resolutionNote': resolutionNote},
+    );
+    return _toIncidentReportModel(response.data['data']);
+  }
 }

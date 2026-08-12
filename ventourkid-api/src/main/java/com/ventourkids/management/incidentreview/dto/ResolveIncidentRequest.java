@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 public class ResolveIncidentRequest {
 
     @NotBlank
-    @Size(min = 20, max = 3000)
+    @Size(min = 10, max = 3000)
     private String resolutionNote;
 
     public String getResolutionNote() { return resolutionNote; }

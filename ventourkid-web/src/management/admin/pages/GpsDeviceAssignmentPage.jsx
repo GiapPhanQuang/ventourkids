@@ -54,7 +54,7 @@ function GpsDeviceAssignmentPage() {
         schoolConfirmedAuthorization: Boolean(form.schoolConfirmedAuthorization),
       })
       setAssignment(response)
-      toast.success('Da gan thiet bi GPS')
+      toast.success('Đã gán thiết bị GPS')
     } catch (error) {
       toast.error(error.message || 'Không thể gắn thiết bị GPS')
     } finally {
@@ -65,7 +65,7 @@ function GpsDeviceAssignmentPage() {
   return (
     <Box>
       <AppPageHeader
-        title="Gan thiet bi GPS"
+        title="Gán thiết bị GPS"
         description="Tour operator gắn thiết bị GPS đã được admin provisioning vào xe hoặc đối tượng theo dõi trong kế hoạch vận hành."
       />
 
@@ -73,17 +73,17 @@ function GpsDeviceAssignmentPage() {
         <CardContent>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
             <AssignmentOutlinedIcon color="primary" fontSize="small" />
-            <Typography sx={{ fontWeight: 800 }}>Thong tin gan thiet bi</Typography>
+            <Typography sx={{ fontWeight: 800 }}>Thông tin gán thiết bị</Typography>
           </Stack>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
-            <TextField fullWidth label="Device code" onChange={update('deviceCode')} required size="small" value={form.deviceCode} />
-            <TextField fullWidth label="Target type" onChange={update('targetType')} required select size="small" value={form.targetType}>
+            <TextField fullWidth label="Mã thiết bị" onChange={update('deviceCode')} required size="small" value={form.deviceCode} />
+            <TextField fullWidth label="Loại đối tượng" onChange={update('targetType')} required select size="small" value={form.targetType}>
               {TARGET_TYPES.map((option) => (
                 <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
               ))}
             </TextField>
-            <TextField fullWidth label="Target ID" onChange={update('targetId')} required size="small" value={form.targetId} />
-            <TextField fullWidth label="Operation plan ID" onChange={update('operationPlanId')} required size="small" value={form.operationPlanId} />
+            <TextField fullWidth label="Mã đối tượng" onChange={update('targetId')} required size="small" value={form.targetId} />
+            <TextField fullWidth label="Mã kế hoạch vận hành" onChange={update('operationPlanId')} required size="small" value={form.operationPlanId} />
             <TextField
               fullWidth
               label="Lý do theo dõi học sinh"
@@ -100,7 +100,7 @@ function GpsDeviceAssignmentPage() {
                   onChange={(event) => setForm((current) => ({ ...current, schoolConfirmedAuthorization: event.target.checked }))}
                 />
               )}
-              label="Nha truong da xac nhan"
+              label="Nhà trường đã xác nhận"
               sx={{ gridColumn: { xs: 'auto', md: '1 / span 2' } }}
             />
           </Box>

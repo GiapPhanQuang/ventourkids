@@ -14,6 +14,7 @@ import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.incident.service.IncidentService;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
@@ -109,6 +110,8 @@ class OperationPlanServiceImplTest {
     private OperationVehicleService operationVehicleService;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private IncidentService incidentService;
 
     private OperationPlanService operationPlanService;
 
@@ -119,7 +122,8 @@ class OperationPlanServiceImplTest {
                 operationPlanItemRepository, bookingRosterStudentRepository, tourGuideProfileRepository,
                 bookingVersionRepository, bookingRepository, schoolRepository,
                 schoolRepresentativeProfileRepository, activityRepository, tourPackageRepository, stateMachine,
-                readyValidator, executionService, resourceAvailabilityService, operationVehicleService, eventPublisher);
+                readyValidator, executionService, resourceAvailabilityService, operationVehicleService, eventPublisher,
+                incidentService);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
@@ -708,6 +712,7 @@ class OperationPlanServiceImplTest {
 
         verify(stateMachine).transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, "Hoàn tất chuyến");
         verify(operationPlanRepository).save(plan);
+        verify(incidentService).archiveIncidentsForCompletedPlan(plan.getId(), plan.getBookingId());
     }
 
     @Test
@@ -727,6 +732,7 @@ class OperationPlanServiceImplTest {
         assertThat(ex.getCode()).isEqualTo("OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE");
         verify(stateMachine, never()).transition(any(), any(), any(), any());
         verify(operationPlanRepository, never()).save(any());
+        verify(incidentService, never()).archiveIncidentsForCompletedPlan(any(), any());
     }
 
     @Test
