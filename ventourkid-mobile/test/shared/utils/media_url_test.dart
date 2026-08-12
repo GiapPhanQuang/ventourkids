@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ventourkid_mobile/core/config/app_config.dart';
 import 'package:ventourkid_mobile/shared/utils/media_url.dart';
 
 void main() {
@@ -7,9 +8,13 @@ void main() {
       '/api/v1/public/blog-media/11111111-1111-1111-1111-111111111111',
     );
 
+    final apiBase = Uri.parse(AppConfig.apiBaseUrl);
+    final origin = apiBase.replace(path: '', query: '', fragment: '');
     expect(
       url,
-      'http://192.168.0.117:8080/api/v1/public/blog-media/11111111-1111-1111-1111-111111111111',
+      origin
+          .resolve('/api/v1/public/blog-media/11111111-1111-1111-1111-111111111111')
+          .toString(),
     );
     expect(isViewableMediaUrl(url), isTrue);
   });

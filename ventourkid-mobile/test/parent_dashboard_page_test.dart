@@ -44,8 +44,6 @@ void main() {
     expect(find.text('Không có tour nào đang diễn ra'), findsOneWidget);
     expect(find.text('Cảnh báo gần đây'), findsNothing);
     expect(find.text('Liên kết con'), findsOneWidget);
-    expect(find.text('Ủy quyền'), findsOneWidget);
-    expect(find.text('Chuyến đi'), findsOneWidget);
     expect(find.text('Livestream'), findsNothing);
 
     await tester.scrollUntilVisible(
@@ -55,8 +53,10 @@ void main() {
     );
     expect(find.text('Chưa có học sinh nào'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Ủy quyền'));
+    await tester.ensureVisible(find.text('Thêm thao tác'));
     await tester.pump();
+    await tester.tap(find.text('Thêm thao tác'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ủy quyền'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

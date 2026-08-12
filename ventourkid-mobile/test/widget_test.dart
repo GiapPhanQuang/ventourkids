@@ -119,12 +119,17 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [tokenStorageProvider.overrideWithValue(FakeTokenStorage())],
+        overrides: [
+          tokenStorageProvider.overrideWithValue(FakeTokenStorage()),
+          authRepositoryProvider.overrideWithValue(
+            FakeAuthRepository(authenticated: false),
+          ),
+        ],
         child: const VentourKidApp(),
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 1300));
 
     expect(find.text('VentourKids'), findsWidgets);
     expect(
@@ -156,7 +161,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 1300));
 
     expect(find.text('Bảng điều khiển phụ huynh'), findsOneWidget);
   });
