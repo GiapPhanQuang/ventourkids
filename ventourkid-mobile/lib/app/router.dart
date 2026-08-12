@@ -34,6 +34,7 @@ import '../features/parent/presentation/views/parent_tour_history_detail_page.da
 import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
 import '../features/incident/routes.dart';
+import '../features/incident/presentation/views/missing_student_search_map_screen.dart';
 import '../shared/widgets/app_bootstrap_splash.dart';
 import '../shared/widgets/field_app_shell.dart';
 import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_screen.dart';
@@ -494,6 +495,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         },
       ),
       ...incidentRoutes,
+      GoRoute(
+        path: '/incident/:id/search-map',
+        builder: (context, state) {
+          final extra = state.extra;
+          final data = extra is Map ? Map<String, dynamic>.from(extra) : const <String, dynamic>{};
+          return MissingStudentSearchMapScreen(
+            studentName: data['studentName']?.toString() ?? 'Học sinh',
+            snapshot: data['snapshot'] is Map
+                ? Map<String, dynamic>.from(data['snapshot'] as Map)
+                : const <String, dynamic>{},
+          );
+        },
+      ),
       GoRoute(
         path: '/tracking',
         builder: (context, state) => const TrackingOperationsScreen(),
