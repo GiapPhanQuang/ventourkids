@@ -140,6 +140,12 @@ class TrackingRemoteDataSource {
     }
   }
 
+  Future<void> acknowledgeAlert(String operationPlanId, String alertId) async {
+    await _dioClient.dio.post(
+      '/v1/tracking/operations/$operationPlanId/alerts/$alertId/acknowledge',
+    );
+  }
+
   Future<Map<String, dynamic>> previewReplacement(
     String assignmentId,
     String qrPayload,
@@ -150,51 +156,19 @@ class TrackingRemoteDataSource {
     );
     final data = _unwrap(response.data);
     if (data is! Map) {
-      throw const FormatException('Invalid replacement preview');
+      throw const FormatException('Phản hồi xem trước thay thiết bị không hợp lệ');
     }
     return Map<String, dynamic>.from(data);
   }
 
-  Future<void> replaceDevice(
-    String assignmentId,
-    String qrPayload,
-    String reason,
-  ) async {
+  Future<void> replaceDevice({
+    required String assignmentId,
+    required String qrPayload,
+    required String reason,
+  }) async {
     await _dioClient.dio.post(
       '/v1/tracking/assignments/$assignmentId/replace-device',
       data: {'newDeviceQrPayload': qrPayload, 'reason': reason},
-    );
-  }
-
-  Future<void> sendSos(
-    String operationPlanId,
-    String assignmentId,
-    String message,
-  ) async {
-    await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/sos',
-      data: {
-        'assignmentId': assignmentId,
-        'message': message,
-        'confirmed': true,
-      },
-    );
-  }
-
-  Future<void> acknowledgeAlert(String operationPlanId, String alertId) async {
-    await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/alerts/$alertId/acknowledge',
-    );
-  }
-
-  Future<void> createIncident(
-    String operationPlanId,
-    Map<String, dynamic> payload,
-  ) async {
-    await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/incidents',
-      data: payload,
-      options: Options(headers: {'Idempotency-Key': payload['idempotencyKey']}),
     );
   }
 
@@ -202,18 +176,4 @@ class TrackingRemoteDataSource {
     await _dioClient.dio.post('/v1/offline/sync', data: {'commands': commands});
   }
 
-  Future<void> confirmDeparture(
-    String operationPlanId,
-    String vehicleId,
-  ) async {
-    await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/vehicles/$vehicleId/journeys/departure',
-    );
-  }
-
-  Future<void> confirmArrival(String operationPlanId, String vehicleId) async {
-    await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/vehicles/$vehicleId/journeys/arrival',
-    );
-  }
 }

@@ -1,11 +1,13 @@
 package com.ventourkids.features.incident.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.features.roster.service.RosterStudentNameResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.Duration;
+import java.sql.Timestamp;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Collections;
@@ -17,10 +19,15 @@ import java.util.UUID;
 public class MissingStudentContextResolver {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final RosterStudentNameResolver rosterStudentNameResolver;
 
-    public MissingStudentContextResolver(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
+    public MissingStudentContextResolver(
+            JdbcTemplate jdbcTemplate,
+            ObjectMapper objectMapper,
+            RosterStudentNameResolver rosterStudentNameResolver) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
     }
 
     public Map<String, Object> resolve(UUID operationPlanId, UUID rosterStudentId) {
@@ -109,7 +116,8 @@ public class MissingStudentContextResolver {
                   AND COALESCE(filtered_longitude, longitude) IS NOT NULL
                 ORDER BY recorded_at ASC LIMIT 720
                 """, (rs, row) -> mapOf("latitude", rs.getBigDecimal(1), "longitude", rs.getBigDecimal(2),
-                "recordedAt", rs.getTimestamp(3).toInstant()), assignmentId, from, capturedAt);
+                "recordedAt", rs.getTimestamp(3).toInstant()),
+                assignmentId, Timestamp.from(from), Timestamp.from(capturedAt));
         return mapOf("status", points.isEmpty() ? "NOT_AVAILABLE" : "FOUND", "locationType", "STUDENT_DEVICE",
                 "windowMinutes", 60, "points", points);
     }
@@ -135,7 +143,7 @@ public class MissingStudentContextResolver {
     }
 
     public List<Map<String, Object>> listCandidates(UUID planId) {
-        return jdbcTemplate.queryForList("""
+        List<Map<String, Object>> candidates = jdbcTemplate.queryForList("""
                 SELECT brs.id AS roster_student_id, COALESCE(brs.full_name_masked, 'Student') AS display_name,
                        COALESCE(ov.external_label, ov.plate_number, 'Unassigned') AS vehicle_label
                 FROM booking_roster_students brs
@@ -148,6 +156,22 @@ public class MissingStudentContextResolver {
                                 AND assigned.active = true)
                 ORDER BY brs.full_name_masked
                 """, planId, planId);
+        Map<UUID, String> fullNames = rosterStudentNameResolver.resolveByRosterStudentIds(
+                candidates.stream()
+                        .map(row -> row.get("roster_student_id"))
+                        .filter(UUID.class::isInstance)
+                        .map(UUID.class::cast)
+                        .toList());
+        return candidates.stream()
+                .map(row -> {
+                    Map<String, Object> result = new LinkedHashMap<>(row);
+                    Object id = row.get("roster_student_id");
+                    if (id instanceof UUID rosterStudentId && fullNames.containsKey(rosterStudentId)) {
+                        result.put("display_name", fullNames.get(rosterStudentId));
+                    }
+                    return result;
+                })
+                .toList();
     }
 
     private Map<String, Object> mapOf(Object... values) {
