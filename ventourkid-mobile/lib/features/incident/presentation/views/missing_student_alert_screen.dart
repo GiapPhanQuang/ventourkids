@@ -112,22 +112,76 @@ class _MissingStudentAlertScreenState
                         ),
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(_selectedStudentId ?? 'none'),
-                    initialValue: _selectedStudentId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      hintText: 'Chọn học sinh bị mất liên lạc',
-                    ),
-                    items: _students
-                        .map(
-                          (s) => DropdownMenuItem(
-                            value: s['roster_student_id']?.toString(),
-                            child: Text(s['display_name']?.toString() ?? 'Học sinh'),
+                  Autocomplete<Map<String, dynamic>>(
+                    displayStringForOption: (student) =>
+                        student['display_name']?.toString() ?? 'Học sinh',
+                    optionsBuilder: (textEditingValue) {
+                      final keyword = textEditingValue.text.trim().toLowerCase();
+                      if (keyword.isEmpty) return _students;
+                      return _students.where((student) {
+                        final name = student['display_name']
+                                ?.toString()
+                                .toLowerCase() ??
+                            '';
+                        return name.contains(keyword);
+                      });
+                    },
+                    onSelected: (student) =>
+                        _selectStudent(student['roster_student_id']?.toString()),
+                    fieldViewBuilder:
+                        (context, controller, focusNode, onFieldSubmitted) {
+                      return TextFormField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        enabled: !_loadingRoster,
+                        textInputAction: TextInputAction.search,
+                        decoration: const InputDecoration(
+                          hintText: 'Chọn hoặc tìm học sinh bị mất liên lạc',
+                          prefixIcon: Icon(Icons.search),
+                          suffixIcon: Icon(Icons.arrow_drop_down),
+                        ),
+                        onChanged: (_) {
+                          if (_selectedStudentId != null) {
+                            setState(() {
+                              _selectedStudentId = null;
+                              _contextPreview = null;
+                            });
+                          }
+                        },
+                      );
+                    },
+                    optionsViewBuilder: (context, onSelected, options) {
+                      final choices = options.toList(growable: false);
+                      return Align(
+                        alignment: Alignment.topLeft,
+                        child: Material(
+                          elevation: 6,
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(
+                            width: MediaQuery.sizeOf(context).width - 64,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 260),
+                              child: ListView.builder(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                shrinkWrap: true,
+                                itemCount: choices.length,
+                                itemBuilder: (context, index) {
+                                  final student = choices[index];
+                                  return ListTile(
+                                    leading: const Icon(Icons.person_outline),
+                                    title: Text(
+                                      student['display_name']?.toString() ??
+                                          'Học sinh',
+                                    ),
+                                    onTap: () => onSelected(student),
+                                  );
+                                },
+                              ),
+                            ),
                           ),
-                        )
-                        .toList(),
-                    onChanged: _loadingRoster ? null : _selectStudent,
+                        ),
+                      );
+                    },
                   ),
                   if (_loadingRoster)
                     const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
@@ -220,6 +274,8 @@ class _MissingStudentAlertScreenState
       }
     }
 
+    if (!mounted) return;
+
     final success = await ref
         .read(incidentViewModelProvider.notifier)
         .handleMissingStudent(
@@ -251,6 +307,7 @@ class _MissingStudentAlertScreenState
   }
 
   void _showSuccessDialog() {
+    if (!mounted) return;
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -271,7 +328,7 @@ class _MissingStudentAlertScreenState
           TextButton(
             onPressed: () {
               Navigator.of(ctx).pop();
-              context.pop();
+              if (mounted) context.pop();
             },
             child: const Text('OK'),
           ),

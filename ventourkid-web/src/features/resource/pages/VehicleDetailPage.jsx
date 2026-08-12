@@ -31,6 +31,7 @@ function VehicleDetailPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const canManage = hasAnyPermission(user, [PERMISSIONS.VEHICLE_MANAGE])
+  const canReplaceTracker = hasAnyPermission(user, [PERMISSIONS.TRACKING_REPLACE])
 
   const [vehicle, setVehicle] = useState(null)
   const [providers, setProviders] = useState([])
@@ -195,6 +196,18 @@ function VehicleDetailPage() {
           </div>
         </form>
       </Card>
+
+      {!isNew && vehicle && canReplaceTracker ? (
+        <Card className="mt-4 max-w-2xl">
+          <p className="text-sm font-semibold text-neutral-900">Thiết bị GPS</p>
+          <p className="mt-1 text-sm text-neutral-600">
+            Việc thay thiết bị được ghi nhận theo assignment của xe trong chuyến đi đang vận hành.
+          </p>
+          <Button className="mt-4" variant="outline" onClick={() => navigate('/operations/gps-replacements')}>
+            Thay thiết bị GPS
+          </Button>
+        </Card>
+      ) : null}
 
       <ConfirmDialog
         open={confirmAction !== null}

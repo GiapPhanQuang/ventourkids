@@ -9,13 +9,19 @@ import '../../../../shared/widgets/parent_ui.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 import '../../domain/entities/incident_report.dart';
 import '../../domain/entities/incident_severity.dart';
+import '../../domain/entities/incident_status.dart';
 import '../widgets/incident_status_badge.dart';
 
 /// Incident detail screen — shown when tapping an item in the list.
 class IncidentDetailScreen extends ConsumerStatefulWidget {
-  const IncidentDetailScreen({super.key, required this.incidentId});
+  const IncidentDetailScreen({
+    super.key,
+    required this.incidentId,
+    this.readOnly = false,
+  });
 
   final String incidentId;
+  final bool readOnly;
 
   @override
   ConsumerState<IncidentDetailScreen> createState() =>
@@ -244,9 +250,56 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                       tone: ParentBannerTone.danger,
                     ),
                   ],
+                  if (_canResolve(incident)) ...[
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: state.isSubmitting
+                          ? null
+                          : () => _showResolveDialog(incident),
+                      icon: state.isSubmitting
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check_circle_outline),
+                      label: const Text('Đã giải quyết'),
+                    ),
+                  ],
                 ],
               ),
             ),
+    );
+  }
+
+  bool _canResolve(IncidentReport incident) {
+    if (widget.readOnly) return false;
+    return incident.status == IncidentStatus.open ||
+        incident.status == IncidentStatus.acknowledged ||
+        incident.status == IncidentStatus.escalated;
+  }
+
+  Future<void> _showResolveDialog(IncidentReport incident) async {
+    final note = await showDialog<String>(
+      context: context,
+      builder: (context) => const _ResolveNoteDialog(),
+    );
+    if (note == null || !mounted) return;
+
+    final tourId = incident.tourInstanceId ?? incident.tourId;
+    final ok = await ref.read(incidentViewModelProvider.notifier).resolveIncident(
+          incidentId: incident.id,
+          resolutionNote: note,
+          tourId: tourId,
+        );
+    if (!mounted) return;
+    final error = ref.read(incidentViewModelProvider).errorMessage;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok
+            ? 'Đã đánh dấu sự cố là đã giải quyết.'
+            : (error ?? 'Không thể giải quyết sự cố.')),
+      ),
     );
   }
 
@@ -422,6 +475,72 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
       '${dt.year}  '
       '${dt.hour.toString().padLeft(2, '0')}:'
       '${dt.minute.toString().padLeft(2, '0')}';
+}
+
+class _ResolveNoteDialog extends StatefulWidget {
+  const _ResolveNoteDialog();
+
+  @override
+  State<_ResolveNoteDialog> createState() => _ResolveNoteDialogState();
+}
+
+class _ResolveNoteDialogState extends State<_ResolveNoteDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Xác nhận đã giải quyết'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          maxLines: 4,
+          maxLength: 3000,
+          decoration: const InputDecoration(
+            labelText: 'Ghi chú xử lý *',
+            hintText:
+                'Mô tả cách đã xử lý tại hiện trường (tối thiểu 10 ký tự).',
+            alignLabelWithHint: true,
+          ),
+          validator: (value) {
+            final note = value?.trim() ?? '';
+            if (note.isEmpty) return 'Vui lòng nhập ghi chú xử lý.';
+            if (note.length < 10) {
+              return 'Ghi chú cần tối thiểu 10 ký tự.';
+            }
+            return null;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState?.validate() != true) return;
+            Navigator.of(context).pop(_controller.text.trim());
+          },
+          child: const Text('Xác nhận'),
+        ),
+      ],
+    );
+  }
 }
 
 class _SectionLabel extends StatelessWidget {

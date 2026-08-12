@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -47,29 +46,6 @@ public class VehicleJourneyController {
     public ApiResponse<List<VehicleJourney>> getJourneys(@PathVariable UUID operationPlanId) {
         return ApiResponse.success("Vehicle journeys",
                 vehicleJourneyService.getJourneysByPlan(operationPlanId));
-    }
-
-    @PostMapping("/operations/{operationPlanId}/vehicles/{vehicleId}/journeys/departure")
-    public ApiResponse<VehicleJourney> confirmDeparture(
-            @PathVariable UUID operationPlanId,
-            @PathVariable UUID vehicleId,
-            Authentication authentication) {
-        StartJourneyRequest request = StartJourneyRequest.builder()
-                .operationPlanId(operationPlanId)
-                .operationVehicleId(vehicleId)
-                .serviceDate(LocalDate.now())
-                .build();
-        return ApiResponse.success("Departure confirmed",
-                vehicleJourneyService.startJourney(request, actorId(authentication)));
-    }
-
-    @PostMapping("/operations/{operationPlanId}/vehicles/{vehicleId}/journeys/arrival")
-    public ApiResponse<VehicleJourney> confirmArrival(
-            @PathVariable UUID operationPlanId,
-            @PathVariable UUID vehicleId,
-            Authentication authentication) {
-        return ApiResponse.success("Arrival confirmed",
-                vehicleJourneyService.markArrival(operationPlanId, vehicleId, actorId(authentication)));
     }
 
     private UUID actorId(Authentication authentication) {

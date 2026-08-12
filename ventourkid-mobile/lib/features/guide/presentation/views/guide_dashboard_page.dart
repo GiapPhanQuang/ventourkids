@@ -84,8 +84,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         repository.listTourHistory(days: 30),
       ]);
       if (!mounted) return;
+      final previousActiveId = _selectedByTab[_TourListTab.active];
       setState(() {
-        _activeTours = results[0];
+        _activeTours = results[0].where((tour) => !tour.isCompleted).toList();
         _upcomingTours = results[1];
         _historyTours = results[2];
         for (final tab in _TourListTab.values) {
@@ -96,12 +97,20 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           };
           _selectedByTab[tab] = _tourOrFirst(_selectedByTab[tab], list);
         }
+        // Just closed: leave Đang chạy immediately and keep the same tour on Đã xong.
+        if (_tab == _TourListTab.active &&
+            previousActiveId != null &&
+            _activeTours.every((tour) => tour.tourId != previousActiveId) &&
+            _historyTours.any((tour) => tour.tourId == previousActiveId)) {
+          _tab = _TourListTab.history;
+          _selectedByTab[_TourListTab.history] = previousActiveId;
+        }
       });
     } on Object catch (error) {
       final cachedTours = await repository.getCachedTours();
       if (!mounted) return;
       setState(() {
-        _activeTours = cachedTours;
+        _activeTours = cachedTours.where((tour) => !tour.isCompleted).toList();
         _selectedByTab[_TourListTab.active] = _tourOrFirst(
           _selectedByTab[_TourListTab.active],
           cachedTours,
@@ -488,10 +497,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
 
     bool enabledFor(_ActionItem item) {
       if (!hasTour) return false;
-      // Post-tour actions (e.g. feedback) stay fully interactive after COMPLETED.
-      if (item.availableWhenCompleted) return true;
       // Upcoming: chỉ mở prep (face enroll) + xem lịch trình; vận hành khóa.
       if (upcoming) return item.availableWhenUpcoming;
+      // Post-tour: thư viện / Đóng tour / feedback xem được; vận hành mới vẫn khóa.
+      if (completed) return item.availableWhenCompleted || !item.operational;
       if (item.operational) return runEnabled;
       return hasTour;
     }
@@ -562,6 +571,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           readOnly: completed,
         ),
         operational: true,
+        availableWhenCompleted: true,
       ),
       _ActionItem(
         title: 'Theo dõi',
@@ -839,12 +849,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     setState(() => _selectedByTab[_tab] = selected.tourId);
   }
 
-  void _openTourScopedRoute(
+  Future<void> _openTourScopedRoute(
     BuildContext context,
     String route, {
     bool readOnly = false,
     bool prep = false,
-  }) {
+  }) async {
     final tourId = _activeTourId;
     if (tourId == null || tourId.isEmpty) {
       _showMessage(context, _noTourMessage);
@@ -858,7 +868,11 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         if (prep) 'prep': '1',
       },
     );
-    context.push(uri.toString());
+    await context.push(uri.toString());
+    if (!mounted) return;
+    if (route == '/closing') {
+      await _loadTours();
+    }
   }
 
   void _openTeacherFeedback(BuildContext context) {

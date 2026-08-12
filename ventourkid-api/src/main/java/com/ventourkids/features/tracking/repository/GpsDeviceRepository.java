@@ -14,6 +14,8 @@ import java.util.UUID;
 @Repository
 public interface GpsDeviceRepository extends JpaRepository<GpsDevice, UUID> {
     Optional<GpsDevice> findByDeviceCode(String deviceCode);
+
+    Optional<GpsDevice> findByDeviceCodeIgnoreCase(String deviceCode);
     Optional<GpsDevice> findByCredentialRef(String credentialRef);
     boolean existsByDeviceCode(String deviceCode);
 

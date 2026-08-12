@@ -315,6 +315,9 @@ class IncidentServiceImplTest {
 
         assertThat(eventCaptor.getValue().trackerType()).isEqualTo("NONE");
 
+        verify(eventPublisher, org.mockito.Mockito.never())
+                .publishEvent(org.mockito.ArgumentMatchers.isA(IncidentCreatedEvent.class));
+
     }
 
 

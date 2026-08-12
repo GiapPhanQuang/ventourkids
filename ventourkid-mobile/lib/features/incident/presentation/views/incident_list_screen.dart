@@ -94,6 +94,7 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
                     (t) => _IncidentTabBody(
                       statusFilter: t.status,
                       onRefresh: _loadIncidents,
+                      readOnly: widget.readOnly,
                     ),
                   )
                   .toList(),
@@ -145,10 +146,15 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
 }
 
 class _IncidentTabBody extends ConsumerWidget {
-  const _IncidentTabBody({required this.statusFilter, required this.onRefresh});
+  const _IncidentTabBody({
+    required this.statusFilter,
+    required this.onRefresh,
+    this.readOnly = false,
+  });
 
   final IncidentStatus? statusFilter;
   final Future<void> Function() onRefresh;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -211,7 +217,10 @@ class _IncidentTabBody extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         itemCount: incidents.length,
         itemBuilder: (context, index) =>
-            IncidentCard(incident: incidents[index]),
+            IncidentCard(
+              incident: incidents[index],
+              readOnly: readOnly,
+            ),
       ),
     );
   }

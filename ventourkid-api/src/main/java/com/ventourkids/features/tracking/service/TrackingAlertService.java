@@ -55,33 +55,6 @@ public class TrackingAlertService {
         return trackingAlertRepository.save(alert);
     }
 
-    @Transactional
-    public TrackingAlert raiseSos(UUID operationPlanId, UUID assignmentId, String message, UUID actorAccountId) {
-        String dedupeKey = "SOS:" + (assignmentId != null ? assignmentId : operationPlanId);
-        return trackingAlertRepository.findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, dedupeKey, "OPEN")
-                .map(existing -> {
-                    existing.setLastOccurredAt(Instant.now());
-                    existing.setMessage(message != null ? message : existing.getMessage());
-                    return trackingAlertRepository.save(existing);
-                })
-                .orElseGet(() -> {
-                    TrackingAlert alert = trackingAlertRepository.save(TrackingAlert.builder()
-                        .operationPlanId(operationPlanId)
-                        .assignmentId(assignmentId)
-                        .alertType("SOS")
-                        .severity("CRITICAL")
-                        .status("OPEN")
-                        .dedupeKey(dedupeKey)
-                        .title("Tín hiệu SOS khẩn cấp")
-                        .message(message != null ? message : "Nhân viên hiện trường đã gửi SOS thủ công.")
-                        .firstOccurredAt(Instant.now())
-                        .lastOccurredAt(Instant.now())
-                        .build());
-                    publishRaised(alert);
-                    return alert;
-                });
-    }
-
     private void publishRaised(TrackingAlert alert) {
         eventPublisher.publishEvent(new TrackingAlertRaisedEvent(
                 alert.getId(),

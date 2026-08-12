@@ -56,33 +56,52 @@ public class IncidentNotificationListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onIncidentCreated(IncidentCreatedEvent event) {
+        UUID operationPlanId = resolveOperationPlanId(event.tourInstanceId(), event.tourId());
+        String title = buildIncidentTitle(event.incidentType(), event.severity());
+        String body = StringUtils.hasText(event.title())
+                ? event.title().trim()
+                : "Có báo cáo sự cố mới. Vui lòng mở ứng dụng để xem chi tiết.";
+
+        Set<UUID> staffRecipients = new LinkedHashSet<>();
+        staffRecipients.addAll(recipientResolver.findActiveAccountIdsByRoleTypes(
+                Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")));
+        staffRecipients.addAll(guideRecipientResolver.findAssignedGuideAccountIds(operationPlanId));
+        if (!staffRecipients.isEmpty()) {
+            notificationService.createInApp(
+                    NotificationType.INCIDENT_ALERT,
+                    mapPriority(event.severity()),
+                    NotificationCategory.SAFETY,
+                    title,
+                    body,
+                    event.incidentId(),
+                    "INCIDENT",
+                    incidentPayload(event.incidentId(), operationPlanId, null),
+                    "incident.created.staff",
+                    staffRecipients);
+        }
+
         if (event.affectedStudentIds() == null || event.affectedStudentIds().isEmpty()) {
             return;
         }
-        UUID operationPlanId = resolveOperationPlanId(event.tourInstanceId(), event.tourId());
-        Set<UUID> recipients = new LinkedHashSet<>(
+        Set<UUID> parentRecipients = new LinkedHashSet<>(
                 parentRecipientResolver.findParentAccountIdsForRosterStudents(
                         operationPlanId, event.affectedStudentIds()));
-        if (recipients.isEmpty()) {
+        if (parentRecipients.isEmpty()) {
             log.debug("[IncidentNotification] No parent recipients for incident {}", event.incidentId());
             return;
         }
-
-        String body = StringUtils.hasText(event.title())
-                ? event.title().trim()
-                : "Tour của con bạn có báo cáo sự cố mới. Vui lòng mở ứng dụng để xem chi tiết.";
 
         notificationService.createInApp(
                 NotificationType.INCIDENT_ALERT,
                 mapPriority(event.severity()),
                 NotificationCategory.SAFETY,
-                buildIncidentTitle(event.incidentType(), event.severity()),
+                title,
                 body,
                 event.incidentId(),
                 "INCIDENT",
                 incidentPayload(event.incidentId(), operationPlanId, null),
                 "incident.created",
-                recipients);
+                parentRecipients);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

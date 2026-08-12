@@ -17,6 +17,7 @@ import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.entity.IncidentType;
 import com.ventourkids.features.incident.entity.ReporterRole;
 import com.ventourkids.features.incident.event.IncidentCreatedEvent;
+import com.ventourkids.features.incident.event.IncidentResolvedEvent;
 import com.ventourkids.features.incident.event.MissingStudentEscalatedEvent;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
@@ -32,11 +33,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -291,11 +295,74 @@ public class IncidentServiceImpl implements IncidentService {
                 .stream().map(this::toSummaryResponse).toList();
     }
 
+    @Override
+    @Transactional
+    public IncidentReportResponse resolveFieldIncident(UUID incidentId, String resolutionNote, UUID actorId) {
+        String note = requireResolutionNote(resolutionNote);
+        IncidentReport report = getReportOrThrow(incidentId);
+        accessPolicy.assertCanFieldResolve(actorId, report);
+        if (report.getStatus() == IncidentStatus.CLOSED) {
+            throw new AppException("INC_ALREADY_CLOSED",
+                    "Cannot resolve a closed incident", HttpStatus.CONFLICT);
+        }
+        if (report.getStatus() == IncidentStatus.RESOLVED) {
+            throw new AppException("INC_ALREADY_RESOLVED",
+                    "Incident is already resolved", HttpStatus.CONFLICT);
+        }
+
+        report.setStatus(IncidentStatus.RESOLVED);
+        report.setResolvedBy(actorId);
+        report.setResolvedAt(Instant.now());
+        report.setResolutionNote(note);
+        IncidentReport saved = incidentRepository.save(report);
+
+        eventPublisher.publishEvent(new IncidentResolvedEvent(
+                saved.getId(), saved.getTourId(), actorId, note, Instant.now()));
+
+        return toDetailResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public void archiveIncidentsForCompletedPlan(UUID operationPlanId, UUID bookingId) {
+        Set<UUID> seen = new LinkedHashSet<>();
+        List<IncidentReport> reports = new ArrayList<>();
+        if (operationPlanId != null) {
+            reports.addAll(incidentRepository.findByTourInstanceIdOrderByCreatedAtDesc(operationPlanId));
+            reports.addAll(incidentRepository.findByTourIdOrderByCreatedAtDesc(operationPlanId));
+        }
+        if (bookingId != null) {
+            reports.addAll(incidentRepository.findByTourIdOrderByCreatedAtDesc(bookingId));
+        }
+        for (IncidentReport report : reports) {
+            if (report.getId() == null || !seen.add(report.getId())) {
+                continue;
+            }
+            if (report.getStatus() == IncidentStatus.CLOSED) {
+                continue;
+            }
+            report.setStatus(IncidentStatus.CLOSED);
+            incidentRepository.save(report);
+        }
+    }
+
     // ─── Private helpers ──────────────────────────────────────────────────────
 
     private IncidentReport getReportOrThrow(UUID id) {
         return incidentRepository.findById(id)
                 .orElseThrow(() -> new AppException("INC_NOT_FOUND", "Incident not found", HttpStatus.NOT_FOUND));
+    }
+
+    private static String requireResolutionNote(String resolutionNote) {
+        if (resolutionNote == null || resolutionNote.isBlank()) {
+            throw new AppException("INC_NOTE_REQUIRED", "Resolution note is required", HttpStatus.BAD_REQUEST);
+        }
+        String note = resolutionNote.trim();
+        if (note.length() < 10 || note.length() > 3000) {
+            throw new AppException("INC_NOTE_REQUIRED",
+                    "Resolution note must be between 10 and 3000 characters", HttpStatus.BAD_REQUEST);
+        }
+        return note;
     }
 
     private String serializeIds(List<UUID> ids) {
