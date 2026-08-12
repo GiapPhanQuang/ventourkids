@@ -29,11 +29,23 @@ function preserveWhitespace(original, translated) {
   return `${match[1]}${translated}${match[3]}`
 }
 
+/** Pure counters / placeholders — React updates these; do not lock as i18n source. */
+function isDynamicScalarText(value) {
+  return /^[\d.,\s/%+:~—–−-]+$/.test(value.trim())
+}
+
 function translateTextNode(node, language) {
   if (shouldSkipTextNode(node)) return
 
   const current = node.nodeValue ?? ''
   if (!current.trim()) return
+
+  // Stats like "7" / "—" change after first paint. Caching the loading dash
+  // would overwrite the real number on the next MutationObserver pass.
+  if (isDynamicScalarText(current)) {
+    textOriginals.delete(node)
+    return
+  }
 
   const original = textOriginals.get(node) ?? current
   textOriginals.set(node, original)
@@ -111,9 +123,15 @@ function I18nRuntime() {
     const observer = new MutationObserver((mutations) => {
       if (applying) return
       for (const mutation of mutations) {
-        if (mutation.type === 'characterData' || mutation.type === 'attributes') {
+        if (mutation.type === 'characterData') {
+          // Translate the text node's parent so siblings in the same update
+          // batch are not skipped by an early return on the first change.
+          run(mutation.target.parentNode || mutation.target)
+          continue
+        }
+        if (mutation.type === 'attributes') {
           run(mutation.target)
-          return
+          continue
         }
         for (const node of mutation.addedNodes) {
           run(node)

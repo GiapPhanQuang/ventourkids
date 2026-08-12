@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import React from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import I18nRuntime from './I18nRuntime'
 import LanguageSwitcher from './LanguageSwitcher'
@@ -112,5 +113,32 @@ describe('i18n Dynamic Language Switching Smoke Test', () => {
     await user.click(screen.getByRole('button', { name: 'VI' }))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Trang chủ')
     expect(screen.getByPlaceholderText('Tìm kiếm...')).toBeInTheDocument()
+  })
+
+  it('does not overwrite dynamic counters that replace a loading dash', async () => {
+    function CounterSample() {
+      const [loading, setLoading] = React.useState(true)
+      React.useEffect(() => {
+        const id = window.setTimeout(() => setLoading(false), 0)
+        return () => window.clearTimeout(id)
+      }, [])
+      return (
+        <div>
+          <I18nRuntime />
+          <p data-testid="total">{loading ? '—' : 7}</p>
+          <p data-testid="active">{loading ? '—' : 7}</p>
+          <p data-testid="inactive">{loading ? '—' : 0}</p>
+        </div>
+      )
+    }
+
+    render(<CounterSample />)
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 20))
+    })
+
+    expect(screen.getByTestId('total')).toHaveTextContent('7')
+    expect(screen.getByTestId('active')).toHaveTextContent('7')
+    expect(screen.getByTestId('inactive')).toHaveTextContent('0')
   })
 })
