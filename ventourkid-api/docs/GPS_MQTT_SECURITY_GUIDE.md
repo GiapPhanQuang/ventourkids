@@ -69,6 +69,18 @@ $share/ventourkids-ingestors/ventourkids/v1/devices/+/telemetry
 
 `$share/<group>/...` là shared subscription chuẩn MQTT: nếu có nhiều backend consumer cùng group, một bản tin chỉ được một consumer nhận. Dấu `$$` chỉ dùng trong giá trị mặc định YAML Compose để escape ký tự `$`; trong `.env` dùng literal `'$share/...'` như ví dụ trên.
 
+### QoS MQTT: mức đảm bảo giao bản tin
+
+`TRACKING_MQTT_QOS=1` là QoS cho subscription/processing telemetry hiện tại. QoS không phải là mã hóa; nó quy định cách client và broker xác nhận việc giao một MQTT message.
+
+| QoS | Tên | Ý nghĩa | Phù hợp với GPS? |
+| --- | --- | --- | --- |
+| `0` | At most once | Gửi không cần ACK; mất sóng là có thể mất bản tin. | Chỉ phù hợp khi chấp nhận mất điểm telemetry. |
+| `1` | At least once | Bên gửi retry đến khi nhận ACK; có thể nhận cùng bản tin nhiều hơn một lần. | **Đang dùng**: ưu tiên không mất dữ liệu, backend xử lý duplicate bằng nonce. |
+| `2` | Exactly once | Bắt tay nhiều bước để giao đúng một lần ở MQTT layer. | Thường quá nặng cho tracker LTE; vẫn không thay thế xác thực HMAC. |
+
+QoS 1 không có nghĩa dữ liệu end-to-end “chắc chắn chỉ một lần”. Khi ACK bị mất, client có thể publish lại và broker/backend nhận duplicate. Vì vậy mỗi telemetry vẫn phải có `nonce` mới; unique nonce theo thiết bị là lớp idempotency dữ liệu ở backend. QoS 1 + nonce giúp cân bằng độ tin cậy và chi phí mạng/điện cho GPS tracker.
+
 ## 4. TLS: mã hóa đường truyền
 
 Mosquitto lắng nghe MQTT trên port `8883`, tắt anonymous access và yêu cầu TLS 1.2:
@@ -83,6 +95,70 @@ tls_version tlsv1.2
 ```
 
 Khi khởi tạo lần đầu, container `mqtt-init` tạo CA nội bộ, server certificate và PKCS12 truststore. Backend dùng truststore ở `/run/mqtt-certs/truststore.p12` để tin cậy broker nội bộ.
+
+### TLS đang được cấu hình như thế nào
+
+1. `mqtt-init` tạo hoặc giữ lại CA và private key trong named volume `ventourkid_mqtt_certs`.
+2. `mqtt-init` dùng `keytool -importcert` tạo `truststore.p12` chứa CA dưới dạng `trustedCertEntry`; đây là định dạng Java backend đọc được.
+3. Broker Mosquitto nạp `ca.crt`, `server.crt`, `server.key`, chỉ mở listener TLS `8883`, yêu cầu ít nhất TLS 1.2 và tắt anonymous access.
+4. API backend nạp `/run/mqtt-certs/truststore.p12`, dùng `TRACKING_MQTT_TRUST_STORE_PASSWORD` và tạo `SSLSocketFactory` trước khi connect broker `ssl://mqtt:8883`.
+5. GPS device/emulator phải cài CA tương ứng, kết nối bằng hostname khớp certificate và kiểm tra certificate chain trước khi gửi MQTT credentials hoặc telemetry.
+
+TLS 1.2 không cố định một thuật toán mã hóa duy nhất trong file Compose. Client và broker sẽ thương lượng cipher suite chung khi handshake, thường gồm trao đổi khóa có forward secrecy (ví dụ ECDHE), server certificate để xác thực broker, rồi mã hóa dữ liệu phiên bằng symmetric authenticated encryption như AES-GCM hoặc ChaCha20-Poly1305 nếu hai phía hỗ trợ. Không nên ghi cứng tên cipher khi chưa kiểm tra handshake thực tế trên VPS.
+
+### Ví dụ: telemetry qua MQTT over TLS được bảo vệ thế nào
+
+Giả sử device chuẩn bị JSON sau:
+
+```json
+{
+  "deviceCode": "VTK-GPS-01",
+  "credentialRef": "cred-2026-001",
+  "eventType": "POSITION",
+  "latitude": 10.7769,
+  "longitude": 106.7009,
+  "recordedAt": "2026-08-13T09:00:00Z",
+  "nonce": "a-new-random-value",
+  "signature": "<HMAC-SHA256-base64url>"
+}
+```
+
+Trình tự bảo vệ là:
+
+```text
+1. Device canonicalize JSON fields và ký HMAC-SHA256 bằng device secret.
+2. Device tạo MQTT PUBLISH: topic + JSON payload.
+3. TLS encrypt MQTT PUBLISH thành TLS records bằng session key đã thương lượng.
+4. Trên Internet/VPS network chỉ thấy TLS ciphertext, không đọc được topic,
+   username/password MQTT hay latitude/longitude nếu TLS được verify đúng.
+5. Mosquitto giải mã TLS trong process broker, kiểm tra MQTT credentials + ACL.
+6. Broker gửi bản tin cho API qua kết nối MQTT/TLS riêng của API; API giải mã rồi tự verify HMAC + nonce + timestamp.
+```
+
+TLS mã hóa **đường truyền** từ device đến broker. HMAC không mã hóa GPS; nó đảm bảo JSON không bị sửa và chỉ người có secret mới tạo được signature hợp lệ. Sau khi broker TLS-terminate, payload ở dạng plaintext trong process broker/backend; vì vậy quyền truy cập VPS, Docker network và log cũng phải được bảo vệ.
+
+### Ví dụ: telemetry qua HTTPS fallback được bảo vệ thế nào
+
+Hệ thống có endpoint dự phòng `/api/v1/tracking/device-telemetry`. Khi dùng HTTPS, payload JSON và HMAC không đổi về mục đích bảo mật, chỉ thay MQTT PUBLISH bằng HTTP request:
+
+```text
+POST /api/v1/tracking/device-telemetry HTTP/1.1
+Host: api.ventourkids.io.vn
+Content-Type: application/json
+
+{ telemetry JSON có nonce và signature }
+```
+
+Trước khi rời device, toàn bộ HTTP request line, headers và JSON body được TLS mã hóa. Trên mạng chỉ thấy TLS ciphertext. Nginx Proxy Manager/API decrypt TLS ở điểm terminate HTTPS; backend tiếp tục kiểm tra HMAC, nonce và timestamp như luồng MQTT. HTTPS không tự tạo MQTT ACL, nên HTTPS fallback phải dựa vào device credential/HMAC và các kiểm soát rate limit/validation của API.
+
+```text
+MQTT/TLS:  device -- encrypted TLS --> Mosquitto -- encrypted MQTT/TLS --> API
+HTTPS:     device -- encrypted TLS --> NPM/API -- internal Docker --> API
+                         ^
+                    TLS termination point
+```
+
+Điểm chung: TLS bảo mật dữ liệu **trên đường truyền**; HMAC + nonce/timestamp bảo vệ tính hợp lệ của telemetry sau khi TLS đã kết thúc. Hai lớp bổ sung cho nhau, không thay thế nhau.
 
 ### Hiện trạng và giới hạn TLS
 
@@ -139,6 +215,79 @@ signature = Base64URL-no-padding(HMAC-SHA256(deviceSecret, canonicalPayload))
 ```
 
 Backend tìm credential active qua `credentialRef` của protocol v2, giải mã secret ở server, tự dựng lại canonical payload, tính HMAC và so sánh constant-time. Nếu signature thiếu, sai định dạng hoặc không trùng, request bị từ chối với `401 INVALID_DEVICE_CREDENTIAL`.
+
+### Ví dụ HMAC v2 được tạo như thế nào
+
+HMAC không ký chuỗi JSON nguyên gốc, vì JSON có thể thay đổi thứ tự key hoặc format số mà vẫn cùng ý nghĩa. Client và server cùng tạo một **canonical payload** theo thứ tự cố định, nối các field bằng ký tự `|`, sau đó ký bytes UTF-8 của chuỗi đó.
+
+**Canonical** nghĩa là “dạng chuẩn duy nhất”. Một dữ liệu chỉ có một cách biểu diễn trước khi ký. Ví dụ hai JSON sau mang cùng tọa độ, nhưng raw text khác nhau nên nếu ký trực tiếp JSON sẽ cho hai chữ ký khác nhau:
+
+```json
+{"latitude":10.5000,"longitude":106.7009,"eventType":"position"}
+```
+
+```json
+{"eventType":"POSITION","longitude":106.7009,"latitude":10.5}
+```
+
+Canonicalization biến cả hai về một quy tắc cố định, ví dụ `POSITION|10.5|106.7009`. Nhờ đó firmware và backend luôn tính cùng một HMAC cho cùng dữ liệu nghiệp vụ, không phụ thuộc thứ tự JSON, khoảng trắng, chữ hoa/thường hay số `0` dư. Nếu bất kỳ field đã ký nào bị thay đổi, canonical payload thay đổi và chữ ký cũ không còn hợp lệ.
+
+Quy tắc protocol v2:
+
+1. Dùng đúng thứ tự field dưới đây; field thiếu được biểu diễn bằng chuỗi rỗng.
+2. `deviceCode`, `credentialRef`, `nonce`, `firmwareVersion` được `trim`, rồi Base64URL **không padding** trước khi ghép để không làm hỏng dấu `|`.
+3. `eventType` và `sourceType` chuyển sang uppercase; `eventType` thiếu mặc định là `POSITION`.
+4. Số thập phân dùng biểu diễn plain decimal, bỏ số 0 cuối không cần thiết: `10.5000` thành `10.5`.
+5. `buffered=true` là `1`, các giá trị khác là `0`; `recordedAt` là epoch milliseconds UTC.
+
+```text
+canonicalPayloadV2 =
+  "v2" |
+  base64url(trim(deviceCode)) |
+  base64url(trim(credentialRef)) |
+  bootId |
+  eventId |
+  base64url(trim(nonce)) |
+  uppercase(eventType or "POSITION") |
+  plainDecimal(latitude) |
+  plainDecimal(longitude) |
+  plainDecimal(accuracyMeters) |
+  uppercase(sourceType) |
+  plainDecimal(headingDegrees) |
+  plainDecimal(altitudeMeters) |
+  batteryLevel |
+  signalQuality |
+  base64url(trim(firmwareVersion)) |
+  ("1" if buffered else "0") |
+  recordedAt.toEpochMilli()
+```
+
+Ví dụ minh họa (giá trị Base64URL được rút gọn để dễ đọc):
+
+```text
+v2|VlRLLUdQUy0wMQ|Y3JlZC0yMDI2LTAwMQ|<boot-id>|<event-id>|<nonce-b64url>|POSITION|10.7769|106.7009|8.5|GPS|90|4.2|80|3|MS4yLjA|0|1786602000000
+```
+
+Client dùng secret riêng của device làm HMAC key, không dùng MQTT password hoặc JWT:
+
+```text
+macBytes  = HMAC-SHA256(key = deviceSecretUtf8, message = canonicalPayloadUtf8)
+signature = Base64URL-without-padding(macBytes)
+```
+
+Pseudocode firmware/emulator:
+
+```text
+nonce = base64url(secureRandom(16 bytes))
+payload = canonicalizeV2(telemetry, nonce)
+signature = base64urlNoPadding(hmacSha256(utf8(deviceSecret), utf8(payload)))
+
+telemetry.nonce = nonce
+telemetry.signature = signature
+publishMqtt(topic, jsonEncode(telemetry), qos = 1)
+```
+
+Không log `deviceSecret`, canonical payload đầy đủ hoặc signature ở production. Khi nhận, server thực hiện chính các bước canonicalize + HMAC như trên và dùng so sánh constant-time (`MessageDigest.isEqual`) để tránh lộ thông tin từ thời gian so sánh.
 
 ### Quy tắc bắt buộc cho firmware/emulator
 
