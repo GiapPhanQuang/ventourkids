@@ -10,10 +10,10 @@ PII (Personally Identifiable Information) là dữ liệu có thể xác định
 
 Các entity roster hiện dùng `@Convert(converter = AesStringConverter.class)` để mã hóa trước khi ghi DB:
 
-| Nhóm | Trường mã hóa at-rest |
-| --- | --- |
-| Học sinh | `full_name_encrypted`, `date_of_birth_encrypted`, `parent_name_encrypted`, `parent_phone_encrypted`, `parent_email_encrypted`, `notes_encrypted` |
-| Người đi kèm | `full_name_encrypted`, `phone_encrypted`, `email_encrypted` |
+| Nhóm                   | Trường mã hóa at-rest                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Học sinh               | `full_name_encrypted`, `date_of_birth_encrypted`, `parent_name_encrypted`, `parent_phone_encrypted`, `parent_email_encrypted`, `notes_encrypted`                               |
+| Người đi kèm        | `full_name_encrypted`, `phone_encrypted`, `email_encrypted`                                                                                                                          |
 | Hồ sơ y tế học sinh | `food_allergies_encrypted`, `other_allergies_encrypted`, `chronic_conditions_encrypted`, `medications_encrypted`, `dietary_restrictions_encrypted`, `emergency_note_encrypted` |
 
 Tên cột có hậu tố `_encrypted` là ciphertext Base64, không phải plaintext. Một số trường `*_masked` tồn tại cho hiển thị tối thiểu, ví dụ che một phần tên/số điện thoại. Masking giúp giảm lộ trên UI nhưng **không phải mã hóa** và không được coi là thay thế encryption.
@@ -109,6 +109,69 @@ PostgreSQL Base64 value
 
 Base64 chỉ là encoding để lưu bytes vào cột text; Base64 **không phải** mã hóa.
 
+### Luồng mã hóa at-rest từng bước
+
+Ví dụ hệ thống nhận thông tin roster sau từ API đã được HTTPS/TLS bảo vệ:
+
+```text
+fullName = "Nguyễn Văn A"
+```
+
+Luồng mã hóa khi JPA ghi entity xuống PostgreSQL:
+
+```text
+1. Controller/service nhận plaintext trong RAM API:
+   "Nguyễn Văn A"
+
+2. JPA gọi AesStringConverter.convertToDatabaseColumn(fullName).
+
+3. Converter lấy roster AES key từ VENTOURKIDS_ROSTER_ENCRYPTION_KEY.
+   Key được Base64-decode thành bytes; key không ghi xuống DB cùng dữ liệu.
+
+4. Converter sinh IV 12 bytes mới:
+   iv = SecureRandom.nextBytes(12)
+   Ví dụ minh họa: [A1 B2 C3 ...]  # không phải giá trị thật
+
+5. Converter mã hóa:
+   encrypted = AES-GCM-Encrypt(key, iv, UTF8("Nguyễn Văn A"))
+   encrypted gồm ciphertext + GCM authentication tag 16 bytes.
+
+6. Converter ghép bytes và Base64 encode:
+   dbValue = Base64(iv || ciphertext || tag)
+   Ví dụ minh họa: "QWJjMTIzLi4uY2lwaGVydGV4dC4uLnRhZw=="
+
+7. PostgreSQL chỉ lưu dbValue vào booking_roster_students.full_name_encrypted.
+   Không lưu "Nguyễn Văn A" trong cột encrypted.
+```
+
+```text
+HTTPS request plaintext inside API RAM
+          |
+          v
+  AES-GCM(key, random IV)
+          |
+          v
+ Base64(IV || ciphertext || tag)
+          |
+          v
+ PostgreSQL / encrypted backup
+```
+
+Luồng giải mã diễn ra khi một nghiệp vụ được cấp quyền đọc entity:
+
+```text
+1. PostgreSQL trả Base64 value từ cột *_encrypted.
+2. JPA gọi AesStringConverter.convertToEntityAttribute(dbValue).
+3. Converter Base64-decode thành raw bytes.
+4. Converter lấy 12 bytes đầu làm IV; phần còn lại là ciphertext || tag.
+5. Converter dùng cùng roster AES key gọi AES-GCM decrypt.
+6. GCM kiểm tra tag. Nếu tag sai hoặc key/IV sai -> decrypt fail, không có plaintext.
+7. Nếu hợp lệ -> API có plaintext "Nguyễn Văn A" trong RAM để trả về
+   cho luồng nghiệp vụ đã qua authorization.
+```
+
+Ví dụ này là luồng **at-rest** vì bước AES-GCM bảo vệ giá trị khi nó nằm trong DB/backup. HTTPS/TLS vẫn là lớp riêng để bảo vệ lúc client gửi `fullName` tới API và khi API trả dữ liệu về client.
+
 ### IV là gì và vì sao AES-GCM cần IV
 
 IV (Initialization Vector) là giá trị đầu vào bổ sung cho mỗi lần mã hóa. Có thể hình dung AES key là “chìa khóa lâu dài”, còn IV là “số phiên” dành riêng cho **một lần encrypt**. IV khiến cùng một plaintext mã hóa nhiều lần bằng cùng key vẫn tạo ciphertext khác nhau.
@@ -117,13 +180,13 @@ Ví dụ nếu không có IV mới, cùng tên `Nguyễn Văn A` luôn cho cùng
 
 Với AES-GCM, yêu cầu quan trọng nhất là: **không tái sử dụng cùng IV với cùng AES key**. IV không cần bí mật và được lưu cùng ciphertext, nhưng phải unique với key đó.
 
-| Thuộc tính | IV AES-GCM trong code hiện tại |
-| --- | --- |
-| Kích thước | 12 bytes (96 bits), là kích thước khuyến nghị/phổ biến cho GCM. |
-| Cách sinh | `SecureRandom.nextBytes(iv)` cho mỗi giá trị PII được encrypt. |
-| Có được lưu DB không? | Có, đặt ở đầu payload trước ciphertext/tag. |
-| Có phải giữ bí mật không? | Không; attacker biết IV vẫn không decrypt được nếu không có AES key. |
-| Có được tái sử dụng không? | Không, với cùng AES key. Đây là điều kiện an toàn bắt buộc. |
+| Thuộc tính                       | IV AES-GCM trong code hiện tại                                               |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| Kích thước                      | 12 bytes (96 bits), là kích thước khuyến nghị/phổ biến cho GCM.        |
+| Cách sinh                         | `SecureRandom.nextBytes(iv)` cho mỗi giá trị PII được encrypt.         |
+| Có được lưu DB không?        | Có, đặt ở đầu payload trước ciphertext/tag.                            |
+| Có phải giữ bí mật không?    | Không; attacker biết IV vẫn không decrypt được nếu không có AES key. |
+| Có được tái sử dụng không? | Không, với cùng AES key. Đây là điều kiện an toàn bắt buộc.        |
 
 Định dạng payload thực tế trong converter:
 
@@ -183,13 +246,13 @@ Ciphertext không hỗ trợ tìm kiếm SQL theo plaintext. Ví dụ `WHERE ful
 
 ### Phân biệt các giá trị dễ nhầm
 
-| Giá trị | Dùng cho | Có bí mật? | Quy tắc chính |
-| --- | --- | --- | --- |
-| AES key | Encrypt/decrypt PII | Có | Giữ trong secret manager/env, xoay theo quy trình. |
-| IV AES-GCM | Làm mỗi lần encrypt khác nhau | Không | Unique cho mỗi encryption với cùng key. |
-| GCM tag | Phát hiện ciphertext bị sửa | Không | Không được sửa/cắt bỏ. |
-| GPS nonce | Chống replay telemetry | Không | Mới cho mỗi telemetry; nằm trong HMAC. |
-| TLS nonce/IV | Bảo vệ record TLS | Do TLS library quản lý | Không tự quản lý trong application. |
+| Giá trị    | Dùng cho                         | Có bí mật?            | Quy tắc chính                                      |
+| ------------ | --------------------------------- | ------------------------ | ---------------------------------------------------- |
+| AES key      | Encrypt/decrypt PII               | Có                      | Giữ trong secret manager/env, xoay theo quy trình. |
+| IV AES-GCM   | Làm mỗi lần encrypt khác nhau | Không                   | Unique cho mỗi encryption với cùng key.           |
+| GCM tag      | Phát hiện ciphertext bị sửa   | Không                   | Không được sửa/cắt bỏ.                        |
+| GPS nonce    | Chống replay telemetry           | Không                   | Mới cho mỗi telemetry; nằm trong HMAC.            |
+| TLS nonce/IV | Bảo vệ record TLS               | Do TLS library quản lý | Không tự quản lý trong application.              |
 
 ## 4. Cấu hình key trên production
 
@@ -236,12 +299,12 @@ QW5vdGhlckJhc2U2NEVuY29kZWRWYWx1ZTI=
 
 ## 6. Quan hệ giữa AES-GCM, TLS, HMAC và phân quyền
 
-| Vấn đề | Cơ chế | Không giải quyết được |
-| --- | --- | --- |
-| DB backup bị đọc trộm | AES-GCM at-rest | Người có AES key hoặc API quyền cao vẫn decrypt được. |
-| Dữ liệu truyền web/mobile/API | HTTPS/TLS | Không quyết định người dùng có quyền xem PII hay không. |
-| Telemetry GPS bị giả mạo/sửa | HMAC-SHA256 + nonce + timestamp | Không mã hóa nội dung GPS khi không có TLS. |
-| Nhân viên xem sai dữ liệu trẻ em | RBAC/object-level authorization/audit | Không phải vấn đề chỉ giải bằng AES. |
+| Vấn đề                             | Cơ chế                              | Không giải quyết được                                       |
+| ------------------------------------- | ------------------------------------- | ----------------------------------------------------------------- |
+| DB backup bị đọc trộm             | AES-GCM at-rest                       | Người có AES key hoặc API quyền cao vẫn decrypt được.    |
+| Dữ liệu truyền web/mobile/API      | HTTPS/TLS                             | Không quyết định người dùng có quyền xem PII hay không. |
+| Telemetry GPS bị giả mạo/sửa      | HMAC-SHA256 + nonce + timestamp       | Không mã hóa nội dung GPS khi không có TLS.                 |
+| Nhân viên xem sai dữ liệu trẻ em | RBAC/object-level authorization/audit | Không phải vấn đề chỉ giải bằng AES.                      |
 
 Một API đang chạy có roster key sẽ decrypt PII khi code yêu cầu. Vì vậy server compromise hoặc tài khoản có quyền truy cập API vẫn là rủi ro; cần phối hợp least privilege, authorization, audit log, HTTPS, backup policy và secret management.
 

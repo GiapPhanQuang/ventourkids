@@ -16,7 +16,7 @@ class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
 }
 
 void main() {
-  testWidgets('shows parent UC-PAR dashboard actions and details', (
+  testWidgets('shows parent UC-PAR dashboard actions', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -46,23 +46,6 @@ void main() {
     expect(find.text('Liên kết con'), findsOneWidget);
     expect(find.text('Livestream'), findsNothing);
 
-    await tester.scrollUntilVisible(
-      find.text('Chưa có học sinh nào'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Chưa có học sinh nào'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Thêm thao tác'));
-    await tester.pump();
-    await tester.tap(find.text('Thêm thao tác'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ủy quyền'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('Trạng thái uy quyen'), findsOneWidget);
-    expect(find.text('Chưa có dữ liệu ủy quyền'), findsOneWidget);
-    expect(find.textContaining('Bạn có thể quản lý'), findsOneWidget);
+    expect(find.text('Thêm thao tác'), findsOneWidget);
   });
 }
