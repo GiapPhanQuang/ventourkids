@@ -34,6 +34,17 @@ function isDynamicScalarText(value) {
   return /^[\d.,\s/%+:~—–−-]+$/.test(value.trim())
 }
 
+const I18N_LANGS = ['vi', 'en', 'ko']
+
+/** True when `current` is the source phrase or any catalog translation of it. */
+function isKnownTranslationOf(original, current) {
+  const source = original.trim()
+  const cur = current.trim()
+  if (!source || !cur) return false
+  if (source === cur) return true
+  return I18N_LANGS.some((lang) => translatePhrase(source, lang).trim() === cur)
+}
+
 function translateTextNode(node, language) {
   if (shouldSkipTextNode(node)) return
 
@@ -45,6 +56,15 @@ function translateTextNode(node, language) {
   if (isDynamicScalarText(current)) {
     textOriginals.delete(node)
     return
+  }
+
+  const cached = textOriginals.get(node)
+  if (cached != null && !isKnownTranslationOf(cached, current)) {
+    // React replaced this node with a different UI label (Select value, button
+    // state, etc.). Adopt the new text instead of forcing the first cached phrase
+    // back onto the DOM — that bug made MUI Select keep showing
+    // "Không có booking..." after the user picked a tour.
+    textOriginals.set(node, current)
   }
 
   const original = textOriginals.get(node) ?? current
