@@ -114,8 +114,9 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
 
   @override
   Future<OfflineSyncSummary> syncOffline(
-    List<OfflineAttendanceMark> records,
-  ) async {
+    List<OfflineAttendanceMark> records, {
+    List<OfflineSyncCommand> commands = const [],
+  }) async {
     syncedRecords.addAll(records);
     return OfflineSyncSummary(
       synced: records.length,
@@ -129,6 +130,7 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
             ),
           )
           .toList(),
+      commands: const [],
     );
   }
 
@@ -138,13 +140,40 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }
 
   @override
-  Future<void> completeCheckpoint({
+  Future<Map<String, dynamic>> completeCheckpoint({
     required String tourId,
     required String operationVehicleId,
     required String checkpointId,
   }) {
     throw UnimplementedError();
   }
+
+  @override
+  Future<PreTripChecklist> getPreTripChecklist(String tourId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<PreTripChecklist> updatePreTripChecklist({
+    required String tourId,
+    required List<PreTripChecklistItem> items,
+    required bool confirm,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
+    required String tourId,
+    required String planItemId,
+    String? operationVehicleId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<VehicleInspectionConfirmResult> confirmVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    String? operationVehicleId,
+  }) => throw UnimplementedError();
 
   @override
   Future<AttendanceSessionResults> getSessionResults(String sessionId) {
@@ -255,6 +284,13 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   }
 
   @override
+  Future<List<OfflineSyncCommand>> getCommandQueue() async => const [];
+
+  @override
+  Future<List<OfflineSyncCommand>> getPendingCommands({String? sessionId}) async =>
+      const [];
+
+  @override
   Future<void> replacePendingSessionId({
     required String localSessionId,
     required AttendanceSessionDraft serverSession,
@@ -280,6 +316,9 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   Future<void> upsertMark(OfflineAttendanceMark mark) async {
     _queue.add(mark);
   }
+
+  @override
+  Future<void> upsertCommand(OfflineSyncCommand command) async {}
 
   @override
   Future<List<AttendanceCheckpoint>> getCachedCheckpoints(String tourId) {

@@ -59,13 +59,13 @@ class _FakeParentDashboardRepository implements ParentDashboardRepository {
   void complete(ParentDashboardData data) => _completer.complete(data);
 
   @override
-  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) =>
+  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) =>
       _completer.future;
 }
 
 class _FailingParentDashboardRepository implements ParentDashboardRepository {
   @override
-  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) {
+  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) {
     return Future<ParentDashboardData>.error(StateError('load failed'));
   }
 }

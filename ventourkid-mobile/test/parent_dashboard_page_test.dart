@@ -10,7 +10,7 @@ import 'package:ventourkid_mobile/shared/theme/app_theme.dart';
 
 class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
   @override
-  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) {
+  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) {
     return const ParentDashboardLocalDataSourceImpl().getDashboard();
   }
 }
