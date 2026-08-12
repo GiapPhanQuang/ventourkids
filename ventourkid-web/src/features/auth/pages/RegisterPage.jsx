@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { registerParent, sendRegisterOtp } from '../api/authApi'
+import { USER_ROLES } from '../accessControl'
 
 const heroVideo = '/videos/home-banner.mp4'
 
@@ -188,8 +189,15 @@ function RegisterPage() {
     setIsSubmitting(true)
     try {
       await registerParent({ ...form, identifier })
-      toast.success('Account registered successfully.')
-      navigate('/login', { replace: true })
+      toast.success('Đăng ký thành công. Hãy tải app VentourKids để bắt đầu.')
+      navigate('/mobile-app', {
+        replace: true,
+        state: {
+          displayName: form.fullName || '',
+          role: USER_ROLES.PARENT,
+          fromRegister: true,
+        },
+      })
     } catch (error) {
       toast.error(error.message || 'Unable to register account.')
     } finally {

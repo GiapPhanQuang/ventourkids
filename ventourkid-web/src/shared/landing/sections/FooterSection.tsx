@@ -14,6 +14,7 @@ const quickLinks = [
   { label: 'Gói tour', href: '#packages' },
   { label: 'Tin tức', href: '#blog' },
   { label: 'Cách đặt tour', href: '#how-it-works' },
+  { label: 'Ứng dụng mobile', href: '#mobile-app' },
   { label: 'Liên hệ', href: '/contact' },
 ]
 
