@@ -24,7 +24,7 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
       AuthOperation.register,
       () => _repository.register(draft, otpCode),
       fallbackMessage: 'Không thể xác minh OTP. Vui lòng thử lại.',
-      enforceMobileRole: true,
+      // Register API does not issue tokens — role gate belongs to login only.
     );
   }
 
