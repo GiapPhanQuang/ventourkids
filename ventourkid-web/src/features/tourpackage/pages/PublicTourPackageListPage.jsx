@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   LoaderCircle,
@@ -127,37 +127,7 @@ function ErrorState({ message, onRetry, retrying }) {
   )
 }
 
-function FeaturedCard({ tour }) {
-  const cover = coverOf(tour)
-  const image = cover?.url || volcanoImage
-  const destinations = (tour.destinationNames ?? []).join(', ')
 
-  return (
-    <motion.article className="relative min-h-[380px] overflow-hidden rounded-[22px] sm:min-h-[480px] lg:min-h-full" whileHover={{ y: -6 }}>
-      <Link className="absolute inset-0 block" to={`/tour-packages/${tour.id}`}>
-        <img alt={tour.name} className="absolute inset-0 size-full object-cover" src={image} />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-        <div className="absolute bottom-0 left-0 right-0 p-6 sm:p-8">
-          {tour.durationDays || tour.targetGrade ? (
-            <p className="text-sm text-white/75">
-              {[tour.durationDays ? `${tour.durationDays} ngày` : null, tour.targetGrade].filter(Boolean).join(' · ')}
-            </p>
-          ) : null}
-          <h2 className="mt-2 max-w-[420px] text-3xl font-semibold leading-tight text-white sm:text-4xl lg:text-[42px] lg:leading-none">
-            {tour.name}
-          </h2>
-          {destinations ? (
-            <p className="mt-3 flex items-center gap-1.5 text-sm text-white/80">
-              <MapPin size={14} />
-              <span className="line-clamp-1">{destinations}</span>
-            </p>
-          ) : null}
-          <p className="mt-5 text-lg font-medium text-white">{formatVnd(tour.basePrice)} / học sinh</p>
-        </div>
-      </Link>
-    </motion.article>
-  )
-}
 
 function PackageCard({ tour }) {
   const cover = coverOf(tour)
@@ -276,9 +246,10 @@ function PublicTourPackageListPage() {
       setError('Không tải được danh sách gói tour. Vui lòng thử lại sau.')
       setPackages([])
     } finally {
-      if (loadId !== latestLoadIdRef.current) return
-      setLoading(false)
-      setRetrying(false)
+      if (loadId === latestLoadIdRef.current) {
+        setLoading(false)
+        setRetrying(false)
+      }
     }
   }
 
@@ -320,10 +291,7 @@ function PublicTourPackageListPage() {
   }
 
   const rows = packages
-
-  const featured = rows[0]
-  const rest = rows.slice(1)
-  const heroImageSrc = coverOf(featured)?.url || volcanoImage
+  const heroImageSrc = volcanoImage
 
   return (
     <main className="min-h-screen overflow-x-clip bg-[#efefef] font-sans text-neutral-950">
@@ -456,22 +424,10 @@ function PublicTourPackageListPage() {
             ) : null}
 
             {!loading && !error && rows.length > 0 ? (
-              <motion.div {...fadeUp}>
-                <div className="grid gap-8 lg:grid-cols-[1.25fr_1fr] lg:gap-10">
-                  {featured ? <FeaturedCard tour={featured} /> : null}
-                  <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-1 lg:content-start">
-                    {rest.slice(0, 2).map((tour) => (
-                      <PackageCard key={tour.id} tour={tour} />
-                    ))}
-                  </div>
-                </div>
-                {rest.length > 2 ? (
-                  <div className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-                    {rest.slice(2).map((tour) => (
-                      <PackageCard key={tour.id} tour={tour} />
-                    ))}
-                  </div>
-                ) : null}
+              <motion.div {...fadeUp} className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+                {rows.map((tour) => (
+                  <PackageCard key={tour.id} tour={tour} />
+                ))}
               </motion.div>
             ) : null}
 

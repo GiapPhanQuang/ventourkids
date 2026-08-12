@@ -141,4 +141,35 @@ describe('i18n Dynamic Language Switching Smoke Test', () => {
     expect(screen.getByTestId('active')).toHaveTextContent('7')
     expect(screen.getByTestId('inactive')).toHaveTextContent('0')
   })
+
+  it('does not overwrite dynamic select/button labels after first paint', async () => {
+    function DynamicLabelSample() {
+      const [label, setLabel] = React.useState('Không có booking có gói tour và ngày diễn ra')
+      React.useEffect(() => {
+        const id = window.setTimeout(() => {
+          setLabel('Tour Bảo tàng Dân tộc học · Ngày 20/08/2026 · Đã xác nhận chuyến tham quan')
+        }, 0)
+        return () => window.clearTimeout(id)
+      }, [])
+      return (
+        <div>
+          <I18nRuntime />
+          <button type="button" data-testid="busy">
+            {label.startsWith('Tour') ? 'Làm mới' : 'Đang tải...'}
+          </button>
+          <p data-testid="select-label">{label}</p>
+        </div>
+      )
+    }
+
+    render(<DynamicLabelSample />)
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 20))
+    })
+
+    expect(screen.getByTestId('select-label')).toHaveTextContent(
+      'Tour Bảo tàng Dân tộc học · Ngày 20/08/2026 · Đã xác nhận chuyến tham quan',
+    )
+    expect(screen.getByTestId('busy')).toHaveTextContent('Làm mới')
+  })
 })

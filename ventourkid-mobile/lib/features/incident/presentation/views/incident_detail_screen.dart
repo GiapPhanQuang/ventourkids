@@ -186,13 +186,17 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                         value: _formatDateTime(incident.incidentTime),
                       ),
                       _InfoRow(
-                        label: 'Vị trí',
+                        label: incident.incidentType.name == 'lostStudent'
+                            ? 'Nơi thấy lần cuối'
+                            : 'Vị trí',
                         value: incident.locationText ?? 'Không rõ',
                       ),
                       if (incident.latitude != null &&
                           incident.longitude != null)
                         _InfoRow(
-                          label: 'GPS',
+                          label: incident.incidentType.name == 'lostStudent'
+                              ? 'GPS người báo cáo'
+                              : 'GPS',
                           value:
                               '${incident.latitude!.toStringAsFixed(5)}, ${incident.longitude!.toStringAsFixed(5)}',
                         ),
@@ -213,7 +217,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                   if (incident.incidentType.name == 'lostStudent' &&
                       _missingStudentSnapshot != null) ...[
                     const SizedBox(height: 16),
-                    _buildMissingStudentTrail(_missingStudentSnapshot!),
+                    _buildMissingStudentTrail(incident, _missingStudentSnapshot!),
                   ],
                   if (incident.description != null &&
                       incident.description!.isNotEmpty) ...[
@@ -352,7 +356,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     );
   }
 
-  Widget _buildMissingStudentTrail(Map<String, dynamic> snapshot) {
+  Widget _buildMissingStudentTrail(IncidentReport incident, Map<String, dynamic> snapshot) {
     final attendance = snapshot['lastAttendance'] as Map?;
     final vehicle = snapshot['vehicleAssignment'] as Map?;
     final vehicleLocation = snapshot['vehicleLocation'] as Map?;
@@ -368,6 +372,20 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
         const SizedBox(height: 6),
         const Text('Vị trí xe không phải vị trí học sinh.', style: TextStyle(fontWeight: FontWeight.w700)),
       ])),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: () => context.push(
+          '/incident/${incident.id}/search-map',
+          extra: {
+            'studentName': incident.affectedStudentIds.isEmpty
+                ? 'Học sinh'
+                : _studentLabel(incident.affectedStudentIds.first),
+            'snapshot': snapshot,
+          },
+        ),
+        icon: const Icon(Icons.map_outlined),
+        label: Text(points.isEmpty ? 'Mở bản đồ tìm kiếm' : 'Xem đường GPS cá nhân trên bản đồ'),
+      ),
       const SizedBox(height: 10),
       if (points.isEmpty)
         const Text('Không có lịch sử vị trí thiết bị cá nhân.')

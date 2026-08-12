@@ -404,15 +404,23 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       showDragHandle: true,
       isScrollControlled: true,
       backgroundColor: AppTheme.surfaceLowest,
-      builder: (context) => SafeArea(
-        child: DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.86,
-          maxChildSize: 0.94,
-          minChildSize: 0.45,
-          builder: (context, controller) => ListView(
-            controller: controller,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+      builder: (context) {
+        final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+        return AnimatedPadding(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: EdgeInsets.only(bottom: keyboardHeight),
+          child: SafeArea(
+            child: DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.86,
+              maxChildSize: 0.94,
+              minChildSize: 0.45,
+              builder: (context, controller) => ListView(
+                controller: controller,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 48),
             children: [
               Row(
                 children: [
@@ -435,8 +443,10 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
               child,
             ],
           ),
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 
