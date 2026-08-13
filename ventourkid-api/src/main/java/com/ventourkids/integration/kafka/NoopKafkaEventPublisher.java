@@ -48,43 +48,7 @@ public class NoopKafkaEventPublisher extends KafkaEventPublisher {
     }
 
     @Override
-    public void publishAuditEvent(String eventType, Object payload) {
-        log.trace("[Kafka-NOOP] auditEvent skipped: {}", eventType);
-    }
-
-    @Override
-    public void publishIncidentEvent(String eventType, Object payload) {
-        log.trace("[Kafka-NOOP] incidentEvent skipped: {}", eventType);
-    }
-
-    @Override
-    public void publishOperationEvent(String eventType, Object payload) {
-        log.trace("[Kafka-NOOP] operationEvent skipped: {}", eventType);
-    }
-
-    @Override
     public void publishElasticsearchSyncEvent(String eventType, Object payload) {
         log.trace("[Kafka-NOOP] elasticsearchSyncEvent skipped: {}", eventType);
     }
-
-    @Override
-    public void publishParentEvent(String eventType, Object payload) {
-        log.trace("[Kafka-NOOP] parentEvent skipped: {}", eventType);
-    }
-
-    @Override
-    public void publishTrackingEvent(String eventType, Object payload) {
-        log.trace("[Kafka-NOOP] trackingEvent skipped: {}", eventType);
-    }
-
-    @Override
-    public void publishTrackingEventAndWait(String eventType, Object payload) {
-        log.trace("[Kafka-NOOP] trackingEvent skipped: {}", eventType);
-    }
-
-    @Override
-    public void publishConsentEvent(String eventType, Object payload) {
-        log.trace("[Kafka-NOOP] consentEvent skipped: {}", eventType);
-    }
-
 }

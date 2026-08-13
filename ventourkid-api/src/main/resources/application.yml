@@ -288,13 +288,7 @@ ventourkids:
       media-events: media.events
       attendance-events: attendance.events
       notification-events: notification.events
-      audit-events: audit.events
-      incident-events: incident.events
-      operation-events: operation.events
       elasticsearch-sync-events: elasticsearch.sync.events
-      parent-events: parent.events
-      consent-events: consent.events
-      tracking-events: tracking.telemetry.v1
 
   tracking:
     broker-provisioning:
