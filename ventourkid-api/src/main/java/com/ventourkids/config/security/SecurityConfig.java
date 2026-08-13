@@ -155,6 +155,8 @@ public class SecurityConfig {
                                                 .hasAuthority("TRACKING_REPLACE")
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
                                                 .hasAuthority("TRACKING_ASSIGN")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments/backup-custody")
+                                                .hasAuthority("TRACKING_ASSIGN")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
                                                 .hasAuthority("GPS_DEVICE_MANAGE")
                                                 .requestMatchers(HttpMethod.POST,

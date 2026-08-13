@@ -35,6 +35,7 @@ import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPo
 import GpsDeviceAssignmentPage from '../management/admin/pages/GpsDeviceAssignmentPage'
 import GpsDeviceManagementPage from '../management/admin/pages/GpsDeviceManagementPage'
 import GpsDeviceReplacementPage from '../management/admin/pages/GpsDeviceReplacementPage'
+import GpsBackupCustodyPage from '../management/admin/pages/GpsBackupCustodyPage'
 import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
@@ -274,6 +275,10 @@ export const router = createBrowserRouter([
               {
                 path: '/operations/gps-replacements',
                 element: requirePerm(<GpsDeviceReplacementPage />, PERMISSIONS.TRACKING_REPLACE),
+              },
+              {
+                path: '/operations/gps-backup-custody',
+                element: requirePerm(<GpsBackupCustodyPage />, PERMISSIONS.TRACKING_ASSIGN),
               },
 
               {

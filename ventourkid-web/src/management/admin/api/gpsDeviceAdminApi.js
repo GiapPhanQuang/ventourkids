@@ -30,3 +30,9 @@ export const assignGpsDevice = async (payload) =>
 
 export const replaceGpsDevice = async (assignmentId, payload) =>
   unwrap(await axiosClient.post(`${BASE_URL}/assignments/${encodeURIComponent(assignmentId)}/replace-device`, payload))
+
+export const handOverBackupGpsDevices = async (payload) =>
+  unwrap(await axiosClient.post(`${BASE_URL}/assignments/backup-custody`, payload))
+
+export const listBackupGpsDevices = async (operationPlanId) =>
+  unwrap(await axiosClient.get(`${BASE_URL}/assignments/operations/${encodeURIComponent(operationPlanId)}/backup-custody`))

@@ -2,7 +2,10 @@ package com.ventourkids.features.tracking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.tracking.dto.DeviceDto.*;
+import com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.BackupAssignmentResponse;
+import com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.HandoverRequest;
 import com.ventourkids.features.tracking.service.TrackerAssignmentService;
+import com.ventourkids.features.tracking.service.TrackerBackupCustodyService;
 import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -25,6 +28,24 @@ public class TrackingAdminController {
 
     private final TrackerAssignmentService trackerAssignmentService;
     private final TrackerReplacementService trackerReplacementService;
+    private final TrackerBackupCustodyService trackerBackupCustodyService;
+
+    @PostMapping("/backup-custody")
+    public ApiResponse<List<BackupAssignmentResponse>> handOverBackups(
+            @RequestBody HandoverRequest request, Authentication authentication) {
+        return ApiResponse.success("Backup devices handed over", trackerBackupCustodyService.handOver(request, actorId(authentication)));
+    }
+
+    @GetMapping("/operations/{operationPlanId}/backup-custody")
+    public ApiResponse<List<BackupAssignmentResponse>> listBackupCustody(@PathVariable UUID operationPlanId) {
+        return ApiResponse.success("Backup devices in custody", trackerBackupCustodyService.listForPlan(operationPlanId));
+    }
+
+    @GetMapping("/operations/{operationPlanId}/my-backup-custody")
+    public ApiResponse<List<BackupAssignmentResponse>> listMyBackupCustody(
+            @PathVariable UUID operationPlanId, Authentication authentication) {
+        return ApiResponse.success("My backup devices", trackerBackupCustodyService.listForGuide(operationPlanId, actorId(authentication)));
+    }
 
     @PostMapping
     public ApiResponse<TrackerAssignmentResponse> assignTracker(
@@ -58,11 +79,12 @@ public class TrackingAdminController {
     @PostMapping("/{assignmentId}/replacement-preview")
     public ApiResponse<Map<String, Object>> replacementPreview(
             @PathVariable UUID assignmentId,
-            @RequestBody ReplaceTrackerRequest request) {
+            @RequestBody ReplaceTrackerRequest request,
+            Authentication authentication) {
         normalizeReplaceRequest(request);
         request.setCurrentAssignmentId(assignmentId);
         return ApiResponse.success("Replacement preview",
-                trackerReplacementService.previewReplacement(request));
+                trackerReplacementService.previewReplacement(request, actorId(authentication)));
     }
 
     @PostMapping("/{assignmentId}/replace-device")
