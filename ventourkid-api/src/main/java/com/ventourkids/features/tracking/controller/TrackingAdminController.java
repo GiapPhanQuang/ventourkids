@@ -3,12 +3,14 @@ package com.ventourkids.features.tracking.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.tracking.dto.DeviceDto.*;
 import com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.BackupAssignmentResponse;
+import com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.AvailableBackupDeviceResponse;
 import com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.HandoverRequest;
 import com.ventourkids.features.tracking.service.TrackerAssignmentService;
 import com.ventourkids.features.tracking.service.TrackerBackupCustodyService;
 import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +31,12 @@ public class TrackingAdminController {
     private final TrackerAssignmentService trackerAssignmentService;
     private final TrackerReplacementService trackerReplacementService;
     private final TrackerBackupCustodyService trackerBackupCustodyService;
+
+    @GetMapping("/available-backup-devices")
+    @PreAuthorize("hasAuthority('TRACKING_ASSIGN')")
+    public ApiResponse<List<AvailableBackupDeviceResponse>> listAvailableBackupDevices() {
+        return ApiResponse.success("Available backup devices", trackerBackupCustodyService.listAvailableDevices());
+    }
 
     @PostMapping("/backup-custody")
     public ApiResponse<List<BackupAssignmentResponse>> handOverBackups(

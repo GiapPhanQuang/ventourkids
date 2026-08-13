@@ -12,4 +12,7 @@ public final class TrackerBackupCustodyDto {
     public record BackupAssignmentResponse(UUID assignmentId, UUID deviceId, String deviceCode,
                                            UUID operationPlanId, UUID tourGuideProfileId,
                                            boolean active, Instant handedOverAt) { }
+
+    public record AvailableBackupDeviceResponse(UUID deviceId, String deviceCode,
+                                                Integer batteryLevel, String signalStatus) { }
 }

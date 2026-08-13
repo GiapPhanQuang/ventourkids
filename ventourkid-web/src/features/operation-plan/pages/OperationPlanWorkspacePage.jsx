@@ -42,6 +42,7 @@ import ConsentStatusPanel from '../components/ConsentStatusPanel'
 const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
 const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
 const GuideAssignmentTab = lazy(() => import('../components/GuideAssignmentTab'))
+const BackupGpsCustodyTab = lazy(() => import('../components/BackupGpsCustodyTab'))
 const AccompanyingTab = lazy(() => import('../components/AccompanyingTab'))
 const NotesTab = lazy(() => import('../components/NotesTab'))
 const PrepTasksTab = lazy(() => import('../components/PrepTasksTab'))
@@ -55,6 +56,7 @@ function OperationPlanWorkspacePage() {
   const user = useAuthStore((state) => state.user)
   const canVerifyInsurance = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE])
   const [tab, setTab] = useState('Tiến độ')
+  const [resourceTab, setResourceTab] = useState('vehicles')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
   const [proposal, setProposal] = useState(null)
@@ -352,8 +354,22 @@ function OperationPlanWorkspacePage() {
             {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
             {tab === 'Tài nguyên' && (
               <div className="space-y-6">
-                <VehiclesTab {...tabProps} stage="resources" />
-                <GuideAssignmentTab {...tabProps} />
+                <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Tài nguyên tour">
+                  {[
+                    ['vehicles', 'Xe & tracker'],
+                    ['guides', 'Hướng dẫn viên'],
+                    ['backup', 'GPS dự phòng'],
+                  ].map(([value, label]) => (
+                    <button key={value} type="button" role="tab" aria-selected={resourceTab === value}
+                      onClick={() => setResourceTab(value)}
+                      className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition ${resourceTab === value ? 'bg-white text-sky-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {resourceTab === 'vehicles' && <VehiclesTab {...tabProps} stage="resources" />}
+                {resourceTab === 'guides' && <GuideAssignmentTab {...tabProps} />}
+                {resourceTab === 'backup' && <BackupGpsCustodyTab {...tabProps} />}
               </div>
             )}
             {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}

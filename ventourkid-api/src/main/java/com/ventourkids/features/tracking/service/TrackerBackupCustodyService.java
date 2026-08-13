@@ -18,6 +18,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.AvailableBackupDeviceResponse;
+import org.springframework.data.domain.PageRequest;
+
 @Service
 @RequiredArgsConstructor
 public class TrackerBackupCustodyService {
@@ -81,5 +84,15 @@ public class TrackerBackupCustodyService {
                 .orElseThrow(() -> new IllegalArgumentException("Tour guide profile not found")).getId();
         return listForPlan(operationPlanId).stream()
                 .filter(item -> guideProfileId.equals(item.tourGuideProfileId())).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AvailableBackupDeviceResponse> listAvailableDevices() {
+        return devices.search(null, "ACTIVE", "AVAILABLE", PageRequest.of(0, 100)).getContent().stream()
+                .filter(device -> "READY".equalsIgnoreCase(device.getProvisioningStatus()))
+                .filter(device -> assignments.findByDeviceIdAndActiveTrue(device.getId()).isEmpty())
+                .map(device -> new AvailableBackupDeviceResponse(device.getId(), device.getDeviceCode(),
+                        device.getBatteryLevel(), device.getSignalStatus()))
+                .toList();
     }
 }
