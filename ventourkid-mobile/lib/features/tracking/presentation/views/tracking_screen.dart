@@ -324,9 +324,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
               ),
               label: Text(
                 _connection == 'LIVE'
-                    ? 'Realtime'
+                    ? 'Trực tiếp'
                     : _connection == 'POLLING'
-                    ? 'Polling'
+                    ? 'Định kỳ'
                     : 'Đang nối',
                 style: const TextStyle(
                   color: AppTheme.primary,

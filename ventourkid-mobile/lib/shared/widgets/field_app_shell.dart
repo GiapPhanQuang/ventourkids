@@ -31,12 +31,39 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
     _loadRole();
   }
 
+  @override
+  void didUpdateWidget(covariant FieldAppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // ShellRoute keeps this State alive across login/logout; refresh role
+    // whenever the active route changes.
+    if (oldWidget.location != widget.location) {
+      _loadRole();
+    }
+  }
+
   Future<void> _loadRole() async {
     final role = await ref.read(routeGuardsProvider).userRole;
-    if (mounted) setState(() => _role = role);
+    if (mounted && _role != role) {
+      setState(() => _role = role);
+    }
   }
 
   bool get _isFieldRole => _role == 'TOUR_GUIDE' || _role == 'TEACHER';
+
+  /// Parent + public auth screens own their chrome; never nest the field bar.
+  bool get _shouldShowFieldNav {
+    final path = widget.location;
+    if (path.startsWith('/parent') ||
+        path == '/login' ||
+        path == '/register-parent' ||
+        path == '/forgot-password' ||
+        path == '/verify-otp' ||
+        path.startsWith('/invite/') ||
+        path.startsWith('/consent/')) {
+      return false;
+    }
+    return _isFieldRole;
+  }
 
   Future<String?> _resolveTourId() async {
     final routeTourId = widget.tourId;
@@ -81,7 +108,10 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_isFieldRole) return widget.child;
+    // Login/logout writes tokens while ShellRoute keeps this State alive.
+    ref.listen(authViewModelProvider, (_, __) => _loadRole());
+
+    if (!_shouldShowFieldNav) return widget.child;
     return Scaffold(
       body: widget.child,
       bottomNavigationBar: NavigationBar(

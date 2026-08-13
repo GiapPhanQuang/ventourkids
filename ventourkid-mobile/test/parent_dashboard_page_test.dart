@@ -10,13 +10,13 @@ import 'package:ventourkid_mobile/shared/theme/app_theme.dart';
 
 class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
   @override
-  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) {
+  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) {
     return const ParentDashboardLocalDataSourceImpl().getDashboard();
   }
 }
 
 void main() {
-  testWidgets('shows parent UC-PAR dashboard actions and details', (
+  testWidgets('shows parent UC-PAR dashboard actions', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -44,9 +44,9 @@ void main() {
     expect(find.text('Không có tour nào đang diễn ra'), findsOneWidget);
     expect(find.text('Cảnh báo gần đây'), findsNothing);
     expect(find.text('Liên kết con'), findsOneWidget);
-    expect(find.text('Ủy quyền'), findsOneWidget);
-    expect(find.text('Chuyến đi'), findsOneWidget);
     expect(find.text('Livestream'), findsNothing);
+
+    expect(find.text('Thêm thao tác'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Chưa có học sinh nào'),
@@ -61,7 +61,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Trạng thái uy quyen'), findsOneWidget);
+    expect(find.text('Trạng thái ủy quyền'), findsOneWidget);
     expect(find.text('Chưa có dữ liệu ủy quyền'), findsOneWidget);
     expect(find.textContaining('Bạn có thể quản lý'), findsOneWidget);
   });

@@ -45,6 +45,7 @@ const navItems = [
   { label: 'Trang chủ', href: '#home' },
   { label: 'Gói tour', href: '/tour-packages' },
   { label: 'Tin tức', href: '/blog' },
+  { label: 'Ứng dụng', href: '#mobile-app' },
   { label: 'Liên hệ', href: '/contact' },
 ]
 

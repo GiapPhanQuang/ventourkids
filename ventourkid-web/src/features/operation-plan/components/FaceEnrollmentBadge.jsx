@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 /** Face enrollment status labels for operator operation-plan UI. */
 
 export const FACE_ENROLLMENT_STATUS = {

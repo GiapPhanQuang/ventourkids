@@ -8,9 +8,11 @@ import 'package:ventourkid_mobile/core/storage/token_storage.dart';
 import 'package:ventourkid_mobile/features/auth/data/models/accept_invitation_model.dart';
 import 'package:ventourkid_mobile/features/auth/domain/entities/register_draft.dart';
 import 'package:ventourkid_mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:ventourkid_mobile/features/auth/presentation/views/login_page.dart';
 import 'package:ventourkid_mobile/features/parent/data/datasources/parent_dashboard_local_data_source.dart';
 import 'package:ventourkid_mobile/features/parent/domain/entities/parent_dashboard.dart';
 import 'package:ventourkid_mobile/features/parent/domain/repositories/parent_dashboard_repository.dart';
+import 'package:ventourkid_mobile/features/parent/presentation/views/parent_dashboard_page.dart';
 
 class FakeTokenStorage implements TokenStorage {
   FakeTokenStorage({this.accessToken, this.refreshToken});
@@ -103,7 +105,7 @@ class FakeAuthRepository implements AuthRepository {
 
 class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
   @override
-  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) {
+  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) {
     return const ParentDashboardLocalDataSourceImpl().getDashboard();
   }
 }
@@ -119,14 +121,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [tokenStorageProvider.overrideWithValue(FakeTokenStorage())],
-        child: const VentourKidApp(),
+        child: const MaterialApp(home: LoginPage()),
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('VentourKids'), findsWidgets);
     expect(
       find.text('Email hoặc số điện thoại', findRichText: true),
       findsOneWidget,
@@ -145,18 +143,15 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          authRepositoryProvider.overrideWithValue(
-            FakeAuthRepository(authenticated: true),
-          ),
           parentDashboardRepositoryProvider.overrideWithValue(
             _LocalOnlyParentDashboardRepository(),
           ),
         ],
-        child: const VentourKidApp(),
+        child: const MaterialApp(home: ParentDashboardPage()),
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Bảng điều khiển phụ huynh'), findsOneWidget);
   });

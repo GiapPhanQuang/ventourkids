@@ -27,7 +27,8 @@ public class MqttTelemetryListener {
 
     public void handleMessage(String topic, String payload) {
         try {
-            log.debug("Received MQTT message on topic {}: {}", topic, payload);
+            log.info("Received MQTT telemetry: topic={}, payloadBytes={}",
+                    topic, payload == null ? 0 : payload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
             TelemetryIngestRequest request = objectMapper.readValue(payload, TelemetryIngestRequest.class);
             request.setIngestionSource("MQTT");
             String mqttUsername = extractMqttUsername(topic);
@@ -59,7 +60,9 @@ public class MqttTelemetryListener {
             // Topic access is authorized by Mosquitto for mqttUsername. Resolve it server-side
             // instead of trusting a client-provided deviceCode.
             request.setDeviceCode(deviceCode);
-            telemetryIngestService.ingestTelemetry(request);
+            var response = telemetryIngestService.ingestTelemetry(request);
+            log.info("MQTT telemetry ingested: topic={}, deviceCode={}, eventId={}, status={}",
+                    topic, deviceCode, response.getEventId(), response.getStatus());
         } catch (Exception e) {
             log.error("Failed to parse or ingest MQTT telemetry from topic {}", topic, e);
         }

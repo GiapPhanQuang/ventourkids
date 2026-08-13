@@ -196,7 +196,8 @@ public class LivestreamService {
      *   <li>Gọi LiveKit API tạo phòng (Twirp: {@code /twirp/livekit.RoomService/CreateRoom}).</li>
      *   <li>Khởi động Egress ghi hình ra S3 ({@code /twirp/livekit.Egress/StartRoomCompositeEgress}).</li>
      *   <li>Lưu {@link LivestreamSession} vào DB với status {@link LivestreamStatus#LIVE}.</li>
-     *   <li>Sinh Access Token JWT với quyền {@code canPublish=true, canSubscribe=false}.</li>
+     *   <li>Sinh Access Token JWT với quyền {@code canPublish=true, canSubscribe=true}
+     *       (subscribe cần để Guide nhận chat/reaction data từ phụ huynh).</li>
      * </ol>
      *
      * @param tourId  UUID của tour cần phát sóng.
@@ -235,7 +236,7 @@ public class LivestreamService {
             if (liveSession.getGuideId().equals(guideId)
                     && request.planItemId().equals(liveSession.getOperationPlanItemId())
                     && isLiveKitRoomActive(liveSession.getLivekitRoomId())) {
-                String resumeToken = buildToken(guideId.toString(), liveSession.getLivekitRoomId(), true, false);
+                String resumeToken = buildToken(guideId.toString(), liveSession.getLivekitRoomId(), true, true);
                 return new LivestreamTokenResponse(
                         liveSession.getId(), resumeToken, liveKitAdminClient.getServerUrl(),
                         OperationPlanExecutionService.scheduleWarning(
@@ -304,7 +305,7 @@ public class LivestreamService {
             writeScheduleAudit(session, request.planItemId(), scheduleWarning);
         }
 
-        String token = buildToken(guideId.toString(), roomName, true, false);
+        String token = buildToken(guideId.toString(), roomName, true, true);
         return new LivestreamTokenResponse(
                 session.getId(), token, liveKitAdminClient.getServerUrl(),
                 scheduleWarning);
@@ -350,32 +351,38 @@ public class LivestreamService {
 
         // Đóng phòng trên LiveKit — trigger Egress finalization
         String egressId = session.getEgressId();
+        String roomName = session.getLivekitRoomId();
         try {
             liveKitAdminClient.stopEgress(egressId);
-            liveKitAdminClient.deleteRoom(session.getLivekitRoomId());
+            liveKitAdminClient.deleteRoom(roomName);
         } catch (Exception e) {
             log.warn("[LivestreamService] Failed to stop LiveKit room '{}': {}",
-                    session.getLivekitRoomId(), e.getMessage());
+                    roomName, e.getMessage());
         }
 
         session.setStatus(LivestreamStatus.ENDED);
         session.setEndedAt(Instant.now());
         sessionRepository.save(session);
 
-        scheduleEgressFinalization(egressId);
+        scheduleEgressFinalization(egressId, roomName);
     }
 
     private void scheduleEgressFinalization(String egressId) {
+        scheduleEgressFinalization(egressId, null);
+    }
+
+    private void scheduleEgressFinalization(String egressId, String roomName) {
         if (LiveKitAdminClient.isPlaceholderEgressId(egressId)) {
             return;
         }
         CompletableFuture.runAsync(() -> {
             for (int attempt = 1; attempt <= EGRESS_POLL_ATTEMPTS; attempt++) {
                 try {
-                    Optional<String> s3Key = liveKitAdminClient.fetchCompletedEgressS3Key(egressId);
+                    Optional<String> s3Key = liveKitAdminClient.fetchCompletedEgressS3Key(egressId, roomName);
                     if (s3Key.isPresent()) {
                         handleEgressEndedWebhook(egressId, s3Key.get());
-                        log.info("[LivestreamService] Egress {} finalized via polling", egressId);
+                        log.info("[LivestreamService] Egress {} finalized via polling (attempt {})",
+                                egressId, attempt);
                         return;
                     }
                     Thread.sleep(EGRESS_POLL_INTERVAL_MS);
@@ -388,13 +395,13 @@ public class LivestreamService {
                 }
             }
             log.warn("[LivestreamService] Timed out waiting for egress {} to upload recording to S3 "
-                            + "(~{}s). Check LiveKit Cloud egress status and AWS IAM PutObject on bucket '{}'.",
+                            + "(~{}s). Opening VOD later will retry LiveKit lookup. Check LiveKit Cloud egress "
+                            + "status and AWS IAM PutObject on bucket '{}'.",
                     egressId,
                     (EGRESS_POLL_ATTEMPTS * EGRESS_POLL_INTERVAL_MS) / 1000,
                     System.getenv().getOrDefault("AWS_BUCKET_NAME", "AWS_BUCKET_NAME"));
-            // One final fetch to surface FAILED/ABORTED in logs.
             try {
-                liveKitAdminClient.fetchCompletedEgressS3Key(egressId);
+                liveKitAdminClient.fetchCompletedEgressS3Key(egressId, roomName);
             } catch (Exception ignored) {
                 // already logged inside client
             }
@@ -412,20 +419,9 @@ public class LivestreamService {
      */
     public void handleEgressEndedWebhook(String egressId, String s3Url) {
         sessionRepository.findByEgressId(egressId).ifPresent(session -> {
-            String s3Key = normalizeRecordingKey(s3Url);
-            Instant now = Instant.now();
-            int retentionDays = normalizedRetentionDays();
-            session.setS3Url(s3Key);
-            session.setRecordingReadyAt(now);
-            session.setRecordingRetentionDays(retentionDays);
-            session.setRecordingRetentionPolicy(normalizedRetentionPolicy());
-            session.setRecordingRetentionExpiresAt(now.plus(Duration.ofDays(retentionDays)));
-            if (session.getStatus() != LivestreamStatus.ENDED) {
-                session.setStatus(LivestreamStatus.ENDED);
-                session.setEndedAt(now);
-            }
-            sessionRepository.save(session);
-            recordLivestreamAudit(session, session.getGuideId(), "RECORDING_READY", recordingReadyAuditPayload(session, s3Key));
+            applyRecordingReady(session, s3Url);
+            recordLivestreamAudit(session, session.getGuideId(), "RECORDING_READY",
+                    recordingReadyAuditPayload(session, session.getS3Url()));
         });
     }
 
@@ -641,7 +637,11 @@ public class LivestreamService {
         interactionMap.put("type", request.type().name());
         interactionMap.put("payload", request.payload());
         interactionMap.put("createdAt", now.toString());
-        session.getInteractions().add(interactionMap);
+        // Copy the JSONB list so Hibernate dirty-checks and persists the new interaction.
+        java.util.List<java.util.Map<String, Object>> next =
+                new java.util.ArrayList<>(session.getInteractions());
+        next.add(interactionMap);
+        session.setInteractions(next);
         sessionRepository.save(session);
 
         return new LivestreamInteractionResponse(
@@ -749,6 +749,9 @@ public class LivestreamService {
                         "LIV-007", "Replay session not found", HttpStatus.NOT_FOUND));
         accessService.assertCanWatchReplay(accountId, session);
 
+        // If stop-time polling / webhook missed the upload, recover from LiveKit now.
+        session = tryFinalizeRecording(session, true);
+
         String s3Key = session.getS3Url();
         if (s3Key == null || s3Key.isBlank()) {
             throw new AppException(
@@ -808,14 +811,16 @@ public class LivestreamService {
      * Map {@link LivestreamSession} sang {@link ReplaySessionResponse} cho tính năng VOD.
      */
     private ReplaySessionResponse reconcileAndMapReplaySession(LivestreamSession session) {
-        LivestreamSession current = tryFinalizeRecording(session);
+        LivestreamSession current = tryFinalizeRecording(session, false);
         return mapReplaySession(current);
     }
 
     /**
      * If LiveKit already finished uploading but webhook/poll missed it, attach s3 key now.
+     *
+     * @param waitForCompletion when true (opening a VOD player), retry briefly while egress is still pending
      */
-    private LivestreamSession tryFinalizeRecording(LivestreamSession session) {
+    private LivestreamSession tryFinalizeRecording(LivestreamSession session, boolean waitForCompletion) {
         if (session == null) {
             return session;
         }
@@ -826,12 +831,49 @@ public class LivestreamService {
         if (LiveKitAdminClient.isPlaceholderEgressId(egressId)) {
             return session;
         }
-        LiveKitAdminClient.EgressRecordingLookup lookup = liveKitAdminClient.lookupEgressRecording(egressId);
-        if (lookup.state() == LiveKitAdminClient.EgressRecordingState.READY && lookup.s3Key() != null) {
-            handleEgressEndedWebhook(egressId, lookup.s3Key());
-            return sessionRepository.findById(session.getId()).orElse(session);
+
+        int attempts = waitForCompletion ? 8 : 1;
+        long delayMs = waitForCompletion ? 2_500L : 0L;
+        for (int attempt = 1; attempt <= attempts; attempt++) {
+            LiveKitAdminClient.EgressRecordingLookup lookup =
+                    liveKitAdminClient.lookupEgressRecording(egressId, session.getLivekitRoomId());
+            if (lookup.state() == LiveKitAdminClient.EgressRecordingState.READY && lookup.s3Key() != null) {
+                applyRecordingReady(session, lookup.s3Key());
+                if (lookup.egressId() != null && !lookup.egressId().equals(egressId)) {
+                    session.setEgressId(lookup.egressId());
+                    sessionRepository.save(session);
+                }
+                recordLivestreamAudit(session, session.getGuideId(), "RECORDING_READY",
+                        recordingReadyAuditPayload(session, session.getS3Url()));
+                return sessionRepository.findById(session.getId()).orElse(session);
+            }
+            if (lookup.state() != LiveKitAdminClient.EgressRecordingState.PENDING || attempt == attempts) {
+                return session;
+            }
+            try {
+                Thread.sleep(delayMs);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return session;
+            }
         }
         return session;
+    }
+
+    private void applyRecordingReady(LivestreamSession session, String s3Url) {
+        String s3Key = normalizeRecordingKey(s3Url);
+        Instant now = Instant.now();
+        int retentionDays = normalizedRetentionDays();
+        session.setS3Url(s3Key);
+        session.setRecordingReadyAt(now);
+        session.setRecordingRetentionDays(retentionDays);
+        session.setRecordingRetentionPolicy(normalizedRetentionPolicy());
+        session.setRecordingRetentionExpiresAt(now.plus(Duration.ofDays(retentionDays)));
+        if (session.getStatus() != LivestreamStatus.ENDED) {
+            session.setStatus(LivestreamStatus.ENDED);
+            session.setEndedAt(now);
+        }
+        sessionRepository.save(session);
     }
 
     private ReplaySessionResponse mapReplaySession(LivestreamSession session) {
