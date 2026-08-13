@@ -23,6 +23,7 @@ import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.roster.service.RosterStudentNameResolver;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import org.springframework.context.ApplicationEventPublisher;
@@ -62,6 +63,7 @@ public class IncidentServiceImpl implements IncidentService {
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final IncidentAccessPolicyService accessPolicy;
     private final MissingStudentContextResolver missingStudentContextResolver;
+    private final RosterStudentNameResolver rosterStudentNameResolver;
 
     public IncidentServiceImpl(IncidentReportRepository incidentRepository,
             ApplicationEventPublisher eventPublisher,
@@ -71,7 +73,8 @@ public class IncidentServiceImpl implements IncidentService {
             MediaStorageService mediaStorageService,
             TrackerAssignmentRepository trackerAssignmentRepository,
             IncidentAccessPolicyService accessPolicy,
-            MissingStudentContextResolver missingStudentContextResolver) {
+            MissingStudentContextResolver missingStudentContextResolver,
+            RosterStudentNameResolver rosterStudentNameResolver) {
         this.incidentRepository = incidentRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
@@ -81,6 +84,7 @@ public class IncidentServiceImpl implements IncidentService {
         this.trackerAssignmentRepository = trackerAssignmentRepository;
         this.accessPolicy = accessPolicy;
         this.missingStudentContextResolver = missingStudentContextResolver;
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
     }
 
     @Override
@@ -244,7 +248,21 @@ public class IncidentServiceImpl implements IncidentService {
         }
         accessPolicy.assertCanViewIncident(actorId, report);
         accessPolicy.assertCanViewActiveMissingStudentContext(actorId, report);
-        return report.getOperationalContextSnapshot() == null ? Map.of() : report.getOperationalContextSnapshot();
+        Map<String, Object> snapshot = report.getOperationalContextSnapshot();
+        if (snapshot == null || snapshot.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> response = new LinkedHashMap<>(snapshot);
+        UUID rosterStudentId = response.get("rosterStudentId") instanceof UUID value ? value : null;
+        if (rosterStudentId != null) {
+            String displayName = rosterStudentNameResolver
+                    .resolveByRosterStudentIds(List.of(rosterStudentId))
+                    .get(rosterStudentId);
+            if (displayName != null && !displayName.isBlank()) {
+                response.put("studentDisplayName", displayName);
+            }
+        }
+        return response;
     }
 
     @Override

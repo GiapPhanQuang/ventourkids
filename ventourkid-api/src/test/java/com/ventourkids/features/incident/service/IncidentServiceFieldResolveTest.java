@@ -10,6 +10,7 @@ import com.ventourkids.features.incident.entity.ReporterRole;
 import com.ventourkids.features.incident.event.IncidentResolvedEvent;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.roster.service.RosterStudentNameResolver;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,8 @@ class IncidentServiceFieldResolveTest {
     private IncidentAccessPolicyService accessPolicy;
     @Mock
     private MissingStudentContextResolver missingStudentContextResolver;
+    @Mock
+    private RosterStudentNameResolver rosterStudentNameResolver;
 
     private IncidentServiceImpl service;
 
@@ -70,7 +73,8 @@ class IncidentServiceFieldResolveTest {
                 mediaStorageService,
                 trackerAssignmentRepository,
                 accessPolicy,
-                missingStudentContextResolver);
+                missingStudentContextResolver,
+                rosterStudentNameResolver);
     }
 
     @Test

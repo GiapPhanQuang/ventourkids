@@ -9,7 +9,7 @@ import { z } from 'zod'
 
 import { login, googleLogin, logout as revokeSession } from '../api/authApi'
 import { useGoogleLogin } from '@react-oauth/google'
-import { ROLE_LABELS, WEB_PORTAL_ROLES } from '../accessControl'
+import { ROLE_LABELS, WEB_PORTAL_ROLES, getDisplayName, getUserRole, isMobileOnlyRole } from '../accessControl'
 import { env } from '../../../core/config/env'
 import { useAuthStore } from '../store/authStore'
 
@@ -50,6 +50,18 @@ const videoMotion = {
 const fieldBase =
   'h-14 w-full rounded-xl border bg-neutral-50 pl-12 pr-4 text-base text-neutral-900 placeholder-neutral-400 outline-none transition focus:bg-white focus:ring-2 focus:ring-amber-500/40'
 
+function redirectMobilePortal(navigate, session) {
+  const role = getUserRole(session.user)
+  navigate('/mobile-app', {
+    replace: true,
+    state: {
+      displayName: getDisplayName(session.user),
+      role,
+      fromLogin: true,
+    },
+  })
+}
+
 function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [serverError, setServerError] = useState('')
@@ -70,6 +82,15 @@ function LoginPage() {
       setServerError('')
       try {
         const session = await googleLogin({ googleToken: tokenResponse.access_token })
+        if (isMobileOnlyRole(getUserRole(session.user))) {
+          try {
+            await revokeSession()
+          } catch {
+            // ignore
+          }
+          redirectMobilePortal(navigate, session)
+          return
+        }
         if (!WEB_PORTAL_ROLES.includes(session.user.role)) {
           try {
             await revokeSession()
@@ -95,6 +116,15 @@ function LoginPage() {
     setServerError('')
     try {
       const session = await login(values)
+      if (isMobileOnlyRole(getUserRole(session.user))) {
+        try {
+          await revokeSession()
+        } catch {
+          // The local session is never accepted for mobile-only roles.
+        }
+        redirectMobilePortal(navigate, session)
+        return
+      }
       if (!WEB_PORTAL_ROLES.includes(session.user.role)) {
         try {
           await revokeSession()
@@ -321,7 +351,7 @@ function LoginPage() {
           <div className="flex items-center justify-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
             <Smartphone className="shrink-0 text-neutral-500" size={18} />
             <p className="text-sm leading-5 text-neutral-600">
-              Phụ huynh và Hướng dẫn viên sử dụng ứng dụng di động.
+              Phụ huynh, giáo viên và hướng dẫn viên vui lòng dùng ứng dụng VentourKids trên điện thoại.
             </p>
           </div>
         </motion.div>

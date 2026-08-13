@@ -105,7 +105,9 @@ export default function ConsentStatusPanel({
     }
     setSending(true)
     try {
-      const { faceEnrollmentRemindersText, ...consentForm } = form
+      const consentForm = Object.fromEntries(
+        Object.entries(form).filter(([key]) => key !== 'faceEnrollmentRemindersText'),
+      )
       const result = await dispatchConsentPackage(plan.id, {
         ...consentForm,
         deadlineAt: form.deadlineAt ? new Date(form.deadlineAt).toISOString() : null,

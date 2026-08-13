@@ -150,6 +150,33 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<PreTripChecklist> getPreTripChecklist(String tourId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<PreTripChecklist> updatePreTripChecklist({
+    required String tourId,
+    required List<PreTripChecklistItem> items,
+    required bool confirm,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
+    required String tourId,
+    required String planItemId,
+    String? operationVehicleId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<VehicleInspectionConfirmResult> confirmVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    String? operationVehicleId,
+  }) => throw UnimplementedError();
+
+  @override
   Future<AttendanceSessionResults> getSessionResults(String sessionId) {
     throw UnimplementedError();
   }
@@ -299,6 +326,13 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   Future<List<OfflineAttendanceMark>> getQueue() async {
     return [..._queue];
   }
+
+  @override
+  Future<List<OfflineSyncCommand>> getCommandQueue() async => const [];
+
+  @override
+  Future<List<OfflineSyncCommand>> getPendingCommands({String? sessionId}) async =>
+      const [];
 
   @override
   Future<void> replacePendingSessionId({

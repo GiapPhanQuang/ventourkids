@@ -60,7 +60,6 @@ function NotificationsPage() {
   const [creatingDemo, setCreatingDemo] = useState(false)
   const loadSeqRef = useRef(0)
   const filterRef = useRef(filter)
-  filterRef.current = filter
 
   const badgeUnread = useNotificationBadgeStore((s) => s.unreadCount)
   const bumpUnreadCount = useNotificationBadgeStore((s) => s.bumpUnreadCount)
@@ -68,7 +67,14 @@ function NotificationsPage() {
   const decrementUnread = useNotificationBadgeStore((s) => s.decrementUnread)
   const resetUnread = useNotificationBadgeStore((s) => s.resetUnread)
   const badgeUnreadRef = useRef(badgeUnread)
-  badgeUnreadRef.current = badgeUnread
+
+  useEffect(() => {
+    filterRef.current = filter
+  }, [filter])
+
+  useEffect(() => {
+    badgeUnreadRef.current = badgeUnread
+  }, [badgeUnread])
 
   // Keep page chip in sync with the global badge store.
   useEffect(() => {

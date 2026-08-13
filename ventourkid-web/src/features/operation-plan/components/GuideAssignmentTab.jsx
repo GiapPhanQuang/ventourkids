@@ -56,7 +56,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
     } finally {
       setLoadingBoard(false)
     }
-  }, [plan?.id])
+  }, [plan.id])
 
   useEffect(() => {
     void loadBoard()

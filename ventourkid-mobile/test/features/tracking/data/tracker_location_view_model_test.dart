@@ -105,26 +105,27 @@ void main() {
           },
         ],
       });
-      expect(snapshot.locations, hasLength(1));
+      // Keep tracker assignments with no fix so the UI can show their offline
+      // state instead of silently hiding them.
+      expect(snapshot.locations, hasLength(2));
+      expect(snapshot.locations.last.hasCoordinates, isFalse);
       expect(snapshot.etas, hasLength(1));
       expect(snapshot.etas.first.distanceLabel, '1.2 km');
     });
 
-    test('rejects missing coordinates', () {
-      expect(
-        () => TrackerLocationViewModel.fromJson({
-          'assignmentId': 'assignment-001',
-          'signalStatus': 'ONLINE',
-          'recordedAt': '2026-07-07T03:00:00Z',
-        }),
-        throwsFormatException,
-      );
+    test('keeps an assignment without a location fix', () {
+      final model = TrackerLocationViewModel.fromJson({
+        'assignmentId': 'assignment-001',
+        'signalStatus': 'ONLINE',
+        'recordedAt': '2026-07-07T03:00:00Z',
+      });
+      expect(model.hasCoordinates, isFalse);
       expect(
         TrackerLocationViewModel.tryParse({
           'assignmentId': 'assignment-001',
           'signalStatus': 'ONLINE',
         }),
-        isNull,
+        isNotNull,
       );
     });
   });

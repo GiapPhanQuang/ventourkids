@@ -2,10 +2,10 @@ import { useEffect } from 'react'
 
 import BromoHero from '../components/BromoHero'
 import BlogSection from '../sections/BlogSection'
+import AppDownloadSection from '../sections/AppDownloadSection'
 import BookingSection from '../sections/BookingSection'
 import FooterSection from '../sections/FooterSection'
 import PackagesSection from '../sections/PackagesSection'
-import TestimonialsSection from '../sections/TestimonialsSection'
 
 function LandingPage() {
   useEffect(() => {
@@ -24,8 +24,8 @@ function LandingPage() {
         <BromoHero />
         <PackagesSection />
         <BlogSection />
-        <TestimonialsSection />
         <BookingSection />
+        <AppDownloadSection />
         <FooterSection />
       </div>
     </main>

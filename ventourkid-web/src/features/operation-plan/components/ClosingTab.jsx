@@ -354,7 +354,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
       setChecklist(null)
       setReady(null)
     }
-  }, [plan.id, plan?.bookingId, booking?.id])
+  }, [plan, booking])
 
   useEffect(() => {
     setLoading(true)

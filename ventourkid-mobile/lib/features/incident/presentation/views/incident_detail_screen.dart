@@ -77,7 +77,17 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
         return student.fullName;
       }
     }
-    return studentId;
+    final snapshotStudentId = _missingStudentSnapshot?['rosterStudentId']?.toString();
+    final snapshotStudentName = _missingStudentSnapshot?['studentDisplayName']?.toString();
+    if (snapshotStudentId == studentId &&
+        snapshotStudentName != null &&
+        snapshotStudentName.trim().isNotEmpty) {
+      return snapshotStudentName;
+    }
+
+    // An internal UUID is never a meaningful label for a field user. The
+    // roster request can legitimately be unavailable for a resolved incident.
+    return 'Học sinh đã chọn';
   }
 
   @override

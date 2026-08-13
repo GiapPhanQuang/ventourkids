@@ -10,6 +10,7 @@ import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
 import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage'
 import InviteLandingPage from '../features/auth/pages/InviteLandingPage'
 import LoginPage from '../features/auth/pages/LoginPage'
+import MobileAppPortalPage from '../features/auth/pages/MobileAppPortalPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
 import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
 import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
@@ -141,6 +142,10 @@ export const router = createBrowserRouter([
       {
         path: '/login',
         element: <LoginPage />,
+      },
+      {
+        path: '/mobile-app',
+        element: <MobileAppPortalPage />,
       },
       {
         path: '/invite/:token',
