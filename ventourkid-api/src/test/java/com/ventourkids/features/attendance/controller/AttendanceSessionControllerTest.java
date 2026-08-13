@@ -9,11 +9,13 @@ import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.FieldAllergyAlertResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.attendance.service.FieldAllergyAlertService;
 import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -34,9 +36,10 @@ import static org.mockito.Mockito.when;
 
 class AttendanceSessionControllerTest {
     private final AttendanceSessionService attendanceSessionService = mock(AttendanceSessionService.class);
+    private final FieldAllergyAlertService fieldAllergyAlertService = mock(FieldAllergyAlertService.class);
     private final VehicleInspectionService vehicleInspectionService = mock(VehicleInspectionService.class);
     private final AttendanceSessionController controller =
-            new AttendanceSessionController(attendanceSessionService, vehicleInspectionService);
+            new AttendanceSessionController(attendanceSessionService, fieldAllergyAlertService, vehicleInspectionService);
 
     @Test
     void listActiveToursDelegatesAuthenticatedActor() {
@@ -162,6 +165,24 @@ class AttendanceSessionControllerTest {
         assertThat(response.message()).isEqualTo("Active tour students retrieved");
         assertThat(response.data()).containsExactly(student);
         verify(attendanceSessionService).listActiveTourStudents(actorId, tourId, vehicleId);
+    }
+
+    @Test
+    void listFoodAllergyAlertsDelegatesOnlyAuthenticatedActorAndTour() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        FieldAllergyAlertResponse alert = new FieldAllergyAlertResponse(
+                UUID.randomUUID(), "Nguyen An", "3A", UUID.randomUUID(), "Xe 01",
+                com.ventourkids.features.roster.entity.MedicalSeverity.CRITICAL,
+                "Hải sản", null, "Có thuốc cấp cứu");
+        when(fieldAllergyAlertService.listForAssignedVehicles(actorId, tourId)).thenReturn(List.of(alert));
+
+        ApiResponse<List<FieldAllergyAlertResponse>> response =
+                controller.listFoodAllergyAlerts(tourId, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Assigned vehicle food-allergy alerts retrieved");
+        assertThat(response.data()).containsExactly(alert);
+        verify(fieldAllergyAlertService).listForAssignedVehicles(actorId, tourId);
     }
 
     @Test

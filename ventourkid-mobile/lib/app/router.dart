@@ -18,6 +18,7 @@ import '../features/consent/presentation/public_consent_page.dart';
 import '../features/face_attendance/presentation/views/face_attendance_page.dart';
 import '../features/face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
+import '../features/guide/presentation/views/food_allergy_alerts_page.dart';
 import '../features/guide/presentation/views/guide_itinerary_page.dart';
 import '../features/tour_closing/presentation/views/tour_closing_page.dart';
 import '../features/vehicle_inspection/presentation/views/vehicle_inspection_confirm_page.dart';
@@ -96,7 +97,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (isAuthenticated &&
           (path == '/face-attendance' ||
               path == '/attendance/offline' ||
-              path == '/attendance/history')) {
+              path == '/attendance/history' ||
+              path == '/field/food-allergy-alerts')) {
         final role = await routeGuards.userRole;
         if (role != 'TOUR_GUIDE' && role != 'TEACHER') {
           return homePathForMobileRole(role);
@@ -248,6 +250,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final tourId = q['tourId'] ?? '';
           final prep = _isTruthyQuery(q['prep']) || _isTruthyQuery(q['readOnly']);
           return GuideItineraryPage(tourId: tourId, prepReadOnlyHint: prep);
+        },
+      ),
+      GoRoute(
+        path: '/field/food-allergy-alerts',
+        builder: (context, state) {
+          final params = state.uri.queryParameters;
+          return FoodAllergyAlertsPage(
+            tourId: params['tourId'] ?? '',
+            tourName: params['tourName'],
+          );
         },
       ),
       GoRoute(

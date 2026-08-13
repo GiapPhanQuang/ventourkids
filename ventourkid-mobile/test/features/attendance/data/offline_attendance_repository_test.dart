@@ -234,6 +234,11 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(String tourId) {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<AttendanceRecordItem> overrideRecord({
     required String sessionId,
     required String rosterStudentId,
