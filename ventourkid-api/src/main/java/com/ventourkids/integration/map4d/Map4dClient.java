@@ -3,6 +3,7 @@ package com.ventourkids.integration.map4d;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -30,6 +31,10 @@ public class Map4dClient {
         this.restClient = restClientBuilder
                 .requestFactory(requestFactory(properties.resolvedTimeoutSeconds()))
                 .baseUrl(properties.resolvedBaseUrl())
+                // Map4D Route currently rejects its own active service key for
+                // non-curl user agents with "access_key_not_found". Use the
+                // verified compatible client signature for server-side calls.
+                .defaultHeader(HttpHeaders.USER_AGENT, "curl/8.0")
                 .build();
     }
 
@@ -177,8 +182,8 @@ public class Map4dClient {
             if (!path.isEmpty()) {
                 normalized.add(new Map4dRouteResponse.Route(
                         path,
-                        numberValue(firstPresent(routeMap, "distance", "distanceMeters", "length")),
-                        numberValue(firstPresent(routeMap, "duration", "durationSeconds", "time"))));
+                        routeMetricValue(firstPresent(routeMap, "distance", "distanceMeters", "length")),
+                        routeMetricValue(firstPresent(routeMap, "duration", "durationSeconds", "time"))));
             }
         }
         return new Map4dRouteResponse(List.copyOf(stops), List.copyOf(normalized));
@@ -275,6 +280,19 @@ public class Map4dClient {
             }
         }
         return null;
+    }
+
+    /**
+     * Map4D Route returns metrics as either a number or an object such as
+     * {@code {"text":"9 phút", "value":546}}. ETA needs the numeric value.
+     */
+    private Double routeMetricValue(Object value) {
+        Double direct = numberValue(value);
+        if (direct != null) {
+            return direct;
+        }
+        Map<?, ?> metric = mapValue(value);
+        return metric == null ? null : numberValue(firstPresent(metric, "value", "meters", "seconds"));
     }
 
     private Map<String, Object> normalizeAutocomplete(Map<String, Object> response, Integer size) {
