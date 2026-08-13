@@ -68,6 +68,8 @@ import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDeta
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
 import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
+import AttendanceHistoryPage from '../features/attendance/pages/AttendanceHistoryPage'
+import AttendanceHistoryDetailPage from '../features/attendance/pages/AttendanceHistoryDetailPage'
 import IncidentManagementPage from '../features/incident/pages/IncidentManagementPage'
 import IncidentStatisticsPage from '../features/incident/pages/IncidentStatisticsPage'
 import PublicBlogListPage from '../features/blog/pages/PublicBlogListPage'
@@ -272,6 +274,14 @@ export const router = createBrowserRouter([
               {
                 path: '/face-ops',
                 element: requirePerm(<FaceOpsConsolePage />, PERMISSIONS.ATTENDANCE_OPERATE),
+              },
+              {
+                path: '/attendance/history',
+                element: requirePerm(<AttendanceHistoryPage />, PERMISSIONS.ATTENDANCE_OPERATE),
+              },
+              {
+                path: '/attendance/history/:tourId',
+                element: requirePerm(<AttendanceHistoryDetailPage />, PERMISSIONS.ATTENDANCE_OPERATE),
               },
               {
                 path: '/students',

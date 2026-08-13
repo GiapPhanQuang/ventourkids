@@ -510,6 +510,7 @@ class AttendanceSessionSummary {
     required this.checkpointId,
     required this.status,
     required this.summary,
+    this.planItemId,
     this.sessionName,
     this.sessionType,
     this.startedAt,
@@ -518,6 +519,7 @@ class AttendanceSessionSummary {
 
   final String sessionId;
   final String checkpointId;
+  final String? planItemId;
   final String status;
   final Map<String, int> summary;
   final String? sessionName;
@@ -530,6 +532,9 @@ class AttendanceSessionSummary {
     return AttendanceSessionSummary(
       sessionId: json['sessionId']?.toString() ?? '',
       checkpointId: json['checkpointId']?.toString() ?? '',
+      planItemId: json['planItemId']?.toString().trim().isNotEmpty == true
+          ? json['planItemId'].toString().trim()
+          : null,
       status: json['status']?.toString() ?? 'OPEN',
       sessionName: json['sessionName']?.toString(),
       sessionType: json['sessionType']?.toString(),
@@ -1028,6 +1033,16 @@ class GuideTourItineraryItem {
 
   bool get isAttendance => itemKind.toUpperCase() == 'ATTENDANCE';
 
+  bool get hasAttendanceHistory {
+    if (!isAttendance) return false;
+    final status = executionStatus.toUpperCase();
+    return completed ||
+        status == 'COMPLETED' ||
+        status == 'IN_PROGRESS' ||
+        status == 'PARTIAL' ||
+        status == 'FAILED';
+  }
+
   bool get isLivestream => itemKind.toUpperCase() == 'LIVESTREAM';
 
   /// Kiểm soát sĩ số khi xuống xe (đến điểm) — đứng trước hoạt động / livestream.
@@ -1135,6 +1150,15 @@ class GuideTourItinerary {
     final checkpoint = checkpointById(id);
     return checkpoint != null &&
         (checkpoint.isCurrent || checkpoint.isArrived);
+  }
+
+  /// True when the vehicle has arrived, is at, or has finished this stop.
+  bool hasReachedCheckpoint(String? id) {
+    if (id == null || id.trim().isEmpty) return false;
+    if (isCheckpointOperable(id) || isCheckpointCompleted(id)) return true;
+    final checkpoint = checkpointById(id);
+    return checkpoint != null &&
+        (checkpoint.isArrived || checkpoint.isCurrent || checkpoint.isCompleted);
   }
 
   /// Attendance / livestream / mutate actions are locked unless stop is current.

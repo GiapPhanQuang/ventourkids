@@ -61,7 +61,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Trạng thái uy quyen'), findsOneWidget);
+    expect(find.text('Trạng thái ủy quyền'), findsOneWidget);
     expect(find.text('Chưa có dữ liệu ủy quyền'), findsOneWidget);
     expect(find.textContaining('Bạn có thể quản lý'), findsOneWidget);
   });

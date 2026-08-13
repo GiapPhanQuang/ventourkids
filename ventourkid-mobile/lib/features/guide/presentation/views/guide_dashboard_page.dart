@@ -143,9 +143,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   String get _dashboardTitle => _isTeacher ? 'Điều khiển GV' : 'Điều khiển HDV';
 
   String get _newsfeedTitle =>
-      _isTeacher ? 'Newsfeed giáo viên' : 'Newsfeed tour guide';
+      _isTeacher ? 'Bảng tin giáo viên' : 'Bảng tin hướng dẫn viên';
 
-  String get _newsfeedActor => _isTeacher ? 'Giáo viên' : 'Tour guide';
+  String get _newsfeedActor => _isTeacher ? 'Giáo viên' : 'Hướng dẫn viên';
 
   String get _tourSectionLabel => switch (_tab) {
     _TourListTab.active => _isTeacher ? 'Tour đang chạy' : 'Tour đang quản lý',
@@ -632,7 +632,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     final upcoming = _tab == _TourListTab.upcoming;
     final more = [
       _ActionItem(
-        title: 'Newsfeed',
+        title: 'Bảng tin',
         subtitle: 'Cập nhật hoạt động tour',
         icon: Icons.newspaper_outlined,
         accent: AppTheme.cta,
@@ -701,7 +701,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                               ),
                         ),
                         Text(
-                          'Newsfeed, trợ lý AI, đóng tour',
+                          'Bảng tin, trợ lý AI, đóng tour',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: AppTheme.onSurfaceVariant),
                         ),

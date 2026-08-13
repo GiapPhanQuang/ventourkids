@@ -7,6 +7,7 @@ import java.util.UUID;
 public record ActiveAttendanceSessionResponse(
         UUID sessionId,
         UUID checkpointId,
+        UUID planItemId,
         String sessionName,
         String sessionType,
         String status,
