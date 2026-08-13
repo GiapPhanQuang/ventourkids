@@ -2,6 +2,7 @@ package com.ventourkids.features.booking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.booking.dto.BookingResponse;
+import com.ventourkids.features.booking.dto.BookingCancellationRequest;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
 import com.ventourkids.features.booking.service.BookingService;
@@ -90,13 +91,14 @@ public class BookingController {
 
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<ApiResponse<BookingResponse>> cancel(@PathVariable UUID id,
-            @RequestBody(required = false) CancelRequest req, Authentication authentication) {
+            @RequestBody(required = false) BookingCancellationRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
         String reason = req != null ? req.reason() : null;
-        BookingResponse response = bookingService.cancel(id, reason, actor.roles(), actor.accountId());
+        BookingResponse response = bookingService.cancel(id, reason,
+                req != null ? req.requestedBy() : null,
+                req != null ? req.requestChannel() : null,
+                actor.roles(), actor.accountId());
         return ResponseEntity.ok(ApiResponse.success("Booking cancelled successfully", response));
     }
 
-    public record CancelRequest(String reason) {
-    }
 }

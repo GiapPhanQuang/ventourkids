@@ -56,6 +56,41 @@ public class GuideNotificationRecipientResolver {
         return accountIds;
     }
 
+    /** Resolves only the guide assigned to the vehicle that owns a field alert. */
+    public Set<UUID> findAssignedGuideAccountIdsForVehicle(UUID operationVehicleId) {
+        if (operationVehicleId == null) {
+            return Set.of();
+        }
+
+        LinkedHashSet<UUID> accountIds = new LinkedHashSet<>();
+        operationVehicleRepository.findById(operationVehicleId)
+                .map(OperationVehicle::getTourGuideProfileId)
+                .flatMap(tourGuideProfileRepository::findById)
+                .map(TourGuideProfile::getAccount)
+                .filter(Objects::nonNull)
+                .map(account -> account.getId())
+                .filter(Objects::nonNull)
+                .ifPresent(accountIds::add);
+
+        accountIds.addAll(jdbcTemplate.query("""
+                SELECT DISTINCT COALESCE(bra.account_id, guide.account_id) AS account_id
+                FROM booking_roster_accompanying bra
+                LEFT JOIN user_profiles guide
+                  ON guide.id = bra.user_profile_id
+                 AND guide.role_type = 'TOUR_GUIDE'
+                 AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                WHERE bra.operation_vehicle_id = ?
+                  AND bra.participant_role = 'TOUR_GUIDE'
+                  AND bra.roster_status = 'ACTIVE'
+                  AND COALESCE(bra.account_id, guide.account_id) IS NOT NULL
+                """,
+                (rs, rowNum) -> rs.getObject("account_id", UUID.class),
+                operationVehicleId).stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new)));
+        return accountIds;
+    }
+
     private Set<UUID> findFromVehicleSlots(UUID operationPlanId) {
         List<OperationVehicle> vehicles =
                 operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId);
