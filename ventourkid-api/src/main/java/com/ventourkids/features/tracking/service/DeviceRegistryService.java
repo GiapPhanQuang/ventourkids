@@ -184,7 +184,7 @@ public class DeviceRegistryService {
                 .deviceCode(device.getDeviceCode())
                 .credentialRef(credential.getCredentialRef())
                 .secret(rawSecret)
-                .mqttBrokerUrl(brokerProvisioningProperties.getBrokerUrl())
+                .mqttBrokerUrl(brokerProvisioningProperties.getPublicBrokerUrl())
                 .mqttClientId(credential.getMqttClientId())
                 .mqttUsername(credential.getMqttUsername())
                 .mqttPassword(mqttPassword)
