@@ -26,6 +26,7 @@ import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -248,6 +249,18 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public BookingResponse cancel(UUID id, String reason, Set<String> actorRoles, UUID actorAccountId) {
+        return cancelInternal(id, reason, null, null, actorRoles, actorAccountId, false);
+    }
+
+    @Override
+    @Transactional
+    public BookingResponse cancel(UUID id, String reason, String requestedBy, String requestChannel,
+            Set<String> actorRoles, UUID actorAccountId) {
+        return cancelInternal(id, reason, requestedBy, requestChannel, actorRoles, actorAccountId, true);
+    }
+
+    private BookingResponse cancelInternal(UUID id, String reason, String requestedBy, String requestChannel,
+            Set<String> actorRoles, UUID actorAccountId, boolean apiRequest) {
         Booking booking = getOrThrow(id);
         // ADR-ALT-01: booking OFFLINE do sale sở hữu — school rep (kể cả sau khi trường onboard)
         // không được hủy trên portal; Sales / Tour Manager vẫn hủy được.
@@ -260,7 +273,24 @@ public class BookingServiceImpl implements BookingService {
                     "OFFLINE bookings are managed by Sales — school cannot cancel via the portal",
                     HttpStatus.CONFLICT);
         }
-        bookingStateMachine.transition(booking, BookingTransitionEvent.CANCEL, actorRoles, actorAccountId, reason);
+        boolean staffCancellingOnBehalf = actorRoles.contains("SALES_STAFF") || actorRoles.contains("TOUR_MANAGER");
+        if (apiRequest && staffCancellingOnBehalf
+                && (!StringUtils.hasText(requestedBy) || !StringUtils.hasText(requestChannel))) {
+            throw new AppException("BKG_CANCELLATION_REQUEST_REQUIRED",
+                    "Sales/Tour Manager must record the school requester and request channel",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        if (apiRequest && staffCancellingOnBehalf) {
+            Map<String, Object> auditPayload = Map.of(
+                    "cancelledOnBehalfOfSchool", true,
+                    "requestedBy", requestedBy.trim(),
+                    "requestChannel", requestChannel.trim());
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CANCEL, actorRoles, actorAccountId,
+                    reason, auditPayload);
+        } else {
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CANCEL, actorRoles, actorAccountId, reason);
+        }
         return toResponse(bookingRepository.save(booking));
     }
 
@@ -275,7 +305,8 @@ public class BookingServiceImpl implements BookingService {
                         log.getToStatus() != null ? BookingStatus.valueOf(log.getToStatus()) : null,
                         log.getActorAccountId(),
                         log.getReason(),
-                        log.getCreatedAt()))
+                        log.getCreatedAt(),
+                        log.getPayload()))
                 .toList();
     }
 

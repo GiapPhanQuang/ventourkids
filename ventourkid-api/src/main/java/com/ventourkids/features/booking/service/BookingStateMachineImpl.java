@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -70,6 +71,12 @@ public class BookingStateMachineImpl implements BookingStateMachine {
     @Override
     public void transition(Booking booking, BookingTransitionEvent event, Set<String> actorRoles,
             UUID actorAccountId, String reason) {
+        transition(booking, event, actorRoles, actorAccountId, reason, Map.of());
+    }
+
+    @Override
+    public void transition(Booking booking, BookingTransitionEvent event, Set<String> actorRoles,
+            UUID actorAccountId, String reason, Map<String, Object> auditPayload) {
         TransitionRule rule = RULES.stream()
                 .filter(r -> r.from() == booking.getStatus() && r.event() == event)
                 .findFirst()
@@ -93,6 +100,7 @@ public class BookingStateMachineImpl implements BookingStateMachine {
         log.setFromStatus(fromStatus.name());
         log.setToStatus(rule.to().name());
         log.setReason(reason);
+        log.setPayload(auditPayload == null ? Map.of() : Map.copyOf(auditPayload));
         auditLogRepository.save(log);
         eventPublisher.publishEvent(new BookingStatusChangedEvent(
                 booking.getId(), fromStatus, rule.to(), event, actorAccountId, Instant.now()));

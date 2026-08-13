@@ -58,8 +58,9 @@ export async function recordRejection(bookingId, reason) {
   return unwrap(response)
 }
 
-export async function cancelBooking(bookingId, reason) {
-  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/cancel`, { reason })
+export async function cancelBooking(bookingId, cancellation) {
+  const payload = typeof cancellation === 'string' ? { reason: cancellation } : cancellation
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/cancel`, payload)
   return unwrap(response)
 }
 

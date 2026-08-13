@@ -12,7 +12,14 @@ import java.time.Instant;
 @Component
 public class GpsSignalStatusScheduler {
     private final GpsDeviceRepository repository;
-    public GpsSignalStatusScheduler(GpsDeviceRepository repository) { this.repository = repository; }
+    private final DeviceOfflineNotificationService offlineNotificationService;
+
+    public GpsSignalStatusScheduler(
+            GpsDeviceRepository repository,
+            DeviceOfflineNotificationService offlineNotificationService) {
+        this.repository = repository;
+        this.offlineNotificationService = offlineNotificationService;
+    }
 
     @Scheduled(fixedDelayString = "${ventourkids.tracking.signal-status.refresh-delay:60000}")
     @Transactional
@@ -22,7 +29,13 @@ public class GpsSignalStatusScheduler {
             String next = "RETIRED".equals(device.getDeviceStatus()) || device.getLastSeenAt() == null ? "UNKNOWN"
                     : Duration.between(device.getLastSeenAt(), now).toMinutes() <= 2 ? "ONLINE"
                     : Duration.between(device.getLastSeenAt(), now).toMinutes() <= 10 ? "STALE" : "OFFLINE";
-            if (!next.equals(device.getSignalStatus())) device.setSignalStatus(next);
+            String previous = device.getSignalStatus();
+            if (!next.equals(previous)) {
+                device.setSignalStatus(next);
+                if ("OFFLINE".equals(next)) {
+                    offlineNotificationService.notifyAssignedDeviceOffline(device);
+                }
+            }
         }
     }
 }

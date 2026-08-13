@@ -2,6 +2,7 @@ package com.ventourkids.features.booking.service;
 
 import com.ventourkids.features.booking.entity.Booking;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -24,4 +25,9 @@ public interface BookingStateMachine {
      *         {@code BKG_ACCESS_DENIED} if the rule exists but actorRoles doesn't contain an allowed role
      */
     void transition(Booking booking, BookingTransitionEvent event, Set<String> actorRoles, UUID actorAccountId, String reason);
+
+    default void transition(Booking booking, BookingTransitionEvent event, Set<String> actorRoles,
+            UUID actorAccountId, String reason, Map<String, Object> auditPayload) {
+        transition(booking, event, actorRoles, actorAccountId, reason);
+    }
 }
