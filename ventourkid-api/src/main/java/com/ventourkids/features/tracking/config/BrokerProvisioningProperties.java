@@ -8,6 +8,7 @@ import java.time.Duration;
 public class BrokerProvisioningProperties {
     private boolean enabled;
     private String brokerUrl = "ssl://localhost:8883";
+    private String publicBrokerUrl = "ssl://localhost:8883";
     private String adminUsername;
     private String adminPassword;
     private String clientId = "ventourkids-provisioner";
@@ -21,6 +22,8 @@ public class BrokerProvisioningProperties {
     public void setEnabled(boolean value) { enabled = value; }
     public String getBrokerUrl() { return brokerUrl; }
     public void setBrokerUrl(String value) { brokerUrl = value; }
+    public String getPublicBrokerUrl() { return publicBrokerUrl; }
+    public void setPublicBrokerUrl(String value) { publicBrokerUrl = value; }
     public String getAdminUsername() { return adminUsername; }
     public void setAdminUsername(String value) { adminUsername = value; }
     public String getAdminPassword() { return adminPassword; }
