@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -23,6 +24,7 @@ import CheckCircleOutlineOutlinedIcon from '@mui/icons-material/CheckCircleOutli
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import CollectionsOutlinedIcon from '@mui/icons-material/CollectionsOutlined'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
+import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
 import ImageSearchOutlinedIcon from '@mui/icons-material/ImageSearchOutlined'
 import PersonSearchOutlinedIcon from '@mui/icons-material/PersonSearchOutlined'
 import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOutlined'
@@ -1938,6 +1940,15 @@ function FaceOpsConsolePage() {
             <Button disabled={loadingActiveTours} loading={loadingActiveTours} onClick={loadActiveTours} startIcon={<SearchOutlinedIcon />} variant="outlined">Tải tour</Button>
             <Button disabled={!sessionForm.tourId || !sessionForm.checkpointId} loading={isLoading('Start attendance session')} onClick={startSession} startIcon={<FactCheckOutlinedIcon />} variant="contained">Tạo session</Button>
             <Button disabled={!hasSessionId} loading={isLoading('Get attendance results')} onClick={showAttendanceSessionDetails} startIcon={<PlaylistAddCheckOutlinedIcon />} variant="outlined">Chi tiết</Button>
+            <Button
+              component={RouterLink}
+              disabled={!sessionForm.tourId}
+              startIcon={<HistoryOutlinedIcon />}
+              to={sessionForm.tourId ? `/attendance/history/${sessionForm.tourId}` : '/attendance/history'}
+              variant="outlined"
+            >
+              Lịch sử
+            </Button>
             <Button color="error" disabled={!hasSessionId || autoScanActive} loading={isLoading('Close attendance session')} onClick={closeCurrentAttendanceSession} startIcon={<CloseOutlinedIcon />} variant="outlined">Kết thúc session</Button>
           </Stack>
         )}

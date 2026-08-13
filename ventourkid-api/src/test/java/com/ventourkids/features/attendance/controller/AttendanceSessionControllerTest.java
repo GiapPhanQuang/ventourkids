@@ -12,6 +12,7 @@ import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import org.junit.jupiter.api.Test;
@@ -113,6 +114,32 @@ class AttendanceSessionControllerTest {
     }
 
     @Test
+    void getTourAttendanceHistoryDelegatesAuthenticatedActor() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        TourAttendanceHistoryResponse serviceResponse = new TourAttendanceHistoryResponse(
+                tourId,
+                "Zoo field trip",
+                "IN_PROGRESS",
+                LocalDate.parse("2026-08-13"),
+                UUID.randomUUID(),
+                "Sunrise School",
+                32,
+                List.of());
+        when(attendanceSessionService.getTourAttendanceHistory(actorId, tourId, null, null))
+                .thenReturn(serviceResponse);
+
+        ApiResponse<TourAttendanceHistoryResponse> response =
+                controller.getTourAttendanceHistory(tourId, null, null, authentication(actorId));
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.message()).isEqualTo("Tour attendance history retrieved");
+        assertThat(response.data().tourId()).isEqualTo(tourId);
+        assertThat(response.data().activities()).isEmpty();
+        verify(attendanceSessionService).getTourAttendanceHistory(actorId, tourId, null, null);
+    }
+
+    @Test
     void listActiveTourStudentsPassesOptionalVehicleFilter() {
         UUID actorId = UUID.randomUUID();
         UUID tourId = UUID.randomUUID();
@@ -190,6 +217,7 @@ class AttendanceSessionControllerTest {
         UUID actorId = UUID.randomUUID();
         UUID tourId = UUID.randomUUID();
         ActiveAttendanceSessionResponse session = new ActiveAttendanceSessionResponse(
+                UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "Morning",

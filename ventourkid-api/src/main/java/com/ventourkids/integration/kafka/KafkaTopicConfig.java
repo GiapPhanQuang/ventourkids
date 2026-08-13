@@ -10,14 +10,12 @@ import org.springframework.kafka.config.TopicBuilder;
 /**
  * Kafka topic definitions for VentourKids.
  *
- * <p>Topics are grouped by domain per the OPS implementation document:
+ * <p>Topics are grouped by domain per active requirement:
  * <ul>
- *   <li>media.events    – upload, moderation, face processing</li>
- *   <li>attendance.events – face & manual attendance</li>
- *   <li>notification.events – push/email/SMS dispatch</li>
- *   <li>audit.events    – security and action audit log</li>
- *   <li>incident.events – incident reports, missing-student alerts</li>
- *   <li>operation.events – booking, roster, tour plan</li>
+ *   <li>media.events          – upload, moderation, face processing</li>
+ *   <li>attendance.events     – face & manual attendance</li>
+ *   <li>notification.events   – push/email/SMS dispatch</li>
+ *   <li>elasticsearch.sync.events – Elasticsearch data synchronization</li>
  * </ul>
  *
  * <p>Auto-create is also enabled on the broker, so these beans serve as
@@ -36,20 +34,8 @@ public class KafkaTopicConfig {
     @Value("${ventourkids.kafka.topics.notification-events:notification.events}")
     private String notificationEventsTopic;
 
-    @Value("${ventourkids.kafka.topics.audit-events:audit.events}")
-    private String auditEventsTopic;
-
-    @Value("${ventourkids.kafka.topics.incident-events:incident.events}")
-    private String incidentEventsTopic;
-
-    @Value("${ventourkids.kafka.topics.operation-events:operation.events}")
-    private String operationEventsTopic;
-
     @Value("${ventourkids.kafka.topics.elasticsearch-sync-events:elasticsearch.sync.events}")
     private String elasticsearchSyncEventsTopic;
-
-    @Value("${ventourkids.kafka.topics.parent-events:parent.events}")
-    private String parentEventsTopic;
 
     @Bean
     public NewTopic mediaEventsTopic() {
@@ -76,43 +62,10 @@ public class KafkaTopicConfig {
     }
 
     @Bean
-    public NewTopic auditEventsTopic() {
-        return TopicBuilder.name(auditEventsTopic)
-                .partitions(3)
-                .replicas(1)
-                .build();
-    }
-
-    @Bean
-    public NewTopic incidentEventsTopic() {
-        return TopicBuilder.name(incidentEventsTopic)
-                .partitions(3)
-                .replicas(1)
-                .build();
-    }
-
-    @Bean
-    public NewTopic operationEventsTopic() {
-        return TopicBuilder.name(operationEventsTopic)
-                .partitions(3)
-                .replicas(1)
-                .build();
-    }
-
-    @Bean
     public NewTopic elasticsearchSyncEventsTopic() {
         return TopicBuilder.name(elasticsearchSyncEventsTopic)
                 .partitions(3)
                 .replicas(1)
                 .build();
     }
-
-    @Bean
-    public NewTopic parentEventsTopic() {
-        return TopicBuilder.name(parentEventsTopic)
-                .partitions(3)
-                .replicas(1)
-                .build();
-    }
-
 }

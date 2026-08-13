@@ -13,6 +13,7 @@ import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.PreTripChecklistResponse;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
@@ -182,6 +183,19 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Active tour attendance sessions retrieved",
                 attendanceSessionService.listActiveTourSessions(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Get student attendance history grouped by tour activity")
+    @GetMapping("/attendance/active-tours/{tourId}/history")
+    public ApiResponse<TourAttendanceHistoryResponse> getTourAttendanceHistory(
+            @PathVariable UUID tourId,
+            @RequestParam(required = false) UUID planItemId,
+            @RequestParam(required = false) UUID checkpointId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Tour attendance history retrieved",
+                attendanceSessionService.getTourAttendanceHistory(
+                        actorId(authentication), tourId, planItemId, checkpointId));
     }
 
     @Operation(summary = "Start a checkpoint attendance session")
