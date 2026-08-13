@@ -652,8 +652,12 @@ class _EtaCard extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              eta.delayed ? Icons.schedule : Icons.navigation_outlined,
-              color: eta.delayed ? AppTheme.accentOrange : AppTheme.primary,
+              eta.delayed || !eta.hasRouteEstimate
+                  ? Icons.schedule
+                  : Icons.navigation_outlined,
+              color: eta.delayed || !eta.hasRouteEstimate
+                  ? AppTheme.accentOrange
+                  : AppTheme.primary,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -669,12 +673,17 @@ class _EtaCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    [
-                      if (vehicleLabel != null) vehicleLabel!,
-                      eta.distanceLabel,
-                      eta.durationLabel,
-                      if (eta.delayed) 'Trễ',
-                    ].join(' · '),
+                    eta.hasRouteEstimate
+                        ? [
+                            if (vehicleLabel != null) vehicleLabel!,
+                            eta.distanceLabel,
+                            eta.durationLabel,
+                            if (eta.delayed) 'Trễ',
+                            if (eta.availabilityLabel != null)
+                              eta.availabilityLabel!,
+                          ].join(' · ')
+                        : eta.availabilityLabel ??
+                            'Đang chờ tính thời gian đến',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],

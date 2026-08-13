@@ -146,14 +146,16 @@ public class TrackingOperationQueryService {
         TEACHER,
         TOUR_GUIDE,
         TOUR_MANAGER,
+        TOUR_OPERATOR_ASSIGNED,
         STAFF_ALL
     }
 
     private Scope resolveScope(Set<String> roles) {
-        if (roles.contains(AccountRole.ADMIN.name())
-                || roles.contains(AccountRole.SALES_STAFF.name())
-                || roles.contains(AccountRole.TOUR_OPERATOR_STAFF.name())) {
+        if (roles.contains(AccountRole.ADMIN.name()) || roles.contains(AccountRole.SALES_STAFF.name())) {
             return Scope.STAFF_ALL;
+        }
+        if (roles.contains(AccountRole.TOUR_OPERATOR_STAFF.name())) {
+            return Scope.TOUR_OPERATOR_ASSIGNED;
         }
         if (roles.contains(AccountRole.TOUR_MANAGER.name())) {
             return Scope.TOUR_MANAGER;
@@ -251,6 +253,15 @@ public class TrackingOperationQueryService {
                             )
                             AND op.lead_operator_staff_profile_id IS NULL
                         )
+                    )
+                    """;
+            case TOUR_OPERATOR_ASSIGNED -> """
+                    AND EXISTS (
+                        SELECT 1
+                        FROM user_profiles operator_profile
+                        WHERE operator_profile.id = op.lead_operator_staff_profile_id
+                          AND operator_profile.account_id = :accountId
+                          AND operator_profile.role_type = 'TOUR_OPERATOR_STAFF'
                     )
                     """;
             case STAFF_ALL -> "";
