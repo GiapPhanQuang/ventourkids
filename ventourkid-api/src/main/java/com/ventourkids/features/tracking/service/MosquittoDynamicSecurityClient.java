@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class MosquittoDynamicSecurityClient {
     private static final String CONTROL_TOPIC = "$CONTROL/dynamic-security/v1";
     private static final String RESPONSE_TOPIC = CONTROL_TOPIC + "/response";
-    private static final String DEVICE_ROLE = "ventourkids-gps-telemetry";
+    private static final String DEVICE_ROLE_PREFIX = "ventourkids-gps-telemetry-";
 
     private final BrokerProvisioningProperties properties;
     private final ObjectMapper objectMapper;
@@ -65,7 +65,7 @@ public class MosquittoDynamicSecurityClient {
     public void provision(String username, String password, String clientId) {
         requireConfigured();
         synchronized (dynsecLock) {
-            ensureDeviceRole();
+            String deviceRole = ensureDeviceRole(username);
             JsonNode create = execute(List.of(command(
                     "createClient",
                     "username", username,
@@ -80,7 +80,7 @@ public class MosquittoDynamicSecurityClient {
             } else {
                 assertSuccessful(create, false);
             }
-            ensureClientHasDeviceRole(username);
+            ensureClientHasDeviceRole(username, deviceRole);
         }
     }
 
@@ -94,39 +94,46 @@ public class MosquittoDynamicSecurityClient {
         }
     }
 
-    private void ensureDeviceRole() {
+    /**
+     * Dynamic Security on the deployed Mosquitto 2.0.x does not reliably expand %u
+     * for publish ACLs. Use a role scoped to the broker username instead, so the ACL
+     * remains least-privilege and the device can publish only its own telemetry topic.
+     */
+    private String ensureDeviceRole(String username) {
+        String roleName = DEVICE_ROLE_PREFIX + username;
         executeAllowingAlreadyExists(List.of(
-                command("createRole", "rolename", DEVICE_ROLE),
-                command("addRoleACL", "rolename", DEVICE_ROLE,
+                command("createRole", "rolename", roleName),
+                command("addRoleACL", "rolename", roleName,
                         "acltype", "publishClientSend",
-                        "topic", "ventourkids/v1/devices/%u/telemetry",
+                        "topic", "ventourkids/v1/devices/" + username + "/telemetry",
                         "allow", true, "priority", 10),
-                command("addRoleACL", "rolename", DEVICE_ROLE,
+                command("addRoleACL", "rolename", roleName,
                         "acltype", "publishClientSend",
-                        "topic", "ventourkids/tracking/devices/%u/telemetry",
+                        "topic", "ventourkids/tracking/devices/" + username + "/telemetry",
                         "allow", true, "priority", 9)));
+        return roleName;
     }
 
-    private void ensureClientHasDeviceRole(String username) {
-        if (clientHasRole(username, DEVICE_ROLE)) {
+    private void ensureClientHasDeviceRole(String username, String roleName) {
+        if (clientHasRole(username, roleName)) {
             return;
         }
         JsonNode response = execute(List.of(command(
                 "addClientRole",
                 "username", username,
-                "rolename", DEVICE_ROLE,
+                "rolename", roleName,
                 "priority", 10)));
         // Mosquitto returns "Internal error" when the role is already attached.
         if (hasCommandError(response, "addClientRole", "internal error")
                 || hasError(response, "already exists")) {
-            if (clientHasRole(username, DEVICE_ROLE)) {
+            if (clientHasRole(username, roleName)) {
                 return;
             }
         }
         assertSuccessful(response, true);
-        if (!clientHasRole(username, DEVICE_ROLE)) {
+        if (!clientHasRole(username, roleName)) {
             throw new IllegalStateException(
-                    "Mosquitto client " + username + " is missing role " + DEVICE_ROLE + " after addClientRole");
+                    "Mosquitto client " + username + " is missing role " + roleName + " after addClientRole");
         }
     }
 
