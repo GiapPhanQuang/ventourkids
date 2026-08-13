@@ -574,6 +574,27 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         availableWhenCompleted: true,
       ),
       _ActionItem(
+        title: 'Dị ứng thực phẩm',
+        subtitle: upcoming
+            ? 'Kiểm tra lưu ý an toàn theo xe trước ngày đi'
+            : 'Danh sách học sinh dị ứng trên xe bạn phụ trách',
+        icon: Icons.restaurant_menu_rounded,
+        accent: const Color(0xFFB45309),
+        onTap: () {
+          final tour = _activeTour;
+          if (tour != null) {
+            context.push(Uri(
+              path: '/field/food-allergy-alerts',
+              queryParameters: {
+                'tourId': tour.tourId,
+                'tourName': tour.tourName,
+              },
+            ).toString());
+          }
+        },
+        availableWhenUpcoming: true,
+      ),
+      _ActionItem(
         title: 'Theo dõi',
         subtitle: completed
             ? 'Xem lại vị trí xe và học sinh GPS của tour'

@@ -53,6 +53,8 @@ abstract interface class AttendanceRemoteDataSource {
     String? operationVehicleId,
   });
 
+  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(String tourId);
+
   Future<AttendanceSessionDraft> startSession({
     required String planItemId,
     required String tourId,
@@ -260,6 +262,16 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       },
     );
     return _dataList(response.data).map(AttendanceStudent.fromJson).toList();
+  }
+
+  @override
+  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/food-allergy-alerts',
+    );
+    return _dataList(response.data)
+        .map(FieldFoodAllergyAlert.fromJson)
+        .toList();
   }
 
   @override
@@ -895,6 +907,10 @@ class OfflineAttendanceRepository {
       operationVehicleId: operationVehicleId,
     );
     return students;
+  }
+
+  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(String tourId) {
+    return _remote.listFoodAllergyAlerts(tourId);
   }
 
   Future<AttendanceSessionDraft?> getActiveSession() {
