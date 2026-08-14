@@ -177,11 +177,11 @@ function IncidentRow({ incident, onAcknowledge, onSelect, isAcknowledging }) {
       </td>
       <td style={styles.td} onClick={(e) => e.stopPropagation()}>
         <div style={styles.actions}>
-          {canAcknowledge && (
+          {canAcknowledge && onAcknowledge && (
             <button
               style={styles.ackBtn}
               disabled={isAcknowledging}
-              onClick={() => onAcknowledge?.(incident.id)}
+              onClick={() => onAcknowledge(incident.id)}
             >
               ✓ Tiếp nhận
             </button>

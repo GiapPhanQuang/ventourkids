@@ -160,8 +160,10 @@ public class LivestreamController {
                description = "Trả về danh sách các session có trạng thái LIVE.")
     @GetMapping("/active")
     public ApiResponse<List<LivestreamSessionResponse>> getActiveLivestreamSessions(
-            @RequestParam(required = false) UUID tourId) {
-        List<LivestreamSessionResponse> activeSessions = livestreamService.getActiveSessions(tourId);
+            @RequestParam(required = false) UUID tourId,
+            Principal principal) {
+        UUID accountId = principal != null ? UUID.fromString(principal.getName()) : null;
+        List<LivestreamSessionResponse> activeSessions = livestreamService.getActiveSessions(tourId, accountId);
         return ApiResponse.success("Active sessions retrieved", activeSessions);
     }
 

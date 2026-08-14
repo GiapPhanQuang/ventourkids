@@ -281,6 +281,40 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 text:
                     'Dữ liệu vị trí của trẻ được bảo vệ theo quyền riêng tư gia đình.',
               ),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: () =>
+                        context.push('/legal/privacy?from=/login'),
+                    child: Text(
+                      'Chính sách bảo vệ dữ liệu',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '·',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => context.push('/legal/terms?from=/login'),
+                    child: Text(
+                      'Điều khoản sử dụng',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),

@@ -25,6 +25,7 @@ import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
+import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.ManualCheckpointArrivalRequest;
@@ -90,6 +91,7 @@ public class AttendanceSessionService {
     private final CheckpointProgressService checkpointProgressService;
     private final TrackingIncidentService trackingIncidentService;
     private final TrackerReplacementService trackerReplacementService;
+    private final SchoolTourAccessService schoolTourAccessService;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
     /** CONFIRMED tours with desired_tour_date in [today, today+N] appear on GV/HDV dashboards for pre-trip prep (face enroll). */
     private final int prepLeadDays;
@@ -106,6 +108,7 @@ public class AttendanceSessionService {
             CheckpointProgressService checkpointProgressService,
             TrackingIncidentService trackingIncidentService,
             TrackerReplacementService trackerReplacementService,
+            SchoolTourAccessService schoolTourAccessService,
             com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
             @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
         this.rosterStudentNameResolver = rosterStudentNameResolver;
@@ -120,6 +123,7 @@ public class AttendanceSessionService {
         this.checkpointProgressService = checkpointProgressService;
         this.trackingIncidentService = trackingIncidentService;
         this.trackerReplacementService = trackerReplacementService;
+        this.schoolTourAccessService = schoolTourAccessService;
         this.prepLeadDays = Math.max(0, prepLeadDays);
     }
 
@@ -196,6 +200,16 @@ public class AttendanceSessionService {
                   )
                 """;
 
+    private static final String SCHOOL_ASSIGNMENT_FILTER = """
+                  AND EXISTS (
+                      SELECT 1
+                      FROM user_profiles actor_srp
+                      WHERE actor_srp.account_id = ?
+                        AND actor_srp.role_type = 'SCHOOL_REP'
+                        AND actor_srp.school_id = COALESCE(b.school_id, srp.school_id)
+                  )
+                """;
+
     private static final String GUIDE_TOUR_GROUP_BY = """
                 GROUP BY op.id, b.id, tp.name, b.status, op.status, tcc.status, tcc.completed_at,
                          op.updated_at, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
@@ -205,6 +219,8 @@ public class AttendanceSessionService {
     public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
         // Operational window: running today / in progress. Completed tours go to listTourHistory.
         // Prep beyond today lives in listUpcomingTours.
+        String assignmentFilter = assignmentFilterFor(actorId);
+        Object[] args = assignmentArgs(actorId);
         return queryGuideTours("""
                 WHERE op.status <> 'CANCELLED'
                   AND op.status <> 'COMPLETED'
@@ -216,12 +232,12 @@ public class AttendanceSessionService {
                           AND b.desired_tour_date = current_date
                       )
                   )
-                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
+                """ + assignmentFilter + GUIDE_TOUR_GROUP_BY + """
                 ORDER BY
                     b.desired_tour_date ASC,
                     tour_name ASC
                 """,
-                actorId, actorId, actorId, actorId);
+                args);
     }
 
     /**
@@ -233,15 +249,20 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 90));
+        String assignmentFilter = assignmentFilterFor(actorId);
+        Object[] assignmentArgs = assignmentArgs(actorId);
+        Object[] args = new Object[1 + assignmentArgs.length];
+        args[0] = window;
+        System.arraycopy(assignmentArgs, 0, args, 1, assignmentArgs.length);
         return queryGuideTours("""
                 WHERE op.status = 'READY'
                   AND b.status = 'CONFIRMED'
                   AND b.desired_tour_date > current_date
                   AND b.desired_tour_date <= current_date + ?
-                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
+                """ + assignmentFilter + GUIDE_TOUR_GROUP_BY + """
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
                 """,
-                window, actorId, actorId, actorId, actorId);
+                args);
     }
 
     /**
@@ -250,13 +271,31 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listTourHistory(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 365));
+        String assignmentFilter = assignmentFilterFor(actorId);
+        Object[] assignmentArgs = assignmentArgs(actorId);
+        Object[] args = new Object[1 + assignmentArgs.length];
+        args[0] = window;
+        System.arraycopy(assignmentArgs, 0, args, 1, assignmentArgs.length);
         return queryGuideTours("""
                 WHERE op.status = 'COMPLETED'
                   AND op.updated_at >= now() - make_interval(days => ?)
-                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
+                """ + assignmentFilter + GUIDE_TOUR_GROUP_BY + """
                 ORDER BY op.updated_at DESC, tour_name ASC
                 """,
-                window, actorId, actorId, actorId, actorId);
+                args);
+    }
+
+    private String assignmentFilterFor(UUID actorId) {
+        return schoolTourAccessService.isSchoolRepresentative(actorId)
+                ? SCHOOL_ASSIGNMENT_FILTER
+                : GUIDE_ASSIGNMENT_FILTER;
+    }
+
+    private Object[] assignmentArgs(UUID actorId) {
+        if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
+            return new Object[]{actorId};
+        }
+        return new Object[]{actorId, actorId, actorId, actorId};
     }
 
     private List<ActiveAttendanceTourResponse> queryGuideTours(String whereAndOrder, Object... args) {
@@ -917,6 +956,7 @@ public class AttendanceSessionService {
 
     @Transactional
     public StartAttendanceSessionResponse startSession(UUID actorId, StartAttendanceSessionRequest request) {
+        rejectSchoolRepOperate(actorId);
         PlannedAttendanceItem item = loadPlannedAttendanceItem(
                 request.planItemId(), request.tourId(), request.checkpointId(), request.operationVehicleId());
         UUID operationPlanId = item.operationPlanId();
@@ -1357,6 +1397,7 @@ public class AttendanceSessionService {
             UUID sessionId,
             UUID rosterStudentId,
             OverrideAttendanceRecordRequest request) {
+        rejectSchoolRepOperate(actorId);
         assertSessionOpen(sessionId);
         String finalStatus = normalizeFinalStatus(request.finalStatus());
         if (!StringUtils.hasText(request.reason())) {
@@ -1427,6 +1468,7 @@ public class AttendanceSessionService {
 
     @Transactional
     public CloseAttendanceSessionResponse closeSession(UUID actorId, UUID sessionId) {
+        rejectSchoolRepOperate(actorId);
         assertSessionOpen(sessionId);
         jdbcTemplate.update("""
                 UPDATE attendance_records
@@ -1969,7 +2011,50 @@ public class AttendanceSessionService {
         ensureManagedTour(actorId, tourId, prepLeadDays);
     }
 
+    private void rejectSchoolRepOperate(UUID actorId) {
+        if (schoolTourAccessService.isSchoolRepresentative(actorId) && !hasStaffAttendanceOverride()) {
+            throw new AppException(
+                    "ATT_SCHOOL_READ_ONLY",
+                    "School representatives can view attendance history but cannot operate sessions",
+                    HttpStatus.FORBIDDEN);
+        }
+    }
+
     private void ensureManagedTour(UUID actorId, UUID tourId, int leadDays) {
+        if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
+            if (!schoolTourAccessService.canAccessTourAsSchoolRep(actorId, tourId)) {
+                throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+            }
+            // Read paths already gate via school ownership; mutate paths call rejectSchoolRepOperate.
+            Integer count = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM operation_plans op
+                    JOIN bookings b ON b.id = op.booking_id
+                    WHERE op.id = ?
+                      AND op.status <> 'CANCELLED'
+                      AND (
+                          b.status = 'ONGOING'
+                          OR op.status = 'IN_PROGRESS'
+                          OR (
+                              b.status = 'CONFIRMED'
+                              AND b.desired_tour_date >= current_date
+                              AND b.desired_tour_date <= current_date + ?
+                              AND op.status <> 'COMPLETED'
+                          )
+                          OR (
+                              op.status = 'COMPLETED'
+                              AND op.updated_at >= now() - interval '30 days'
+                          )
+                      )
+                    """,
+                    Integer.class,
+                    tourId,
+                    leadDays);
+            if (count == null || count == 0) {
+                throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+            }
+            return;
+        }
         try {
             Boolean active = jdbcTemplate.queryForObject("""
                     SELECT EXISTS (
@@ -2370,6 +2455,9 @@ public class AttendanceSessionService {
             }
             return;
         }
+        if (schoolTourAccessService.canAccessTourAsSchoolRep(actorId, tourId)) {
+            return;
+        }
         ensureManagedTourInPrepWindow(actorId, tourId);
     }
 
@@ -2380,6 +2468,12 @@ public class AttendanceSessionService {
                     GUIDE_TOUR_SELECT + " WHERE op.id = ? " + GUIDE_TOUR_GROUP_BY,
                     (rs, rowNum) -> mapGuideTourRow(rs),
                     tourId);
+        } else if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
+            rows = jdbcTemplate.query(
+                    GUIDE_TOUR_SELECT + " WHERE op.id = ? " + SCHOOL_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY,
+                    (rs, rowNum) -> mapGuideTourRow(rs),
+                    tourId,
+                    actorId);
         } else {
             rows = jdbcTemplate.query(
                     GUIDE_TOUR_SELECT + " WHERE op.id = ? " + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY,

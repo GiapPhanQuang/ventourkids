@@ -83,7 +83,9 @@ const schoolNavSections = [
       { label: 'Danh sách booking', path: '/school-rep/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
-      { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
+      { label: 'Livestream', path: '/school-rep/livestream', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
+      { label: 'Ảnh tour', path: '/school-rep/media', icon: PermMediaOutlinedIcon },
+      { label: 'Sự cố', path: '/school-rep/incidents', icon: ReportProblemOutlinedIcon, permission: PERMISSIONS.INCIDENT_VIEW },
     ],
   },
   {
@@ -246,9 +248,9 @@ const rolePresentation = {
   },
   [USER_ROLES.SCHOOL_REPRESENTATIVE]: {
     workspace: 'School Management',
-    contextTitle: 'Trường Tiểu học Nguyễn Du',
+    contextTitle: 'Nhà trường',
     contextSubtitle: 'Không gian điều phối tour của nhà trường',
-    fallbackName: 'Minh Thư',
+    fallbackName: 'Đại diện nhà trường',
     roleLabel: 'Đại diện nhà trường',
     homePath: '/dashboard',
   },

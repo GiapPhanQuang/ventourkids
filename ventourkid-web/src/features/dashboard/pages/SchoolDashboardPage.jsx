@@ -153,8 +153,20 @@ function SchoolDashboardPage() {
             <Button icon={<PlusCircle size={16} />} onClick={() => navigate('/school-rep/bookings/new')}>
               Tạo yêu cầu
             </Button>
-            <Button variant="outline" onClick={() => window.open('/tour-packages', '_blank', 'noopener,noreferrer')}>
-              Xem gói tour
+            <Button variant="outline" onClick={() => navigate('/tracking')}>
+              Theo dõi GPS
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/school-rep/livestream')}>
+              Livestream
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/school-rep/media')}>
+              Ảnh tour
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/school-rep/incidents')}>
+              Sự cố
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/attendance/history')}>
+              Điểm danh
             </Button>
           </div>
         }

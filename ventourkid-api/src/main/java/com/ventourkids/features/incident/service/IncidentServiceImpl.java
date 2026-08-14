@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.incident.dto.AttachEvidenceRequest;
+import com.ventourkids.features.incident.dto.AffectedStudentRef;
 import com.ventourkids.features.incident.dto.CreateIncidentRequest;
 import com.ventourkids.features.incident.dto.IncidentEvidenceFileResponse;
 import com.ventourkids.features.incident.dto.IncidentEvidenceResponse;
@@ -270,12 +271,55 @@ public class IncidentServiceImpl implements IncidentService {
     public IncidentReportResponse getIncidentById(UUID incidentId, UUID actorId) {
         IncidentReport report = getReportOrThrow(incidentId);
         accessPolicy.assertCanViewIncident(actorId, report);
+        boolean includeLiveContext = true;
         if (report.getIncidentType() == IncidentType.LOST_STUDENT
                 && report.getOperationalContextSnapshot() != null
                 && !report.getOperationalContextSnapshot().isEmpty()) {
-            accessPolicy.assertCanViewActiveMissingStudentContext(actorId, report);
+            if (accessPolicy.canViewActiveMissingStudentContext(actorId, report)) {
+                includeLiveContext = true;
+            } else if (accessPolicy.isSchoolTourViewer(
+                    actorId, report.getTourInstanceId(), report.getTourId())) {
+                // School observers may view the report but not live missing-student context.
+                includeLiveContext = false;
+            } else {
+                accessPolicy.assertCanViewActiveMissingStudentContext(actorId, report);
+            }
         }
-        return toDetailResponse(report);
+        IncidentReportResponse response = toDetailResponse(report);
+        if (!includeLiveContext) {
+            return new IncidentReportResponse(
+                    response.id(),
+                    response.tourId(),
+                    response.tourInstanceId(),
+                    response.reporterId(),
+                    response.reporterRole(),
+                    response.tourName(),
+                    response.schoolName(),
+                    response.reporterName(),
+                    response.incidentType(),
+                    response.severity(),
+                    response.status(),
+                    response.title(),
+                    response.description(),
+                    response.incidentTime(),
+                    response.locationText(),
+                    response.latitude(),
+                    response.longitude(),
+                    response.affectedStudentIds(),
+                    response.affectedStudents(),
+                    response.lastCheckpointId(),
+                    response.acknowledgedBy(),
+                    response.acknowledgedAt(),
+                    response.resolvedBy(),
+                    response.resolvedAt(),
+                    response.resolutionNote(),
+                    response.offlineCreated(),
+                    response.evidences(),
+                    null,
+                    response.createdAt(),
+                    response.updatedAt());
+        }
+        return response;
     }
 
     @Override
@@ -536,6 +580,9 @@ public class IncidentServiceImpl implements IncidentService {
     private IncidentReportResponse toDetailResponse(IncidentReport r) {
         IncidentDisplayContextService.TourDisplay tour =
                 displayContextService.resolveTour(r.getTourId(), r.getTourInstanceId());
+        List<UUID> studentIds = deserializeIds(r.getAffectedStudentIds());
+        List<AffectedStudentRef> affectedStudents = displayContextService.resolveAffectedStudents(
+                studentIds, r.getOperationalContextSnapshot());
         return new IncidentReportResponse(
                 r.getId(), r.getTourId(), r.getTourInstanceId(),
                 r.getReporterId(), r.getReporterRole(),
@@ -544,7 +591,8 @@ public class IncidentServiceImpl implements IncidentService {
                 r.getIncidentType(), r.getSeverity(), r.getStatus(),
                 r.getTitle(), r.getDescription(),
                 r.getIncidentTime(), r.getLocationText(), r.getLatitude(), r.getLongitude(),
-                deserializeIds(r.getAffectedStudentIds()),
+                studentIds,
+                affectedStudents,
                 r.getLastCheckpointId(),
                 r.getAcknowledgedBy(), r.getAcknowledgedAt(),
                 r.getResolvedBy(), r.getResolvedAt(), r.getResolutionNote(),

@@ -3,6 +3,7 @@ package com.ventourkids.features.tracking.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.identity.entity.AccountRole;
+import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
@@ -56,7 +57,8 @@ public class TrackingSnapshotService {
             AccountRole.TOUR_OPERATOR_STAFF.name(),
             AccountRole.TOUR_MANAGER.name(),
             AccountRole.TOUR_GUIDE.name(),
-            AccountRole.TEACHER.name()
+            AccountRole.TEACHER.name(),
+            AccountRole.SCHOOL_REPRESENTATIVE.name()
     );
 
     private final TrackerAssignmentRepository trackerAssignmentRepository;
@@ -70,6 +72,7 @@ public class TrackingSnapshotService {
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final StudentVehicleLocationProxyService studentVehicleLocationProxyService;
     private final CheckpointProgressService checkpointProgressService;
+    private final SchoolTourAccessService schoolTourAccessService;
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
@@ -277,6 +280,13 @@ public class TrackingSnapshotService {
                         .ifPresent(vehicleIds::add);
             }
             return ParentVisibilityScope.restricted(studentIds, vehicleIds);
+        }
+
+        if (roles.contains(AccountRole.SCHOOL_REPRESENTATIVE.name())) {
+            if (schoolTourAccessService.canAccessTourAsSchoolRep(accountId, operationPlanId)) {
+                return ParentVisibilityScope.unrestricted();
+            }
+            return ParentVisibilityScope.restricted(Set.of(), Set.of());
         }
 
         boolean isGuide = roles.contains(AccountRole.TOUR_GUIDE.name());

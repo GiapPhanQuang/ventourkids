@@ -143,6 +143,7 @@ public class TrackingOperationQueryService {
 
     private enum Scope {
         PARENT,
+        SCHOOL,
         TEACHER,
         TOUR_GUIDE,
         TOUR_MANAGER,
@@ -171,6 +172,9 @@ public class TrackingOperationQueryService {
         }
         if (roles.contains(AccountRole.TEACHER.name())) {
             return Scope.TEACHER;
+        }
+        if (roles.contains(AccountRole.SCHOOL_REPRESENTATIVE.name())) {
+            return Scope.SCHOOL;
         }
         if (roles.stream().noneMatch(STAFF_ROLES::contains)) {
             return Scope.PARENT;
@@ -215,6 +219,25 @@ public class TrackingOperationQueryService {
                         )
                     )
                     AND op.status NOT IN ('COMPLETED')
+                    """;
+            case SCHOOL -> """
+                    AND EXISTS (
+                        SELECT 1
+                        FROM user_profiles actor_srp
+                        WHERE actor_srp.account_id = :accountId
+                          AND actor_srp.role_type = 'SCHOOL_REP'
+                          AND actor_srp.school_id = COALESCE(
+                              b.school_id,
+                              (
+                                  SELECT booking_srp.school_id
+                                  FROM user_profiles booking_srp
+                                  WHERE booking_srp.id = b.school_representative_profile_id
+                                    AND booking_srp.role_type = 'SCHOOL_REP'
+                                  LIMIT 1
+                              )
+                          )
+                    )
+                    AND op.status IN ('APPROVED', 'READY', 'IN_PROGRESS', 'COMPLETED')
                     """;
             case TEACHER -> """
                     AND (

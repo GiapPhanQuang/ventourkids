@@ -12,6 +12,8 @@ import '../features/auth/presentation/views/login_page.dart';
 import '../features/auth/presentation/views/register_parent_page.dart';
 import '../features/auth/presentation/views/set_password_from_invite_page.dart';
 import '../features/auth/presentation/views/verify_otp_page.dart';
+import '../features/legal/data/legal_documents.dart';
+import '../features/legal/presentation/views/legal_document_page.dart';
 import '../features/attendance/presentation/views/offline_attendance_page.dart';
 import '../features/attendance/presentation/views/attendance_history_page.dart';
 import '../features/consent/presentation/public_consent_page.dart';
@@ -59,6 +61,8 @@ bool _isPublicAuthRoute(String path) {
     '/forgot-password',
     '/verify-otp',
     '/invite/set-password',
+    '/legal/privacy',
+    '/legal/terms',
   }.contains(path)) {
     return true;
   }
@@ -87,8 +91,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return '/login';
         }
         if (isAuthRoute || path == '/home') {
-          // Stay on invite/consent while challenge is in progress.
-          if (path.startsWith('/invite/') || path.startsWith('/consent/')) {
+          // Stay on invite/consent/legal while challenge is in progress or reading policies.
+          if (path.startsWith('/invite/') ||
+              path.startsWith('/consent/') ||
+              path.startsWith('/legal/')) {
             return null;
           }
           return homePathForMobileRole(role);
@@ -122,6 +128,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/register-parent',
         builder: (context, state) => const RegisterParentPage(),
+      ),
+      GoRoute(
+        path: '/legal/privacy',
+        builder: (context, state) => LegalDocumentPage(
+          document: privacyPolicyDocument,
+          fallbackRoute: state.uri.queryParameters['from'] ?? '/login',
+        ),
+      ),
+      GoRoute(
+        path: '/legal/terms',
+        builder: (context, state) => LegalDocumentPage(
+          document: termsOfServiceDocument,
+          fallbackRoute: state.uri.queryParameters['from'] ?? '/login',
+        ),
       ),
       GoRoute(
         path: '/forgot-password',

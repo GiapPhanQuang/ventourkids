@@ -3,6 +3,8 @@ package com.ventourkids.management.incidentreview.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.service.SchoolTourAccessService;
+import com.ventourkids.features.incident.dto.AffectedStudentRef;
 import com.ventourkids.features.incident.dto.IncidentReportResponse;
 import com.ventourkids.features.incident.dto.IncidentSummaryResponse;
 import com.ventourkids.features.incident.entity.IncidentReport;
@@ -63,19 +65,22 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
     private final IncidentDisplayContextService displayContextService;
     private final MediaStorageService mediaStorageService;
     private final IncidentTourContextResolver tourContextResolver;
+    private final SchoolTourAccessService schoolTourAccessService;
 
     public IncidentReviewServiceImpl(IncidentReportRepository incidentRepository,
             ApplicationEventPublisher eventPublisher,
             ObjectMapper objectMapper,
             IncidentDisplayContextService displayContextService,
             MediaStorageService mediaStorageService,
-            IncidentTourContextResolver tourContextResolver) {
+            IncidentTourContextResolver tourContextResolver,
+            SchoolTourAccessService schoolTourAccessService) {
         this.incidentRepository = incidentRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
         this.displayContextService = displayContextService;
         this.mediaStorageService = mediaStorageService;
         this.tourContextResolver = tourContextResolver;
+        this.schoolTourAccessService = schoolTourAccessService;
     }
 
     @Override
@@ -146,14 +151,14 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
     }
 
     @Override
-    public List<IncidentSummaryResponse> listIncidents(UUID tourId, IncidentStatus statusFilter) {
-        List<IncidentReport> reports = loadReports(tourId, statusFilter);
+    public List<IncidentSummaryResponse> listIncidents(UUID tourId, IncidentStatus statusFilter, UUID actorId) {
+        List<IncidentReport> reports = loadReportsForActor(tourId, statusFilter, actorId);
         return reports.stream().map(this::toSummaryResponse).toList();
     }
 
     @Override
-    public IncidentStatisticsResponse getStatistics(UUID tourId) {
-        List<IncidentReport> all = loadReports(tourId, null);
+    public IncidentStatisticsResponse getStatistics(UUID tourId, UUID actorId) {
+        List<IncidentReport> all = loadReportsForActor(tourId, null, actorId);
 
         Map<String, Long> byStatus = all.stream()
                 .collect(Collectors.groupingBy(r -> r.getStatus().name(), Collectors.counting()));
@@ -171,6 +176,31 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
                 .orElse(0.0);
 
         return new IncidentStatisticsResponse(all.size(), byStatus, bySeverity, byType, avgResolutionMinutes);
+    }
+
+    private List<IncidentReport> loadReportsForActor(UUID tourId, IncidentStatus statusFilter, UUID actorId) {
+        if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
+            UUID schoolId = schoolTourAccessService.resolveSchoolId(actorId)
+                    .orElseThrow(() -> new AppException(
+                            "INC_SCHOOL_REQUIRED",
+                            "School representative profile is required",
+                            HttpStatus.FORBIDDEN));
+            if (tourId != null) {
+                TourContext tour = tourContextResolver.resolve(tourId, null);
+                if (!schoolTourAccessService.canAccessIncidentTourAsSchoolRep(
+                        actorId, tour.operationPlanId(), tour.bookingId())) {
+                    throw new AppException(
+                            "INC_TOUR_FORBIDDEN",
+                            "You are not allowed to view incidents for this tour",
+                            HttpStatus.FORBIDDEN);
+                }
+                return loadReports(tourId, statusFilter);
+            }
+            return statusFilter != null
+                    ? incidentRepository.findBySchoolIdAndStatusOrderByCreatedAtDesc(schoolId, statusFilter.name())
+                    : incidentRepository.findBySchoolIdOrderByCreatedAtDesc(schoolId);
+        }
+        return loadReports(tourId, statusFilter);
     }
 
     private List<IncidentReport> loadReports(UUID tourId, IncidentStatus statusFilter) {
@@ -257,6 +287,8 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
 
     private IncidentReportResponse toDetailResponse(IncidentReport r) {
         List<UUID> studentIds = deserializeIds(r.getAffectedStudentIds());
+        List<AffectedStudentRef> affectedStudents = displayContextService.resolveAffectedStudents(
+                studentIds, r.getOperationalContextSnapshot());
         IncidentDisplayContextService.TourDisplay tour =
                 displayContextService.resolveTour(r.getTourId(), r.getTourInstanceId());
         return new IncidentReportResponse(
@@ -267,7 +299,9 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
                 r.getIncidentType(), r.getSeverity(), r.getStatus(),
                 r.getTitle(), r.getDescription(),
                 r.getIncidentTime(), r.getLocationText(), r.getLatitude(), r.getLongitude(),
-                studentIds, r.getLastCheckpointId(),
+                studentIds,
+                affectedStudents,
+                r.getLastCheckpointId(),
                 r.getAcknowledgedBy(), r.getAcknowledgedAt(),
                 r.getResolvedBy(), r.getResolvedAt(), r.getResolutionNote(),
                 r.isOfflineCreated(),

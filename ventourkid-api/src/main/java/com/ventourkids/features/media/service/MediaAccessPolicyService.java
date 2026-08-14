@@ -1,6 +1,7 @@
 package com.ventourkids.features.media.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -10,10 +11,17 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Media access checks against RBAC permission authorities only (roles.permissions jsonb).
+ * Media access checks against RBAC permission authorities only (roles.permissions jsonb),
+ * plus school-scoped ownership for school representatives.
  */
 @Service
 public class MediaAccessPolicyService {
+
+    private final SchoolTourAccessService schoolTourAccessService;
+
+    public MediaAccessPolicyService(SchoolTourAccessService schoolTourAccessService) {
+        this.schoolTourAccessService = schoolTourAccessService;
+    }
 
     public void assertCanUploadAsAccompanyingParent(UUID actorId, UUID tourId) {
         requireContext(actorId, tourId);
@@ -32,10 +40,16 @@ public class MediaAccessPolicyService {
 
     public void assertCanViewTourMedia(UUID actorId, UUID tourId) {
         requireContext(actorId, tourId);
+        schoolTourAccessService.assertTourAccessibleIfSchoolRep(actorId, tourId);
     }
 
     public void assertCanViewTourMedia(UUID actorId, Set<String> authorities, UUID tourId) {
         requireContext(actorId, tourId);
+        // School reps observe their own school's tours by role + ownership (not MEDIA_VIEW alone).
+        if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
+            schoolTourAccessService.assertTourAccessibleIfSchoolRep(actorId, tourId);
+            return;
+        }
         if (!hasAuthority(authorities, "MEDIA_VIEW")) {
             throw new AppException("MED-009", "Actor is not allowed to view tour media", HttpStatus.FORBIDDEN);
         }
@@ -55,7 +69,10 @@ public class MediaAccessPolicyService {
         }
     }
 
-    public void assertCanViewChildMedia(
+    /**
+     * Cho phép lọc media theo học sinh khi có {@code studentId} hoặc tên học sinh không rỗng.
+     */
+    public void assertCanViewChildMediaByIdOrName(
             UUID actorId,
             Set<String> authorities,
             UUID tourId,
@@ -68,11 +85,18 @@ public class MediaAccessPolicyService {
     }
 
     /**
-     * Ai được tìm media theo bất kỳ học sinh nào trong tour (giáo viên, HDV, điều hành).
+     * Ai được tìm media theo bất kỳ học sinh nào trong tour (giáo viên, HDV, điều hành, đại diện trường).
      * Phụ huynh không có quyền này nên chỉ tra cứu được con mình.
      */
     public boolean canSearchAllStudents(Set<String> authorities) {
         return hasAuthority(authorities, "MEDIA_SEARCH_ALL_STUDENTS");
+    }
+
+    public boolean canSearchAllStudents(UUID actorId, Set<String> authorities) {
+        if (actorId != null && schoolTourAccessService.isSchoolRepresentative(actorId)) {
+            return true;
+        }
+        return canSearchAllStudents(authorities);
     }
 
     public void assertCanModerate(UUID actorId) {

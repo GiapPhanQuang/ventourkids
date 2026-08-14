@@ -60,6 +60,9 @@ import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage
 import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
 import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
 import ReviewOperationPlanPage from '../features/booking/pages/schoolRep/ReviewOperationPlanPage'
+import SchoolTourMediaPage from '../features/media/pages/SchoolTourMediaPage'
+import SchoolLivestreamPage from '../features/livestream/pages/SchoolLivestreamPage'
+import SchoolTourIncidentsPage from '../features/incident/pages/SchoolTourIncidentsPage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
 import ActivityListPage from '../features/activity/pages/ActivityListPage'
@@ -229,6 +232,12 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings/:id', element: schoolOnly(<SchoolRepBookingDetailPage />) },
               { path: '/school-rep/bookings/:id/proposal', element: schoolOnly(<ProposalReviewPage />) },
               { path: '/school-rep/bookings/:id/plan', element: schoolOnly(<ReviewOperationPlanPage />) },
+              { path: '/school-rep/media', element: schoolOnly(<SchoolTourMediaPage />) },
+              { path: '/school-rep/tours/:tourId/media', element: schoolOnly(<SchoolTourMediaPage />) },
+              { path: '/school-rep/livestream', element: schoolOnly(<SchoolLivestreamPage />) },
+              { path: '/school-rep/tours/:tourId/livestream', element: schoolOnly(<SchoolLivestreamPage />) },
+              { path: '/school-rep/incidents', element: schoolOnly(<SchoolTourIncidentsPage />) },
+              { path: '/school-rep/tours/:tourId/incidents', element: schoolOnly(<SchoolTourIncidentsPage />) },
               // === Booking feature (MF02) — Sales Staff ===
               { path: '/sales/bookings', element: requirePerm(<BookingQueuePage />, PERMISSIONS.BOOKING_VIEW) },
               // Kênh OFFLINE (ADR-ALT-01): sale tạo booking hộ trường không dùng hệ thống.

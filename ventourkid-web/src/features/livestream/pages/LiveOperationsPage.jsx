@@ -38,7 +38,7 @@ export default function LiveOperationsPage() {
             </Typography>
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: 13 }}>
-            Theo dõi và giám sát tất cả phiên livestream đang diễn ra trên nền tảng.
+            Theo dõi phiên livestream đang diễn ra trong phạm vi được phép của tài khoản (theo trường / phân công).
           </Typography>
         </Box>
 

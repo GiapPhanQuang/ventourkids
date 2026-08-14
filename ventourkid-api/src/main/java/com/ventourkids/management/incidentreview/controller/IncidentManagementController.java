@@ -46,8 +46,10 @@ public class IncidentManagementController {
     @PreAuthorize("hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE')")
     public ResponseEntity<ApiResponse<List<IncidentSummaryResponse>>> list(
             @RequestParam(required = false) UUID tourId,
-            @RequestParam(required = false) IncidentStatus status) {
-        List<IncidentSummaryResponse> response = reviewService.listIncidents(tourId, status);
+            @RequestParam(required = false) IncidentStatus status,
+            Authentication authentication) {
+        List<IncidentSummaryResponse> response =
+                reviewService.listIncidents(tourId, status, actorId(authentication));
         return ResponseEntity.ok(ApiResponse.success("Incidents retrieved successfully", response));
     }
 
@@ -95,8 +97,9 @@ public class IncidentManagementController {
     @GetMapping("/statistics")
     @PreAuthorize("hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE')")
     public ResponseEntity<ApiResponse<IncidentStatisticsResponse>> statistics(
-            @RequestParam(required = false) UUID tourId) {
-        IncidentStatisticsResponse response = reviewService.getStatistics(tourId);
+            @RequestParam(required = false) UUID tourId,
+            Authentication authentication) {
+        IncidentStatisticsResponse response = reviewService.getStatistics(tourId, actorId(authentication));
         return ResponseEntity.ok(ApiResponse.success("Statistics retrieved successfully", response));
     }
 
