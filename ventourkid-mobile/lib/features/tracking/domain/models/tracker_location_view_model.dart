@@ -389,13 +389,11 @@ class TrackingSnapshotViewModel {
     required this.locations,
     required this.checkpoints,
     required this.alerts,
-    this.etas = const [],
   });
 
   final List<TrackerLocationViewModel> locations;
   final List<TrackingCheckpointViewModel> checkpoints;
   final List<TrackingAlertViewModel> alerts;
-  final List<TrackingEtaViewModel> etas;
 
   factory TrackingSnapshotViewModel.fromJson(Map<String, dynamic> json) {
     List<T> parseList<T>(
@@ -419,7 +417,6 @@ class TrackingSnapshotViewModel {
         'activeAlerts',
         (map) => TrackingAlertViewModel.fromJson(map),
       ),
-      etas: parseList('etas', (map) => TrackingEtaViewModel.fromJson(map)),
     );
   }
 }

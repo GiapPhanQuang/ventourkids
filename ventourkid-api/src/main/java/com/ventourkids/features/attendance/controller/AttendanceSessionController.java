@@ -25,6 +25,8 @@ import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.attendance.service.FieldAllergyAlertService;
 import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
+import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
+import com.ventourkids.features.tracking.dto.ManualCheckpointArrivalRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -162,6 +164,20 @@ public class AttendanceSessionController {
                 "Checkpoint completed",
                 attendanceSessionService.completeActiveTourCheckpoint(
                         actorId(authentication), tourId, operationVehicleId, checkpointId));
+    }
+
+    @Operation(summary = "Manually confirm vehicle arrival when GPS/geofence cannot confirm it")
+    @PostMapping("/attendance/active-tours/{tourId}/vehicles/{operationVehicleId}/checkpoints/{checkpointId}/manual-arrival")
+    public ApiResponse<CheckpointProgressResponse> confirmManualArrival(
+            @PathVariable UUID tourId,
+            @PathVariable UUID operationVehicleId,
+            @PathVariable UUID checkpointId,
+            @Valid @RequestBody ManualCheckpointArrivalRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Manual checkpoint arrival recorded",
+                attendanceSessionService.recordManualCheckpointArrival(
+                        actorId(authentication), tourId, operationVehicleId, checkpointId, request));
     }
 
     @Operation(summary = "Send OTP for teacher vehicle inspection confirmation")

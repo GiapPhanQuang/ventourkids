@@ -15,11 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Resolves a selected student's operational location from attendance, not GPS proximity.
- * A PRESENT boarding record makes the vehicle tracker authoritative; a later alighting
- * record (or any non-PRESENT correction) returns the student to their personal tracker.
- * Raw device telemetry remains available for audit, but is not used as the operational
- * student location while the student is marked on the vehicle.
+ * Individual tracker telemetry remains the student's operational location regardless
+ * of boarding attendance. Vehicle and student trackers are independent signals.
  */
 @Service
 @RequiredArgsConstructor
@@ -46,10 +43,7 @@ public class StudentVehicleLocationProxyService {
     }
 
     public ProxyDecision resolve(TrackerAssignment studentAssignment) {
-        if (!isSelectedStudent(studentAssignment) || studentAssignment.getOperationPlanId() == null) {
-            return ProxyDecision.device();
-        }
-        return resolveWithContext(studentAssignment, loadPlanContext(studentAssignment.getOperationPlanId()));
+        return ProxyDecision.device();
     }
 
     public PlanContext loadPlanContext(UUID operationPlanId) {
@@ -66,23 +60,7 @@ public class StudentVehicleLocationProxyService {
     }
 
     public ProxyDecision resolveWithContext(TrackerAssignment studentAssignment, PlanContext context) {
-        if (!isSelectedStudent(studentAssignment)) {
-            return ProxyDecision.device();
-        }
-        UUID vehicleId = context.boardedStudentVehicleIds().get(studentAssignment.getRosterStudentId());
-        if (vehicleId == null) {
-            return ProxyDecision.device();
-        }
-        TrackerAssignment vehicleAssignment = context.vehicleAssignments().get(vehicleId);
-        if (vehicleAssignment == null) {
-            return ProxyDecision.device();
-        }
-        Optional<LatLng> vehicleCoords = parseLatLng(vehicleAssignment.getLastLocation());
-        if (vehicleCoords.isEmpty()) {
-            return ProxyDecision.device();
-        }
-
-        return new ProxyDecision(true, vehicleId, vehicleCoords.get(), signalStatus(vehicleAssignment.getLastLocation()));
+        return ProxyDecision.device();
     }
 
     private static boolean isSelectedStudent(TrackerAssignment assignment) {
