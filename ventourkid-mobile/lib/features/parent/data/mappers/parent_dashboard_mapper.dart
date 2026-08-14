@@ -128,10 +128,30 @@ class ParentDashboardMapper {
       );
     }
 
+    final rawStatus = currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE';
+    String translatedStatus = rawStatus;
+    switch (rawStatus.toUpperCase()) {
+      case 'COMPLETED':
+        translatedStatus = 'Đã hoàn tất';
+      case 'READY_TO_COMPLETE':
+        translatedStatus = 'Sẵn sàng đóng';
+      case 'IN_PROGRESS':
+      case 'ONGOING':
+        translatedStatus = 'Đang vận hành';
+      case 'READY':
+        translatedStatus = 'Sẵn sàng';
+      case 'APPROVED':
+        translatedStatus = 'Đã duyệt';
+      case 'PLANNING':
+      case 'DRAFT':
+        translatedStatus = 'Đang lập kế hoạch';
+      case 'CONFIRMED':
+        translatedStatus = 'Đã xác nhận';
+    }
+
     return ParentJourneySummary(
       name: currentTour.tourName,
-      statusLabel:
-          currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE',
+      statusLabel: translatedStatus,
       remainingDistance: fallback.remainingDistance,
       estimatedArrival: fallback.estimatedArrival,
       punctualityLabel: fallback.punctualityLabel,
@@ -166,6 +186,7 @@ class ParentDashboardMapper {
       livestreamActive: livestreamActive,
       contacts: fallback?.contacts ?? const [],
       schedule: fallback?.schedule ?? const [],
+      rosterCount: currentTour.rosterCount,
     );
   }
 

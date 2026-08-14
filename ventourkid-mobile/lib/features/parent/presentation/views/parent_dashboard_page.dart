@@ -1059,21 +1059,31 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 896),
-          child: ListView(
-            key: const Key('parent-dashboard-scroll'),
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-            children: [
-              _DashboardHeader(updatedLabel: data.updatedLabel),
+          child: RefreshIndicator(
+            color: AppTheme.primary,
+            onRefresh: () async {
+              await ref.read(parentDashboardViewModelProvider.notifier).load();
+              // Refresh unread notifications count too if needed
+              ref.read(notificationRealtimeProvider.notifier).refreshUnread();
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              key: const Key('parent-dashboard-scroll'),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+              children: [
+              _DashboardHeader(
+                updatedLabel: data.updatedLabel,
+                onRefresh: () {
+                  ref.read(parentDashboardViewModelProvider.notifier).load();
+                },
+              ),
               const SizedBox(height: 16),
               if (data.trip == null)
                 const _NoActiveTourCard()
               else
                 _JourneyCard(
-                  journey: data.currentJourney,
-                  livestreamActive: data.trip?.livestreamActive == true,
+                  data: data,
                   onTap: null,
-                  onWatchLive: () => _openLivestream(context, ref, data),
-                  onWatchVod: () => _openReplayHistory(context, data),
                 ),
               if (data.pendingTripLinks.isNotEmpty ||
                   data.children.isEmpty) ...[
@@ -1118,6 +1128,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
               ],
             ],
           ),
+          ),
         ),
       ),
       bottomNavigationBar: _ParentBottomNav(
@@ -1130,19 +1141,29 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
 }
 
 class _DashboardHeader extends StatelessWidget {
-  const _DashboardHeader({required this.updatedLabel});
+  const _DashboardHeader({required this.updatedLabel, required this.onRefresh});
 
   final String updatedLabel;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
     return ParentSectionHeader(
       title: 'Bảng điều khiển phụ huynh',
       subtitle: updatedLabel,
-      trailing: const ParentIconWell(
-        icon: Iconsax.refresh_2,
-        size: 40,
-        iconSize: 20,
+      trailing: IconButton(
+        onPressed: onRefresh,
+        tooltip: 'Làm mới',
+        style: IconButton.styleFrom(
+          backgroundColor: AppTheme.primarySoft,
+          foregroundColor: AppTheme.primary,
+          minimumSize: const Size(40, 40),
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+          ),
+        ),
+        icon: const Icon(Iconsax.refresh_2, size: 20),
       ),
     );
   }
@@ -1423,22 +1444,25 @@ class _PendingMetaRow extends StatelessWidget {
 
 class _JourneyCard extends StatelessWidget {
   const _JourneyCard({
-    required this.journey,
-    required this.livestreamActive,
+    required this.data,
     required this.onTap,
-    required this.onWatchLive,
-    required this.onWatchVod,
   });
 
-  final ParentJourneySummary journey;
-  final bool livestreamActive;
+  final ParentDashboardData data;
   final VoidCallback? onTap;
-  final VoidCallback onWatchLive;
-  final VoidCallback onWatchVod;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final trip = data.trip;
+    final journey = data.currentJourney;
+    final livestreamActive = trip?.livestreamActive == true;
+
+    final schoolName = data.child?.schoolName ?? '';
+    final tourDate = trip?.tourDate ?? '';
+    final meta = [schoolName, tourDate].where((e) => e.isNotEmpty).join(' · ');
+    final studentCount = trip?.rosterCount ?? 1;
+
     return Material(
       color: AppTheme.surface,
       borderRadius: BorderRadius.circular(AppTheme.radiusLg),
@@ -1462,127 +1486,73 @@ class _JourneyCard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'HÀNH TRÌNH ĐANG DIỄN RA',
-                          style: textTheme.labelSmall?.copyWith(
-                            color: AppTheme.primary,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          journey.name,
-                          style: textTheme.titleLarge?.copyWith(
-                            color: AppTheme.onSurface,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (livestreamActive)
-                    const _StatusChip(
-                      label: 'LIVE',
-                      color: AppTheme.accentRed,
-                      icon: Iconsax.record_circle,
-                    )
-                  else
-                    _StatusChip(
-                      label: journey.statusLabel,
-                      color: AppTheme.accentGreen,
-                      icon: Iconsax.tick_circle,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceLow,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                ),
-                child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _Metric(
-                            label: 'Còn lại',
-                            value: journey.remainingDistance,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                      ],
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Divider(height: 1, color: AppTheme.surfaceVariant),
-                    ),
-                    Row(
-                      children: [
-                        const Icon(
-                          Iconsax.tick_circle,
-                          size: 22,
-                          color: AppTheme.accentGreen,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            journey.punctualityLabel,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: AppTheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          Iconsax.arrow_right_3,
-                          color: AppTheme.neutral500,
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  if (livestreamActive) ...[
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: onWatchLive,
-                        icon: const Icon(Iconsax.video_play, size: 18),
-                        label: const Text('Xem Live'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.accentRed,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                      ),
+                      child: Text(
+                        journey.statusLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const Spacer(),
+                    if (livestreamActive)
+                      const _StatusChip(
+                        label: 'LIVE',
+                        color: AppTheme.accentRed,
+                        icon: Iconsax.record_circle,
+                      )
                   ],
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onWatchVod,
-                      icon: const Icon(Iconsax.video_circle, size: 18),
-                      label: const Text('Xem VOD'),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  trip?.tourName ?? journey.name,
+                  style: textTheme.titleLarge?.copyWith(
+                    color: AppTheme.ink,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
+                  ),
+                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    meta,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
                     ),
                   ),
                 ],
-              ),
-            ],
-          ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.groups_outlined,
+                      size: 18,
+                      color: AppTheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '$studentCount học sinh',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: AppTheme.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
         ),
         ),
       ),
@@ -2492,45 +2462,6 @@ class _EmptyPanel extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({
-    required this.label,
-    required this.value,
-    this.alignment = CrossAxisAlignment.start,
-    this.textAlign = TextAlign.start,
-  });
-
-  final String label;
-  final String value;
-  final CrossAxisAlignment alignment;
-  final TextAlign textAlign;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: alignment,
-      children: [
-        Text(
-          label,
-          textAlign: textAlign,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          textAlign: textAlign,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: AppTheme.secondary,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
     );
   }
 }

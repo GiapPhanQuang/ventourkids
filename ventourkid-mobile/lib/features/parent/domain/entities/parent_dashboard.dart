@@ -220,6 +220,7 @@ class ParentTripInfo {
     required this.livestreamActive,
     required this.contacts,
     required this.schedule,
+    required this.rosterCount,
   });
 
   final String? tourId;
@@ -236,6 +237,7 @@ class ParentTripInfo {
   final bool livestreamActive;
   final List<String> contacts;
   final List<ParentScheduleItem> schedule;
+  final int rosterCount;
 }
 
 class ParentScheduleItem {

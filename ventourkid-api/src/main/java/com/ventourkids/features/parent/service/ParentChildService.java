@@ -887,6 +887,7 @@ public class ParentChildService {
                        ptl.status AS trip_link_status,
                        ptl.id AS link_id,
                        ovr.operation_vehicle_id AS operation_vehicle_id,
+                       b.expected_student_count AS roster_count,
                        CASE
                          WHEN op.status = 'IN_PROGRESS' THEN 'live'
                          WHEN op.status IN ('COMPLETED', 'CANCELLED') THEN 'past'
