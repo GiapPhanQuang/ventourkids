@@ -14,6 +14,9 @@ class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
   Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) {
     return const ParentDashboardLocalDataSourceImpl().getDashboard();
   }
+
+  @override
+  Future<void> updateMedicalNote({required String rosterStudentId, required String? note}) async {}
 }
 
 void main() {

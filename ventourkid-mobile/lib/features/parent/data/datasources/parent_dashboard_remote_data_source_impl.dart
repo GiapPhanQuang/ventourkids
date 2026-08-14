@@ -90,6 +90,17 @@ class ParentDashboardRemoteDataSourceImpl
   }
 
   @override
+  Future<void> updateMedicalNote({
+    required String rosterStudentId,
+    required String? note,
+  }) async {
+    await _dio.dio.put(
+      '/v1/parents/children/$rosterStudentId/medical-note',
+      data: {'note': note},
+    );
+  }
+
+  @override
   Future<List<Map<String, dynamic>>> getTourHistory({
     required String rosterStudentId,
     int? year,

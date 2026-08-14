@@ -104,10 +104,10 @@ class ParentDashboardMapper {
       studentCode: child.rosterStudentId.length > 8
           ? child.rosterStudentId.substring(0, 8)
           : child.rosterStudentId,
+      tripLabel:
+          '${child.tourName?.trim().isNotEmpty == true ? child.tourName!.trim() : 'Hoạt động trải nghiệm'} · ${_formatDate(child.plannedDate)}',
       dateOfBirth: _formatDate(child.dateOfBirth),
-      medicalNote: child.medicalNotes?.trim().isNotEmpty == true
-          ? child.medicalNotes!.trim()
-          : 'Chưa có ghi chú y tế.',
+      medicalNote: child.medicalNotes?.trim() ?? '',
       linkedAtLabel:
           'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
     );
@@ -122,18 +122,34 @@ class ParentDashboardMapper {
       return ParentJourneySummary(
         name: child?.tourName ?? 'Chưa có chuyến đi active',
         statusLabel: 'Chưa diễn ra',
-        remainingDistance: '—',
-        estimatedArrival: '—',
         punctualityLabel: 'Theo dõi khi tour bắt đầu',
       );
     }
 
+    final rawStatus = currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE';
+    String translatedStatus = rawStatus;
+    switch (rawStatus.toUpperCase()) {
+      case 'COMPLETED':
+        translatedStatus = 'Đã hoàn tất';
+      case 'READY_TO_COMPLETE':
+        translatedStatus = 'Sẵn sàng đóng';
+      case 'IN_PROGRESS':
+      case 'ONGOING':
+        translatedStatus = 'Đang vận hành';
+      case 'READY':
+        translatedStatus = 'Sẵn sàng';
+      case 'APPROVED':
+        translatedStatus = 'Đã duyệt';
+      case 'PLANNING':
+      case 'DRAFT':
+        translatedStatus = 'Đang lập kế hoạch';
+      case 'CONFIRMED':
+        translatedStatus = 'Đã xác nhận';
+    }
+
     return ParentJourneySummary(
       name: currentTour.tourName,
-      statusLabel:
-          currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE',
-      remainingDistance: fallback.remainingDistance,
-      estimatedArrival: fallback.estimatedArrival,
+      statusLabel: translatedStatus,
       punctualityLabel: fallback.punctualityLabel,
     );
   }
@@ -166,6 +182,7 @@ class ParentDashboardMapper {
       livestreamActive: livestreamActive,
       contacts: fallback?.contacts ?? const [],
       schedule: fallback?.schedule ?? const [],
+      rosterCount: currentTour.rosterCount,
     );
   }
 

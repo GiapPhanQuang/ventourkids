@@ -375,6 +375,15 @@ public class BookingRosterStudent implements Persistable<UUID> {
         return notesEncrypted;
     }
 
+    /**
+     * Parent-authored medical note update ({@code notes_encrypted}). AES encryption is applied by the
+     * {@link AesStringConverter} on persist. Staff initialise this at import and never overwrite it.
+     */
+    public void updateNotes(String notes) {
+        this.notesEncrypted = blankToNull(notes);
+        this.updatedAt = Instant.now();
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

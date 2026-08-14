@@ -1,5 +1,6 @@
 package com.ventourkids.features.tracking.service;
 
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.BackupAssignmentResponse;
 import com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.HandoverRequest;
 import com.ventourkids.features.tracking.entity.GpsDevice;
@@ -20,6 +21,7 @@ import java.util.UUID;
 
 import static com.ventourkids.features.tracking.dto.TrackerBackupCustodyDto.AvailableBackupDeviceResponse;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 
 @Service
 @RequiredArgsConstructor
@@ -81,7 +83,11 @@ public class TrackerBackupCustodyService {
     @Transactional(readOnly = true)
     public List<BackupAssignmentResponse> listForGuide(UUID operationPlanId, UUID accountId) {
         UUID guideProfileId = tourGuideProfiles.findByAccount_Id(accountId)
-                .orElseThrow(() -> new IllegalArgumentException("Tour guide profile not found")).getId();
+                .orElseThrow(() -> new AppException(
+                        "TRACKER_BACKUP_GUIDE_PROFILE_REQUIRED",
+                        "Tour guide profile is required for backup custody",
+                        HttpStatus.FORBIDDEN))
+                .getId();
         return listForPlan(operationPlanId).stream()
                 .filter(item -> guideProfileId.equals(item.tourGuideProfileId())).toList();
     }

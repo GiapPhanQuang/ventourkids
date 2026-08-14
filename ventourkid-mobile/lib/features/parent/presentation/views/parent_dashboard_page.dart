@@ -7,12 +7,10 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
-import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_bootstrap_splash.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
-import '../../../consent/presentation/trip_consent_page.dart';
 import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../utils/parent_quick_action_ui.dart';
@@ -46,10 +44,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       if ((rosterId != null && rosterId.isNotEmpty) ||
           (tourId != null && tourId.isNotEmpty)) {
         if (!mounted) return;
-        await ref.read(parentDashboardViewModelProvider.notifier).load(
-              selectedRosterStudentId: rosterId,
-              selectedTourId: tourId,
-            );
+        await ref
+            .read(parentDashboardViewModelProvider.notifier)
+            .load(selectedRosterStudentId: rosterId, selectedTourId: tourId);
       }
     });
   }
@@ -89,17 +86,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     }
   }
 
-  void _reloadDashboardForLanguage() {
-    final data = ref.read(parentDashboardViewModelProvider).data;
-    unawaited(
-      ref
-          .read(parentDashboardViewModelProvider.notifier)
-          .load(
-            selectedRosterStudentId: data?.child?.rosterStudentId,
-            selectedTourId: data?.trip?.tourId,
-          ),
-    );
-  }
+
 
   void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
@@ -255,15 +242,11 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         }
       }
     }
-    resolvedTitle ??=
-        data.trip?.tourName ?? data.currentJourney.name;
+    resolvedTitle ??= data.trip?.tourName ?? data.currentJourney.name;
 
     context.push(
       '/livestream/replay',
-      extra: {
-        'tourId': id,
-        'title': resolvedTitle,
-      },
+      extra: {'tourId': id, 'title': resolvedTitle},
     );
   }
 
@@ -329,6 +312,15 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
   }
 
   void _openTracking(BuildContext context, ParentDashboardData data) {
+    if (data.children.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng liên kết học sinh trước khi theo dõi hành trình.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     final tourId = _resolveTourId(data);
     if (tourId != null) {
       context.push('/tracking/$tourId');
@@ -369,8 +361,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         _showChildProfile(context, ref, data);
       case ParentQuickActionKind.documents:
         _showDocuments(context, data);
-      case ParentQuickActionKind.authorizations:
-        _showAuthorizations(context, ref, data);
+
       case ParentQuickActionKind.tripInfo:
         context.push('/tours');
       case ParentQuickActionKind.incidents:
@@ -421,28 +412,27 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 48),
-            children: [
-              Row(
                 children: [
-                  IconButton(
-                    tooltip: 'Quay lại',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Iconsax.arrow_left),
-                  ),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Quay lại',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Iconsax.arrow_left),
                       ),
-                    ),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 12),
+                  child,
                 ],
               ),
-              const SizedBox(height: 12),
-              child,
-            ],
-          ),
             ),
           ),
         );
@@ -517,16 +507,12 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                   label: const Text('Xem ảnh/video của con'),
                 ),
                 const SizedBox(height: 12),
-                _InfoCard(
-                  title: 'Ghi chú y tế được phép xem',
-                  children: [
-                    Text(
-                      child.medicalNote,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(height: 1.45),
-                    ),
-                  ],
+                _MedicalNoteCard(
+                  note: child.medicalNote,
+                  rosterStudentId: child.rosterStudentId,
+                  onSave: (value) => ref
+                      .read(parentDashboardViewModelProvider.notifier)
+                      .updateMedicalNote(child.rosterStudentId ?? '', value),
                 ),
               ],
             ),
@@ -569,65 +555,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     );
   }
 
-  Future<void> _showAuthorizations(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) {
-    return _showPanel(
-      context,
-      title: 'Trạng thái ủy quyền',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _PolicyBanner(
-            icon: Iconsax.security_safe,
-            text:
-                'Bạn có thể xác nhận điều khoản chuyến và đồng thuận điểm danh khuôn mặt cho chuyến đi đang hoạt động.',
-          ),
-          const SizedBox(height: 12),
-          if (data.child?.rosterStudentId?.isNotEmpty == true &&
-              data.child?.operationPlanId?.isNotEmpty == true)
-            FilledButton.icon(
-              onPressed: () async {
-                Navigator.of(context).pop();
-                final saved = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute(
-                    builder: (_) => TripConsentPage(
-                      rosterStudentId: data.child!.rosterStudentId!,
-                      operationPlanId: data.child!.operationPlanId!,
-                      studentName: data.child!.name,
-                    ),
-                  ),
-                );
-                if (saved == true) {
-                  ref
-                      .read(parentDashboardViewModelProvider.notifier)
-                      .load(
-                        selectedRosterStudentId: data.child!.rosterStudentId,
-                      );
-                }
-              },
-              icon: const Icon(Iconsax.task_square),
-              label: const Text('Xem và xác nhận đồng thuận'),
-            ),
-          const SizedBox(height: 12),
-          if (data.authorizations.isEmpty)
-            const _EmptyPanel(
-              icon: Iconsax.shield_tick,
-              title: 'Chưa có dữ liệu ủy quyền',
-              description:
-                  'Thông tin ủy quyền sẽ hiển thị khi nhà trường xác nhận hồ sơ.',
-            )
-          else
-            for (final item in data.authorizations) ...[
-              _AuthorizationTile(item: item),
-              const SizedBox(height: 10),
-            ],
-        ],
-      ),
-    );
-  }
 
   Future<void> _showTripInfo(
     BuildContext context,
@@ -703,7 +630,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                           height: 72,
                           decoration: BoxDecoration(
                             color: AppTheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusSm,
+                            ),
                           ),
                           child: const Icon(
                             Iconsax.location,
@@ -900,7 +829,8 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
             for (final history in data.postTourHistory) ...[
               _HistoryTile(
                 history: history,
-                onOpen: history.tourId.isNotEmpty &&
+                onOpen:
+                    history.tourId.isNotEmpty &&
                         data.child?.rosterStudentId?.isNotEmpty == true
                     ? () {
                         Navigator.of(context).pop();
@@ -927,8 +857,8 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                         );
                       }
                     : null,
-                onFeedback: history.canSubmitFeedback &&
-                        history.tourId.isNotEmpty
+                onFeedback:
+                    history.canSubmitFeedback && history.tourId.isNotEmpty
                     ? () {
                         Navigator.of(context).pop();
                         final uri = Uri(
@@ -967,7 +897,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child:           ParentEmptyState(
+          child: ParentEmptyState(
             icon: Iconsax.cloud_remove,
             title: 'Không tải được bảng điều khiển',
             description:
@@ -986,8 +916,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     WidgetRef ref,
     ParentDashboardData data,
   ) {
-    final unreadNotifications =
-        ref.watch(notificationRealtimeProvider).unreadCount;
+    final unreadNotifications = ref
+        .watch(notificationRealtimeProvider)
+        .unreadCount;
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -1015,18 +946,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
             icon: const Icon(Iconsax.menu_1),
           ),
         ),
-        title: Text(
-          'Điều khiển PH',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            color: AppTheme.primary,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: LanguageSwitcher(onChanged: _reloadDashboardForLanguage),
-          ),
+
           IconButton(
             tooltip: 'Thông báo',
             icon: Badge(
@@ -1056,21 +978,32 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 896),
-          child: ListView(
-            key: const Key('parent-dashboard-scroll'),
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-            children: [
-              _DashboardHeader(updatedLabel: data.updatedLabel),
+          child: RefreshIndicator(
+            color: AppTheme.primary,
+            onRefresh: () async {
+              await ref.read(parentDashboardViewModelProvider.notifier).load();
+              // Refresh unread notifications count too if needed
+              ref.read(notificationRealtimeProvider.notifier).refreshUnread();
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              key: const Key('parent-dashboard-scroll'),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+              children: [
+              _DashboardHeader(
+                updatedLabel: data.updatedLabel,
+                onRefresh: () async {
+                  await ref.read(parentDashboardViewModelProvider.notifier).load();
+                },
+              ),
               const SizedBox(height: 16),
               if (data.trip == null)
                 const _NoActiveTourCard()
               else
                 _JourneyCard(
-                  journey: data.currentJourney,
-                  livestreamActive: data.trip?.livestreamActive == true,
+                  data: data,
                   onTap: null,
                   onWatchLive: () => _openLivestream(context, ref, data),
-                  onWatchVod: () => _openReplayHistory(context, data),
                 ),
               if (data.pendingTripLinks.isNotEmpty ||
                   data.children.isEmpty) ...[
@@ -1099,13 +1032,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 onLink: () => _showLinkChild(context, ref, data),
                 onViewMedia: () => _openMediaTimeline(context, data),
               ),
-              if (data.authorizations.isNotEmpty) ...[
-                const SizedBox(height: 24),
-                _AuthorizationPreview(
-                  items: data.authorizations,
-                  onTap: () => _showAuthorizations(context, ref, data),
-                ),
-              ],
+
               if (data.recentAlerts.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 _RecentAlertsSection(
@@ -1114,6 +1041,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 ),
               ],
             ],
+          ),
           ),
         ),
       ),
@@ -1126,20 +1054,72 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
   }
 }
 
-class _DashboardHeader extends StatelessWidget {
-  const _DashboardHeader({required this.updatedLabel});
+class _DashboardHeader extends StatefulWidget {
+  const _DashboardHeader({required this.updatedLabel, required this.onRefresh});
 
   final String updatedLabel;
+  final Future<void> Function() onRefresh;
+
+  @override
+  State<_DashboardHeader> createState() => _DashboardHeaderState();
+}
+
+class _DashboardHeaderState extends State<_DashboardHeader>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  bool _isRefreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 1),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleRefresh() async {
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    _controller.repeat();
+    try {
+      await widget.onRefresh();
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+        _controller.stop();
+        _controller.reset();
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return ParentSectionHeader(
       title: 'Bảng điều khiển phụ huynh',
-      subtitle: updatedLabel,
-      trailing: const ParentIconWell(
-        icon: Iconsax.refresh_2,
-        size: 40,
-        iconSize: 20,
+      subtitle: widget.updatedLabel,
+      trailing: IconButton(
+        onPressed: _handleRefresh,
+        tooltip: 'Làm mới',
+        style: IconButton.styleFrom(
+          backgroundColor: AppTheme.primarySoft,
+          foregroundColor: AppTheme.primary,
+          minimumSize: const Size(40, 40),
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+          ),
+        ),
+        icon: RotationTransition(
+          turns: _controller,
+          child: const Icon(Iconsax.refresh_2, size: 20),
+        ),
       ),
     );
   }
@@ -1165,10 +1145,7 @@ class _NoActiveTourCard extends StatelessWidget {
                 color: AppTheme.secondaryContainer.withValues(alpha: 0.7),
                 borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               ),
-              child: const Icon(
-                Iconsax.routing_2,
-                color: AppTheme.secondary,
-              ),
+              child: const Icon(Iconsax.routing_2, color: AppTheme.secondary),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -1265,10 +1242,7 @@ class _PendingTripLinkSection extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  const Icon(
-                    Iconsax.info_circle,
-                    color: AppTheme.primary,
-                  ),
+                  const Icon(Iconsax.info_circle, color: AppTheme.primary),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -1420,150 +1394,130 @@ class _PendingMetaRow extends StatelessWidget {
 
 class _JourneyCard extends StatelessWidget {
   const _JourneyCard({
-    required this.journey,
-    required this.livestreamActive,
+    required this.data,
     required this.onTap,
-    required this.onWatchLive,
-    required this.onWatchVod,
+    this.onWatchLive,
   });
 
-  final ParentJourneySummary journey;
-  final bool livestreamActive;
+  final ParentDashboardData data;
   final VoidCallback? onTap;
-  final VoidCallback onWatchLive;
-  final VoidCallback onWatchVod;
+  final VoidCallback? onWatchLive;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return _DashboardCard(
-      emphasized: true,
+    final trip = data.trip;
+    final journey = data.currentJourney;
+    final livestreamActive = trip?.livestreamActive == true;
+
+    final schoolName = data.child?.schoolName ?? '';
+    final tourDate = trip?.tourDate ?? '';
+    final meta = [schoolName, tourDate].where((e) => e.isNotEmpty).join(' · ');
+    final studentCount = trip?.rosterCount ?? 1;
+
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'HÀNH TRÌNH ĐANG DIỄN RA',
-                          style: textTheme.labelSmall?.copyWith(
-                            color: AppTheme.primary,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          journey.name,
-                          style: textTheme.titleLarge?.copyWith(
-                            color: AppTheme.onSurface,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (livestreamActive)
-                    const _StatusChip(
-                      label: 'LIVE',
-                      color: AppTheme.accentRed,
-                      icon: Iconsax.record_circle,
-                    )
-                  else
-                    _StatusChip(
-                      label: journey.statusLabel,
-                      color: AppTheme.accentGreen,
-                      icon: Iconsax.tick_circle,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceLow,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                ),
-                child: Column(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.35)),
+            boxShadow: AppTheme.shadowMd,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppTheme.primarySoft.withValues(alpha: 0.55),
+                AppTheme.surface,
+              ],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _Metric(
-                            label: 'Còn lại',
-                            value: journey.remainingDistance,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                      ],
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Divider(height: 1, color: AppTheme.surfaceVariant),
-                    ),
-                    Row(
-                      children: [
-                        const Icon(
-                          Iconsax.tick_circle,
-                          size: 22,
-                          color: AppTheme.accentGreen,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            journey.punctualityLabel,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: AppTheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          Iconsax.arrow_right_3,
-                          color: AppTheme.neutral500,
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  if (livestreamActive) ...[
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: onWatchLive,
-                        icon: const Icon(Iconsax.video_play, size: 18),
-                        label: const Text('Xem Live'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.accentRed,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primary,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                      ),
+                      child: Text(
+                        journey.statusLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const Spacer(),
+                    if (livestreamActive)
+                      const _StatusChip(
+                        label: 'LIVE',
+                        color: AppTheme.accentRed,
+                        icon: Iconsax.record_circle,
+                      )
                   ],
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onWatchVod,
-                      icon: const Icon(Iconsax.video_circle, size: 18),
-                      label: const Text('Xem VOD'),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  trip?.tourName ?? journey.name,
+                  style: textTheme.titleLarge?.copyWith(
+                    color: AppTheme.ink,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
+                  ),
+                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    meta,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
                     ),
                   ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.groups_outlined,
+                      size: 18,
+                      color: AppTheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '$studentCount học sinh',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: AppTheme.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                if (livestreamActive) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: onWatchLive,
+                    icon: const Icon(Iconsax.video_play, size: 18),
+                    label: const Text('Xem Live'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.accentRed,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 44),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1660,10 +1614,7 @@ class _QuickAccessSection extends StatelessWidget {
 }
 
 class _QuickAccessTile extends StatelessWidget {
-  const _QuickAccessTile({
-    required this.action,
-    required this.onPressed,
-  });
+  const _QuickAccessTile({required this.action, required this.onPressed});
 
   final ParentQuickAction action;
   final VoidCallback onPressed;
@@ -1748,11 +1699,7 @@ class _ParentBottomNav extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
 
   static const _items = <({IconData icon, IconData selected, String label})>[
-    (
-      icon: Iconsax.home,
-      selected: Iconsax.home_2,
-      label: 'Trang chủ',
-    ),
+    (icon: Iconsax.home, selected: Iconsax.home_2, label: 'Trang chủ'),
     (
       icon: Iconsax.profile_2user,
       selected: Iconsax.profile_2user,
@@ -1763,11 +1710,7 @@ class _ParentBottomNav extends StatelessWidget {
       selected: Iconsax.location_tick,
       label: 'Theo dõi',
     ),
-    (
-      icon: Iconsax.user,
-      selected: Iconsax.profile_circle,
-      label: 'Hồ sơ',
-    ),
+    (icon: Iconsax.user, selected: Iconsax.profile_circle, label: 'Hồ sơ'),
   ];
 
   @override
@@ -1879,7 +1822,7 @@ class _ChildProfileSummary extends StatelessWidget {
         if (children.length > 1) ...[
           const SizedBox(height: 12),
           SizedBox(
-            height: 44,
+            height: 66,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: children.length,
@@ -1888,7 +1831,27 @@ class _ChildProfileSummary extends StatelessWidget {
                 final item = children[index];
                 final selected = child?.rosterStudentId == item.rosterStudentId;
                 return ChoiceChip(
-                  label: Text(item.name),
+                  label: SizedBox(
+                    width: 164,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          item.tripLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ],
+                    ),
+                  ),
                   selected: selected,
                   onSelected: (_) {
                     final rosterStudentId = item.rosterStudentId;
@@ -1948,8 +1911,11 @@ class _ChildProfileSummary extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                           subtitle: Text(
-                            '${child!.className} - ${child!.schoolName}',
+                            '${child!.className} - ${child!.schoolName}\n${child!.tripLabel}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                          isThreeLine: true,
                           trailing: const Icon(
                             Iconsax.arrow_right_3,
                             color: AppTheme.neutral500,
@@ -1974,45 +1940,6 @@ class _ChildProfileSummary extends StatelessWidget {
   }
 }
 
-class _AuthorizationPreview extends StatelessWidget {
-  const _AuthorizationPreview({required this.items, required this.onTap});
-
-  final List<ParentAuthorizationSummary> items;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Expanded(child: _SectionTitle(title: 'Ủy quyền và truy cập')),
-            TextButton(onPressed: onTap, child: const Text('Chi tiết')),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _DashboardCard(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final item in items)
-                  _StatusChip(
-                    label: item.statusLabel,
-                    color: _authorizationColor(item.status),
-                    icon: _authorizationIcon(item.kind),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 class _RecentAlertsSection extends StatelessWidget {
   const _RecentAlertsSection({required this.alerts, required this.onViewAll});
@@ -2150,29 +2077,6 @@ class _DocumentTile extends StatelessWidget {
   }
 }
 
-class _AuthorizationTile extends StatelessWidget {
-  const _AuthorizationTile({required this.item});
-
-  final ParentAuthorizationSummary item;
-
-  @override
-  Widget build(BuildContext context) {
-    return _InfoCard(
-      title: item.title,
-      children: [
-        _StatusChip(
-          label: item.statusLabel,
-          color: _authorizationColor(item.status),
-          icon: _authorizationIcon(item.kind),
-        ),
-        const SizedBox(height: 10),
-        Text(item.detail),
-        const SizedBox(height: 8),
-        _InfoRow(label: 'Xác nhận bởi', value: item.updatedByLabel),
-      ],
-    );
-  }
-}
 
 class _ScheduleRow extends StatelessWidget {
   const _ScheduleRow({required this.item});
@@ -2325,10 +2229,134 @@ class _HistoryTile extends StatelessWidget {
   }
 }
 
+/// Editable "medical note" card: tap the pencil to edit, tap the check to save.
+/// Read-only until the parent enters edit mode; the note is the shared roster note.
+class _MedicalNoteCard extends StatefulWidget {
+  const _MedicalNoteCard({
+    required this.note,
+    required this.rosterStudentId,
+    required this.onSave,
+  });
+
+  final String note;
+  final String? rosterStudentId;
+  final Future<void> Function(String? note) onSave;
+
+  @override
+  State<_MedicalNoteCard> createState() => _MedicalNoteCardState();
+}
+
+class _MedicalNoteCardState extends State<_MedicalNoteCard> {
+  late String _note = widget.note;
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.note,
+  );
+  bool _isEditing = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final value = _controller.text.trim();
+    setState(() => _saving = true);
+    try {
+      await widget.onSave(value.isEmpty ? null : value);
+      if (!mounted) return;
+      setState(() {
+        _note = value;
+        _isEditing = false;
+        _saving = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể lưu ghi chú. Thử lại sau.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canEdit =
+        widget.rosterStudentId != null && widget.rosterStudentId!.isNotEmpty;
+    Widget? trailing;
+    if (canEdit) {
+      if (_isEditing) {
+        trailing = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Huỷ',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: _saving
+                  ? null
+                  : () => setState(() {
+                      _controller.text = _note;
+                      _isEditing = false;
+                    }),
+            ),
+            _saving
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : IconButton(
+                    tooltip: 'Lưu',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.check, size: 22),
+                    onPressed: _save,
+                  ),
+          ],
+        );
+      } else {
+        trailing = IconButton(
+          tooltip: 'Chỉnh sửa',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.edit, size: 20),
+          onPressed: () => setState(() => _isEditing = true),
+        );
+      }
+    }
+
+    return _InfoCard(
+      title: 'Ghi chú y tế',
+      trailing: trailing,
+      children: [
+        if (_isEditing)
+          TextField(
+            controller: _controller,
+            enabled: !_saving,
+            maxLines: 4,
+            maxLength: 1000,
+            decoration: const InputDecoration(
+              hintText: 'Dị ứng, thuốc đang dùng, lưu ý sức khoẻ của con...',
+              border: OutlineInputBorder(),
+            ),
+          )
+        else
+          Text(
+            _note.isEmpty ? 'Chưa có ghi chú y tế.' : _note,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(height: 1.45),
+          ),
+      ],
+    );
+  }
+}
+
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.children, this.title});
+  const _InfoCard({required this.children, this.title, this.trailing});
 
   final String? title;
+  final Widget? trailing;
   final List<Widget> children;
 
   @override
@@ -2339,12 +2367,21 @@ class _InfoCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (title != null) ...[
-              Text(
-                title!,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            if (title != null || trailing != null) ...[
+              Row(
+                children: [
+                  if (title != null)
+                    Expanded(
+                      child: Text(
+                        title!,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  ?trailing,
+                ],
               ),
               const SizedBox(height: 10),
             ],
@@ -2473,45 +2510,6 @@ class _EmptyPanel extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({
-    required this.label,
-    required this.value,
-    this.alignment = CrossAxisAlignment.start,
-    this.textAlign = TextAlign.start,
-  });
-
-  final String label;
-  final String value;
-  final CrossAxisAlignment alignment;
-  final TextAlign textAlign;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: alignment,
-      children: [
-        Text(
-          label,
-          textAlign: textAlign,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          textAlign: textAlign,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: AppTheme.secondary,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -2690,11 +2688,7 @@ class _ParentDrawer extends StatelessWidget {
                     label: 'Chuyến đi',
                     onTap: () => onOpen(ParentQuickActionKind.tripInfo),
                   ),
-                  _DrawerNavTile(
-                    icon: Iconsax.shield_tick,
-                    label: 'Ủy quyền dữ liệu',
-                    onTap: () => onOpen(ParentQuickActionKind.authorizations),
-                  ),
+
                   _DrawerNavTile(
                     icon: Iconsax.scan,
                     label: 'Đăng ký khuôn mặt',
@@ -2959,20 +2953,3 @@ class _DrawerNavTile extends StatelessWidget {
   }
 }
 
-Color _authorizationColor(ParentAuthorizationStatus status) {
-  return switch (status) {
-    ParentAuthorizationStatus.authorized => AppTheme.accentGreen,
-    ParentAuthorizationStatus.notAuthorized => AppTheme.accentRed,
-    ParentAuthorizationStatus.pending => AppTheme.accentOrange,
-    ParentAuthorizationStatus.notApplicable => AppTheme.onSurfaceVariant,
-  };
-}
-
-IconData _authorizationIcon(ParentAuthorizationKind kind) {
-  return switch (kind) {
-    ParentAuthorizationKind.face => Iconsax.scan,
-    ParentAuthorizationKind.media => Iconsax.gallery,
-    ParentAuthorizationKind.livestream => Iconsax.video_play,
-    ParentAuthorizationKind.tracker => Iconsax.gps,
-  };
-}

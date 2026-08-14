@@ -3,6 +3,8 @@ package com.ventourkids.features.parent.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.service.AuthorizationRecordService;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
@@ -29,6 +31,7 @@ import com.ventourkids.features.search.dto.StudentImageSearchResponse;
 import com.ventourkids.features.search.service.StudentImageSearchService;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.retention.service.MediaRetentionStatusService;
+import com.ventourkids.features.parent.dto.UpsertParentMedicalNoteRequest;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
@@ -79,6 +82,7 @@ public class ParentChildService {
     private final ParentTripLinkService parentTripLinkService;
     private final CheckpointProgressService checkpointProgressService;
     private final MediaRetentionStatusService mediaRetentionStatusService;
+    private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
@@ -92,7 +96,8 @@ public class ParentChildService {
             StudentIdentityService studentIdentityService,
             ParentTripLinkService parentTripLinkService,
             CheckpointProgressService checkpointProgressService,
-            MediaRetentionStatusService mediaRetentionStatusService) {
+            MediaRetentionStatusService mediaRetentionStatusService,
+            BookingRosterStudentRepository bookingRosterStudentRepository) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -104,6 +109,7 @@ public class ParentChildService {
         this.parentTripLinkService = parentTripLinkService;
         this.checkpointProgressService = checkpointProgressService;
         this.mediaRetentionStatusService = mediaRetentionStatusService;
+        this.bookingRosterStudentRepository = bookingRosterStudentRepository;
     }
 
     @Transactional
@@ -464,6 +470,7 @@ public class ParentChildService {
                        sch.name AS school_name,
                        brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
+                       brs.notes_encrypted,
                        """ + faceStatusExpression + """
                        AS face_status,
                        COALESCE((
@@ -488,6 +495,27 @@ public class ParentChildService {
                 access.linkId());
     }
 
+    /**
+     * Adds or updates the parent's own free-text medical note for a linked child's trip.
+     * Requires an ACTIVE, non-expired trip link (same gate as {@link #getChildProfile}) — a parent
+     * can only write a note for a child/trip they are currently linked to.
+     */
+    @Transactional
+    public ChildProfileResponse upsertMedicalNote(
+            UUID parentId, UUID rosterStudentId, UpsertParentMedicalNoteRequest request) {
+        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        String note = request == null || request.note() == null || request.note().isBlank()
+                ? null : request.note().trim();
+        // Parent writes straight into the shared roster note (booking_roster_students.notes_encrypted)
+        // via JPA — staff only initialise it at import and never overwrite it, so no separate column is needed.
+        BookingRosterStudent student = bookingRosterStudentRepository.findById(access.rosterStudentId())
+                .orElseThrow(() -> new AppException("ROSTER_STUDENT_NOT_FOUND",
+                        "Roster student not found", HttpStatus.NOT_FOUND));
+        student.updateNotes(note);
+        bookingRosterStudentRepository.save(student);
+        return getChildProfile(parentId, rosterStudentId);
+    }
+
     @Transactional(readOnly = true)
     public List<ChildProfileResponse> getLinkedChildren(UUID parentId) {
         ParentContext parent = parentContext(parentId, false);
@@ -507,6 +535,7 @@ public class ParentChildService {
                        sch.name AS school_name,
                        brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
+                       brs.notes_encrypted,
                        """ + faceStatusExpression + """
                        AS face_status,
                        COALESCE((
@@ -542,6 +571,7 @@ public class ParentChildService {
                 rs.getString("masked_full_name"),
                 "Học sinh");
         LocalDate dateOfBirth = parseRosterDate(decryptRosterValue(rs.getString("date_of_birth_encrypted")));
+        String medicalNote = decryptRosterValue(rs.getString("notes_encrypted"));
         return new ChildProfileResponse(
                 rs.getObject("roster_student_id", UUID.class),
                 studentId,
@@ -558,7 +588,7 @@ public class ParentChildService {
                 rs.getString("class_name"),
                 viewableImageUrl(imageDocumentId, rawImageUrl),
                 null,
-                null,
+                medicalNote,
                 new ChildProfileResponse.FaceEnrollment(
                     rs.getString("face_status") == null ? "NOT_ENROLLED" : rs.getString("face_status"),
                     rs.getTimestamp("face_enrolled_at") == null ? null : rs.getTimestamp("face_enrolled_at").toInstant()),
@@ -805,6 +835,7 @@ public class ParentChildService {
                        ptl.status AS trip_link_status,
                        ptl.id AS link_id,
                        ovr.operation_vehicle_id AS operation_vehicle_id,
+                       b.expected_student_count AS roster_count,
                        CASE
                          WHEN op.status = 'IN_PROGRESS' THEN 'live'
                          WHEN op.status IN ('COMPLETED', 'CANCELLED') THEN 'past'
