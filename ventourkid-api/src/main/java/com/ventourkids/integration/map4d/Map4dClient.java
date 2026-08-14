@@ -182,8 +182,7 @@ public class Map4dClient {
             if (!path.isEmpty()) {
                 normalized.add(new Map4dRouteResponse.Route(
                         path,
-                        routeMetricValue(firstPresent(routeMap, "distance", "distanceMeters", "length")),
-                        routeMetricValue(firstPresent(routeMap, "duration", "durationSeconds", "time"))));
+                        routeMetricValue(firstPresent(routeMap, "distance", "distanceMeters", "length"))));
             }
         }
         return new Map4dRouteResponse(List.copyOf(stops), List.copyOf(normalized));
@@ -284,7 +283,7 @@ public class Map4dClient {
 
     /**
      * Map4D Route returns metrics as either a number or an object such as
-     * {@code {"text":"9 phút", "value":546}}. ETA needs the numeric value.
+     * {@code {"text":"6 km", "value":6000}}. Route maps use the numeric value.
      */
     private Double routeMetricValue(Object value) {
         Double direct = numberValue(value);

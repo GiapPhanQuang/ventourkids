@@ -1,5 +1,7 @@
 package com.ventourkids.features.tracking.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.tracking.config.BrokerProvisioningProperties;
 import com.ventourkids.features.tracking.dto.DeviceDto.*;
@@ -17,7 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -32,6 +37,7 @@ public class DeviceRegistryService {
     private final BrokerProvisioningTransactionService brokerProvisioningTransactionService;
     private final BrokerProvisioningProperties brokerProvisioningProperties;
     private final DeviceQrCodeService deviceQrCodeService;
+    private final ObjectMapper objectMapper;
 
     @Transactional
     public DeviceProvisioningResult registerDevice(RegisterDeviceRequest request) {
@@ -180,11 +186,13 @@ public class DeviceRegistryService {
         String mqttPassword = cryptoService.decryptSecret(credential.getEncryptedMqttPassword());
         String topic = "ventourkids/v1/devices/" + credential.getMqttUsername() + "/telemetry";
         String qrPayload = device.getDeviceCode() + ":" + credential.getCredentialRef();
+        String mqttBrokerUrl = brokerProvisioningProperties.getPublicBrokerUrl();
+        String emulatorQrPayload = toEmulatorQrPayload(device, credential, rawSecret, mqttPassword, topic, mqttBrokerUrl);
         return ProvisioningBundleResponse.builder()
                 .deviceCode(device.getDeviceCode())
                 .credentialRef(credential.getCredentialRef())
                 .secret(rawSecret)
-                .mqttBrokerUrl(brokerProvisioningProperties.getPublicBrokerUrl())
+                .mqttBrokerUrl(mqttBrokerUrl)
                 .mqttClientId(credential.getMqttClientId())
                 .mqttUsername(credential.getMqttUsername())
                 .mqttPassword(mqttPassword)
@@ -192,7 +200,29 @@ public class DeviceRegistryService {
                 .httpsEndpoint("/api/v1/tracking/device-telemetry")
                 .qrPayload(qrPayload)
                 .qrCodeDataUri(deviceQrCodeService.generateQrDataUri(qrPayload))
+                .emulatorQrPayload(emulatorQrPayload)
+                .emulatorQrCodeDataUri(deviceQrCodeService.generateQrDataUri(emulatorQrPayload))
                 .build();
+    }
+
+    private String toEmulatorQrPayload(GpsDevice device, GpsDeviceCredential credential, String rawSecret,
+            String mqttPassword, String topic, String mqttBrokerUrl) {
+        try {
+            String json = objectMapper.writeValueAsString(Map.of(
+                    "v", 1,
+                    "deviceCode", device.getDeviceCode(),
+                    "mqttBrokerUrl", mqttBrokerUrl == null ? "" : mqttBrokerUrl,
+                    "mqttClientId", credential.getMqttClientId(),
+                    "mqttUsername", credential.getMqttUsername(),
+                    "mqttPassword", mqttPassword,
+                    "mqttTopic", topic,
+                    "credentialRef", credential.getCredentialRef(),
+                    "secretKey", rawSecret));
+            return "ventourkids:gpsemulator-config:v1:"
+                    + Base64.getUrlEncoder().withoutPadding().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot create GPS emulator QR payload", exception);
+        }
     }
 
     @Transactional

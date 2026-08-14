@@ -138,6 +138,16 @@ function ProvisioningPanel({ provisioning }) {
     document.body.removeChild(link)
   }
 
+  const downloadEmulatorQr = () => {
+    if (!provisioning?.emulatorQrCodeDataUri) return
+    const link = document.createElement('a')
+    link.href = provisioning.emulatorQrCodeDataUri
+    link.download = `${provisioning.deviceCode || 'gps-device'}-gpsemulator-config-qr.png`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
   if (!provisioning) {
     return (
       <Alert severity="info" variant="outlined">
@@ -162,7 +172,7 @@ function ProvisioningPanel({ provisioning }) {
     <Card variant="outlined" sx={{ borderRadius: 2 }}>
       <CardContent>
         <Alert severity="warning" sx={{ mb: 1.5 }}>
-          Secret không thể mở lại sau khi rời màn hình này. QR chỉ chứa mã thiết bị và chữ ký thay thế, không chứa secret.
+          QR thiết bị chỉ dùng để nhận diện/thay thiết bị. QR “Nạp GPSEmulator” là QR riêng, chứa credential để nạp nhanh — chỉ quét trên điện thoại được cấp quyền và không chia sẻ ảnh QR.
         </Alert>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
           <KeyIcon color="primary" fontSize="small" />
@@ -194,34 +204,35 @@ function ProvisioningPanel({ provisioning }) {
             ))}
           </Stack>
 
-          <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5, textAlign: 'center' }}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'center', mb: 1 }}>
-              <QrCode2OutlinedIcon color="primary" fontSize="small" />
-              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Mã QR thiết bị</Typography>
-            </Stack>
-            {provisioning.qrCodeDataUri ? (
-              <Box
-                alt="GPS device QR code"
-                component="img"
-                src={provisioning.qrCodeDataUri}
-                sx={{ width: 148, height: 148, display: 'block', mx: 'auto', mb: 1 }}
-              />
-            ) : (
-              <Alert severity="warning" sx={{ mb: 1 }}>QR chưa sẵn sàng.</Alert>
-            )}
-            <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
-              <Tooltip title="Sao chép nội dung QR">
-                <IconButton disabled={!provisioning.qrPayload} onClick={() => copy(provisioning.qrPayload, 'nội dung QR')} size="small">
-                  <ContentCopyOutlinedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="Tải QR PNG">
-                <IconButton disabled={!provisioning.qrCodeDataUri} onClick={downloadQr} size="small">
-                  <DownloadOutlinedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            </Stack>
-          </Paper>
+          <Stack spacing={2}>
+            <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5, textAlign: 'center' }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'center', mb: 1 }}>
+                <QrCode2OutlinedIcon color="primary" fontSize="small" />
+                <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Mã QR thiết bị</Typography>
+              </Stack>
+              {provisioning.qrCodeDataUri ? (
+                <Box alt="GPS device QR code" component="img" src={provisioning.qrCodeDataUri} sx={{ width: 148, height: 148, display: 'block', mx: 'auto', mb: 1 }} />
+              ) : <Alert severity="warning" sx={{ mb: 1 }}>QR chưa sẵn sàng.</Alert>}
+              <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
+                <Tooltip title="Sao chép nội dung QR"><IconButton disabled={!provisioning.qrPayload} onClick={() => copy(provisioning.qrPayload, 'nội dung QR')} size="small"><ContentCopyOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                <Tooltip title="Tải QR PNG"><IconButton disabled={!provisioning.qrCodeDataUri} onClick={downloadQr} size="small"><DownloadOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+              </Stack>
+            </Paper>
+            <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'warning.light', bgcolor: 'rgba(245, 158, 11, 0.08)', borderRadius: 2, p: 1.5, textAlign: 'center' }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'center', mb: 1 }}>
+                <QrCode2OutlinedIcon color="warning" fontSize="small" />
+                <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Nạp GPSEmulator</Typography>
+              </Stack>
+              {provisioning.emulatorQrCodeDataUri ? (
+                <Box alt="GPS emulator provisioning QR code" component="img" src={provisioning.emulatorQrCodeDataUri} sx={{ width: 148, height: 148, display: 'block', mx: 'auto', mb: 1 }} />
+              ) : <Alert severity="warning" sx={{ mb: 1 }}>QR cấu hình chưa sẵn sàng.</Alert>}
+              <Typography color="text.secondary" variant="caption" sx={{ display: 'block', mb: 1 }}>Quét trong GPSEmulator để tạo profile và chọn thiết bị tự động.</Typography>
+              <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
+                <Tooltip title="Sao chép QR cấu hình"><IconButton disabled={!provisioning.emulatorQrPayload} onClick={() => copy(provisioning.emulatorQrPayload, 'QR cấu hình GPSEmulator')} size="small"><ContentCopyOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                <Tooltip title="Tải QR cấu hình PNG"><IconButton disabled={!provisioning.emulatorQrCodeDataUri} onClick={downloadEmulatorQr} size="small"><DownloadOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+              </Stack>
+            </Paper>
+          </Stack>
         </Box>
       </CardContent>
     </Card>

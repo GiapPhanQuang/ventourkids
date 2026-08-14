@@ -81,7 +81,6 @@ public class TrackerAssignmentService {
                 .replaced(false)
                 .assignedAt(Instant.now())
                 .geofenceStates("{}")
-                .etaByCheckpoint("{}")
                 .build();
 
         assignment = trackerAssignmentRepository.saveAndFlush(assignment);

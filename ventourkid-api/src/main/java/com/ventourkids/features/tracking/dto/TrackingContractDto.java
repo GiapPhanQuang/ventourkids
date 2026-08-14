@@ -116,7 +116,6 @@ public class TrackingContractDto {
         private UUID operationPlanId;
         private Instant generatedAt;
         private List<TrackerLocationView> locations;
-        private List<Map<String, Object>> etas;
         private List<CheckpointView> checkpoints;
         private List<AlertView> activeAlerts;
     }

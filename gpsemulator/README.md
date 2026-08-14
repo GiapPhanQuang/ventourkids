@@ -21,10 +21,11 @@ Từ lúc **issue / reveal** device trên backend (`DeviceRegistry`), lấy:
 
 ```bash
 cd 05-Development/gpsemulator
-cp .env.example .env   # optional overrides
 flutter pub get
 flutter run
 ```
+
+Quét QR **Nạp GPSEmulator** từ bundle GPS để lưu broker và credential trên điện thoại. Có thể thêm/sửa profile thủ công; toàn bộ cấu hình được lưu bằng SharedPreferences.
 
 Điền Host/Port MQTT (ngrok/local), paste credential → **Kết nối** → **Gửi toạ độ**.
 
