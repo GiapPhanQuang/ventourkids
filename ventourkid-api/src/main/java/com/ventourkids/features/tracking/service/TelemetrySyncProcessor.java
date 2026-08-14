@@ -33,7 +33,6 @@ public class TelemetrySyncProcessor {
     private final TrackingAlertRepository trackingAlertRepository;
     private final TrackingSseService trackingSseService;
     private final GpsDeviceRepository gpsDeviceRepository;
-    private final TrackingEtaService trackingEtaService;
     private final StudentVehicleLocationProxyService studentVehicleLocationProxyService;
     private final GeoMath geoMath;
     private final ObjectMapper objectMapper;
@@ -86,11 +85,6 @@ public class TelemetrySyncProcessor {
                 if (!useVehicleLocation && assignment.getOperationPlanId() != null
                         && event.getLatitude() != null && event.getLongitude() != null) {
                     processGeofence(assignment, device, event, trackedUnit);
-                    if ("POSITION".equalsIgnoreCase(event.getEventType())
-                            || "SOS".equalsIgnoreCase(event.getEventType())) {
-                        trackingEtaService.refreshEta(
-                                assignment, event.getLatitude(), event.getLongitude(), device.getId());
-                    }
                 }
 
                 if ("SOS".equalsIgnoreCase(event.getEventType())) {

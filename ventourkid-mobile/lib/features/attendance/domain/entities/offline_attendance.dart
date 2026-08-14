@@ -444,6 +444,46 @@ class AttendanceStudent {
   }
 }
 
+/// Sensitive field-only data. This is deliberately fetched on demand and is
+/// never placed in the offline attendance cache.
+class FieldFoodAllergyAlert {
+  const FieldFoodAllergyAlert({
+    required this.rosterStudentId,
+    required this.fullName,
+    required this.operationVehicleId,
+    required this.vehicleLabel,
+    required this.severity,
+    required this.foodAllergies,
+    this.className,
+    this.dietaryRestrictions,
+    this.emergencyNote,
+  });
+
+  final String rosterStudentId;
+  final String fullName;
+  final String operationVehicleId;
+  final String vehicleLabel;
+  final String severity;
+  final String foodAllergies;
+  final String? className;
+  final String? dietaryRestrictions;
+  final String? emergencyNote;
+
+  factory FieldFoodAllergyAlert.fromJson(Map<String, dynamic> json) {
+    return FieldFoodAllergyAlert(
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      fullName: json['fullName']?.toString() ?? 'Học sinh',
+      operationVehicleId: json['operationVehicleId']?.toString() ?? '',
+      vehicleLabel: json['vehicleLabel']?.toString() ?? 'Xe được phân công',
+      severity: json['severity']?.toString().toUpperCase() ?? 'MEDIUM',
+      foodAllergies: json['foodAllergies']?.toString() ?? '',
+      className: json['className']?.toString(),
+      dietaryRestrictions: json['dietaryRestrictions']?.toString(),
+      emergencyNote: json['emergencyNote']?.toString(),
+    );
+  }
+}
+
 class AttendanceSessionDraft {
   const AttendanceSessionDraft({
     required this.sessionId,

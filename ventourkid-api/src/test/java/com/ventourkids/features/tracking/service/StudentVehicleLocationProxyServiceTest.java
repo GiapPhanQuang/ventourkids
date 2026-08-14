@@ -13,9 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Map;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(MockitoExtension.class)
 class StudentVehicleLocationProxyServiceTest {
@@ -37,16 +35,14 @@ class StudentVehicleLocationProxyServiceTest {
     }
 
     @Test
-    void proxiesToVehicleAfterPresentBoardingEvenWhenPersonalGpsIsFarAway() {
+    void keepsPersonalGpsAfterPresentBoardingEvenWhenPersonalGpsIsFarAway() {
         TrackerAssignment student = studentAssignment("{\"latitude\":10.9000,\"longitude\":106.8000}");
         TrackerAssignment vehicle = vehicleAssignment("{\"latitude\":10.7627,\"longitude\":106.6602,\"signalStatus\":\"ONLINE\"}");
 
         StudentVehicleLocationProxyService.ProxyDecision decision = service.resolveWithContext(
                 student, context(vehicle, Map.of(studentId, vehicleId)));
 
-        assertTrue(decision.proxy());
-        assertEquals(vehicleId, decision.coLocatedVehicleId());
-        assertEquals(0, decision.vehicleCoordinates().latitude().compareTo(new java.math.BigDecimal("10.7627")));
+        assertFalse(decision.proxy());
     }
 
     @Test

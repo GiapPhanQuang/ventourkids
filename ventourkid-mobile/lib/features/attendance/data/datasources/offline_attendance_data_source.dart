@@ -46,12 +46,21 @@ abstract interface class AttendanceRemoteDataSource {
     required String checkpointId,
   });
 
+  Future<Map<String, dynamic>> confirmManualArrival({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+    required String reason,
+  });
+
   Future<List<AttendanceSessionSummary>> listSessions(String tourId);
 
   Future<List<AttendanceStudent>> listStudents(
     String tourId, {
     String? operationVehicleId,
   });
+
+  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(String tourId);
 
   Future<AttendanceSessionDraft> startSession({
     required String planItemId,
@@ -238,6 +247,23 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<Map<String, dynamic>> confirmManualArrival({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+    required String reason,
+  }) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/vehicles/$operationVehicleId/checkpoints/$checkpointId/manual-arrival',
+      data: {'reason': reason},
+    );
+    final data = response.data?['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
+  }
+
+  @override
   Future<List<AttendanceSessionSummary>> listSessions(String tourId) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/attendance/active-tours/$tourId/sessions',
@@ -260,6 +286,16 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       },
     );
     return _dataList(response.data).map(AttendanceStudent.fromJson).toList();
+  }
+
+  @override
+  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/food-allergy-alerts',
+    );
+    return _dataList(response.data)
+        .map(FieldFoodAllergyAlert.fromJson)
+        .toList();
   }
 
   @override
@@ -465,6 +501,7 @@ abstract interface class AttendanceLocalDataSource {
 }
 
 class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
+  static const storagePrefix = 'attendance.offline.';
   static const _toursKey = 'attendance.offline.tours';
   static const _activeSessionKey = 'attendance.offline.activeSession';
   static const _queueKey = 'attendance.offline.queue';
@@ -474,6 +511,19 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   static const _faceTemplatesPrefix = 'attendance.offline.faceTemplates.';
 
   const AttendanceLocalDataSourceImpl();
+
+  /// Offline attendance data contains student and tour information. It must
+  /// never become a fallback source for a different account after logout.
+  static Future<void> clearPersistedData() async {
+    final preferences = await SharedPreferences.getInstance();
+    final keys = preferences
+        .getKeys()
+        .where((key) => key.startsWith(storagePrefix))
+        .toList(growable: false);
+    for (final key in keys) {
+      await preferences.remove(key);
+    }
+  }
 
   @override
   Future<List<AttendanceTour>> getCachedTours() async {
@@ -867,6 +917,20 @@ class OfflineAttendanceRepository {
     );
   }
 
+  Future<Map<String, dynamic>> confirmManualArrival({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+    required String reason,
+  }) {
+    return _remote.confirmManualArrival(
+      tourId: tourId,
+      operationVehicleId: operationVehicleId,
+      checkpointId: checkpointId,
+      reason: reason,
+    );
+  }
+
   Future<List<AttendanceSessionSummary>> refreshSessions(String tourId) {
     return _remote.listSessions(tourId);
   }
@@ -895,6 +959,10 @@ class OfflineAttendanceRepository {
       operationVehicleId: operationVehicleId,
     );
     return students;
+  }
+
+  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(String tourId) {
+    return _remote.listFoodAllergyAlerts(tourId);
   }
 
   Future<AttendanceSessionDraft?> getActiveSession() {

@@ -52,6 +52,9 @@ public class DeviceDto {
         private String httpsEndpoint;
         private String qrPayload;
         private String qrCodeDataUri;
+        /** QR provisioning riêng cho GPS emulator; chứa bundle credential reveal-once. */
+        private String emulatorQrPayload;
+        private String emulatorQrCodeDataUri;
     }
 
     /** Kết quả cho register/rotate/reveal — device luôn có, provisioning null khi broker chưa đồng bộ xong. */

@@ -25,8 +25,9 @@ import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
-import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
+import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
+import com.ventourkids.features.tracking.dto.ManualCheckpointArrivalRequest;
 import com.ventourkids.features.tracking.dto.DeviceDto.ReplaceTrackerRequest;
 import com.ventourkids.features.tracking.dto.DeviceDto.TrackerAssignmentResponse;
 import com.ventourkids.features.tracking.dto.OpsDto.CreateIncidentRequest;
@@ -715,6 +716,22 @@ public class AttendanceSessionService {
         }
         return checkpointProgressService.completeCheckpoint(
                 actorId, tourId, operationVehicleId, checkpointId);
+    }
+
+    @Transactional
+    public CheckpointProgressResponse recordManualCheckpointArrival(
+            UUID actorId,
+            UUID tourId,
+            UUID operationVehicleId,
+            UUID checkpointId,
+            ManualCheckpointArrivalRequest request) {
+        ensureManagedActiveTour(actorId, tourId);
+        List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
+        if (!actorVehicleIds.isEmpty() && !actorVehicleIds.contains(operationVehicleId)) {
+            throw new AppException("ATT_VEHICLE_FORBIDDEN", "You are not assigned to this vehicle", HttpStatus.FORBIDDEN);
+        }
+        return checkpointProgressService.recordManualArrival(
+                actorId, tourId, operationVehicleId, checkpointId, request);
     }
 
     @Transactional(readOnly = true)

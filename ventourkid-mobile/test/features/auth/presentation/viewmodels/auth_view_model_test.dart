@@ -61,6 +61,28 @@ void main() {
         expect(viewModel.state.errorMessage, isNull);
       },
     );
+
+    test('resets account-scoped state after logout and a successful login', () async {
+      final repository = _FakeAuthRepository();
+      var sessionTransitions = 0;
+      final viewModel = AuthViewModel(
+        repository,
+        onSessionChanged: () async {
+          sessionTransitions++;
+        },
+      );
+      addTearDown(viewModel.dispose);
+
+      expect(await viewModel.logout(), isTrue);
+      final login = viewModel.login(
+        identifier: 'parent@example.com',
+        password: 'password1!',
+      );
+      repository.completeLogin();
+      expect(await login, isTrue);
+
+      expect(sessionTransitions, 2);
+    });
   });
 }
 
@@ -108,6 +130,17 @@ class _FakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> sendRegisterOtp({required String identifier}) async {}
+
+  @override
+  Future<void> sendPasswordResetOtp({required String email}) async {}
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String otpCode,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {}
 
   @override
   Future<String?> getUserRole() async {

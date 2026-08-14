@@ -104,6 +104,8 @@ class ParentDashboardMapper {
       studentCode: child.rosterStudentId.length > 8
           ? child.rosterStudentId.substring(0, 8)
           : child.rosterStudentId,
+      tripLabel:
+          '${child.tourName?.trim().isNotEmpty == true ? child.tourName!.trim() : 'Hoạt động trải nghiệm'} · ${_formatDate(child.plannedDate)}',
       dateOfBirth: _formatDate(child.dateOfBirth),
       medicalNote: child.medicalNotes?.trim() ?? '',
       linkedAtLabel:
@@ -120,8 +122,6 @@ class ParentDashboardMapper {
       return ParentJourneySummary(
         name: child?.tourName ?? 'Chưa có chuyến đi active',
         statusLabel: 'Chưa diễn ra',
-        remainingDistance: '—',
-        estimatedArrival: '—',
         punctualityLabel: 'Theo dõi khi tour bắt đầu',
       );
     }
@@ -130,8 +130,6 @@ class ParentDashboardMapper {
       name: currentTour.tourName,
       statusLabel:
           currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE',
-      remainingDistance: fallback.remainingDistance,
-      estimatedArrival: fallback.estimatedArrival,
       punctualityLabel: fallback.punctualityLabel,
     );
   }

@@ -200,6 +200,7 @@ public class IncidentServiceImpl implements IncidentService {
         report.setAffectedStudentIds(serializeIds(List.of(req.getMissingStudentId())));
         Map<String, Object> operationalContext = new LinkedHashMap<>(missingStudentContextResolver.resolve(
                 tour.operationPlanId(), req.getMissingStudentId()));
+        report.setLocationText(resolveLastSeenLocation(req.getLastSeenDescription(), operationalContext));
         operationalContext.put("reporterLocation", reporterLocationSnapshot(req));
         report.setOperationalContextSnapshot(operationalContext);
         report.setLastCheckpointId(resolveSnapshotCheckpoint(operationalContext, req.getLastCheckpointId()));
@@ -502,6 +503,18 @@ public class IncidentServiceImpl implements IncidentService {
         }
         return Map.of("status", "SHARED", "latitude", req.getReporterLatitude(),
                 "longitude", req.getReporterLongitude(), "capturedAt", Instant.now().toString());
+    }
+
+    private static String resolveLastSeenLocation(String reportedDescription, Map<String, Object> snapshot) {
+        if (reportedDescription != null && !reportedDescription.isBlank()) return reportedDescription.trim();
+        Object attendanceValue = snapshot.get("lastAttendance");
+        if (attendanceValue instanceof Map<?, ?> attendance) {
+            Object checkpointName = attendance.get("checkpointName");
+            if (checkpointName != null && !checkpointName.toString().isBlank()) {
+                return "Theo điểm danh cuối tại " + checkpointName.toString().trim();
+            }
+        }
+        return "Chưa xác định; cần xác minh tại hiện trường";
     }
 
     private UUID resolveSnapshotCheckpoint(Map<String, Object> context, UUID fallback) {

@@ -71,11 +71,6 @@ public class TrackerAssignment {
     @Builder.Default
     private String geofenceStates = "{}";
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "eta_by_checkpoint", columnDefinition = "jsonb", nullable = false)
-    @Builder.Default
-    private String etaByCheckpoint = "{}";
-
     @Column(name = "assigned_at")
     private Instant assignedAt;
 

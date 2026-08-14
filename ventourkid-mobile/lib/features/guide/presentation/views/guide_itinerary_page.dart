@@ -47,14 +47,14 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   GuideTourItinerary? _itinerary;
   bool _loading = true;
   bool _completingCheckpoint = false;
+  bool _confirmingManualArrival = false;
   bool _isTeacher = false;
   bool _operationsLocked = false;
   String? _openingPlanItemId;
   String? _error;
   _ItineraryFeedback? _feedback;
 
-  static const _prepLockedMessage =
-      'Tour chưa tới ngày đi, chỉ xem kế hoạch.';
+  static const _prepLockedMessage = 'Tour chưa tới ngày đi, chỉ xem kế hoạch.';
 
   @override
   void initState() {
@@ -292,6 +292,58 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     }
   }
 
+  Future<void> _confirmManualArrival(GuideTourItinerary itinerary) async {
+    if (_operationsLocked) {
+      _showPrepLockedSnack();
+      return;
+    }
+    final checkpointId = itinerary.currentCheckpointId;
+    final vehicleId = _resolveGuideVehicle(itinerary);
+    if (checkpointId == null || checkpointId.isEmpty || vehicleId.isEmpty) {
+      return;
+    }
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (context) => _ManualArrivalDialog(
+        checkpointName: itinerary.currentCheckpointName ?? 'Mốc hiện tại',
+      ),
+    );
+    if (reason == null || !mounted) {
+      return;
+    }
+    setState(() => _confirmingManualArrival = true);
+    try {
+      await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .confirmManualArrival(
+            tourId: widget.tourId,
+            operationVehicleId: vehicleId,
+            checkpointId: checkpointId,
+            reason: reason,
+          );
+      if (!mounted) return;
+      _showFeedback(
+        title: 'Đã xác nhận xe đến',
+        message:
+            'Đã lưu xác nhận thủ công kèm lý do; dữ liệu GPS không bị thay đổi.',
+        isError: false,
+      );
+      await _loadItinerary();
+    } on Object catch (error) {
+      if (!mounted) return;
+      final apiError = ApiException.maybeFrom(error);
+      _showFeedback(
+        title: 'Chưa thể xác nhận xe đến',
+        message:
+            apiError?.message ??
+            error.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _confirmingManualArrival = false);
+    }
+  }
+
   String _formatTime(DateTime? value) {
     if (value == null) return '—';
     return DateFormat('HH:mm').format(value.toLocal());
@@ -475,9 +527,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     // livestream → BOARDING (lên xe khi rời).
     final alightingAtArrival = firstCheckpoint == null
         ? const <GuideTourItineraryItem>[]
-        : itemsForAnchor(firstCheckpoint.id, itinerary.items)
-              .where((item) => item.isAlighting)
-              .toList();
+        : itemsForAnchor(
+            firstCheckpoint.id,
+            itinerary.items,
+          ).where((item) => item.isAlighting).toList();
     final livestreams = livestreamForActivity(
       activity.activityId,
       checkpointIds,
@@ -485,9 +538,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     );
     final boardingAfterActivity = lastCheckpoint == null
         ? const <GuideTourItineraryItem>[]
-        : itemsForAnchor(lastCheckpoint.id, itinerary.items)
-              .where((item) => item.isBoardingAttendance)
-              .toList();
+        : itemsForAnchor(
+            lastCheckpoint.id,
+            itinerary.items,
+          ).where((item) => item.isBoardingAttendance).toList();
 
     void addItemGroup(
       List<GuideTourItineraryItem> items, {
@@ -510,19 +564,17 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       );
     }
 
-    addItemGroup(
-      alightingAtArrival,
-      fallbackCheckpointId: firstCheckpoint?.id,
-    );
+    addItemGroup(alightingAtArrival, fallbackCheckpointId: firstCheckpoint?.id);
 
     for (var i = 0; i < activity.checkpoints.length; i++) {
       final checkpoint = activity.checkpoints[i];
       final isLast = i == activity.checkpoints.length - 1;
       final midItems = isLast
           ? const <GuideTourItineraryItem>[]
-          : itemsForAnchor(checkpoint.id, itinerary.items)
-                .where((item) => !item.isAlighting)
-                .toList();
+          : itemsForAnchor(
+              checkpoint.id,
+              itinerary.items,
+            ).where((item) => !item.isAlighting).toList();
 
       if (children.isNotEmpty) {
         children.add(const SizedBox(height: 8));
@@ -558,12 +610,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         'destinationName': item.destinationName!.trim(),
       if ((item.checkpointId ?? '').trim().isNotEmpty)
         'checkpointId': item.checkpointId!.trim(),
-      if ((item.legType ?? '').trim().isNotEmpty) 'legType': item.legType!.trim(),
+      if ((item.legType ?? '').trim().isNotEmpty)
+        'legType': item.legType!.trim(),
     };
-    final uri = Uri(
-      path: '/attendance/history',
-      queryParameters: extra,
-    );
+    final uri = Uri(path: '/attendance/history', queryParameters: extra);
     context.push(uri.toString(), extra: extra);
   }
 
@@ -596,158 +646,170 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         child: _ItineraryActionsScope(
           onOpenAttendanceHistory: _openAttendanceHistory,
           child: Column(
-        children: [
-          if (_feedback != null)
-            _TopFeedbackBanner(feedback: _feedback!, onDismiss: _clearFeedback),
-          Expanded(
-            child: RefreshIndicator(
-              onRefresh: _loadItinerary,
-              child: _loading
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                        SizedBox(height: 180),
-                        Center(child: CircularProgressIndicator()),
-                      ],
-                    )
-                  : _error != null
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        _MessageCard(
-                          icon: Icons.error_outline,
-                          message: _error!,
-                          color: Colors.red.shade700,
-                        ),
-                      ],
-                    )
-                  : itinerary == null ||
-                        (itinerary.checkpoints.isEmpty &&
-                            itinerary.items.isEmpty)
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        _MessageCard(
-                          icon: Icons.event_busy_outlined,
-                          message:
-                              'Chưa có lịch trình vận hành cho xe của bạn trong tour này.',
-                        ),
-                      ],
-                    )
-                  : ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                      children: [
-                        if (_operationsLocked) ...[
-                          const _PrepReadOnlyBanner(),
-                          const SizedBox(height: 16),
-                        ],
-                        if (itinerary.vehicles.isNotEmpty) ...[
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final vehicle in itinerary.vehicles)
-                                Chip(
-                                  avatar: const Icon(
-                                    Icons.directions_bus_outlined,
-                                    size: 18,
-                                  ),
-                                  label: Text(vehicle.label),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        Text(
-                          'Lịch trình theo điểm đến và hoạt động',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _operationsLocked
-                              ? 'Xem địa điểm, hoạt động và mốc điểm danh/livestream — thao tác vận hành khóa đến ngày đi.'
-                              : 'Hiển thị địa điểm, hoạt động và các mốc điểm danh/livestream của xe bạn. Chỉ điểm đã đến và đã điểm danh mới có nút Lịch sử.',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: AppTheme.onSurfaceVariant,
-                                height: 1.45,
-                              ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (itinerary.currentCheckpointId != null &&
-                            itinerary.currentCheckpointId!.isNotEmpty) ...[
-                          _CheckpointProgressBanner(
-                            currentName: itinerary.currentCheckpointName ?? '—',
-                            nextName: itinerary.nextCheckpointName,
-                            completing: _completingCheckpoint,
-                            operationsLocked: _operationsLocked,
-                            onComplete: () =>
-                                _completeCurrentCheckpoint(itinerary),
-                            onLockedTap: _showPrepLockedSnack,
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        for (final node in tree) ...[
-                          if (node is GuideItineraryTerminalNode) ...[
-                            _TerminalCheckpointCard(
-                              checkpoint: node.checkpoint,
-                              items: node.afterItems,
-                              formatWindow: _formatWindow,
-                              openingPlanItemId: _openingPlanItemId,
-                              itinerary: itinerary,
-                              prepOpsLocked: _operationsLocked,
-                              onStartItem: (item) =>
-                                  _startItineraryItem(itinerary, item),
-                            ),
-                            const SizedBox(height: 12),
+            children: [
+              if (_feedback != null)
+                _TopFeedbackBanner(
+                  feedback: _feedback!,
+                  onDismiss: _clearFeedback,
+                ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _loadItinerary,
+                  child: _loading
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            SizedBox(height: 180),
+                            Center(child: CircularProgressIndicator()),
                           ],
-                          if (node is GuideItineraryDestinationNode)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: _DestinationItineraryCard(
-                                destinationName: node.destinationName,
-                                activityCount: node.activities.length,
+                        )
+                      : _error != null
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            _MessageCard(
+                              icon: Icons.error_outline,
+                              message: _error!,
+                              color: Colors.red.shade700,
+                            ),
+                          ],
+                        )
+                      : itinerary == null ||
+                            (itinerary.checkpoints.isEmpty &&
+                                itinerary.items.isEmpty)
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            _MessageCard(
+                              icon: Icons.event_busy_outlined,
+                              message:
+                                  'Chưa có lịch trình vận hành cho xe của bạn trong tour này.',
+                            ),
+                          ],
+                        )
+                      : ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                          children: [
+                            if (_operationsLocked) ...[
+                              const _PrepReadOnlyBanner(),
+                              const SizedBox(height: 16),
+                            ],
+                            if (itinerary.vehicles.isNotEmpty) ...[
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: [
-                                  for (
-                                    var i = 0;
-                                    i < node.activities.length;
-                                    i++
-                                  )
-                                    _ActivityBlock(
-                                      activityName:
-                                          node.activities[i].activityName,
-                                      child: Column(
-                                        children: _buildActivityContent(
-                                          itinerary,
-                                          node.activities[i],
-                                        ),
+                                  for (final vehicle in itinerary.vehicles)
+                                    Chip(
+                                      avatar: const Icon(
+                                        Icons.directions_bus_outlined,
+                                        size: 18,
                                       ),
+                                      label: Text(vehicle.label),
                                     ),
                                 ],
                               ),
+                              const SizedBox(height: 16),
+                            ],
+                            Text(
+                              'Lịch trình theo điểm đến và hoạt động',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
                             ),
-                        ],
-                      ],
-                    ),
-            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _operationsLocked
+                                  ? 'Xem địa điểm, hoạt động và mốc điểm danh/livestream — thao tác vận hành khóa đến ngày đi.'
+                                  : 'Hiển thị địa điểm, hoạt động và các mốc điểm danh/livestream của xe bạn. Chỉ điểm đã đến và đã điểm danh mới có nút Lịch sử.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: AppTheme.onSurfaceVariant,
+                                    height: 1.45,
+                                  ),
+                            ),
+                            const SizedBox(height: 16),
+                            if (itinerary.currentCheckpointId != null &&
+                                itinerary.currentCheckpointId!.isNotEmpty) ...[
+                              _CheckpointProgressBanner(
+                                currentName:
+                                    itinerary.currentCheckpointName ?? '—',
+                                nextName: itinerary.nextCheckpointName,
+                                completing: _completingCheckpoint,
+                                canConfirmManualArrival:
+                                    !(itinerary
+                                            .checkpointById(
+                                              itinerary.currentCheckpointId,
+                                            )
+                                            ?.isArrived ??
+                                        false),
+                                confirmingManualArrival:
+                                    _confirmingManualArrival,
+                                operationsLocked: _operationsLocked,
+                                onComplete: () =>
+                                    _completeCurrentCheckpoint(itinerary),
+                                onConfirmManualArrival: () =>
+                                    _confirmManualArrival(itinerary),
+                                onLockedTap: _showPrepLockedSnack,
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            for (final node in tree) ...[
+                              if (node is GuideItineraryTerminalNode) ...[
+                                _TerminalCheckpointCard(
+                                  checkpoint: node.checkpoint,
+                                  items: node.afterItems,
+                                  formatWindow: _formatWindow,
+                                  openingPlanItemId: _openingPlanItemId,
+                                  itinerary: itinerary,
+                                  prepOpsLocked: _operationsLocked,
+                                  onStartItem: (item) =>
+                                      _startItineraryItem(itinerary, item),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (node is GuideItineraryDestinationNode)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: _DestinationItineraryCard(
+                                    destinationName: node.destinationName,
+                                    activityCount: node.activities.length,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < node.activities.length;
+                                        i++
+                                      )
+                                        _ActivityBlock(
+                                          activityName:
+                                              node.activities[i].activityName,
+                                          child: Column(
+                                            children: _buildActivityContent(
+                                              itinerary,
+                                              node.activities[i],
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      ),
+        ),
       ),
     );
   }
 }
 
 class _GuideRoleScope extends InheritedWidget {
-  const _GuideRoleScope({
-    required this.isTeacher,
-    required super.child,
-  });
+  const _GuideRoleScope({required this.isTeacher, required super.child});
 
   final bool isTeacher;
 
@@ -1007,6 +1069,135 @@ class _CompleteCheckpointDialog extends StatelessWidget {
   }
 }
 
+class _ManualArrivalDialog extends StatefulWidget {
+  const _ManualArrivalDialog({required this.checkpointName});
+
+  final String checkpointName;
+
+  @override
+  State<_ManualArrivalDialog> createState() => _ManualArrivalDialogState();
+}
+
+class _ManualArrivalDialogState extends State<_ManualArrivalDialog> {
+  static const _otherReason = 'Khác';
+  static const _reasonOptions = <String>[
+    'GPS mất tín hiệu',
+    'GPS lệch vị trí',
+    'Xe đỗ ngoài vùng geofence',
+    _otherReason,
+  ];
+
+  final _reasonController = TextEditingController();
+  String? _selectedReason;
+  String? _error;
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final selectedReason = _selectedReason;
+    if (selectedReason == null) {
+      setState(() => _error = 'Chọn lý do xác nhận thủ công.');
+      return;
+    }
+    final detail = _reasonController.text.trim();
+    if (selectedReason == _otherReason && detail.isEmpty) {
+      setState(() => _error = 'Nhập mô tả cho lý do khác.');
+      return;
+    }
+    Navigator.of(
+      context,
+    ).pop(selectedReason == _otherReason ? 'Khác: $detail' : selectedReason);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Xác nhận xe đã đến'),
+      scrollable: true,
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Mốc: ${widget.checkpointName}'),
+              const SizedBox(height: 8),
+              const Text(
+                'Chỉ dùng khi GPS/geofence không thể xác nhận. Thao tác này không sửa dữ liệu GPS.',
+                style: TextStyle(
+                  color: AppTheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text('Lý do xác nhận *'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _reasonOptions
+                    .map(
+                      (reason) => ChoiceChip(
+                        label: Text(reason),
+                        selected: _selectedReason == reason,
+                        onSelected: (_) => setState(() {
+                          _selectedReason = reason;
+                          _error = null;
+                        }),
+                      ),
+                    )
+                    .toList(growable: false),
+              ),
+              if (_selectedReason == _otherReason) ...[
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _reasonController,
+                  maxLength: 200,
+                  minLines: 2,
+                  maxLines: 4,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Mô tả lý do khác *',
+                    hintText: 'Ví dụ: Xe được điều phối đỗ tại cổng phụ',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (_) {
+                    if (_error != null) setState(() => _error = null);
+                  },
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(onPressed: _confirm, child: const Text('Xác nhận')),
+      ],
+    );
+  }
+}
+
 class _DialogStopRow extends StatelessWidget {
   const _DialogStopRow({
     required this.label,
@@ -1097,7 +1288,10 @@ class _CheckpointProgressBanner extends StatelessWidget {
     required this.currentName,
     required this.nextName,
     required this.completing,
+    required this.canConfirmManualArrival,
+    required this.confirmingManualArrival,
     required this.onComplete,
+    required this.onConfirmManualArrival,
     this.operationsLocked = false,
     this.onLockedTap,
   });
@@ -1105,7 +1299,10 @@ class _CheckpointProgressBanner extends StatelessWidget {
   final String currentName;
   final String? nextName;
   final bool completing;
+  final bool canConfirmManualArrival;
+  final bool confirmingManualArrival;
   final VoidCallback onComplete;
+  final VoidCallback onConfirmManualArrival;
   final bool operationsLocked;
   final VoidCallback? onLockedTap;
 
@@ -1150,6 +1347,31 @@ class _CheckpointProgressBanner extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
+          if (!operationsLocked && canConfirmManualArrival) ...[
+            OutlinedButton.icon(
+              onPressed: confirmingManualArrival
+                  ? null
+                  : onConfirmManualArrival,
+              icon: confirmingManualArrival
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.location_on_outlined, size: 18),
+              label: Text(
+                confirmingManualArrival
+                    ? 'Đang lưu xác nhận…'
+                    : 'Xác nhận xe đã đến',
+              ),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+                foregroundColor: AppTheme.secondary,
+                side: const BorderSide(color: AppTheme.secondary),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           SizedBox(
             width: double.infinity,
             child: operationsLocked
@@ -1770,7 +1992,9 @@ class _NestedItemsColumn extends StatelessWidget {
     for (var i = 0; i < items.length; i++) {
       if (i > 0) tiles.add(const SizedBox(height: 8));
       final lockReason = _checkpointLockReason(items[i]);
-      final reached = itinerary.hasReachedCheckpoint(_anchorCheckpointId(items[i]));
+      final reached = itinerary.hasReachedCheckpoint(
+        _anchorCheckpointId(items[i]),
+      );
       tiles.add(
         _NestedPlanItemTile(
           item: items[i],
@@ -2009,7 +2233,7 @@ class _NestedPlanItemTile extends StatelessWidget {
               isTeacher
                   ? 'Xác nhận checklist an toàn xe và ký bằng OTP trước khi tour vận hành.'
                   : 'Giáo viên sẽ xác nhận tình trạng xe. HDV không thao tác bước này '
-                      'và không cần chờ để chuyển checkpoint.',
+                        'và không cần chờ để chuyển checkpoint.',
               style: TextStyle(
                 color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
                 fontSize: 11,
@@ -2163,8 +2387,7 @@ class _NestedPlanItemTile extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: () =>
-                    _ItineraryActionsScope.of(context)?.call(item),
+                onPressed: () => _ItineraryActionsScope.of(context)?.call(item),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(44),
                   padding: const EdgeInsets.symmetric(horizontal: 12),

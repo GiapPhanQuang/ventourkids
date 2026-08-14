@@ -422,7 +422,7 @@ public class ParentTripLinkService {
                 identityNumberHash,
                 fallbackKeyHash);
         if (rows.isEmpty()) {
-            throw new AppException("PAR_TRIP_STUDENT_NOT_FOUND", "No student in this activity matches the provided identity information", HttpStatus.FORBIDDEN);
+            throw new AppException("PAR_TRIP_STUDENT_NOT_FOUND", "Không tìm thấy học sinh nào trong hoạt động này khớp với thông tin định danh bạn cung cấp", HttpStatus.FORBIDDEN);
         }
         CandidateRow candidate = rows.get(0);
         if ("LINKED".equals(candidate.linkStatus())) {

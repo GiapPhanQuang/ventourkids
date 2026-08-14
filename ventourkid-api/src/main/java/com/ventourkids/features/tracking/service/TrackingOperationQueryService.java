@@ -146,14 +146,22 @@ public class TrackingOperationQueryService {
         TEACHER,
         TOUR_GUIDE,
         TOUR_MANAGER,
+        TOUR_OPERATOR_ASSIGNED,
         STAFF_ALL
     }
 
     private Scope resolveScope(Set<String> roles) {
-        if (roles.contains(AccountRole.ADMIN.name())
-                || roles.contains(AccountRole.SALES_STAFF.name())
-                || roles.contains(AccountRole.TOUR_OPERATOR_STAFF.name())) {
+        // An accompanying parent keeps the PARENT role even though they may
+        // receive field capabilities for one operation.  Never let an
+        // additional role on that account broaden the parent tracking list.
+        if (roles.contains(AccountRole.PARENT.name())) {
+            return Scope.PARENT;
+        }
+        if (roles.contains(AccountRole.ADMIN.name()) || roles.contains(AccountRole.SALES_STAFF.name())) {
             return Scope.STAFF_ALL;
+        }
+        if (roles.contains(AccountRole.TOUR_OPERATOR_STAFF.name())) {
+            return Scope.TOUR_OPERATOR_ASSIGNED;
         }
         if (roles.contains(AccountRole.TOUR_MANAGER.name())) {
             return Scope.TOUR_MANAGER;
@@ -164,7 +172,7 @@ public class TrackingOperationQueryService {
         if (roles.contains(AccountRole.TEACHER.name())) {
             return Scope.TEACHER;
         }
-        if (roles.contains(AccountRole.PARENT.name()) || roles.stream().noneMatch(STAFF_ROLES::contains)) {
+        if (roles.stream().noneMatch(STAFF_ROLES::contains)) {
             return Scope.PARENT;
         }
         return Scope.STAFF_ALL;
@@ -173,16 +181,38 @@ public class TrackingOperationQueryService {
     private String accessPredicate(Scope scope) {
         return switch (scope) {
             case PARENT -> """
-                    AND EXISTS (
-                        SELECT 1
-                        FROM parent_links ptl
-                        JOIN user_profiles pp
-                          ON pp.id = ptl.parent_profile_id
-                         AND pp.role_type = 'PARENT'
-                        WHERE pp.account_id = :accountId
-                          AND ptl.operation_plan_id = op.id
-                          AND ptl.status = 'ACTIVE'
-                          AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                    AND (
+                        EXISTS (
+                            SELECT 1
+                            FROM parent_links ptl
+                            JOIN user_profiles pp
+                              ON pp.id = ptl.parent_profile_id
+                             AND pp.role_type = 'PARENT'
+                            WHERE pp.account_id = :accountId
+                              AND ptl.operation_plan_id = op.id
+                              AND ptl.link_type = 'TRIP'
+                              AND ptl.roster_student_id IS NOT NULL
+                              AND ptl.status = 'ACTIVE'
+                              AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM trip_field_grants field_grant
+                            WHERE field_grant.account_id = :accountId
+                              AND field_grant.operation_plan_id = op.id
+                              AND field_grant.participant_role = 'ACCOMPANYING_PARENT'
+                              AND field_grant.status = 'ACTIVE'
+                              AND field_grant.starts_at <= now()
+                              AND field_grant.expires_at > now()
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM booking_roster_accompanying accompanying
+                            WHERE accompanying.operation_plan_id = op.id
+                              AND accompanying.account_id = :accountId
+                              AND accompanying.participant_role = 'ACCOMPANYING_PARENT'
+                              AND accompanying.roster_status = 'ACTIVE'
+                        )
                     )
                     AND op.status NOT IN ('COMPLETED')
                     """;
@@ -251,6 +281,15 @@ public class TrackingOperationQueryService {
                             )
                             AND op.lead_operator_staff_profile_id IS NULL
                         )
+                    )
+                    """;
+            case TOUR_OPERATOR_ASSIGNED -> """
+                    AND EXISTS (
+                        SELECT 1
+                        FROM user_profiles operator_profile
+                        WHERE operator_profile.id = op.lead_operator_staff_profile_id
+                          AND operator_profile.account_id = :accountId
+                          AND operator_profile.role_type = 'TOUR_OPERATOR_STAFF'
                     )
                     """;
             case STAFF_ALL -> "";
