@@ -172,7 +172,9 @@ public class RosterStudentCommandService {
                 row.parentEmail(),
                 hashes.identityNumberHash(),
                 identityService.fallbackKeyHash(ctx.plan().getId(), row),
-                row.notes(),
+                // Staff must not overwrite the note on update: it is initialised at import
+                // and only the parent updates it afterwards. Preserve the existing value.
+                existing.getNotes(),
                 retention);
         studentRepository.save(existing);
         return queryService.getDetail(bookingId, existing.getId());

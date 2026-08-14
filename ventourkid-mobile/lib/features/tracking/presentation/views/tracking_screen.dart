@@ -51,7 +51,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   void initState() {
     super.initState();
     unawaited(_loadRole());
-    unawaited(_loadBackupDevices());
     unawaited(_loadSnapshot().then((_) => _connectRealtime()));
     _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (_connection != 'LIVE') unawaited(_loadSnapshot(background: true));
@@ -59,6 +58,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   }
 
   Future<void> _loadBackupDevices() async {
+    if (!_isGuide) {
+      return;
+    }
     try {
       final devices = await _remote.getMyBackupDevices(widget.operationPlanId);
       if (mounted) setState(() => _backupDevices = devices);
@@ -82,11 +84,11 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     setState(() {
       _isGuide = role == 'TOUR_GUIDE';
       _isParent = role == 'PARENT';
-      _canReplaceTracker = _tokenHasPermission(
-        accessToken,
-        'TRACKING_REPLACE',
-      );
+      _canReplaceTracker = _tokenHasPermission(accessToken, 'TRACKING_REPLACE');
     });
+    if (role == 'TOUR_GUIDE') {
+      unawaited(_loadBackupDevices());
+    }
   }
 
   bool _tokenHasPermission(String? token, String permission) {
@@ -118,9 +120,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       ),
     );
     if (replaced == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã thay thiết bị GPS.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã thay thiết bị GPS.')));
       await _loadSnapshot(background: true);
       await _loadBackupDevices();
     }
@@ -303,17 +305,17 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   @override
   Widget build(BuildContext context) {
     final selected = _selectedLocation;
-    final vehicles = _snapshot.locations.where((item) => item.isVehicle).toList();
-    final students =
-        _snapshot.locations.where((item) => item.isStudent).toList();
+    final vehicles = _snapshot.locations
+        .where((item) => item.isVehicle)
+        .toList();
+    final students = _snapshot.locations
+        .where((item) => item.isStudent)
+        .toList();
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(
-          context,
-          fallbackRoute: '/tracking',
-        ),
+        leading: buildAppBackLeading(context, fallbackRoute: '/tracking'),
         title: const Text('Theo dõi an toàn'),
         actions: [
           Padding(
@@ -452,7 +454,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                               ?.copyWith(color: AppTheme.onSurfaceVariant),
                         ),
                       ),
-                  ...students.map(
+                    ...students.map(
                       (location) => _TrackerTile(
                         location: location,
                         selected:
@@ -465,16 +467,26 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                   ],
                   const Divider(height: 28),
                   if (_isGuide) ...[
-                    Text('GPS dự phòng tôi đang giữ', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                    Text(
+                      'GPS dự phòng tôi đang giữ',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     if (_backupDevices.isEmpty)
-                      const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Chưa có GPS dự phòng được bàn giao.'))
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text('Chưa có GPS dự phòng được bàn giao.'),
+                      )
                     else
-                      ..._backupDevices.map((device) => ListTile(
-                        dense: true,
-                        leading: const Icon(Iconsax.gps),
-                        title: Text(device['deviceCode']?.toString() ?? '-'),
-                        subtitle: const Text('Đã bàn giao cho bạn'),
-                      )),
+                      ..._backupDevices.map(
+                        (device) => ListTile(
+                          dense: true,
+                          leading: const Icon(Iconsax.gps),
+                          title: Text(device['deviceCode']?.toString() ?? '-'),
+                          subtitle: const Text('Đã bàn giao cho bạn'),
+                        ),
+                      ),
                     const Divider(height: 28),
                   ],
                   Text(
@@ -485,9 +497,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                   ),
                   const SizedBox(height: 8),
                   _CheckpointTimeline(
-                    checkpoints: _snapshot.checkpoints
-                        .toList()
-                        ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo)),
+                    checkpoints: _snapshot.checkpoints.toList()
+                      ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo)),
                   ),
                   if (_canReplaceTracker && selected != null) ...[
                     const Divider(height: 28),
@@ -540,7 +551,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       ),
     );
   }
-
 }
 
 class _TrackerTile extends StatelessWidget {
@@ -645,7 +655,8 @@ class _CheckpointTimeline extends StatelessWidget {
         final color = _nodeColor(cp);
         final isCompleted =
             (cp.locationStatus?.toUpperCase() ?? '') == 'COMPLETED';
-        final isActive = (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED' ||
+        final isActive =
+            (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED' ||
             (cp.locationStatus?.toUpperCase() ?? '') == 'CURRENT';
 
         return IntrinsicHeight(
@@ -661,12 +672,7 @@ class _CheckpointTimeline extends StatelessWidget {
                     if (index == 0)
                       const SizedBox(height: 16)
                     else
-                      Expanded(
-                        child: Container(
-                          width: 2,
-                          color: _lineColor,
-                        ),
-                      ),
+                      Expanded(child: Container(width: 2, color: _lineColor)),
                     // node circle
                     Container(
                       width: 28,
@@ -680,7 +686,7 @@ class _CheckpointTimeline extends StatelessWidget {
                                   color: _arrivedColor.withOpacity(0.4),
                                   blurRadius: 6,
                                   spreadRadius: 2,
-                                )
+                                ),
                               ]
                             : null,
                       ),
@@ -688,20 +694,15 @@ class _CheckpointTimeline extends StatelessWidget {
                         isCompleted
                             ? Icons.check
                             : isActive
-                                ? Icons.location_on
-                                : Icons.radio_button_unchecked,
+                            ? Icons.location_on
+                            : Icons.radio_button_unchecked,
                         color: Colors.white,
                         size: 16,
                       ),
                     ),
                     // line below
                     if (!isLast)
-                      Expanded(
-                        child: Container(
-                          width: 2,
-                          color: _lineColor,
-                        ),
-                      )
+                      Expanded(child: Container(width: 2, color: _lineColor))
                     else
                       const SizedBox(height: 16),
                   ],
@@ -723,8 +724,8 @@ class _CheckpointTimeline extends StatelessWidget {
                           color: isCompleted
                               ? _completedColor
                               : isActive
-                                  ? _arrivedColor
-                                  : null,
+                              ? _arrivedColor
+                              : null,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -761,4 +762,3 @@ class _CheckpointTimeline extends StatelessWidget {
     );
   }
 }
-

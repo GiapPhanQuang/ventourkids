@@ -20,6 +20,7 @@ import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkStudentRequest;
 import com.ventourkids.features.parent.dto.ParentTripLinkVerifyResponse;
 import com.ventourkids.features.parent.dto.ParentTourPackagePreviewResponse;
+import com.ventourkids.features.parent.dto.UpsertParentMedicalNoteRequest;
 import com.ventourkids.features.parent.dto.VerifyParentTripLinkOtpRequest;
 import com.ventourkids.features.parent.service.ParentChildService;
 import com.ventourkids.features.parent.service.ParentTripLinkService;
@@ -31,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -170,6 +172,17 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Linked child profiles retrieved",
                 parentChildService.getLinkedChildren(actorId(authentication)));
+    }
+
+    @Operation(summary = "Add or update the parent's own free-text medical note for a linked child trip")
+    @PutMapping("/children/{studentId}/medical-note")
+    public ApiResponse<ChildProfileResponse> upsertMedicalNote(
+            @PathVariable UUID studentId,
+            @Valid @RequestBody UpsertParentMedicalNoteRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Medical note updated",
+                parentChildService.upsertMedicalNote(actorId(authentication), studentId, request));
     }
 
     @Operation(summary = "Authorize face attendance for a linked child trip")
