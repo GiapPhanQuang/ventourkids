@@ -5,20 +5,15 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (_) {
-    // Optional local overrides; UI defaults still work without dotenv.
-  }
   runApp(const GpsEmulatorApp());
 }
 
@@ -141,15 +136,8 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
   static const _surfaceColor = Color(0xFF0F172A);
   static const _mutedColor = Color(0xFF94A3B8);
 
-  final _hostController = TextEditingController(text: '0.tcp.ap.ngrok.io');
-  final _portController = TextEditingController(text: '28337');
-  final _deviceCodeController = TextEditingController(text: 'VTK-GPS-03');
-  final _mqttClientIdController = TextEditingController();
-  final _mqttUsernameController = TextEditingController();
-  final _mqttTopicController = TextEditingController();
-  final _credentialRefController = TextEditingController();
-  final _secretKeyController = TextEditingController();
-  final _mqttPasswordController = TextEditingController();
+  final _hostController = TextEditingController();
+  final _portController = TextEditingController(text: '1883');
   MqttServerClient? _client;
   final Map<String, MqttServerClient> _deviceClients = {};
   List<_VirtualGpsDeviceConfig> _runtimeDevices = const [];
@@ -172,54 +160,11 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
   final List<_PositionSample> _positionHistory = [];
   final ScrollController _logScrollController = ScrollController();
 
-  String get _deviceCode => _deviceCodeController.text.trim();
-
-  String get _mqttUsername => _mqttUsernameController.text.trim();
-
-  String get _mqttClientId => _mqttClientIdController.text.trim();
-
-  String get _telemetryTopic => _mqttTopicController.text.trim();
-
-  _VirtualGpsDeviceConfig get _primaryDevice => _VirtualGpsDeviceConfig(
-        deviceCode: _deviceCode,
-        clientId: _mqttClientId,
-        username: _mqttUsername,
-        topic: _telemetryTopic,
-        credentialRef: _credentialRefController.text.trim(),
-        secretKey: _secretKeyController.text.trim(),
-        password: _mqttPasswordController.text.trim(),
-      );
-
   List<_VirtualGpsDeviceConfig> _readConfiguredDevices() {
-    final devices = <_VirtualGpsDeviceConfig>[_primaryDevice];
-    final indexes = dotenv.env.keys
-        .map((key) => RegExp(r'^DEVICE_(\d+)_CODE$').firstMatch(key))
-        .whereType<RegExpMatch>()
-        .map((match) => int.parse(match.group(1)!))
-        .toSet()
-        .toList()
-      ..sort();
-
-    for (final index in indexes) {
-      final suffix = '_$index';
-      devices.add(_VirtualGpsDeviceConfig(
-        deviceCode: dotenv.env['DEVICE${suffix}_CODE']?.trim() ?? '',
-        clientId: dotenv.env['MQTT${suffix}_CLIENT_ID']?.trim() ?? '',
-        username: dotenv.env['MQTT${suffix}_USERNAME']?.trim() ?? '',
-        topic: dotenv.env['MQTT${suffix}_TOPIC']?.trim() ?? '',
-        credentialRef: dotenv.env['CREDENTIAL${suffix}_REF']?.trim() ?? '',
-        secretKey: dotenv.env['SECRET${suffix}_KEY']?.trim() ?? '',
-        password: dotenv.env['MQTT${suffix}_PASSWORD']?.trim() ?? '',
-        delaySeconds: (int.tryParse(dotenv.env['DEVICE${suffix}_DELAY_SECONDS'] ?? '') ?? 0)
-            .clamp(0, 600)
-            .toInt(),
-      ));
-    }
-    devices.addAll(_runtimeDevices);
     final uniqueDevices = <String, _VirtualGpsDeviceConfig>{};
-    for (final device in devices) {
+    for (final device in _runtimeDevices) {
       if (device.deviceCode.isNotEmpty) {
-        uniqueDevices.putIfAbsent(device.deviceCode, () => device);
+        uniqueDevices[device.deviceCode] = device;
       }
     }
     return uniqueDevices.values.toList();
@@ -295,52 +240,11 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _hostController.text =
-          prefs.getString('host') ?? dotenv.env['MQTT_HOST'] ?? '0.tcp.ap.ngrok.io';
-      _portController.text =
-          prefs.getString('port') ?? dotenv.env['MQTT_PORT'] ?? '28337';
-      _mqttTlsEnabled = prefs.getBool('mqttTlsEnabled') ??
-          (dotenv.env['MQTT_TLS_ENABLED']?.trim().toLowerCase() == 'true' ||
-              _portController.text.trim() == '8883');
+      _hostController.text = prefs.getString('host') ?? '';
+      _portController.text = prefs.getString('port') ?? '1883';
+      _mqttTlsEnabled = prefs.getBool('mqttTlsEnabled') ?? false;
       _mqttCaPem = prefs.getString('mqttCaPem') ?? '';
-      _deviceCodeController.text =
-          prefs.getString('deviceCode') ?? dotenv.env['DEVICE_CODE'] ?? 'VTK-GPS-03';
-      _mqttClientIdController.text =
-          prefs.getString('mqttClientId') ?? dotenv.env['MQTT_CLIENT_ID'] ?? '';
-      _mqttUsernameController.text =
-          prefs.getString('mqttUsername') ?? dotenv.env['MQTT_USERNAME'] ?? '';
-      _mqttTopicController.text =
-          prefs.getString('mqttTopic') ?? dotenv.env['MQTT_TOPIC'] ?? '';
-      _credentialRefController.text =
-          prefs.getString('credentialRef') ?? dotenv.env['CREDENTIAL_REF'] ?? '';
-      _secretKeyController.text =
-          prefs.getString('secretKey') ?? dotenv.env['SECRET_KEY'] ?? '';
-      _mqttPasswordController.text =
-          prefs.getString('mqttPassword') ?? dotenv.env['MQTT_PASSWORD'] ?? '';
       _runtimeDevices = _readRuntimeDevices(prefs);
-      // Device profiles are intentionally sourced from .env. This prevents a
-      // stale SharedPreferences value from changing the selected issued device.
-      _deviceCodeController.text = dotenv.env['DEVICE_CODE']?.trim().isNotEmpty == true
-          ? dotenv.env['DEVICE_CODE']!.trim()
-          : _deviceCodeController.text;
-      _mqttClientIdController.text = dotenv.env['MQTT_CLIENT_ID']?.trim().isNotEmpty == true
-          ? dotenv.env['MQTT_CLIENT_ID']!.trim()
-          : _mqttClientIdController.text;
-      _mqttUsernameController.text = dotenv.env['MQTT_USERNAME']?.trim().isNotEmpty == true
-          ? dotenv.env['MQTT_USERNAME']!.trim()
-          : _mqttUsernameController.text;
-      _mqttTopicController.text = dotenv.env['MQTT_TOPIC']?.trim().isNotEmpty == true
-          ? dotenv.env['MQTT_TOPIC']!.trim()
-          : _mqttTopicController.text;
-      _credentialRefController.text = dotenv.env['CREDENTIAL_REF']?.trim().isNotEmpty == true
-          ? dotenv.env['CREDENTIAL_REF']!.trim()
-          : _credentialRefController.text;
-      _secretKeyController.text = dotenv.env['SECRET_KEY']?.trim().isNotEmpty == true
-          ? dotenv.env['SECRET_KEY']!.trim()
-          : _secretKeyController.text;
-      _mqttPasswordController.text = dotenv.env['MQTT_PASSWORD']?.trim().isNotEmpty == true
-          ? dotenv.env['MQTT_PASSWORD']!.trim()
-          : _mqttPasswordController.text;
       _configuredDevices = _readConfiguredDevices();
       final savedCodes = prefs.getStringList('selectedDeviceCodes') ?? const <String>[];
       _selectedDeviceCodes = savedCodes
@@ -351,7 +255,7 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
       }
     });
     _addLog(
-      'Configuration loaded for device ${_deviceCode.isEmpty ? "(not set)" : _deviceCode}.',
+      'Configuration loaded: ${_configuredDevices.length} saved device profile(s).',
       isSuccess: true,
     );
   }
@@ -362,13 +266,6 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     await prefs.setString('port', _portController.text);
     await prefs.setBool('mqttTlsEnabled', _mqttTlsEnabled);
     await prefs.setString('mqttCaPem', _mqttCaPem);
-    await prefs.setString('deviceCode', _deviceCodeController.text);
-    await prefs.setString('mqttClientId', _mqttClientIdController.text);
-    await prefs.setString('mqttUsername', _mqttUsernameController.text);
-    await prefs.setString('mqttTopic', _mqttTopicController.text);
-    await prefs.setString('credentialRef', _credentialRefController.text);
-    await prefs.setString('secretKey', _secretKeyController.text);
-    await prefs.setString('mqttPassword', _mqttPasswordController.text);
     await prefs.setStringList('selectedDeviceCodes', _selectedDeviceCodes.toList());
     await _saveRuntimeDevices();
   }
@@ -500,6 +397,70 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     _addLog('Saved runtime GPS device profile: ${saved.deviceCode}.', isSuccess: true);
   }
 
+  Future<void> _scanProvisioningQr() async {
+    final rawPayload = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _ProvisioningQrScannerPage()),
+    );
+    if (rawPayload == null || !mounted) return;
+
+    try {
+      const prefix = 'ventourkids:gpsemulator-config:v1:';
+      if (!rawPayload.startsWith(prefix)) {
+        throw const FormatException(
+          'Đây không phải QR nạp cấu hình GPSEmulator. QR thay thiết bị không dùng được ở đây.',
+        );
+      }
+      final decoded = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(rawPayload.substring(prefix.length)))),
+      );
+      if (decoded is! Map<String, dynamic> || decoded['v'] != 1) {
+        throw const FormatException('QR cấu hình không đúng phiên bản hỗ trợ.');
+      }
+      String field(String name) => (decoded[name] as String? ?? '').trim();
+      final device = _VirtualGpsDeviceConfig(
+        deviceCode: field('deviceCode'),
+        clientId: field('mqttClientId'),
+        username: field('mqttUsername'),
+        topic: field('mqttTopic'),
+        credentialRef: field('credentialRef'),
+        secretKey: field('secretKey'),
+        password: field('mqttPassword'),
+      );
+      if (!device.isConfigured) {
+        throw const FormatException('QR cấu hình thiếu credential hoặc thông tin MQTT.');
+      }
+      final brokerUri = Uri.tryParse(field('mqttBrokerUrl'));
+      if (brokerUri == null || brokerUri.host.isEmpty) {
+        throw const FormatException('QR cấu hình có MQTT broker không hợp lệ.');
+      }
+      final isTls = brokerUri.scheme.toLowerCase() == 'ssl' || brokerUri.scheme.toLowerCase() == 'mqtts';
+      final port = brokerUri.hasPort ? brokerUri.port : (isTls ? 8883 : 1883);
+
+      setState(() {
+        _runtimeDevices = [
+          ..._runtimeDevices.where((existing) => existing.deviceCode != device.deviceCode),
+          device,
+        ];
+        _hostController.text = brokerUri.host;
+        _portController.text = port.toString();
+        _mqttTlsEnabled = isTls;
+        _configuredDevices = _readConfiguredDevices();
+        _selectedDeviceCodes.add(device.deviceCode);
+      });
+      await _savePrefs();
+      _addLog('Imported GPSEmulator configuration for ${device.deviceCode}.', isSuccess: true);
+      _showSnack(
+        isTls && _mqttCaPem.trim().isEmpty
+            ? 'Đã nạp ${device.deviceCode}. Broker dùng TLS: hãy nạp CA.CRT trước khi kết nối.'
+            : 'Đã nạp và chọn ${device.deviceCode}.',
+      );
+    } on FormatException catch (error) {
+      _showSnack(error.message);
+    } catch (_) {
+      _showSnack('Không thể đọc QR cấu hình. Hãy dùng QR “Nạp GPSEmulator” trong bundle.');
+    }
+  }
+
   Widget _profileField(TextEditingController controller, String label, {bool obscure = false, bool number = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -571,12 +532,12 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
 
     final devices = _selectedDevices;
     if (devices.isEmpty) {
-      _showSnack('Hãy chọn ít nhất một thiết bị GPS từ .env');
+      _showSnack('Hãy quét QR cấu hình hoặc thêm ít nhất một thiết bị GPS');
       return;
     }
     final incomplete = devices.where((device) => !device.isConfigured).toList();
     if (incomplete.isNotEmpty) {
-      _showSnack('Thiết bị chưa đủ cấu hình trong .env: ${incomplete.map((d) => d.deviceCode).join(', ')}');
+      _showSnack('Thiết bị chưa đủ cấu hình: ${incomplete.map((d) => d.deviceCode).join(', ')}');
       return;
     }
 
@@ -1206,13 +1167,6 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     _client?.disconnect();
     _hostController.dispose();
     _portController.dispose();
-    _deviceCodeController.dispose();
-    _mqttClientIdController.dispose();
-    _mqttUsernameController.dispose();
-    _mqttTopicController.dispose();
-    _credentialRefController.dispose();
-    _secretKeyController.dispose();
-    _mqttPasswordController.dispose();
     _logScrollController.dispose();
     super.dispose();
   }
@@ -1263,7 +1217,7 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
             const SizedBox(height: 12),
             const Text(
               'App đọc GPS điện thoại thật (không fake lộ trình). '
-              'Paste credential từ DeviceRegistry issue/reveal.',
+              'Quét QR “Nạp GPSEmulator” để nạp cấu hình và lưu trên máy này.',
               style: TextStyle(fontSize: 13, color: _mutedColor),
             ),
             const SizedBox(height: 12),
@@ -1322,22 +1276,28 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
+            Text(
+              'THIẾT BỊ GPS',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.secondary,
+                fontWeight: FontWeight.bold,
+                letterSpacing: .5,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Expanded(
-                  child: Text(
-                    'THIẾT BỊ GPS',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.secondary,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: .5,
-                    ),
-                  ),
-                ),
                 OutlinedButton.icon(
                   onPressed: fieldsEnabled ? () => _showDeviceProfileDialog() : null,
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text('THÊM THIẾT BỊ'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: fieldsEnabled ? _scanProvisioningQr : null,
+                  icon: const Icon(Icons.qr_code_scanner, size: 18),
+                  label: const Text('QUÉT QR CẤU HÌNH'),
                 ),
               ],
             ),
@@ -1349,7 +1309,7 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
             const SizedBox(height: 6),
             if (_configuredDevices.isEmpty)
               const Text(
-                'Chưa tìm thấy DEVICE_CODE trong .env.',
+                'Chưa có profile GPS. Quét QR cấu hình hoặc thêm thiết bị.',
                 style: TextStyle(color: Colors.orangeAccent),
               )
             else
@@ -1597,6 +1557,62 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
             _buildLogPanel(),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ProvisioningQrScannerPage extends StatefulWidget {
+  const _ProvisioningQrScannerPage();
+
+  @override
+  State<_ProvisioningQrScannerPage> createState() => _ProvisioningQrScannerPageState();
+}
+
+class _ProvisioningQrScannerPageState extends State<_ProvisioningQrScannerPage> {
+  final MobileScannerController _controller = MobileScannerController();
+  bool _handled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled) return;
+    for (final barcode in capture.barcodes) {
+      final value = barcode.rawValue?.trim();
+      if (value != null && value.isNotEmpty) {
+        _handled = true;
+        _controller.stop();
+        Navigator.of(context).pop(value);
+        return;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Quét QR cấu hình GPSEmulator')),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          MobileScanner(controller: _controller, onDetect: _onDetect),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              width: double.infinity,
+              color: Colors.black87,
+              padding: const EdgeInsets.all(20),
+              child: const Text(
+                'Chỉ quét QR “Nạp GPSEmulator” trong bundle cấu hình. QR thay thiết bị sẽ bị từ chối.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -3,6 +3,8 @@ package com.ventourkids.features.tracking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.tracking.config.GeofenceCheckpointProperties;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
+import com.ventourkids.features.tracking.dto.ManualCheckpointArrivalRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.tracking.entity.OperationCheckpointEvent;
 import com.ventourkids.features.tracking.entity.VehicleJourney;
 import com.ventourkids.features.tracking.repository.OperationCheckpointEventRepository;
@@ -38,6 +40,7 @@ class CheckpointProgressServiceTest {
     @Mock private OperationPlanExecutionService operationPlanExecutionService;
     @Mock private ObjectProvider<com.ventourkids.features.tourclosing.service.TourClosingService> tourClosingService;
     @Mock private GeofenceCheckpointProperties geofenceCheckpointProperties;
+    @Mock private TrackingSseService trackingSseService;
 
     private CheckpointProgressService service;
 
@@ -55,7 +58,9 @@ class CheckpointProgressServiceTest {
                 vehicleJourneyService,
                 operationPlanExecutionService,
                 tourClosingService,
-                geofenceCheckpointProperties);
+                geofenceCheckpointProperties,
+                trackingSseService,
+                new ObjectMapper());
     }
 
     @Test
@@ -149,6 +154,28 @@ class CheckpointProgressServiceTest {
         assertEquals("CP_ARRIVAL_REQUIRED", ex.getCode());
     }
 
+    @Test
+    void manualArrivalRecordsActorAndReasonWithoutChangingGps() throws Exception {
+        stubVehicleOnPlan();
+        stubSingleCheckpointRow();
+        stubCheckpointLookup();
+        VehicleJourney journey = activeJourney();
+        when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of(journey));
+        when(checkpointEventRepository.findByJourneyId(journeyId)).thenReturn(List.of());
+
+        service.recordManualArrival(
+                UUID.randomUUID(), tourId, vehicleId, checkpointId,
+                new ManualCheckpointArrivalRequest("GPS mất tín hiệu tại điểm đến"));
+
+        var eventCaptor = org.mockito.ArgumentCaptor.forClass(OperationCheckpointEvent.class);
+        verify(checkpointEventRepository).save(eventCaptor.capture());
+        assertEquals("ARRIVAL", eventCaptor.getValue().getEventType());
+        assertEquals("GUIDE_MANUAL", eventCaptor.getValue().getSource());
+        assertEquals("GPS mất tín hiệu tại điểm đến", eventCaptor.getValue().getManualReason());
+        assertNull(eventCaptor.getValue().getTelemetryEventId());
+        verify(trackingSseService).publishEvent(eq(tourId), eq("checkpoint.updated"), any());
+    }
+
     private void stubVehicleOnPlan() {
         when(jdbcTemplate.queryForObject(contains("count(*)"), eq(Integer.class), eq(vehicleId), eq(tourId)))
                 .thenReturn(1);
@@ -199,7 +226,7 @@ class CheckpointProgressServiceTest {
                     when(rs.getString("name")).thenReturn("School");
                     return List.of(mapper.mapRow(rs, 0));
                 });
-        when(jdbcTemplate.queryForList(contains("operation_plan_items"), eq(tourId), eq(checkpointId), eq(vehicleId)))
+        lenient().when(jdbcTemplate.queryForList(contains("operation_plan_items"), eq(tourId), eq(checkpointId), eq(vehicleId)))
                 .thenReturn(List.of());
     }
 

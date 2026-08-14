@@ -25,7 +25,7 @@ class Map4dPropertiesTest {
     }
 
     @Test
-    void routeMetricValue_readsMap4dMetricValue() throws Exception {
+    void routeMetricValue_readsMap4dDistanceValue() throws Exception {
         Map4dClient client = new Map4dClient(
                 new Map4dProperties(null, null, null, null, null, null),
                 org.springframework.web.client.RestClient.builder(),
@@ -33,11 +33,11 @@ class Map4dPropertiesTest {
         Method method = Map4dClient.class.getDeclaredMethod("routeMetricValue", Object.class);
         method.setAccessible(true);
 
-        assertEquals(546D, method.invoke(client, Map.of("text", "9 phút 6 giây", "value", 546)));
+        assertEquals(6000D, method.invoke(client, Map.of("text", "6 km", "value", 6000)));
     }
 
     @Test
-    void normalizeRoute_readsMap4dDistanceAndDurationValueObjects() throws Exception {
+    void normalizeRoute_readsMap4dDistanceValueObject() throws Exception {
         Map4dClient client = new Map4dClient(
                 new Map4dProperties(null, null, null, null, null, null),
                 org.springframework.web.client.RestClient.builder(),
@@ -50,10 +50,8 @@ class Map4dPropertiesTest {
                 "code", "ok",
                 "result", Map.of("routes", List.of(Map.of(
                         "distance", Map.of("text", "6km", "value", 5999.69),
-                        "duration", Map.of("text", "9 phút 6 giây", "value", 546),
                         "overviewPolyline", "_p~iF~ps|U_ulLnnqC")))), List.of());
 
         assertEquals(5999.69D, result.routes().get(0).distanceMeters());
-        assertEquals(546D, result.routes().get(0).durationSeconds());
     }
 }

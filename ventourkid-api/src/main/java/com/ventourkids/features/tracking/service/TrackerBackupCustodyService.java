@@ -62,7 +62,7 @@ public class TrackerBackupCustodyService {
                     .deviceId(deviceId).operationPlanId(plan.getId()).targetType(TARGET_TYPE)
                     .targetId(request.tourGuideProfileId()).assignedByAccountId(actorAccountId)
                     .selectedTrackerReason(CUSTODY_REASON).active(true).replaced(false)
-                    .assignedAt(now).geofenceStates("{}").etaByCheckpoint("{}").build());
+                    .assignedAt(now).geofenceStates("{}").build());
             device.setDeviceStatus("IN_USE");
             devices.save(device);
             return new BackupAssignmentResponse(assignment.getId(), deviceId, device.getDeviceCode(), plan.getId(),

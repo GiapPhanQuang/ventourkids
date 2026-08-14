@@ -12,8 +12,7 @@ public record Map4dRouteResponse(
 
     public record Route(
             List<Coordinate> path,
-            Double distanceMeters,
-            Double durationSeconds) {
+            Double distanceMeters) {
     }
 
     public record Coordinate(double latitude, double longitude) {

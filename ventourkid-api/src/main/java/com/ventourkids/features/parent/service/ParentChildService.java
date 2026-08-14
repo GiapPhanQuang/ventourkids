@@ -951,9 +951,11 @@ public class ParentChildService {
         assertParentLinkedToStudent(parent.profileId(), rosterStudentId);
 
         String yearFilter = year == null ? "" : " AND EXTRACT(YEAR FROM b.desired_tour_date) = ? ";
+        // Same child can have a new booking_roster_students row per tour; match peers by
+        // parent phone + masked name so past tours still appear under the active roster chip.
         Object[] args = year == null
-                ? new Object[]{parent.profileId(), rosterStudentId}
-                : new Object[]{parent.profileId(), rosterStudentId, year};
+                ? new Object[]{parent.profileId(), rosterStudentId, rosterStudentId}
+                : new Object[]{parent.profileId(), rosterStudentId, rosterStudentId, year};
 
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT op.id AS tour_id,
@@ -981,7 +983,19 @@ public class ParentChildService {
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
                 WHERE ptl.parent_profile_id = ?
-                  AND ptl.roster_student_id = ?
+                  AND (
+                        ptl.roster_student_id = ?
+                     OR ptl.roster_student_id IN (
+                            SELECT peer.id
+                            FROM booking_roster_students selected
+                            JOIN booking_roster_students peer
+                              ON peer.parent_phone_hash = selected.parent_phone_hash
+                             AND peer.full_name_masked = selected.full_name_masked
+                            WHERE selected.id = ?
+                              AND selected.parent_phone_hash IS NOT NULL
+                              AND selected.full_name_masked IS NOT NULL
+                        )
+                  )
                   AND (
                         (
                           ptl.status = 'ACTIVE'
@@ -1069,8 +1083,8 @@ public class ParentChildService {
         String attendanceStudentColumn = attendanceRecordStudentColumn();
         String yearFilter = year == null ? "" : " AND EXTRACT(YEAR FROM b.desired_tour_date) = ? ";
         Object[] args = year == null
-                ? new Object[]{parent.profileId(), rosterStudentId}
-                : new Object[]{parent.profileId(), rosterStudentId, year};
+                ? new Object[]{parent.profileId(), rosterStudentId, rosterStudentId}
+                : new Object[]{parent.profileId(), rosterStudentId, rosterStudentId, year};
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT DISTINCT ON (op.id)
                        op.id AS tour_id,
@@ -1108,7 +1122,19 @@ public class ParentChildService {
                       )
                 ) media_counts ON true
                 WHERE ptl.parent_profile_id = ?
-                  AND ptl.roster_student_id = ?
+                  AND (
+                        ptl.roster_student_id = ?
+                     OR ptl.roster_student_id IN (
+                            SELECT peer.id
+                            FROM booking_roster_students selected
+                            JOIN booking_roster_students peer
+                              ON peer.parent_phone_hash = selected.parent_phone_hash
+                             AND peer.full_name_masked = selected.full_name_masked
+                            WHERE selected.id = ?
+                              AND selected.parent_phone_hash IS NOT NULL
+                              AND selected.full_name_masked IS NOT NULL
+                        )
+                  )
                   AND (ptl.status = 'EXPIRED' OR b.status = 'COMPLETED' OR op.status = 'COMPLETED')
                 %s
                 ORDER BY op.id, b.desired_tour_date DESC NULLS LAST

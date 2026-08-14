@@ -74,7 +74,7 @@ public class TrackerReplacementService {
         backupAssignment.setActive(false);
         trackerAssignmentRepository.saveAndFlush(backupAssignment);
 
-        // Create new replacement assignment carrying over lastLocation, geofenceStates, etaByCheckpoint
+        // Create new replacement assignment carrying over lastLocation and geofenceStates.
         TrackerAssignment newAssignment = TrackerAssignment.builder()
                 .deviceId(newDevice.getId())
                 .operationPlanId(oldAssignment.getOperationPlanId())
@@ -90,7 +90,6 @@ public class TrackerReplacementService {
                 .assignedAt(Instant.now())
                 .lastLocation(oldAssignment.getLastLocation())
                 .geofenceStates(oldAssignment.getGeofenceStates() != null ? oldAssignment.getGeofenceStates() : "{}")
-                .etaByCheckpoint(oldAssignment.getEtaByCheckpoint() != null ? oldAssignment.getEtaByCheckpoint() : "{}")
                 .build();
 
         newAssignment = trackerAssignmentRepository.saveAndFlush(newAssignment);

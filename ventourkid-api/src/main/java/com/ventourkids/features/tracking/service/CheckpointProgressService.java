@@ -1,11 +1,14 @@
 package com.ventourkids.features.tracking.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ventourkids.features.tourclosing.service.TourClosingService;
 import com.ventourkids.features.tracking.config.GeofenceCheckpointProperties;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse.CheckpointStopStatus;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
+import com.ventourkids.features.tracking.dto.ManualCheckpointArrivalRequest;
 import com.ventourkids.features.tracking.dto.OpsDto.StartJourneyRequest;
 import com.ventourkids.features.tracking.entity.OperationCheckpointEvent;
 import com.ventourkids.features.tracking.entity.VehicleJourney;
@@ -45,6 +48,8 @@ public class CheckpointProgressService {
     private final OperationPlanExecutionService operationPlanExecutionService;
     private final ObjectProvider<TourClosingService> tourClosingService;
     private final GeofenceCheckpointProperties geofenceCheckpointProperties;
+    private final TrackingSseService trackingSseService;
+    private final ObjectMapper objectMapper;
 
     public CheckpointProgressService(
             JdbcTemplate jdbcTemplate,
@@ -53,7 +58,9 @@ public class CheckpointProgressService {
             VehicleJourneyService vehicleJourneyService,
             OperationPlanExecutionService operationPlanExecutionService,
             ObjectProvider<TourClosingService> tourClosingService,
-            GeofenceCheckpointProperties geofenceCheckpointProperties) {
+            GeofenceCheckpointProperties geofenceCheckpointProperties,
+            TrackingSseService trackingSseService,
+            ObjectMapper objectMapper) {
         this.jdbcTemplate = jdbcTemplate;
         this.vehicleJourneyRepository = vehicleJourneyRepository;
         this.checkpointEventRepository = checkpointEventRepository;
@@ -61,6 +68,8 @@ public class CheckpointProgressService {
         this.operationPlanExecutionService = operationPlanExecutionService;
         this.tourClosingService = tourClosingService;
         this.geofenceCheckpointProperties = geofenceCheckpointProperties;
+        this.trackingSseService = trackingSseService;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(readOnly = true)
@@ -167,6 +176,53 @@ public class CheckpointProgressService {
         CheckpointProgressResponse after = buildProgress(tourId, operationVehicleId, journey);
         return toCompleteResponse(
                 tourId, operationVehicleId, journey.getId(), target, now, after, dropoff);
+    }
+
+    /**
+     * Records a human-confirmed arrival only when GPS/geofence is unavailable or inconclusive.
+     * It advances no checkpoint and retains both the actor and a required reason for audit.
+     */
+    @Transactional
+    public CheckpointProgressResponse recordManualArrival(
+            UUID actorId,
+            UUID tourId,
+            UUID operationVehicleId,
+            UUID checkpointId,
+            ManualCheckpointArrivalRequest request) {
+        ensureVehicleOnPlan(tourId, operationVehicleId);
+        loadCheckpoint(tourId, checkpointId);
+        String reason = request.reason().trim();
+        VehicleJourney journey = ensureActiveJourney(tourId, operationVehicleId, actorId);
+        CheckpointProgressResponse before = buildProgress(tourId, operationVehicleId, journey);
+        if (before.currentCheckpointId() == null || !before.currentCheckpointId().equals(checkpointId)) {
+            throw new AppException("CP_NOT_CURRENT", "Chỉ xác nhận mốc hiện tại", HttpStatus.CONFLICT);
+        }
+        boolean alreadyArrived = before.checkpoints().stream()
+                .anyMatch(c -> checkpointId.equals(c.id()) && "ARRIVED".equals(c.status()));
+        if (!alreadyArrived) {
+            checkpointEventRepository.save(OperationCheckpointEvent.builder()
+                    .journeyId(journey.getId())
+                    .checkpointId(checkpointId)
+                    .actorAccountId(actorId)
+                    .eventType("ARRIVAL")
+                    .source("GUIDE_MANUAL")
+                    .manualReason(reason)
+                    .idempotencyKey(journey.getId() + ":" + checkpointId + ":ARRIVAL:GUIDE_MANUAL")
+                    .occurredAt(Instant.now())
+                    .build());
+        }
+        if (!"COMPLETED".equalsIgnoreCase(journey.getStatus())
+                && !"CANCELLED".equalsIgnoreCase(journey.getStatus())) {
+            journey.setStatus("AT_CHECKPOINT");
+            vehicleJourneyRepository.save(journey);
+        }
+        CheckpointProgressResponse progress = buildProgress(tourId, operationVehicleId, journey);
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("checkpointId", checkpointId.toString());
+        payload.put("progressStatus", "ARRIVED");
+        payload.put("source", "GUIDE_MANUAL");
+        trackingSseService.publishEvent(tourId, "checkpoint.updated", payload);
+        return progress;
     }
 
     private void syncClosingHandoverAfterDropoff(
