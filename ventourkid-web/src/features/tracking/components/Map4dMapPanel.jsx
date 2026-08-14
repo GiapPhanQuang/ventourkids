@@ -61,17 +61,9 @@ function centerOf(values) {
 
 function focusCamera(map, coordinate, zoom = 15) {
   if (!map || !coordinate) return
-  // Map4D v2 does not consistently reposition the view with setCenter alone.
-  // Prefer its animated camera APIs so selecting a vehicle always follows it.
-  if (typeof map.moveCamera === 'function') {
-    map.moveCamera({ target: coordinate, zoom }, { animate: true, duration: 450 })
-    return
-  }
-  if (typeof map.panTo === 'function') {
-    map.panTo(coordinate, { animate: true, duration: 450 })
-    map.setZoom?.(zoom)
-    return
-  }
+  // Map4D Web SDK v2 accepts latitude/longitude directly in setCenter. Its
+  // moveCamera API has a different camera shape and silently kept the prior
+  // checkpoint (usually the school/start) when passed `target`.
   map.setCenter?.(coordinate)
   map.setZoom?.(zoom)
 }
@@ -264,7 +256,10 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     const selected = validLocations.find((location) => location.assignmentId === selectedId)
     const coordinate = coordinateOf(selected)
     if (!coordinate) return
-    focusCamera(mapRef.current, coordinate)
+    // Selection and marker redraw happen in the same React commit. Defer one
+    // frame so Map4D has its final container dimensions before recentering.
+    const frame = window.requestAnimationFrame(() => focusCamera(mapRef.current, coordinate))
+    return () => window.cancelAnimationFrame(frame)
   }, [mapReady, selectedId, validLocations])
 
   const recenter = useCallback(() => {
