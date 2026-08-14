@@ -14,8 +14,6 @@ class ParentDashboardLocalDataSourceImpl
     currentJourney: ParentJourneySummary(
       name: 'Không có tour nào đang diễn ra',
       statusLabel: 'Không có tour',
-      remainingDistance: '--',
-      estimatedArrival: '--',
       punctualityLabel: 'Hệ thống sẽ cập nhật khi có tour đang diễn ra.',
     ),
     quickActions: [
