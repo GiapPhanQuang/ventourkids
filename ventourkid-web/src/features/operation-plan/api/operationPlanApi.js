@@ -54,6 +54,21 @@ export async function getGuideAssignmentBoard(planId) {
   return unwrap(response)
 }
 
+export async function listAvailableBackupGpsDevices() {
+  const response = await axiosClient.get('/v1/tracking/assignments/available-backup-devices')
+  return unwrap(response, [])
+}
+
+export async function handOverBackupGpsDevices(payload) {
+  const response = await axiosClient.post('/v1/tracking/assignments/backup-custody', payload)
+  return unwrap(response, [])
+}
+
+export async function listPlanBackupGpsCustody(planId) {
+  const response = await axiosClient.get(`/v1/tracking/assignments/operations/${planId}/backup-custody`)
+  return unwrap(response, [])
+}
+
 export async function lockOperationPlanRoster(id, payload = {}) {
   const response = await axiosClient.patch(`/v1/operation-plans/${id}/lock-roster`, payload)
   return unwrap(response)

@@ -26,8 +26,6 @@ import {
   Typography,
 } from '@mui/material'
 import BatteryAlertOutlinedIcon from '@mui/icons-material/BatteryAlertOutlined'
-import ChevronLeftOutlinedIcon from '@mui/icons-material/ChevronLeftOutlined'
-import ChevronRightOutlinedIcon from '@mui/icons-material/ChevronRightOutlined'
 import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
 import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
@@ -47,7 +45,7 @@ import Map4dMapPanel from '../components/Map4dMapPanel'
 import { useTracking } from '../hooks/useTracking'
 import { getStateMeta } from '../utils/trackerState'
 
-const OPERATION_PAGE_SIZE = 10
+const OPERATION_LIST_SIZE = 100
 
 function unwrap(response) {
   return response?.data?.data ?? response?.data ?? null
@@ -70,12 +68,20 @@ function formatTime(value, withDate = false) {
 
 function operationLabel(operation) {
   const school = operation.schoolName || 'Chuyến đi'
-  const claimState = operation.managerClaimable ? ' · Chưa có quản lý' : ''
-  return `${school} · ${formatDate(operation.tourDate)} · ${operation.status || 'N/A'}${claimState}`
+  const status = {
+    DRAFT: 'Bản nháp',
+    PLANNING: 'Đang lập kế hoạch',
+    READY: 'Sẵn sàng',
+    APPROVED: 'Đã duyệt',
+    IN_PROGRESS: 'Đang diễn ra',
+    COMPLETED: 'Đã hoàn thành',
+    CANCELLED: 'Đã hủy',
+  }[operation.status] || operation.status || 'Chưa xác định'
+  return `${school} · ${formatDate(operation.tourDate)} · ${status}`
 }
 
 function connectionMeta(state) {
-  if (state === 'LIVE') return { label: 'Realtime', color: 'success', icon: <SensorsOutlinedIcon /> }
+  if (state === 'LIVE') return { label: 'Trực tiếp', color: 'success', icon: <SensorsOutlinedIcon /> }
   if (state === 'POLLING') return { label: 'Polling dự phòng', color: 'warning', icon: <SignalWifiOffOutlinedIcon /> }
   if (state === 'RECONNECTING') return { label: 'Đang kết nối lại', color: 'warning', icon: <SensorsOutlinedIcon /> }
   if (state === 'CONNECTING') return { label: 'Đang kết nối', color: 'info', icon: <SensorsOutlinedIcon /> }
@@ -112,7 +118,7 @@ function TrackerRow({ location, eta, selected, onSelect }) {
         {location.targetType === 'VEHICLE' && (location.driverName || location.driverPhone) && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{location.driverName || 'Chưa rõ tài xế'}{location.driverPhone ? ` · ${location.driverPhone}` : ''}</Typography>}
         {eta?.estimatedArrivalAt && (
           <Typography variant="caption" color={eta.delayed ? 'warning.main' : 'text.secondary'}>
-            ETA {formatTime(eta.estimatedArrivalAt)}
+            Dự kiến đến: {formatTime(eta.estimatedArrivalAt)}
           </Typography>
         )}
       </Box>
@@ -125,7 +131,7 @@ function LocationDetails({ location }) {
     return <Typography variant="body2" color="text.secondary">Chọn một xe để xem dữ liệu gần nhất.</Typography>
   }
   const details = [
-    ['Vị trí', location.latitude == null || location.longitude == null ? 'Chưa nhận telemetry' : `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`],
+    ['Vị trí', location.latitude == null || location.longitude == null ? 'Chưa nhận dữ liệu GPS' : `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`],
     ['Ghi nhận', formatTime(location.recordedAt, true)],
     ['Độ trễ', location.lastSeenAgeSeconds == null ? '-' : `${location.lastSeenAgeSeconds} giây`],
     ['Độ chính xác', location.accuracyMeters == null ? '-' : `${Math.round(location.accuracyMeters)} m`],
@@ -154,7 +160,7 @@ function checkpointStatusLabel(checkpoint) {
 }
 
 function CheckpointList({ checkpoints }) {
-  if (!checkpoints.length) return <Typography variant="body2" color="text.secondary">Chưa có checkpoint.</Typography>
+  if (!checkpoints.length) return <Typography variant="body2" color="text.secondary">Chưa có điểm dừng.</Typography>
   return (
     <Stack spacing={0} divider={<Divider flexItem />}>
       {checkpoints.map((checkpoint, index) => {
@@ -234,8 +240,7 @@ export default function TrackingPage() {
   const user = useAuthStore((state) => state.user)
   const [searchParams] = useSearchParams()
   const initialPlanId = searchParams.get('operationPlanId') || ''
-  const [operationPage, setOperationPage] = useState({ content: [], number: 0, totalPages: 0 })
-  const [operationPageNumber, setOperationPageNumber] = useState(0)
+  const [operationPage, setOperationPage] = useState({ content: [] })
   const [operationSearch, setOperationSearch] = useState('')
   const [operationKeyword, setOperationKeyword] = useState('')
   const [operationsLoading, setOperationsLoading] = useState(false)
@@ -257,7 +262,6 @@ export default function TrackingPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setOperationPageNumber(0)
       setOperationKeyword(operationSearch.trim())
     }, 350)
     return () => window.clearTimeout(timer)
@@ -267,8 +271,8 @@ export default function TrackingPage() {
     setOperationsLoading(true)
     try {
       const page = unwrap(await trackingApi.getOperations({
-        page: operationPageNumber,
-        size: OPERATION_PAGE_SIZE,
+        page: 0,
+        size: OPERATION_LIST_SIZE,
         keyword: operationKeyword || undefined,
         sort: 'tourDate,desc',
       }))
@@ -293,7 +297,7 @@ export default function TrackingPage() {
     } finally {
       setOperationsLoading(false)
     }
-  }, [operationKeyword, operationPageNumber])
+  }, [operationKeyword])
 
   useEffect(() => {
     const timer = window.setTimeout(loadOperations, 0)
@@ -383,7 +387,7 @@ export default function TrackingPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 112px)' }}>
       <AppPageHeader
         title="Theo dõi an toàn chuyến đi"
-        description="Vị trí xe, ETA, checkpoint và cảnh báo theo phạm vi được phân công."
+        description="Vị trí xe, thời gian dự kiến đến, các điểm dừng và cảnh báo của kế hoạch bạn phụ trách."
         action={operationPlanId && !requiresManagerClaim && (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Chip icon={connection.icon} label={connection.label} color={connection.color} variant="outlined" size="small" />
@@ -396,21 +400,21 @@ export default function TrackingPage() {
         )}
       />
 
-      <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1, mb: 1.5 }}>
+      <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 1.5, bgcolor: 'background.paper' }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} sx={{ alignItems: { md: 'center' } }}>
           <TextField
             size="small"
             value={operationSearch}
             onChange={(event) => setOperationSearch(event.target.value)}
-            placeholder="Tìm theo trường hoặc chuyến đi"
+            placeholder="Tìm kế hoạch vận hành"
             sx={{ width: { xs: '100%', md: 280 } }}
             InputProps={{ startAdornment: <InputAdornment position="start"><SearchOutlinedIcon fontSize="small" /></InputAdornment> }}
           />
           <FormControl size="small" fullWidth>
-            <InputLabel id="tracking-operation-label">Chuyến đi được phép xem</InputLabel>
+            <InputLabel id="tracking-operation-label">Kế hoạch vận hành của tôi</InputLabel>
             <Select
               labelId="tracking-operation-label"
-              label="Chuyến đi được phép xem"
+              label="Kế hoạch vận hành của tôi"
               value={operationPlanId}
               onChange={(event) => selectOperation(event.target.value)}
               disabled={operationsLoading || !operationPage.content?.length}
@@ -422,18 +426,14 @@ export default function TrackingPage() {
               ))}
             </Select>
           </FormControl>
+          <Chip
+            size="small"
+            variant="outlined"
+            color="primary"
+            label={`${operationPage.content?.length || 0} kế hoạch phụ trách`}
+            sx={{ whiteSpace: 'nowrap', alignSelf: { xs: 'flex-start', md: 'center' } }}
+          />
           {operationsLoading && <CircularProgress size={22} />}
-          <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
-            <Tooltip title="Trang trước">
-              <span><IconButton disabled={operationPageNumber === 0 || operationsLoading} onClick={() => setOperationPageNumber((value) => value - 1)}><ChevronLeftOutlinedIcon /></IconButton></span>
-            </Tooltip>
-            <Typography variant="caption" sx={{ minWidth: 58, textAlign: 'center', alignSelf: 'center' }}>
-              {operationPage.totalPages ? `${operationPageNumber + 1}/${operationPage.totalPages}` : '0/0'}
-            </Typography>
-            <Tooltip title="Trang sau">
-              <span><IconButton disabled={operationPageNumber + 1 >= (operationPage.totalPages || 0) || operationsLoading} onClick={() => setOperationPageNumber((value) => value + 1)}><ChevronRightOutlinedIcon /></IconButton></span>
-            </Tooltip>
-          </Stack>
         </Stack>
       </Paper>
 
@@ -458,8 +458,8 @@ export default function TrackingPage() {
         <Box sx={{ flex: 1, minHeight: 360, display: 'grid', placeItems: 'center', borderTop: '1px solid', borderColor: 'divider' }}>
           <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center' }}>
             <LocationOnOutlinedIcon color="disabled" sx={{ fontSize: 44 }} />
-            <Typography sx={{ fontWeight: 750 }}>Không có chuyến đi trong phạm vi của bạn</Typography>
-            <Typography variant="body2" color="text.secondary">Danh sách được xác định từ booking, liên kết phụ huynh và phân công nhân sự.</Typography>
+            <Typography sx={{ fontWeight: 750 }}>Bạn chưa nhận kế hoạch vận hành nào</Typography>
+            <Typography variant="body2" color="text.secondary">Chỉ các kế hoạch do bạn phụ trách mới hiển thị tại đây.</Typography>
           </Stack>
         </Box>
       ) : (
@@ -518,7 +518,7 @@ export default function TrackingPage() {
 
             <Stack spacing={1.5} sx={{ minWidth: 0 }}>
               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Checkpoint</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Các điểm dừng</Typography>
                 <Typography variant="caption" color="text.secondary">Điểm đầu tiên luôn là trường xuất phát.</Typography>
                 <Divider sx={{ my: 1 }} />
                 <CheckpointList checkpoints={tracking.checkpoints} />

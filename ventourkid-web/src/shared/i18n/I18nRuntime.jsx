@@ -29,11 +29,43 @@ function preserveWhitespace(original, translated) {
   return `${match[1]}${translated}${match[3]}`
 }
 
+/** Pure counters / placeholders — React updates these; do not lock as i18n source. */
+function isDynamicScalarText(value) {
+  return /^[\d.,\s/%+:~—–−-]+$/.test(value.trim())
+}
+
+const I18N_LANGS = ['vi', 'en', 'ko']
+
+/** True when `current` is the source phrase or any catalog translation of it. */
+function isKnownTranslationOf(original, current) {
+  const source = original.trim()
+  const cur = current.trim()
+  if (!source || !cur) return false
+  if (source === cur) return true
+  return I18N_LANGS.some((lang) => translatePhrase(source, lang).trim() === cur)
+}
+
 function translateTextNode(node, language) {
   if (shouldSkipTextNode(node)) return
 
   const current = node.nodeValue ?? ''
   if (!current.trim()) return
+
+  // Stats like "7" / "—" change after first paint. Caching the loading dash
+  // would overwrite the real number on the next MutationObserver pass.
+  if (isDynamicScalarText(current)) {
+    textOriginals.delete(node)
+    return
+  }
+
+  const cached = textOriginals.get(node)
+  if (cached != null && !isKnownTranslationOf(cached, current)) {
+    // React replaced this node with a different UI label (Select value, button
+    // state, etc.). Adopt the new text instead of forcing the first cached phrase
+    // back onto the DOM — that bug made MUI Select keep showing
+    // "Không có booking..." after the user picked a tour.
+    textOriginals.set(node, current)
+  }
 
   const original = textOriginals.get(node) ?? current
   textOriginals.set(node, original)
@@ -111,9 +143,15 @@ function I18nRuntime() {
     const observer = new MutationObserver((mutations) => {
       if (applying) return
       for (const mutation of mutations) {
-        if (mutation.type === 'characterData' || mutation.type === 'attributes') {
+        if (mutation.type === 'characterData') {
+          // Translate the text node's parent so siblings in the same update
+          // batch are not skipped by an early return on the first change.
+          run(mutation.target.parentNode || mutation.target)
+          continue
+        }
+        if (mutation.type === 'attributes') {
           run(mutation.target)
-          return
+          continue
         }
         for (const node of mutation.addedNodes) {
           run(node)

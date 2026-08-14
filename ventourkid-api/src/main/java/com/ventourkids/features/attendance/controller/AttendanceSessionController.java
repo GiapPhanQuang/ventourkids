@@ -9,10 +9,12 @@ import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.FieldAllergyAlertResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.PreTripChecklistResponse;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
@@ -20,6 +22,7 @@ import com.ventourkids.features.attendance.dto.VehicleInspectionOtpRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionOtpResponse;
 import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.attendance.service.FieldAllergyAlertService;
 import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,12 +48,15 @@ import java.util.List;
 @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
 public class AttendanceSessionController {
     private final AttendanceSessionService attendanceSessionService;
+    private final FieldAllergyAlertService fieldAllergyAlertService;
     private final VehicleInspectionService vehicleInspectionService;
 
     public AttendanceSessionController(
             AttendanceSessionService attendanceSessionService,
+            FieldAllergyAlertService fieldAllergyAlertService,
             VehicleInspectionService vehicleInspectionService) {
         this.attendanceSessionService = attendanceSessionService;
+        this.fieldAllergyAlertService = fieldAllergyAlertService;
         this.vehicleInspectionService = vehicleInspectionService;
     }
 
@@ -92,6 +98,16 @@ public class AttendanceSessionController {
                 "Active tour students retrieved",
                 attendanceSessionService.listActiveTourStudents(
                         actorId(authentication), tourId, operationVehicleId));
+    }
+
+    @Operation(summary = "List food-allergy alerts for the authenticated field user's assigned vehicles")
+    @GetMapping("/attendance/active-tours/{tourId}/food-allergy-alerts")
+    public ApiResponse<List<FieldAllergyAlertResponse>> listFoodAllergyAlerts(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Assigned vehicle food-allergy alerts retrieved",
+                fieldAllergyAlertService.listForAssignedVehicles(actorId(authentication), tourId));
     }
 
     @Operation(summary = "List checkpoints assigned to an active attendance tour")
@@ -182,6 +198,19 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Active tour attendance sessions retrieved",
                 attendanceSessionService.listActiveTourSessions(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Get student attendance history grouped by tour activity")
+    @GetMapping("/attendance/active-tours/{tourId}/history")
+    public ApiResponse<TourAttendanceHistoryResponse> getTourAttendanceHistory(
+            @PathVariable UUID tourId,
+            @RequestParam(required = false) UUID planItemId,
+            @RequestParam(required = false) UUID checkpointId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Tour attendance history retrieved",
+                attendanceSessionService.getTourAttendanceHistory(
+                        actorId(authentication), tourId, planItemId, checkpointId));
     }
 
     @Operation(summary = "Start a checkpoint attendance session")

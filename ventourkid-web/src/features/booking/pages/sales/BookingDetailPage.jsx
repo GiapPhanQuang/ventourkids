@@ -10,6 +10,7 @@ import {
   Upload,
   User,
   Users,
+  XCircle,
 } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -31,6 +32,7 @@ import {
   getBookingHistory,
   getContractForVersion,
   listProposalVersions,
+  cancelBooking,
   recordRejection,
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
@@ -66,6 +68,11 @@ function BookingDetailPage() {
   const [tab, setTab] = useState('Thông tin')
   const [recordingReject, setRecordingReject] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
+  const [cancellationFormOpen, setCancellationFormOpen] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancellationRequester, setCancellationRequester] = useState('')
+  const [cancellationChannel, setCancellationChannel] = useState('PHONE')
+  const [cancellationReason, setCancellationReason] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -114,6 +121,7 @@ function BookingDetailPage() {
   const activeSent = proposal?.status === 'SENT'
   const canCreateProposal = (booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION') && !activeSent
   const canDecline = booking.status === 'PENDING' && !isOffline
+  const canCancelOnBehalf = ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
 
   const tabs = [
@@ -150,6 +158,28 @@ function BookingDetailPage() {
     }
   }
 
+  const handleCancelOnBehalf = async () => {
+    if (!cancellationRequester.trim() || !cancellationReason.trim()) {
+      toast.error('Nhập người yêu cầu hủy và lý do hủy.')
+      return
+    }
+    setCancelling(true)
+    try {
+      await cancelBooking(booking.id, {
+        reason: cancellationReason.trim(),
+        requestedBy: cancellationRequester.trim(),
+        requestChannel: cancellationChannel,
+      })
+      toast.success('Đã hủy booking và lưu thông tin yêu cầu của trường.')
+      setCancellationFormOpen(false)
+      await reload()
+    } catch (error) {
+      toast.error(error?.message || 'Không thể hủy booking.')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   const channelLabel =
     booking.channel === 'OFFLINE'
       ? booking.representativeHasAccount
@@ -178,9 +208,77 @@ function BookingDetailPage() {
                 Từ chối
               </Button>
             ) : null}
+            {canCancelOnBehalf ? (
+              <Button
+                variant="danger"
+                size="sm"
+                icon={<XCircle size={15} />}
+                onClick={() => setCancellationFormOpen(true)}
+              >
+                Hủy hộ trường
+              </Button>
+            ) : null}
           </>
         }
       />
+
+      {cancellationFormOpen ? (
+        <Card className="mb-5 border-rose-200 bg-rose-50/50">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-rose-950">Hủy booking theo yêu cầu của trường</p>
+              <p className="mt-1 text-xs leading-relaxed text-rose-800">
+                Thông tin này được lưu cùng lịch sử hủy booking. Không áp dụng hoàn tiền tự động.
+              </p>
+            </div>
+            <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} />
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className={SALES_BOOKING_UI.label}>
+              Người yêu cầu hủy <span className="text-rose-600">*</span>
+              <input
+                autoFocus
+                value={cancellationRequester}
+                onChange={(event) => setCancellationRequester(event.target.value)}
+                placeholder="VD: Nguyễn Văn A - đại diện trường"
+                className={`mt-1 ${SALES_BOOKING_UI.input}`}
+              />
+            </label>
+            <label className={SALES_BOOKING_UI.label}>
+              Kênh tiếp nhận <span className="text-rose-600">*</span>
+              <select
+                value={cancellationChannel}
+                onChange={(event) => setCancellationChannel(event.target.value)}
+                className={`mt-1 ${SALES_BOOKING_UI.input}`}
+              >
+                <option value="PHONE">Điện thoại</option>
+                <option value="ZALO">Zalo</option>
+                <option value="EMAIL">Email</option>
+                <option value="IN_PERSON">Trực tiếp</option>
+                <option value="OTHER">Khác</option>
+              </select>
+            </label>
+          </div>
+          <label className={`mt-3 block ${SALES_BOOKING_UI.label}`}>
+            Lý do hủy <span className="text-rose-600">*</span>
+            <textarea
+              rows={3}
+              value={cancellationReason}
+              onChange={(event) => setCancellationReason(event.target.value)}
+              placeholder="VD: trường đổi kế hoạch năm học, không thể tổ chức đúng lịch..."
+              className={`mt-1 ${SALES_BOOKING_UI.input}`}
+            />
+          </label>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="danger" size="sm" disabled={cancelling} onClick={handleCancelOnBehalf}>
+              {cancelling ? 'Đang hủy…' : 'Xác nhận hủy booking'}
+            </Button>
+            <Button variant="ghost" size="sm" disabled={cancelling} onClick={() => setCancellationFormOpen(false)}>
+              Quay lại
+            </Button>
+          </div>
+        </Card>
+      ) : null}
 
       <BookingSummaryHeader booking={booking} />
 

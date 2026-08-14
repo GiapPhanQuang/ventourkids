@@ -288,18 +288,15 @@ ventourkids:
       media-events: media.events
       attendance-events: attendance.events
       notification-events: notification.events
-      audit-events: audit.events
-      incident-events: incident.events
-      operation-events: operation.events
       elasticsearch-sync-events: elasticsearch.sync.events
-      parent-events: parent.events
-      consent-events: consent.events
-      tracking-events: tracking.telemetry.v1
 
   tracking:
     broker-provisioning:
       enabled: ${TRACKING_BROKER_PROVISIONING_ENABLED:false}
       broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
+      # Device bundles must expose the Internet-reachable broker, not the
+      # Docker-only service hostname used by the API itself.
+      public-broker-url: ${TRACKING_MQTT_PUBLIC_BROKER_URL:${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}}
       admin-username: ${TRACKING_MQTT_USERNAME:}
       admin-password: ${TRACKING_MQTT_PASSWORD:}
       client-id: ${TRACKING_BROKER_CLIENT_ID:ventourkids-api-provisioner}

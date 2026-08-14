@@ -22,7 +22,9 @@ function StatCard({ icon: Icon, label, value, colorClass, bgClass }) {
       </div>
       <div>
         <p className="text-xs font-medium text-neutral-500">{label}</p>
-        <p className="mt-0.5 text-2xl font-bold tracking-tight text-neutral-900">{value}</p>
+        <p className="mt-0.5 text-2xl font-bold tracking-tight text-neutral-900" data-i18n-ignore="true">
+          {value}
+        </p>
       </div>
     </div>
   )

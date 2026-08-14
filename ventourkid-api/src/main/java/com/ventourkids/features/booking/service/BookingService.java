@@ -39,6 +39,9 @@ public interface BookingService {
     /** BR-13 — validates the active BookingVersion's Contract is APPROVED before confirming. */
     BookingResponse cancel(UUID id, String reason, Set<String> actorRoles, UUID actorAccountId);
 
+    BookingResponse cancel(UUID id, String reason, String requestedBy, String requestChannel,
+            Set<String> actorRoles, UUID actorAccountId);
+
     /** BR-118 — full status transition history for the timeline UI. */
     List<BookingStatusHistoryResponse> findHistory(UUID bookingId, UUID actorProfileId, Set<String> actorRoles);
 }

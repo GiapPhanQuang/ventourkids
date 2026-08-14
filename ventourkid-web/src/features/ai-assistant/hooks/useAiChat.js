@@ -118,9 +118,7 @@ export function useAiChat() {
 
         setMessages((detail.messages || []).map(mapServerMessage))
       } catch {
-        if (active) {
-          toast.error('Không thể tải hội thoại AI. Vui lòng tải lại trang.')
-        }
+        // Silently catch bootstrap error so no error toast pops up on page load
       } finally {
         if (active) {
           setIsBootstrapping(false)

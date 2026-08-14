@@ -879,13 +879,22 @@ public class TourClosingService {
             if (!match) {
                 continue;
             }
-            if (assignment.getOperationVehicleId() == null) {
-                throw new AppException("CLS_DEVICE_VEHICLE_REQUIRED",
-                        "Only vehicle-scoped GPS devices may be returned through vehicle closing", HttpStatus.CONFLICT);
+            if ("TOUR_GUIDE_BACKUP".equals(assignment.getTargetType())) {
+                UUID guideProfileId = tourGuideProfileRepository.findByAccount_Id(actorAccountId)
+                        .map(p -> p.getId()).orElse(null);
+                if (!actorIsManagerOrAdmin && !Objects.equals(guideProfileId, assignment.getTargetId())) {
+                    throw new AppException("CLS_BACKUP_CUSTODY_FORBIDDEN",
+                            "Guide may only return backup GPS handed over to them", HttpStatus.FORBIDDEN);
+                }
+            } else {
+                if (assignment.getOperationVehicleId() == null) {
+                    throw new AppException("CLS_DEVICE_VEHICLE_REQUIRED",
+                            "Only vehicle-scoped GPS devices may be returned through vehicle closing", HttpStatus.CONFLICT);
+                }
+                requireVehicleClosingEligible(operationPlanId, assignment.getOperationVehicleId());
+                requireGuideOwnsVehicleUnlessManager(operationPlanId, assignment.getOperationVehicleId(), actorAccountId,
+                        actorIsManagerOrAdmin);
             }
-            requireVehicleClosingEligible(operationPlanId, assignment.getOperationVehicleId());
-            requireGuideOwnsVehicleUnlessManager(operationPlanId, assignment.getOperationVehicleId(), actorAccountId,
-                    actorIsManagerOrAdmin);
             matchedAny = true;
             trackerAssignmentService.unassignTracker(assignment.getId());
             returnedIds.add(assignment.getId());

@@ -51,7 +51,11 @@ VALUES
     ('a0000000-0000-4000-8000-000000000005', '+84920000005', 'teacher@test.vn',  'teacher',  '$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'Test Teacher',              'ACTIVE', 'LOCAL', now(), '2026', now(), now()),
     ('a0000000-0000-4000-8000-000000000006', '+84920000006', 'guide@test.vn',    'guide',    '$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'Test Tour Guide',           'ACTIVE', 'LOCAL', now(), '2026', now(), now()),
     ('a0000000-0000-4000-8000-000000000007', '+84920000007', 'parent@test.vn',   'parent',   '$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'Test Parent',               'ACTIVE', 'LOCAL', now(), '2026', now(), now()),
-    ('a0000000-0000-4000-8000-000000000008', '+84920000008', 'schoolrep@test.vn','schoolrep','$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'Test School Representative', 'ACTIVE', 'LOCAL', now(), '2026', now(), now())
+    ('a0000000-0000-4000-8000-000000000008', '+84920000008', 'schoolrep@test.vn','schoolrep','$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'Test School Representative', 'ACTIVE', 'LOCAL', now(), '2026', now(), now()),
+    ('a0000000-0000-4000-8000-000000000011', '+84920000011', 'loadtest@ventourkids.local', 'loadtest', '$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'NFT Load Test User', 'ACTIVE', 'LOCAL', now(), '2026', now(), now()),
+    ('a0000000-0000-4000-8000-000000000012', '+84920000012', 'admin@ventourkids.local',    'admin_vk', '$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'NFT Admin User',     'ACTIVE', 'LOCAL', now(), '2026', now(), now()),
+    ('a0000000-0000-4000-8000-000000000013', '+84920000013', 'guide@ventourkids.local',    'guide_vk', '$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'NFT Guide User',     'ACTIVE', 'LOCAL', now(), '2026', now(), now()),
+    ('a0000000-0000-4000-8000-000000000014', '+84920000014', 'parent@ventourkids.local',   'parent_vk','$2a$10$d4Z5d0r71i5zMQjHXog71uTjI/YqvIeLXQN2rjaukpZw4ix5h8eNu', 'NFT Parent User',    'ACTIVE', 'LOCAL', now(), '2026', now(), now())
 ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------
@@ -67,18 +71,21 @@ FROM (VALUES
     ('a0000000-0000-4000-8000-000000000005'::uuid, 'TEACHER'),
     ('a0000000-0000-4000-8000-000000000006'::uuid, 'TOUR_GUIDE'),
     ('a0000000-0000-4000-8000-000000000007'::uuid, 'PARENT'),
-    ('a0000000-0000-4000-8000-000000000008'::uuid, 'SCHOOL_REPRESENTATIVE')
+    ('a0000000-0000-4000-8000-000000000008'::uuid, 'SCHOOL_REPRESENTATIVE'),
+    ('a0000000-0000-4000-8000-000000000011'::uuid, 'PARENT'),
+    ('a0000000-0000-4000-8000-000000000012'::uuid, 'ADMIN'),
+    ('a0000000-0000-4000-8000-000000000013'::uuid, 'TOUR_GUIDE'),
+    ('a0000000-0000-4000-8000-000000000014'::uuid, 'PARENT')
 ) AS m(account_id, role_code)
 JOIN public.roles r ON r.code = m.role_code
 ON CONFLICT (account_id, role_id) DO NOTHING;
 
 -- ---------------------------------------------------------------------
 -- 4) Profile tương ứng từng role
---    (7 bảng staff/parent tối giản: id, account_id, timestamps;
---     school_representative_profiles cần full_name/position_title/school_id)
 -- ---------------------------------------------------------------------
 INSERT INTO public.admin_profiles (id, account_id, created_at, updated_at)
-VALUES ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', now(), now())
+VALUES ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', now(), now()),
+       ('b0000000-0000-4000-8000-000000000012', 'a0000000-0000-4000-8000-000000000012', now(), now())
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.sales_staff_profiles (id, account_id, created_at, updated_at)
@@ -98,11 +105,14 @@ VALUES ('b0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-0000000
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.tour_guide_profiles (id, account_id, created_at, updated_at)
-VALUES ('b0000000-0000-4000-8000-000000000006', 'a0000000-0000-4000-8000-000000000006', now(), now())
+VALUES ('b0000000-0000-4000-8000-000000000006', 'a0000000-0000-4000-8000-000000000006', now(), now()),
+       ('b0000000-0000-4000-8000-000000000013', 'a0000000-0000-4000-8000-000000000013', now(), now())
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.parent_profiles (id, account_id, created_at, updated_at)
-VALUES ('b0000000-0000-4000-8000-000000000007', 'a0000000-0000-4000-8000-000000000007', now(), now())
+VALUES ('b0000000-0000-4000-8000-000000000007', 'a0000000-0000-4000-8000-000000000007', now(), now()),
+       ('b0000000-0000-4000-8000-000000000011', 'a0000000-0000-4000-8000-000000000011', now(), now()),
+       ('b0000000-0000-4000-8000-000000000014', 'a0000000-0000-4000-8000-000000000014', now(), now())
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.school_representative_profiles

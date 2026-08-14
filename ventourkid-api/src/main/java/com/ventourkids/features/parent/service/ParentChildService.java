@@ -505,8 +505,6 @@ public class ParentChildService {
         payload.put("parentUserId", parentId);
         payload.put("studentId", studentId);
         payload.put("schoolId", schoolId);
-        payload.putAll(metadata);
-        kafkaEventPublisher.publishParentEvent(eventType, payload);
         writeParentAudit(parentId, studentId, eventType, null, payload);
     }
 

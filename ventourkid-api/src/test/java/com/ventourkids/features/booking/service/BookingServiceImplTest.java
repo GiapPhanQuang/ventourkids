@@ -30,6 +30,7 @@ import org.springframework.http.HttpStatus;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -532,6 +533,34 @@ class BookingServiceImplTest {
     }
 
     // === create() — round-robin Sales Staff assignment for school-rep-created bookings ===
+    @Test
+    void cancel_bySalesViaApi_withoutSchoolRequestDetails_shouldThrow() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingService.cancel(
+                BOOKING_ID, "School cancelled", null, "PHONE", Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CANCELLATION_REQUEST_REQUIRED");
+    }
+
+    @Test
+    void cancel_bySalesViaApi_shouldWriteStructuredSchoolRequestAudit() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.cancel(BOOKING_ID, "School cancelled", "School representative", "PHONE",
+                Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID);
+
+        org.mockito.Mockito.verify(bookingStateMachine).transition(booking,
+                BookingTransitionEvent.CANCEL, Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, "School cancelled",
+                Map.of("cancelledOnBehalfOfSchool", true, "requestedBy", "School representative",
+                        "requestChannel", "PHONE"));
+    }
+
     @Test
     void create_withSchoolRepresentativeRole_shouldRoundRobinAssignSalesStaff() {
         SalesStaffProfile staffA = new SalesStaffProfile();

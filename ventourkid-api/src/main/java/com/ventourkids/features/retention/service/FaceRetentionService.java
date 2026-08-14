@@ -128,7 +128,6 @@ public class FaceRetentionService {
         esPayload.put("studentId", rosterStudentId.toString());
         esPayload.put("rosterStudentId", rosterStudentId.toString());
         esPayload.put("faceEnrollmentStatus", "NOT_ENROLLED");
-        kafkaEventPublisher.publishConsentEvent("CONSENT_FACE_REVOKED", esPayload);
         kafkaEventPublisher.publishElasticsearchSyncEvent("CONSENT_FACE_REVOKED", esPayload);
         return true;
     }

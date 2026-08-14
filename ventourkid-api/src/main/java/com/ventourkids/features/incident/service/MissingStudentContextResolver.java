@@ -36,6 +36,12 @@ public class MissingStudentContextResolver {
         context.put("capturedAt", Instant.now().toString());
         context.put("operationPlanId", operationPlanId);
         context.put("rosterStudentId", rosterStudentId);
+        String studentDisplayName = rosterStudentNameResolver
+                .resolveByRosterStudentIds(List.of(rosterStudentId))
+                .get(rosterStudentId);
+        if (studentDisplayName != null && !studentDisplayName.isBlank()) {
+            context.put("studentDisplayName", studentDisplayName);
+        }
         Map<String, Object> vehicle = loadVehicle(operationPlanId, rosterStudentId);
         context.put("vehicleAssignment", vehicle);
         UUID vehicleId = vehicle.get("operationVehicleId") instanceof UUID id ? id : null;

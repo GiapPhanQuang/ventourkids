@@ -27,6 +27,7 @@ import com.ventourkids.features.incident.event.MissingStudentEscalatedEvent;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.roster.service.RosterStudentNameResolver;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 
@@ -112,6 +113,9 @@ class IncidentServiceImplTest {
     @Mock
     private MissingStudentContextResolver missingStudentContextResolver;
 
+    @Mock
+    private RosterStudentNameResolver rosterStudentNameResolver;
+
 
 
     private IncidentServiceImpl service;
@@ -139,7 +143,8 @@ class IncidentServiceImplTest {
                 trackerAssignmentRepository,
 
                 accessPolicy,
-                missingStudentContextResolver);
+                missingStudentContextResolver,
+                rosterStudentNameResolver);
 
         lenient().when(missingStudentContextResolver.resolve(any(), any())).thenReturn(
                 Map.of("lastAttendance", Map.of("status", "NOT_AVAILABLE"),

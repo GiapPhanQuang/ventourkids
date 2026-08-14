@@ -29,7 +29,9 @@ void main() {
       expect(storage.refreshToken, 'refresh-token');
       expect(remoteDataSource.loginDeviceId, 'test-device');
       expect(await repository.isAuthenticated(), isTrue);
-      expect(remoteDataSource.sessionValidated, isTrue);
+      // A successful login seeds the short-lived session cache; bootstrap does
+      // not need to immediately make a second validate-session request.
+      expect(remoteDataSource.sessionValidated, isFalse);
     });
 
     test('xóa phiên đăng nhập thông qua token storage', () async {
@@ -118,6 +120,17 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
 
   @override
   Future<void> sendRegisterOtp({required String identifier}) async {}
+
+  @override
+  Future<void> sendPasswordResetOtp({required String email}) async {}
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String otpCode,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {}
 
   @override
   Future<void> validateSession() async {

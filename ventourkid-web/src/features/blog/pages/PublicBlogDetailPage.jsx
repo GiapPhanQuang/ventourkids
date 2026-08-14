@@ -4,7 +4,13 @@ import { Link, useParams } from 'react-router-dom'
 
 import PublicShell from '../../tourpackage/components/PublicShell'
 import { getPublishedPost } from '../api/blogApi'
-import { BLOG_CATEGORIES, formatBlogDate, readingMinutes, resolveBlogMediaUrl } from '../blogConfig'
+import {
+  BLOG_CATEGORIES,
+  formatBlogDate,
+  readingMinutes,
+  resolveBlogContentMediaUrls,
+  resolveBlogMediaUrl,
+} from '../blogConfig'
 
 const BLOG_FALLBACK_HERO =
   'https://images.unsplash.com/photo-1512428559087-560fa5ceab42?auto=format&fit=crop&w=2000&q=80'
@@ -168,7 +174,7 @@ function PublicBlogDetailPage() {
       <article className="mx-auto max-w-3xl">
         <div
           className="blog-content space-y-5 overflow-hidden text-[17px] leading-8 text-neutral-700 [&_a]:font-semibold [&_a]:!text-neutral-950 [&_blockquote]:border-l-4 [&_blockquote]:border-neutral-200 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:text-neutral-950 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-neutral-950 [&_img]:h-auto [&_img]:w-full [&_img]:max-h-[70vh] [&_img]:rounded-[18px] [&_img]:bg-neutral-100 [&_img]:object-contain [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-6 [&_video]:w-full [&_video]:rounded-[18px]"
-          dangerouslySetInnerHTML={{ __html: post.content }}
+          dangerouslySetInnerHTML={{ __html: resolveBlogContentMediaUrls(post.content) }}
         />
 
         <footer className="mt-12 border-t border-black/5 pt-6">

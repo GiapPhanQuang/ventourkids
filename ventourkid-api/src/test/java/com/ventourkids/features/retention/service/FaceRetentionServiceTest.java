@@ -73,7 +73,7 @@ class FaceRetentionServiceTest {
         int purged = service.purgeByOperationPlan(planId);
 
         assertThat(purged).isZero();
-        verify(kafkaEventPublisher, never()).publishConsentEvent(any(), any());
+        verify(kafkaEventPublisher, never()).publishElasticsearchSyncEvent(any(), any());
         verify(auditEventService, never()).write(any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -92,7 +92,6 @@ class FaceRetentionServiceTest {
         int purged = service.purgeByOperationPlan(planId);
 
         assertThat(purged).isEqualTo(1);
-        verify(kafkaEventPublisher).publishConsentEvent(eq("CONSENT_FACE_REVOKED"), any());
         verify(kafkaEventPublisher).publishElasticsearchSyncEvent(eq("CONSENT_FACE_REVOKED"), any());
     }
 }
