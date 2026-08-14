@@ -50,6 +50,7 @@ public class TrackingAdminController {
     }
 
     @GetMapping("/operations/{operationPlanId}/my-backup-custody")
+    @PreAuthorize("hasRole('TOUR_GUIDE')")
     public ApiResponse<List<BackupAssignmentResponse>> listMyBackupCustody(
             @PathVariable UUID operationPlanId, Authentication authentication) {
         return ApiResponse.success("My backup devices", trackerBackupCustodyService.listForGuide(operationPlanId, actorId(authentication)));

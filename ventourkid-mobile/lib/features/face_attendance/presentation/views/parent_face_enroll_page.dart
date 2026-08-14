@@ -91,13 +91,7 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
         );
       }
       final faceRemote = ref.read(faceRemoteDataSourceProvider);
-      final role = await ref.read(routeGuardsProvider).userRole;
-      if (role != 'TEACHER') {
-        await faceRemote.authorizeFaceAttendance(
-          studentId: widget.studentId,
-          operationPlanId: widget.operationPlanId,
-        );
-      }
+      // Parents must grant FACE via trip-consents + OTP before enroll (API consent gate).
       final result = await faceRemote.enrollMultiAngle(
         studentId: widget.studentId,
         schoolId: widget.schoolId,

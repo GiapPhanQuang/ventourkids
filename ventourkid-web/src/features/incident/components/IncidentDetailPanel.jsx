@@ -31,14 +31,15 @@ export function IncidentDetailPanel({
   onAcknowledge,
   onEscalate,
   onResolve,
+  readOnly = false,
 }) {
   if (!incident && !isLoading) return null
 
-  const canAcknowledge = incident?.status === IncidentStatus.OPEN
-  const canEscalate = incident?.status !== IncidentStatus.RESOLVED &&
+  const canAcknowledge = !readOnly && incident?.status === IncidentStatus.OPEN
+  const canEscalate = !readOnly && incident?.status !== IncidentStatus.RESOLVED &&
     incident?.status !== IncidentStatus.CLOSED
-  const canResolve = incident?.status === IncidentStatus.ACKNOWLEDGED ||
-    incident?.status === IncidentStatus.ESCALATED
+  const canResolve = !readOnly && (incident?.status === IncidentStatus.ACKNOWLEDGED ||
+    incident?.status === IncidentStatus.ESCALATED)
   const severityColor = incident
     ? INCIDENT_SEVERITY_COLORS[incident.severity] ?? '#9E9E9E'
     : '#9E9E9E'
@@ -70,6 +71,7 @@ export function IncidentDetailPanel({
       ) : incident ? (
         <div style={styles.body}>
           {/* Action buttons */}
+          {!readOnly ? (
           <div style={styles.actionRow}>
             {canAcknowledge && (
               <button style={styles.ackBtn} onClick={onAcknowledge} title="Xác nhận đã nhận được báo cáo và bắt đầu xử lý">
@@ -87,7 +89,12 @@ export function IncidentDetailPanel({
               </button>
             )}
           </div>
-          {incident.status === IncidentStatus.OPEN && (
+          ) : (
+            <p style={styles.workflowHint}>
+              Chế độ xem của nhà trường — chỉ theo dõi trạng thái sự cố (không tiếp nhận / leo thang / giải quyết).
+            </p>
+          )}
+          {!readOnly && incident.status === IncidentStatus.OPEN && (
             <p style={styles.workflowHint}>
               Bước 1: nhấn <strong>Tiếp nhận</strong> để xác nhận đã nhận báo cáo. Sau đó mới có thể <strong>Giải quyết</strong>.
             </p>
@@ -138,17 +145,29 @@ export function IncidentDetailPanel({
           )}
 
           {/* Affected students */}
-          {incident.affectedStudentIds?.length > 0 && (
+          {(incident.affectedStudents?.length > 0 || incident.affectedStudentIds?.length > 0) && (
             <div style={styles.section}>
               <p style={styles.sectionTitle}>
-                Học sinh liên quan ({incident.affectedStudentIds.length})
+                Học sinh liên quan ({incident.affectedStudents?.length || incident.affectedStudentIds?.length || 0})
               </p>
               <div style={styles.studentList}>
-                {incident.affectedStudentIds.map((sid) => (
-                  <span key={sid} style={styles.studentChip}>
-                    👤 {sid}
-                  </span>
-                ))}
+                {(incident.affectedStudents?.length
+                  ? incident.affectedStudents.map((student) => (
+                      <span
+                        key={student.id}
+                        style={styles.studentChip}
+                        title={student.id}
+                      >
+                        👤 {student.displayName || 'Không rõ tên'}
+                      </span>
+                    ))
+                  : incident.affectedStudentIds.map((sid) => (
+                      <span key={sid} style={styles.studentChip} title={String(sid)}>
+                        👤 {incident.affectedStudentNames?.[sid]
+                          || incident.affectedStudentNames?.[String(sid)]
+                          || 'Không rõ tên'}
+                      </span>
+                    )))}
               </div>
             </div>
           )}

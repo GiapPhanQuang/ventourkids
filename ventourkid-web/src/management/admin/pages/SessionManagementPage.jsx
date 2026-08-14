@@ -63,22 +63,22 @@ function SessionManagementPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" sx={{ fontWeight: 800 }}>Session Management</Typography>
-        <Typography color="text.secondary">Xem và vô hiệu hóa các refresh session đang hoạt động.</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Quản lý phiên đăng nhập</Typography>
+        <Typography color="text.secondary">Xem và vô hiệu hóa các phiên làm mới token đang hoạt động.</Typography>
       </Box>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
         <TextField
           select
-          label="Status"
+          label="Trạng thái"
           value={active}
           onChange={(event) => { setActive(event.target.value); setPage(0) }}
           size="small"
           sx={{ minWidth: 220 }}
         >
           <MenuItem value="">Tất cả</MenuItem>
-          <MenuItem value="true">Active</MenuItem>
-          <MenuItem value="false">Inactive</MenuItem>
+          <MenuItem value="true">Đang hoạt động</MenuItem>
+          <MenuItem value="false">Không hoạt động</MenuItem>
         </TextField>
       </Paper>
 
@@ -86,12 +86,12 @@ function SessionManagementPage() {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Account</TableCell>
-              <TableCell>Device</TableCell>
-              <TableCell>IP</TableCell>
-              <TableCell>Expires</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell align="right">Action</TableCell>
+              <TableCell>Tài khoản</TableCell>
+              <TableCell>Thiết bị</TableCell>
+              <TableCell>Địa chỉ IP</TableCell>
+              <TableCell>Hết hạn</TableCell>
+              <TableCell>Trạng thái</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -103,13 +103,19 @@ function SessionManagementPage() {
                   <Typography sx={{ fontWeight: 700 }}>{row.accountName}</Typography>
                   <Typography color="text.secondary" variant="caption">{row.email || row.accountId}</Typography>
                 </TableCell>
-                <TableCell>{row.deviceId || 'Unknown'}</TableCell>
+                <TableCell>{row.deviceId || 'Không rõ'}</TableCell>
                 <TableCell>{row.ipAddress || '-'}</TableCell>
-                <TableCell>{new Date(row.expiresAt).toLocaleString()}</TableCell>
-                <TableCell><Chip label={row.active ? 'ACTIVE' : 'INACTIVE'} color={row.active ? 'success' : 'default'} size="small" /></TableCell>
+                <TableCell>{new Date(row.expiresAt).toLocaleString('vi-VN')}</TableCell>
+                <TableCell>
+                  <Chip
+                    label={row.active ? 'Đang hoạt động' : 'Không hoạt động'}
+                    color={row.active ? 'success' : 'default'}
+                    size="small"
+                  />
+                </TableCell>
                 <TableCell align="right">
                   <Button disabled={!row.active} onClick={() => revoke(row.sessionId)} size="small" variant="outlined">
-                    Invalidate
+                    Vô hiệu hóa
                   </Button>
                 </TableCell>
               </TableRow>
@@ -125,6 +131,7 @@ function SessionManagementPage() {
           rowsPerPage={size}
           onPageChange={(event, nextPage) => setPage(nextPage)}
           onRowsPerPageChange={(event) => { setSize(Number(event.target.value)); setPage(0) }}
+          labelRowsPerPage="Số dòng mỗi trang"
         />
       </Paper>
     </Box>

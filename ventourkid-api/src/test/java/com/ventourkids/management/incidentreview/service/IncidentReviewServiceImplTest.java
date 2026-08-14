@@ -104,7 +104,9 @@ class IncidentReviewServiceImplTest {
 
                 mock(MediaStorageService.class),
 
-                mock(IncidentTourContextResolver.class));
+                mock(IncidentTourContextResolver.class),
+
+                mock(com.ventourkids.features.identity.service.SchoolTourAccessService.class));
 
     }
 

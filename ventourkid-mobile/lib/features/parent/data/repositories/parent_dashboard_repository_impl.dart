@@ -23,6 +23,17 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
   final ParentLinkRemoteDataSource _parentLinkRemoteDataSource;
 
   @override
+  Future<void> updateMedicalNote({
+    required String rosterStudentId,
+    required String? note,
+  }) {
+    return _remoteDataSource.updateMedicalNote(
+      rosterStudentId: rosterStudentId,
+      note: note,
+    );
+  }
+
+  @override
   Future<ParentDashboardData> getDashboard({
     String? selectedRosterStudentId,
     String? selectedTourId,

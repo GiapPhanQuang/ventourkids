@@ -3,6 +3,7 @@ package com.ventourkids.features.livestream.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.livestream.entity.LivestreamAudienceScope;
 import com.ventourkids.features.livestream.entity.LivestreamSession;
 import com.ventourkids.features.livestream.entity.LivestreamStatus;
@@ -52,6 +53,7 @@ public class LivestreamAccessService {
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final LivestreamSessionAudienceRepository audienceRepository;
     private final TripFieldGrantService tripFieldGrantService;
+    private final SchoolTourAccessService schoolTourAccessService;
 
     public LivestreamAccessService(
             JdbcTemplate jdbcTemplate,
@@ -60,7 +62,8 @@ public class LivestreamAccessService {
             OperationCheckpointRepository operationCheckpointRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             LivestreamSessionAudienceRepository audienceRepository,
-            TripFieldGrantService tripFieldGrantService) {
+            TripFieldGrantService tripFieldGrantService,
+            SchoolTourAccessService schoolTourAccessService) {
         this.jdbcTemplate = jdbcTemplate;
         this.operationPlanRepository = operationPlanRepository;
         this.operationVehicleRepository = operationVehicleRepository;
@@ -68,6 +71,7 @@ public class LivestreamAccessService {
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.audienceRepository = audienceRepository;
         this.tripFieldGrantService = tripFieldGrantService;
+        this.schoolTourAccessService = schoolTourAccessService;
     }
 
     public void assertCanStartGuide(UUID guideAccountId, UUID tourId, UUID operationVehicleId) {
@@ -184,6 +188,9 @@ public class LivestreamAccessService {
         if (isTourGuideAccount(accountId)) {
             return true;
         }
+        if (schoolTourAccessService.canAccessTourAsSchoolRep(accountId, session.getTourId())) {
+            return true;
+        }
         if (session.getOperationVehicleId() == null) {
             return false;
         }
@@ -209,6 +216,11 @@ public class LivestreamAccessService {
             return true;
         }
         if (isTourGuideAccount(accountId)) {
+            return true;
+        }
+
+        // Đại diện trường — mọi xe của tour thuộc trường mình.
+        if (schoolTourAccessService.canAccessTourAsSchoolRep(accountId, session.getTourId())) {
             return true;
         }
 

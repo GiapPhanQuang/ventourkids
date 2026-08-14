@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 
 import { useLivestreamViewer } from '../hooks/useLivestreamViewer'
 import { useAuthStore } from '../../auth/store/authStore'
-import { getUserRole, hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
+import { getUserRole, hasAnyPermission, PERMISSIONS, USER_ROLES } from '../../auth/accessControl'
 import VideoPlayer from '../components/VideoPlayer'
 import ChatPanel from '../components/ChatPanel'
 import SessionInfoCard from '../components/SessionInfoCard'
@@ -31,6 +31,9 @@ export default function LivestreamViewerPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const role = getUserRole(user)
+  const livestreamHub = role === USER_ROLES.SCHOOL_REPRESENTATIVE
+    ? `/school-rep/livestream?tourId=${tourId}`
+    : '/operations/live'
 
   const [muted, setMuted] = useState(false)
   const [isPaused, setIsPaused] = useState(false)
@@ -182,7 +185,7 @@ export default function LivestreamViewerPage() {
       <Box>
         <Breadcrumbs sx={{ mb: 3 }}>
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>Dashboard</Link>
-          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>Livestream</Link>
+          <Link component={RouterLink} to={livestreamHub} underline="hover" sx={{ fontSize: 13 }}>Livestream</Link>
           <Typography sx={{ fontSize: 13 }}>Phiên phát</Typography>
         </Breadcrumbs>
         <NoConsentPlaceholder />
@@ -197,7 +200,7 @@ export default function LivestreamViewerPage() {
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 2 }}>
         <Button
           aria-label="Quay lại"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(livestreamHub)}
           size="small"
           startIcon={<ArrowBackOutlinedIcon />}
           sx={{ color: 'text.secondary', minWidth: 0, px: 1 }}
@@ -208,7 +211,7 @@ export default function LivestreamViewerPage() {
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>
             Dashboard
           </Link>
-          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>
+          <Link component={RouterLink} to={livestreamHub} underline="hover" sx={{ fontSize: 13 }}>
             Livestream
           </Link>
           <Typography color="text.primary" sx={{ fontSize: 13, fontWeight: 600 }}>

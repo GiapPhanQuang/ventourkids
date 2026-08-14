@@ -17,6 +17,8 @@ import OndemandVideoOutlinedIcon from '@mui/icons-material/OndemandVideoOutlined
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/vi'
+import { useAuthStore } from '../../auth/store/authStore'
+import { getUserRole, USER_ROLES } from '../../auth/accessControl'
 import { useReplaySessions } from '../hooks/useReplaySessions'
 import ReplayCard from '../components/ReplayCard'
 
@@ -31,6 +33,11 @@ dayjs.locale('vi')
 export default function ReplayHistoryPage() {
   const { tourId } = useParams()
   const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const role = getUserRole(user)
+  const livestreamHub = role === USER_ROLES.SCHOOL_REPRESENTATIVE
+    ? `/school-rep/livestream?tourId=${tourId}`
+    : '/operations/live'
   const { data: sessions = [], isLoading, isError, refetch } = useReplaySessions(tourId)
 
   return (
@@ -39,7 +46,7 @@ export default function ReplayHistoryPage() {
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 3 }}>
         <Button
           aria-label="Quay lại"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(livestreamHub)}
           size="small"
           startIcon={<ArrowBackOutlinedIcon />}
           sx={{ color: 'text.secondary', minWidth: 0, px: 1 }}
@@ -50,7 +57,7 @@ export default function ReplayHistoryPage() {
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>
             Dashboard
           </Link>
-          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>
+          <Link component={RouterLink} to={livestreamHub} underline="hover" sx={{ fontSize: 13 }}>
             Livestream
           </Link>
           <Link

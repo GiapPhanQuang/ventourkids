@@ -17,9 +17,6 @@ export const searchLinkableChildren = async ({ query = '', studentId = '', name 
 export const getParentLinkPrerequisites = async () =>
   unwrap(await axiosClient.get('/v1/parents/link-child/prerequisites'))
 
-export const createParentTripLink = async (payload) =>
-  unwrap(await axiosClient.post('/v1/parents/trip-links', payload))
-
 export const getTripLinkCandidates = async () =>
   normalizeTripCandidates(unwrap(await axiosClient.get('/v1/parents/trip-links/candidates')))
 

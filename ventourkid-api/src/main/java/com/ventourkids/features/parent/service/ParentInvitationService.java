@@ -543,11 +543,16 @@ public class ParentInvitationService {
         }
     }
 
+    /**
+     * Same rule as {@code ParentTripLinkService}: never create an already-expired trip link.
+     */
     private Instant tripLinkExpiresAt(LocalDate tourDate) {
+        Instant floor = Instant.now().plus(Duration.ofDays(7));
         if (tourDate == null) {
-            return Instant.now().plus(Duration.ofDays(2));
+            return floor;
         }
-        return tourDate.plusDays(2).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        Instant byTour = tourDate.plusDays(7).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        return byTour.isAfter(floor) ? byTour : floor;
     }
 
     // =========================================================================

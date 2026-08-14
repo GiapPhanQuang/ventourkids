@@ -65,6 +65,14 @@ class RbacBootstrapRunnerTest {
         assertThat(tourGuide.getPermissions())
                 .contains("LIVESTREAM_MANAGE", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
                         "INCIDENT_REPORT", "INCIDENT_VIEW");
+
+        Role schoolRep = roleCaptor.getAllValues().stream()
+                .filter(role -> AccountRole.SCHOOL_REPRESENTATIVE.name().equals(role.getCode()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(schoolRep.getPermissions())
+                .contains("TRACKING_VIEW", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
+                        "MEDIA_VIEW", "MEDIA_SEARCH_ALL_STUDENTS", "INCIDENT_VIEW");
     }
 
     @Test

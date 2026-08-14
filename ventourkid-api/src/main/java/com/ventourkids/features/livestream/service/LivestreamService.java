@@ -431,11 +431,14 @@ public class LivestreamService {
      * @return Danh sách các phiên đang LIVE.
      */
     @Transactional(readOnly = true)
-    public List<LivestreamSessionResponse> getActiveSessions(UUID tourId) {
+    public List<LivestreamSessionResponse> getActiveSessions(UUID tourId, UUID accountId) {
         List<LivestreamSession> sessions = tourId == null
                 ? sessionRepository.findAllByStatus(LivestreamStatus.LIVE)
                 : sessionRepository.findAllByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE);
-        return sessions.stream().map(this::mapSession).toList();
+        return sessions.stream()
+                .filter(session -> accountId == null || accessService.canWatchSession(accountId, session))
+                .map(this::mapSession)
+                .toList();
     }
 
     @Transactional(readOnly = true)

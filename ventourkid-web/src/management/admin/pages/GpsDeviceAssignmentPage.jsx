@@ -105,7 +105,7 @@ function GpsDeviceAssignmentPage() {
             />
           </Box>
           <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: 2 }}>
-            <Button disabled={busy} type="submit" variant="contained">Gan thiet bi</Button>
+            <Button disabled={busy} type="submit" variant="contained">Gán thiết bị</Button>
           </Stack>
         </CardContent>
       </Card>

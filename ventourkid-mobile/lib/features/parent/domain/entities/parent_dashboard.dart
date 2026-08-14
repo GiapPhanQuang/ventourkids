@@ -2,7 +2,6 @@ enum ParentQuickActionKind {
   linkChild,
   childProfile,
   documents,
-  authorizations,
   tripInfo,
   incidents,
   mediaUpload,
@@ -113,15 +112,11 @@ class ParentJourneySummary {
   const ParentJourneySummary({
     required this.name,
     required this.statusLabel,
-    required this.remainingDistance,
-    required this.estimatedArrival,
     required this.punctualityLabel,
   });
 
   final String name;
   final String statusLabel;
-  final String remainingDistance;
-  final String estimatedArrival;
   final String punctualityLabel;
 }
 
@@ -153,6 +148,7 @@ class ParentChildSummary {
     required this.schoolName,
     required this.className,
     required this.studentCode,
+    required this.tripLabel,
     required this.dateOfBirth,
     required this.medicalNote,
     required this.linkedAtLabel,
@@ -165,6 +161,7 @@ class ParentChildSummary {
   final String schoolName;
   final String className;
   final String studentCode;
+  final String tripLabel;
   final String dateOfBirth;
   final String medicalNote;
   final String linkedAtLabel;
@@ -220,6 +217,7 @@ class ParentTripInfo {
     required this.livestreamActive,
     required this.contacts,
     required this.schedule,
+    required this.rosterCount,
   });
 
   final String? tourId;
@@ -236,6 +234,7 @@ class ParentTripInfo {
   final bool livestreamActive;
   final List<String> contacts;
   final List<ParentScheduleItem> schedule;
+  final int rosterCount;
 }
 
 class ParentScheduleItem {
@@ -335,6 +334,7 @@ class ParentPendingTripLink {
     if (bookingId != null && bookingId!.isNotEmpty) bookingId!,
   ].join(':');
 
-  String get displayTourName =>
-      tourName?.trim().isNotEmpty == true ? tourName!.trim() : 'Hoạt động trải nghiệm';
+  String get displayTourName => tourName?.trim().isNotEmpty == true
+      ? tourName!.trim()
+      : 'Hoạt động trải nghiệm';
 }

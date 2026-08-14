@@ -40,6 +40,7 @@
  * @property {number|null} latitude
  * @property {number|null} longitude
  * @property {string[]} affectedStudentIds
+ * @property {{ id: string, displayName: string }[]|null} affectedStudents
  * @property {string|null} lastCheckpointId
  * @property {string|null} acknowledgedBy
  * @property {string|null} acknowledgedAt

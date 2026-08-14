@@ -33,7 +33,7 @@ function AuditLogListPage() {
       setRows(data.content)
       setTotal(data.totalElements)
     } catch (error) {
-      toast.error(error.message || 'Không thể tải audit log')
+      toast.error(error.message || 'Không thể tải nhật ký kiểm toán')
     } finally {
       setLoading(false)
     }
@@ -48,20 +48,21 @@ function AuditLogListPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" sx={{ fontWeight: 800 }}>Audit Logs</Typography>
-        <Typography color="text.secondary">Theo doi cac thao tac nhay cam va thay doi he thong.</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Nhật ký kiểm toán</Typography>
+        <Typography color="text.secondary">Theo dõi các thao tác nhạy cảm và thay đổi hệ thống.</Typography>
       </Box>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
           <TextField
             fullWidth
-            label="Action"
+            label="Hành động"
             value={action}
             onChange={(event) => setAction(event.target.value)}
             size="small"
+            placeholder="Ví dụ: ACCOUNT_LOCKED"
           />
-          <Button onClick={() => { setPage(0); load() }} variant="contained">Loc</Button>
+          <Button onClick={() => { setPage(0); load() }} variant="contained">Lọc</Button>
         </Stack>
       </Paper>
 
@@ -69,11 +70,11 @@ function AuditLogListPage() {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Time</TableCell>
-              <TableCell>Action</TableCell>
-              <TableCell>Actor</TableCell>
-              <TableCell>Target</TableCell>
-              <TableCell>Reason</TableCell>
+              <TableCell>Thời gian</TableCell>
+              <TableCell>Hành động</TableCell>
+              <TableCell>Người thực hiện</TableCell>
+              <TableCell>Đối tượng</TableCell>
+              <TableCell>Lý do</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -81,14 +82,14 @@ function AuditLogListPage() {
               <TableRow><TableCell colSpan={5}>Đang tải...</TableCell></TableRow>
             ) : rows.length ? rows.map((row) => (
               <TableRow key={row.id} hover>
-                <TableCell>{new Date(row.createdAt).toLocaleString()}</TableCell>
+                <TableCell>{new Date(row.createdAt).toLocaleString('vi-VN')}</TableCell>
                 <TableCell><Chip label={row.action} size="small" /></TableCell>
                 <TableCell>{row.actorName || row.actorAccountId}</TableCell>
                 <TableCell>{row.targetName || row.targetAccountId}</TableCell>
                 <TableCell>{row.reason}</TableCell>
               </TableRow>
             )) : (
-              <TableRow><TableCell colSpan={5}>Không có audit log.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5}>Không có nhật ký kiểm toán.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
@@ -99,6 +100,7 @@ function AuditLogListPage() {
           rowsPerPage={size}
           onPageChange={(event, nextPage) => setPage(nextPage)}
           onRowsPerPageChange={(event) => { setSize(Number(event.target.value)); setPage(0) }}
+          labelRowsPerPage="Số dòng mỗi trang"
         />
       </Paper>
     </Box>

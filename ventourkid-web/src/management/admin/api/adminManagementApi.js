@@ -35,6 +35,28 @@ export const updateRetentionPolicy = async (code, retentionDays, expirationActio
     reason,
   }))
 
+export const getDeveloperMode = async () =>
+  unwrap(await axiosClient.get(`${BASE_URL}/dev/mode`))
+
+export const setDeveloperMode = async (enabled) =>
+  unwrap(await axiosClient.put(`${BASE_URL}/dev/mode`, { enabled }))
+
+export const getManualJobs = async () =>
+  unwrap(await axiosClient.get(`${BASE_URL}/dev/manual-jobs`))
+
+export const getCompletedPlansForDev = async () =>
+  unwrap(await axiosClient.get(`${BASE_URL}/dev/completed-plans`))
+
+export const runManualJob = async (jobKey, operationPlanId) =>
+  unwrap(await axiosClient.post(`${BASE_URL}/dev/manual-jobs/${jobKey}`, null, {
+    params: operationPlanId ? { operationPlanId } : undefined,
+  }))
+
+export const runAllManualJobs = async (operationPlanId) =>
+  unwrap(await axiosClient.post(`${BASE_URL}/dev/manual-jobs/run-all`, null, {
+    params: operationPlanId ? { operationPlanId } : undefined,
+  }))
+
 export const getSessions = async (params) =>
   unwrap(await axiosClient.get(`${BASE_URL}/sessions`, { params }))
 

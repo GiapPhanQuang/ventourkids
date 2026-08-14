@@ -58,6 +58,7 @@ class ParentCurrentTourModel {
     this.tripLinkStatus,
     this.currentCheckpointName,
     this.nextCheckpointName,
+    this.rosterCount = 1,
   });
 
   factory ParentCurrentTourModel.fromJson(Map<String, dynamic> json) {
@@ -80,6 +81,7 @@ class ParentCurrentTourModel {
           json['currentCheckpointName'] as String?,
       nextCheckpointName: json['next_checkpoint_name'] as String? ??
           json['nextCheckpointName'] as String?,
+      rosterCount: (json['roster_count'] as num?)?.toInt() ?? (json['rosterCount'] as num?)?.toInt() ?? 1,
     );
   }
 
@@ -91,6 +93,7 @@ class ParentCurrentTourModel {
   final String? tripLinkStatus;
   final String? currentCheckpointName;
   final String? nextCheckpointName;
+  final int rosterCount;
 
   bool get isEmpty => tourId.isEmpty;
 }

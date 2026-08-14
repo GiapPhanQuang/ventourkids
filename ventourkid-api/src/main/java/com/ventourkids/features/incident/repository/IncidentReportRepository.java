@@ -51,4 +51,31 @@ public interface IncidentReportRepository extends JpaRepository<IncidentReport, 
      */
     @Query("SELECT r FROM IncidentReport r WHERE r.affectedStudentIds LIKE CONCAT('%', :studentId, '%')")
     List<IncidentReport> findByAffectedStudentId(@Param("studentId") String studentId);
+
+    @Query(value = """
+            SELECT ir.*
+            FROM incident_reports ir
+            JOIN bookings b ON b.id = ir.tour_id
+            LEFT JOIN user_profiles srp
+              ON srp.id = b.school_representative_profile_id
+             AND srp.role_type = 'SCHOOL_REP'
+            WHERE COALESCE(b.school_id, srp.school_id) = :schoolId
+            ORDER BY ir.created_at DESC
+            """, nativeQuery = true)
+    List<IncidentReport> findBySchoolIdOrderByCreatedAtDesc(@Param("schoolId") UUID schoolId);
+
+    @Query(value = """
+            SELECT ir.*
+            FROM incident_reports ir
+            JOIN bookings b ON b.id = ir.tour_id
+            LEFT JOIN user_profiles srp
+              ON srp.id = b.school_representative_profile_id
+             AND srp.role_type = 'SCHOOL_REP'
+            WHERE COALESCE(b.school_id, srp.school_id) = :schoolId
+              AND ir.status = :status
+            ORDER BY ir.created_at DESC
+            """, nativeQuery = true)
+    List<IncidentReport> findBySchoolIdAndStatusOrderByCreatedAtDesc(
+            @Param("schoolId") UUID schoolId,
+            @Param("status") String status);
 }

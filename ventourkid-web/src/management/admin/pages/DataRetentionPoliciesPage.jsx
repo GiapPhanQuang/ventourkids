@@ -19,15 +19,19 @@ import { toast } from 'sonner'
 import { getRetentionPolicies, updateRetentionPolicy } from '../api/adminManagementApi'
 import AppLoading from '../../../shared/components/AppLoading'
 
-const ACTIONS = ['ARCHIVE', 'ANONYMIZE', 'HARD_DELETE']
+const ACTIONS = [
+  { value: 'ARCHIVE', label: 'Lưu trữ' },
+  { value: 'ANONYMIZE', label: 'Ẩn danh' },
+  { value: 'HARD_DELETE', label: 'Xóa vĩnh viễn' },
+]
 
 const POLICY_HINTS = {
-  FACE_ENROLLMENT: 'Mặc định 24 giờ (1 ngày) HARD_DELETE sau khi tour COMPLETED',
-  MEDIA: 'Mặc định 30 ngày HARD_DELETE — phụ huynh nhận nhắc D-7 / D-3 / D-1',
-  LOCATION_TELEMETRY: 'Mặc định 30 ngày HARD_DELETE',
-  LIVESTREAM_RECORDINGS: 'Mặc định 30 ngày HARD_DELETE',
-  TOUR_HISTORY: 'Mặc định 1825 ngày (5 năm) ARCHIVE',
-  INCIDENT_RECORDS: 'Mặc định 1095 ngày (3 năm) ARCHIVE — không xóa theo MEDIA',
+  FACE_ENROLLMENT: 'Mặc định 24 giờ (1 ngày), xóa vĩnh viễn sau khi tour hoàn thành',
+  MEDIA: 'Mặc định 30 ngày xóa vĩnh viễn — phụ huynh nhận nhắc D-7 / D-3 / D-1',
+  LOCATION_TELEMETRY: 'Mặc định 30 ngày xóa vĩnh viễn dữ liệu vị trí',
+  LIVESTREAM_RECORDINGS: 'Mặc định 30 ngày xóa vĩnh viễn bản ghi livestream',
+  TOUR_HISTORY: 'Mặc định 1825 ngày (5 năm) lưu trữ lịch sử tour',
+  INCIDENT_RECORDS: 'Mặc định 1095 ngày (3 năm) lưu trữ — không xóa theo chính sách media',
 }
 
 function DataRetentionPoliciesPage() {
@@ -44,7 +48,7 @@ function DataRetentionPoliciesPage() {
           expirationAction: item.expirationAction,
         }])))
       })
-      .catch(() => toast.error('Không thể tải retention policies'))
+      .catch(() => toast.error('Không thể tải chính sách lưu trữ'))
       .finally(() => setLoading(false))
   }, [])
 
@@ -55,11 +59,16 @@ function DataRetentionPoliciesPage() {
   const save = async (policy) => {
     const draft = drafts[policy.code]
     try {
-      const updated = await updateRetentionPolicy(policy.code, Number(draft.retentionDays), draft.expirationAction, 'Updated from admin console')
+      const updated = await updateRetentionPolicy(
+        policy.code,
+        Number(draft.retentionDays),
+        draft.expirationAction,
+        'Cập nhật từ bảng điều khiển quản trị',
+      )
       setPolicies((current) => current.map((item) => (item.code === updated.code ? updated : item)))
-      toast.success('Đã cập nhật retention policy')
+      toast.success('Đã cập nhật chính sách lưu trữ')
     } catch (error) {
-      toast.error(error.message || 'Không thể cập nhật retention policy')
+      toast.error(error.message || 'Không thể cập nhật chính sách lưu trữ')
     }
   }
 
@@ -75,8 +84,8 @@ function DataRetentionPoliciesPage() {
       </Box>
 
       <Alert severity="info" sx={{ borderRadius: 2 }}>
-        Mặc định hiện tại: <strong>FACE_ENROLLMENT 24h</strong>, <strong>MEDIA / TELEMETRY / LIVESTREAM 30 ngày HARD_DELETE</strong>,
-        TOUR_HISTORY 1825 ngày ARCHIVE, INCIDENT_RECORDS 1095 ngày ARCHIVE. Không xóa audit logs / hóa đơn.
+        Mặc định hiện tại: khuôn mặt 24 giờ; media / GPS / livestream 30 ngày (xóa vĩnh viễn);
+        lịch sử tour 5 năm (lưu trữ); hồ sơ sự cố 3 năm (lưu trữ). Không xóa nhật ký kiểm toán / hóa đơn.
       </Alert>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
@@ -119,7 +128,9 @@ function DataRetentionPoliciesPage() {
                     size="small"
                     sx={{ minWidth: 180 }}
                   >
-                    {ACTIONS.map((action) => <MenuItem key={action} value={action}>{action}</MenuItem>)}
+                    {ACTIONS.map((action) => (
+                      <MenuItem key={action.value} value={action.value}>{action.label}</MenuItem>
+                    ))}
                   </TextField>
                 </TableCell>
                 <TableCell align="right">

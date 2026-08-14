@@ -26,6 +26,12 @@ abstract interface class ParentDashboardRemoteDataSource {
     required String operationPlanId,
   });
 
+  /// Parent updates the shared medical note for a linked child. Null/blank clears it.
+  Future<void> updateMedicalNote({
+    required String rosterStudentId,
+    required String? note,
+  });
+
   /// Completed / expired-link tours for post-tour history + feedback CTA.
   Future<List<Map<String, dynamic>>> getTourHistory({
     required String rosterStudentId,
