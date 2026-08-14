@@ -92,7 +92,6 @@ public class FaceConsentDeadlinePolicy {
         return plannedDate == null ? null : plannedDate.minusDays(firstReminderDay + 1L)
                 .atTime(23, 59).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
     }
-    }
 
     public void validateDeadline(LocalDate plannedDate, Instant deadlineAt) {
         validateDeadline(plannedDate, deadlineAt, defaultReminderDays());
