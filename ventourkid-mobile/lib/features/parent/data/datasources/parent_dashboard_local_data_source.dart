@@ -33,10 +33,7 @@ class ParentDashboardLocalDataSourceImpl
         kind: ParentQuickActionKind.documents,
         label: 'Giấy tờ',
       ),
-      ParentQuickAction(
-        kind: ParentQuickActionKind.authorizations,
-        label: 'Ủy quyền',
-      ),
+
       ParentQuickAction(
         kind: ParentQuickActionKind.tripInfo,
         label: 'Chuyến đi',

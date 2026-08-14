@@ -7,12 +7,10 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
-import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_bootstrap_splash.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
-import '../../../consent/presentation/trip_consent_page.dart';
 import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../utils/parent_quick_action_ui.dart';
@@ -88,17 +86,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     }
   }
 
-  void _reloadDashboardForLanguage() {
-    final data = ref.read(parentDashboardViewModelProvider).data;
-    unawaited(
-      ref
-          .read(parentDashboardViewModelProvider.notifier)
-          .load(
-            selectedRosterStudentId: data?.child?.rosterStudentId,
-            selectedTourId: data?.trip?.tourId,
-          ),
-    );
-  }
+
 
   void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
@@ -373,8 +361,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         _showChildProfile(context, ref, data);
       case ParentQuickActionKind.documents:
         _showDocuments(context, data);
-      case ParentQuickActionKind.authorizations:
-        _showAuthorizations(context, ref, data);
+
       case ParentQuickActionKind.tripInfo:
         context.push('/tours');
       case ParentQuickActionKind.incidents:
@@ -568,65 +555,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     );
   }
 
-  Future<void> _showAuthorizations(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) {
-    return _showPanel(
-      context,
-      title: 'Trạng thái ủy quyền',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _PolicyBanner(
-            icon: Iconsax.security_safe,
-            text:
-                'Bạn có thể xác nhận điều khoản chuyến và đồng thuận điểm danh khuôn mặt cho chuyến đi đang hoạt động.',
-          ),
-          const SizedBox(height: 12),
-          if (data.child?.rosterStudentId?.isNotEmpty == true &&
-              data.child?.operationPlanId?.isNotEmpty == true)
-            FilledButton.icon(
-              onPressed: () async {
-                Navigator.of(context).pop();
-                final saved = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute(
-                    builder: (_) => TripConsentPage(
-                      rosterStudentId: data.child!.rosterStudentId!,
-                      operationPlanId: data.child!.operationPlanId!,
-                      studentName: data.child!.name,
-                    ),
-                  ),
-                );
-                if (saved == true) {
-                  ref
-                      .read(parentDashboardViewModelProvider.notifier)
-                      .load(
-                        selectedRosterStudentId: data.child!.rosterStudentId,
-                      );
-                }
-              },
-              icon: const Icon(Iconsax.task_square),
-              label: const Text('Xem và xác nhận đồng thuận'),
-            ),
-          const SizedBox(height: 12),
-          if (data.authorizations.isEmpty)
-            const _EmptyPanel(
-              icon: Iconsax.shield_tick,
-              title: 'Chưa có dữ liệu ủy quyền',
-              description:
-                  'Thông tin ủy quyền sẽ hiển thị khi nhà trường xác nhận hồ sơ.',
-            )
-          else
-            for (final item in data.authorizations) ...[
-              _AuthorizationTile(item: item),
-              const SizedBox(height: 10),
-            ],
-        ],
-      ),
-    );
-  }
 
   Future<void> _showTripInfo(
     BuildContext context,
@@ -1020,10 +948,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         ),
 
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: LanguageSwitcher(onChanged: _reloadDashboardForLanguage),
-          ),
+
           IconButton(
             tooltip: 'Thông báo',
             icon: Badge(
@@ -1067,8 +992,8 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
               children: [
               _DashboardHeader(
                 updatedLabel: data.updatedLabel,
-                onRefresh: () {
-                  ref.read(parentDashboardViewModelProvider.notifier).load();
+                onRefresh: () async {
+                  await ref.read(parentDashboardViewModelProvider.notifier).load();
                 },
               ),
               const SizedBox(height: 16),
@@ -1078,6 +1003,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 _JourneyCard(
                   data: data,
                   onTap: null,
+                  onWatchLive: () => _openLivestream(context, ref, data),
                 ),
               if (data.pendingTripLinks.isNotEmpty ||
                   data.children.isEmpty) ...[
@@ -1106,13 +1032,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 onLink: () => _showLinkChild(context, ref, data),
                 onViewMedia: () => _openMediaTimeline(context, data),
               ),
-              if (data.authorizations.isNotEmpty) ...[
-                const SizedBox(height: 24),
-                _AuthorizationPreview(
-                  items: data.authorizations,
-                  onTap: () => _showAuthorizations(context, ref, data),
-                ),
-              ],
+
               if (data.recentAlerts.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 _RecentAlertsSection(
@@ -1134,19 +1054,58 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
   }
 }
 
-class _DashboardHeader extends StatelessWidget {
+class _DashboardHeader extends StatefulWidget {
   const _DashboardHeader({required this.updatedLabel, required this.onRefresh});
 
   final String updatedLabel;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
+
+  @override
+  State<_DashboardHeader> createState() => _DashboardHeaderState();
+}
+
+class _DashboardHeaderState extends State<_DashboardHeader>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  bool _isRefreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 1),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleRefresh() async {
+    if (_isRefreshing) return;
+    setState(() => _isRefreshing = true);
+    _controller.repeat();
+    try {
+      await widget.onRefresh();
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+        _controller.stop();
+        _controller.reset();
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return ParentSectionHeader(
       title: 'Bảng điều khiển phụ huynh',
-      subtitle: updatedLabel,
+      subtitle: widget.updatedLabel,
       trailing: IconButton(
-        onPressed: onRefresh,
+        onPressed: _handleRefresh,
         tooltip: 'Làm mới',
         style: IconButton.styleFrom(
           backgroundColor: AppTheme.primarySoft,
@@ -1157,7 +1116,10 @@ class _DashboardHeader extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppTheme.radiusSm),
           ),
         ),
-        icon: const Icon(Iconsax.refresh_2, size: 20),
+        icon: RotationTransition(
+          turns: _controller,
+          child: const Icon(Iconsax.refresh_2, size: 20),
+        ),
       ),
     );
   }
@@ -1434,10 +1396,12 @@ class _JourneyCard extends StatelessWidget {
   const _JourneyCard({
     required this.data,
     required this.onTap,
+    this.onWatchLive,
   });
 
   final ParentDashboardData data;
   final VoidCallback? onTap;
+  final VoidCallback? onWatchLive;
 
   @override
   Widget build(BuildContext context) {
@@ -1976,45 +1940,6 @@ class _ChildProfileSummary extends StatelessWidget {
   }
 }
 
-class _AuthorizationPreview extends StatelessWidget {
-  const _AuthorizationPreview({required this.items, required this.onTap});
-
-  final List<ParentAuthorizationSummary> items;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Expanded(child: _SectionTitle(title: 'Ủy quyền và truy cập')),
-            TextButton(onPressed: onTap, child: const Text('Chi tiết')),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _DashboardCard(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final item in items)
-                  _StatusChip(
-                    label: item.statusLabel,
-                    color: _authorizationColor(item.status),
-                    icon: _authorizationIcon(item.kind),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 class _RecentAlertsSection extends StatelessWidget {
   const _RecentAlertsSection({required this.alerts, required this.onViewAll});
@@ -2152,29 +2077,6 @@ class _DocumentTile extends StatelessWidget {
   }
 }
 
-class _AuthorizationTile extends StatelessWidget {
-  const _AuthorizationTile({required this.item});
-
-  final ParentAuthorizationSummary item;
-
-  @override
-  Widget build(BuildContext context) {
-    return _InfoCard(
-      title: item.title,
-      children: [
-        _StatusChip(
-          label: item.statusLabel,
-          color: _authorizationColor(item.status),
-          icon: _authorizationIcon(item.kind),
-        ),
-        const SizedBox(height: 10),
-        Text(item.detail),
-        const SizedBox(height: 8),
-        _InfoRow(label: 'Xác nhận bởi', value: item.updatedByLabel),
-      ],
-    );
-  }
-}
 
 class _ScheduleRow extends StatelessWidget {
   const _ScheduleRow({required this.item});
@@ -2786,11 +2688,7 @@ class _ParentDrawer extends StatelessWidget {
                     label: 'Chuyến đi',
                     onTap: () => onOpen(ParentQuickActionKind.tripInfo),
                   ),
-                  _DrawerNavTile(
-                    icon: Iconsax.shield_tick,
-                    label: 'Ủy quyền dữ liệu',
-                    onTap: () => onOpen(ParentQuickActionKind.authorizations),
-                  ),
+
                   _DrawerNavTile(
                     icon: Iconsax.scan,
                     label: 'Đăng ký khuôn mặt',
@@ -3055,20 +2953,3 @@ class _DrawerNavTile extends StatelessWidget {
   }
 }
 
-Color _authorizationColor(ParentAuthorizationStatus status) {
-  return switch (status) {
-    ParentAuthorizationStatus.authorized => AppTheme.accentGreen,
-    ParentAuthorizationStatus.notAuthorized => AppTheme.accentRed,
-    ParentAuthorizationStatus.pending => AppTheme.accentOrange,
-    ParentAuthorizationStatus.notApplicable => AppTheme.onSurfaceVariant,
-  };
-}
-
-IconData _authorizationIcon(ParentAuthorizationKind kind) {
-  return switch (kind) {
-    ParentAuthorizationKind.face => Iconsax.scan,
-    ParentAuthorizationKind.media => Iconsax.gallery,
-    ParentAuthorizationKind.livestream => Iconsax.video_play,
-    ParentAuthorizationKind.tracker => Iconsax.gps,
-  };
-}

@@ -2,7 +2,6 @@ enum ParentQuickActionKind {
   linkChild,
   childProfile,
   documents,
-  authorizations,
   tripInfo,
   incidents,
   mediaUpload,
