@@ -71,7 +71,6 @@ public class TrackerAssignment {
     @Builder.Default
     private String geofenceStates = "{}";
 
-    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "assigned_at")
     private Instant assignedAt;
 
