@@ -75,14 +75,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    final authorizations = find.text('Ủy quyền');
-    expect(authorizations, findsOneWidget);
-    await tester.tap(authorizations);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    // Authorization entry was removed from parent dashboard (dev hide).
+    expect(find.text('Ủy quyền'), findsNothing);
+    expect(find.text('Trạng thái ủy quyền'), findsNothing);
 
-    expect(find.text('Trạng thái ủy quyền'), findsOneWidget);
-    expect(find.text('Chưa có dữ liệu ủy quyền'), findsOneWidget);
-    expect(find.textContaining('Bạn có thể xác nhận điều khoản'), findsOneWidget);
+    expect(find.text('Livestream'), findsOneWidget);
+    expect(find.text('Đăng ký khuôn mặt'), findsOneWidget);
+    expect(find.text('Hồ sơ con'), findsOneWidget);
   });
 }
