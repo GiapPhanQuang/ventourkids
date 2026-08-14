@@ -105,9 +105,7 @@ class ParentDashboardMapper {
           ? child.rosterStudentId.substring(0, 8)
           : child.rosterStudentId,
       dateOfBirth: _formatDate(child.dateOfBirth),
-      medicalNote: child.medicalNotes?.trim().isNotEmpty == true
-          ? child.medicalNotes!.trim()
-          : 'Chưa có ghi chú y tế.',
+      medicalNote: child.medicalNotes?.trim() ?? '',
       linkedAtLabel:
           'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
     );

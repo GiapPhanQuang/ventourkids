@@ -517,16 +517,12 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                   label: const Text('Xem ảnh/video của con'),
                 ),
                 const SizedBox(height: 12),
-                _InfoCard(
-                  title: 'Ghi chú y tế được phép xem',
-                  children: [
-                    Text(
-                      child.medicalNote,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(height: 1.45),
-                    ),
-                  ],
+                _MedicalNoteCard(
+                  note: child.medicalNote,
+                  rosterStudentId: child.rosterStudentId,
+                  onSave: (value) => ref
+                      .read(parentDashboardViewModelProvider.notifier)
+                      .updateMedicalNote(child.rosterStudentId ?? '', value),
                 ),
               ],
             ),
@@ -2333,10 +2329,134 @@ class _HistoryTile extends StatelessWidget {
   }
 }
 
+/// Editable "medical note" card: tap the pencil to edit, tap the check to save.
+/// Read-only until the parent enters edit mode; the note is the shared roster note.
+class _MedicalNoteCard extends StatefulWidget {
+  const _MedicalNoteCard({
+    required this.note,
+    required this.rosterStudentId,
+    required this.onSave,
+  });
+
+  final String note;
+  final String? rosterStudentId;
+  final Future<void> Function(String? note) onSave;
+
+  @override
+  State<_MedicalNoteCard> createState() => _MedicalNoteCardState();
+}
+
+class _MedicalNoteCardState extends State<_MedicalNoteCard> {
+  late String _note = widget.note;
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.note,
+  );
+  bool _isEditing = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final value = _controller.text.trim();
+    setState(() => _saving = true);
+    try {
+      await widget.onSave(value.isEmpty ? null : value);
+      if (!mounted) return;
+      setState(() {
+        _note = value;
+        _isEditing = false;
+        _saving = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể lưu ghi chú. Thử lại sau.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canEdit =
+        widget.rosterStudentId != null && widget.rosterStudentId!.isNotEmpty;
+    Widget? trailing;
+    if (canEdit) {
+      if (_isEditing) {
+        trailing = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Huỷ',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: _saving
+                  ? null
+                  : () => setState(() {
+                      _controller.text = _note;
+                      _isEditing = false;
+                    }),
+            ),
+            _saving
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : IconButton(
+                    tooltip: 'Lưu',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.check, size: 22),
+                    onPressed: _save,
+                  ),
+          ],
+        );
+      } else {
+        trailing = IconButton(
+          tooltip: 'Chỉnh sửa',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.edit, size: 20),
+          onPressed: () => setState(() => _isEditing = true),
+        );
+      }
+    }
+
+    return _InfoCard(
+      title: 'Ghi chú y tế',
+      trailing: trailing,
+      children: [
+        if (_isEditing)
+          TextField(
+            controller: _controller,
+            enabled: !_saving,
+            maxLines: 4,
+            maxLength: 1000,
+            decoration: const InputDecoration(
+              hintText: 'Dị ứng, thuốc đang dùng, lưu ý sức khoẻ của con...',
+              border: OutlineInputBorder(),
+            ),
+          )
+        else
+          Text(
+            _note.isEmpty ? 'Chưa có ghi chú y tế.' : _note,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(height: 1.45),
+          ),
+      ],
+    );
+  }
+}
+
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.children, this.title});
+  const _InfoCard({required this.children, this.title, this.trailing});
 
   final String? title;
+  final Widget? trailing;
   final List<Widget> children;
 
   @override
@@ -2347,12 +2467,21 @@ class _InfoCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (title != null) ...[
-              Text(
-                title!,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            if (title != null || trailing != null) ...[
+              Row(
+                children: [
+                  if (title != null)
+                    Expanded(
+                      child: Text(
+                        title!,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  ?trailing,
+                ],
               ),
               const SizedBox(height: 10),
             ],
