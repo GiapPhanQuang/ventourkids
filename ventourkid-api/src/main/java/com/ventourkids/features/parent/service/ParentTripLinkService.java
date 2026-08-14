@@ -207,7 +207,11 @@ public class ParentTripLinkService {
             }
             throw new AppException("PAR_CONSENT_OTP_INVALID", "Consent OTP is incorrect", HttpStatus.BAD_REQUEST);
         }
-        clearConsentOtp(key);
+        Boolean consumed = redisTemplate.delete(CONSENT_OTP_PREFIX + key);
+        redisTemplate.delete(CONSENT_ATTEMPT_PREFIX + key);
+        if (!Boolean.TRUE.equals(consumed)) {
+            throw new AppException("PAR_CONSENT_OTP_EXPIRED", "Consent OTP expired", HttpStatus.BAD_REQUEST);
+        }
     }
 
     private ParentTripLinkOtpResponse sendOtp(ParentContext parent, CandidateRow candidate) {
@@ -266,6 +270,13 @@ public class ParentTripLinkService {
             throw new AppException("PAR_TRIP_OTP_INVALID", "OTP is incorrect", HttpStatus.BAD_REQUEST);
         }
 
+        // Consume OTP before upsert so a concurrent verifier cannot reuse the same code.
+        Boolean consumed = redisTemplate.delete(OTP_PREFIX + key);
+        redisTemplate.delete(ATTEMPT_PREFIX + key);
+        if (!Boolean.TRUE.equals(consumed)) {
+            throw new AppException("PAR_TRIP_OTP_EXPIRED", "OTP expired", HttpStatus.BAD_REQUEST);
+        }
+
         UUID linkId = findExistingLink(parent.profileId(), candidate.operationPlanId(), rosterStudentId)
                 .orElseGet(UUID::randomUUID);
         Instant expiresAt = expiresAt(candidate.tourDate());
@@ -283,20 +294,42 @@ public class ParentTripLinkService {
                 expiresAtTimestamp,
                 linkId);
         if (updated == 0) {
-            jdbcTemplate.update("""
-                    INSERT INTO parent_links
-                        (id, parent_profile_id, operation_plan_id, roster_student_id, status, link_type,
-                         contact_phone, linked_at, expires_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, 'ACTIVE', 'TRIP', ?, now(), ?, now(), now())
-                    """,
-                    linkId,
-                    parent.profileId(),
-                    candidate.operationPlanId(),
-                    rosterStudentId,
-                    candidate.parentPhoneMasked(),
-                    expiresAtTimestamp);
+            try {
+                jdbcTemplate.update("""
+                        INSERT INTO parent_links
+                            (id, parent_profile_id, operation_plan_id, roster_student_id, status, link_type,
+                             contact_phone, linked_at, expires_at, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, 'ACTIVE', 'TRIP', ?, now(), ?, now(), now())
+                        """,
+                        linkId,
+                        parent.profileId(),
+                        candidate.operationPlanId(),
+                        rosterStudentId,
+                        candidate.parentPhoneMasked(),
+                        expiresAtTimestamp);
+            } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+                jdbcTemplate.update("""
+                        UPDATE parent_links
+                        SET status = 'ACTIVE',
+                            contact_phone = ?,
+                            expires_at = ?,
+                            revoked_at = NULL,
+                            updated_at = now()
+                        WHERE parent_profile_id = ?
+                          AND operation_plan_id = ?
+                          AND roster_student_id = ?
+                          AND link_type = 'TRIP'
+                          AND status = 'ACTIVE'
+                        """,
+                        candidate.parentPhoneMasked(),
+                        expiresAtTimestamp,
+                        parent.profileId(),
+                        candidate.operationPlanId(),
+                        rosterStudentId);
+                linkId = findExistingLink(parent.profileId(), candidate.operationPlanId(), rosterStudentId)
+                        .orElse(linkId);
+            }
         }
-        clearOtp(key);
         return new ParentTripLinkVerifyResponse(
                 linkId,
                 candidate.bookingId(),
@@ -535,11 +568,17 @@ public class ParentTripLinkService {
         return rows.stream().findFirst();
     }
 
+    /**
+     * Trip links expire ~7 days after the planned tour date, but never in the past
+     * at create time — otherwise OTP verify succeeds while reads treat the link as gone.
+     */
     private Instant expiresAt(LocalDate tourDate) {
+        Instant floor = Instant.now().plus(Duration.ofDays(7));
         if (tourDate == null) {
-            return Instant.now().plus(Duration.ofDays(2));
+            return floor;
         }
-        return tourDate.plusDays(2).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        Instant byTour = tourDate.plusDays(7).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        return byTour.isAfter(floor) ? byTour : floor;
     }
 
     private String otpKey(UUID parentProfileId, UUID rosterStudentId) {

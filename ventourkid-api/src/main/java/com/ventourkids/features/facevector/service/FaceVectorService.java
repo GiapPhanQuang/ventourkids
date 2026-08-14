@@ -1154,8 +1154,17 @@ public class FaceVectorService {
         if (roster.operationPlanId() == null) {
             return;
         }
-        // Linked parent may enroll their own child (mobile re-grants consent on submit).
+        // Linked parent may enroll only after FACE_ATTENDANCE consent (trip-consents + OTP).
         if (actorHasActiveParentTripLink(actorId, roster)) {
+            if (!consentGateService.isAuthorized(
+                    roster.operationPlanId(),
+                    roster.rosterStudentId(),
+                    com.ventourkids.features.authorization.entity.AuthorizationScope.FACE_ATTENDANCE)) {
+                throw new AppException(
+                        "FACE-AUTHZ-001",
+                        "Student is not authorized for FACE_ATTENDANCE on this tour",
+                        HttpStatus.FORBIDDEN);
+            }
             return;
         }
 
