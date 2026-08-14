@@ -32,6 +32,7 @@ import ParentVodPickerPage from '../features/livestream/pages/ParentVodPickerPag
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
+import DevToolsPage from '../management/admin/pages/DevToolsPage'
 import GpsDeviceAssignmentPage from '../management/admin/pages/GpsDeviceAssignmentPage'
 import GpsDeviceManagementPage from '../management/admin/pages/GpsDeviceManagementPage'
 import GpsDeviceReplacementPage from '../management/admin/pages/GpsDeviceReplacementPage'
@@ -368,6 +369,10 @@ export const router = createBrowserRouter([
               {
                 path: '/management/retention-policies',
                 element: adminOnly(<DataRetentionPoliciesPage />, PERMISSIONS.DATA_RETENTION_MANAGE),
+              },
+              {
+                path: '/management/dev-tools',
+                element: adminOnly(<DevToolsPage />, PERMISSIONS.DATA_RETENTION_MANAGE),
               },
               // === Catalog management (ADR-05: permission-only gating, no roles prop —
               // any role the admin grants the permission to can use these screens) ===

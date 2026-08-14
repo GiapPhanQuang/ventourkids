@@ -90,11 +90,11 @@ function ContactSiteManagementPage() {
       <Paper sx={{ p: 3, maxWidth: 720 }}>
         <Stack spacing={2.5}>
           <TextField label="Email chính *" value={form.email} onChange={setField('email')} fullWidth />
-          <TextField label="Hotline" value={form.phone} onChange={setField('phone')} fullWidth />
+          <TextField label="Đường dây nóng" value={form.phone} onChange={setField('phone')} fullWidth />
           <TextField label="Địa chỉ *" value={form.address} onChange={setField('address')} fullWidth />
           <TextField label="Giờ làm việc" value={form.workingHours} onChange={setField('workingHours')} fullWidth />
           <TextField label="Email hỗ trợ kỹ thuật" value={form.supportEmail} onChange={setField('supportEmail')} fullWidth />
-          <TextField label="Email privacy" value={form.privacyEmail} onChange={setField('privacyEmail')} fullWidth />
+          <TextField label="Email bảo vệ dữ liệu cá nhân" value={form.privacyEmail} onChange={setField('privacyEmail')} fullWidth />
           <TextField
             label="Đoạn giới thiệu"
             value={form.introText}

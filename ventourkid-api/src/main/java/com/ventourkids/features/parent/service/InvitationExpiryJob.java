@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * Marks overdue PENDING invitations, ACTIVE trip field grants, and ACTIVE TRIP parent_links as EXPIRED.
@@ -40,6 +41,12 @@ public class InvitationExpiryJob {
     @Scheduled(cron = "${app.parent-invitation.expiry-cron:0 15 * * * *}")
     @Transactional
     public void expireOverdue() {
+        expireOverdueWithStats();
+    }
+
+    /** Manual / scheduled entry with counts for Dev tools. */
+    @Transactional
+    public ExpiryRunResult expireOverdueWithStats() {
         Instant now = Instant.now();
         int invitations = invitationRepository.expireAllPendingPastDue(now);
         int grants = grantRepository.expireAllPastDue(now);
@@ -57,6 +64,30 @@ public class InvitationExpiryJob {
                     invitations, grants, tripLinks);
         } else {
             log.debug("Invitation expiry job: nothing to expire");
+        }
+        return new ExpiryRunResult(invitations, grants, tripLinks);
+    }
+
+    /** Dev tools: expire ACTIVE TRIP links for one operation plan (force). */
+    @Transactional
+    public ExpiryRunResult expireTripLinksForPlan(UUID operationPlanId) {
+        int tripLinks = jdbcTemplate.update("""
+                UPDATE parent_links
+                SET status = 'EXPIRED',
+                    updated_at = now()
+                WHERE link_type = 'TRIP'
+                  AND status = 'ACTIVE'
+                  AND operation_plan_id = ?
+                """, operationPlanId);
+        if (tripLinks > 0) {
+            log.info("Expired {} trip links for plan {}", tripLinks, operationPlanId);
+        }
+        return new ExpiryRunResult(0, 0, tripLinks);
+    }
+
+    public record ExpiryRunResult(int invitations, int fieldGrants, int tripLinks) {
+        public int total() {
+            return invitations + fieldGrants + tripLinks;
         }
     }
 }

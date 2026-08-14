@@ -89,7 +89,7 @@ function GpsDeviceReplacementPage() {
             />
           </Box>
           <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: 2 }}>
-            <Button disabled={busy} type="submit" variant="contained">Xac nhan thay thiet bi</Button>
+            <Button disabled={busy} type="submit" variant="contained">Xác nhận thay thiết bị</Button>
           </Stack>
         </CardContent>
       </Card>

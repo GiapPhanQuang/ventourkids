@@ -117,7 +117,7 @@ function AiChatbotManagementPage() {
       <Box>
         <Typography variant="h4" sx={{ fontWeight: 800 }}>Quản lý Trợ lý AI</Typography>
         <Typography color="text.secondary">
-          Cấu hình nội dung chatbot và FAQ trả lời tức thì. Knowledge chunks (RAG) quản lý tại trang riêng.
+          Cấu hình nội dung chatbot và FAQ trả lời tức thì. Kho tri thức AI (RAG) quản lý tại trang riêng.
         </Typography>
       </Box>
 
@@ -138,9 +138,9 @@ function AiChatbotManagementPage() {
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
           <MenuBookOutlinedIcon color="primary" />
           <Box>
-            <Typography sx={{ fontWeight: 700 }}>Knowledge chunks (RAG)</Typography>
+            <Typography sx={{ fontWeight: 700 }}>Kho tri thức AI (RAG)</Typography>
             <Typography color="text.secondary" variant="body2">
-              Danh sách Q&A trong database, bật/tắt, import markdown và re-index vector.
+              Danh sách hỏi–đáp trong cơ sở dữ liệu, bật/tắt, nhập markdown và đồng bộ lại chỉ mục vector.
             </Typography>
           </Box>
         </Stack>
@@ -170,24 +170,24 @@ function AiChatbotManagementPage() {
               onChange={(event) => setConfigForm((current) => ({ ...current, welcomeMessage: event.target.value }))}
             />
             <TextField
-              label="Disclaimer (hiển thị dưới khung chat)"
+              label="Tuyên bố miễn trừ (hiển thị dưới khung chat)"
               multiline
               minRows={2}
               value={configForm.disclaimer}
               onChange={(event) => setConfigForm((current) => ({ ...current, disclaimer: event.target.value }))}
             />
             <TextField
-              label="Tin nhắn fallback"
+              label="Tin nhắn dự phòng"
               multiline
               minRows={2}
               value={configForm.fallbackMessage}
               onChange={(event) => setConfigForm((current) => ({ ...current, fallbackMessage: event.target.value }))}
             />
             <TextField
-              label="System prompt (hướng dẫn hành vi AI)"
+              label="Lời nhắc hệ thống (hướng dẫn hành vi AI)"
               multiline
               minRows={5}
-              helperText="Hướng dẫn vai trò và giọng điệu cho AI. Hệ thống vẫn tự thêm ràng buộc bảo mật và chỉ trả lời từ knowledge base."
+              helperText="Hướng dẫn vai trò và giọng điệu cho AI. Hệ thống vẫn tự thêm ràng buộc bảo mật và chỉ trả lời từ kho tri thức."
               value={configForm.systemPrompt}
               onChange={(event) => setConfigForm((current) => ({ ...current, systemPrompt: event.target.value }))}
             />

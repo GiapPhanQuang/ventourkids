@@ -60,6 +60,24 @@ public class SystemPolicyBootstrapRunner implements ApplicationRunner {
         seedRetention("INCIDENT_RECORDS", "Incident records and evidence",
                 "Archive incident records for 3 years. Never purged by MEDIA retention.",
                 1095, "ARCHIVE", null);
+        seedDeveloperMode();
+    }
+
+    private void seedDeveloperMode() {
+        if (systemPolicyRepository.findByCode("DEVELOPER_MODE").isPresent()) {
+            return;
+        }
+        SystemPolicy policy = new SystemPolicy();
+        policy.setCode("DEVELOPER_MODE");
+        policy.setCategory("FEATURE");
+        policy.setName("Developer mode");
+        policy.setDescription(
+                "When enabled, admins with DATA_RETENTION_MANAGE may manually run post-tour retention and expiry jobs.");
+        policy.setValueText("false");
+        ObjectNode json = objectMapper.createObjectNode();
+        json.put("enabled", false);
+        policy.setValueJsonb(json);
+        systemPolicyRepository.save(policy);
     }
 
     private void seedRetention(String code, String name, String description,

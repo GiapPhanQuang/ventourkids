@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,9 +48,11 @@ public class RosterRetentionService {
 
     @Transactional
     public int anonymizeExpiredRosters(Instant now) {
-        List<BookingRosterStudent> expiredStudents =
-                rosterStudentRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
-                        now, RosterStatus.ACTIVE);
+        List<BookingRosterStudent> expiredStudents = new ArrayList<>();
+        expiredStudents.addAll(rosterStudentRepository
+                .findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(now, RosterStatus.ACTIVE));
+        expiredStudents.addAll(rosterStudentRepository
+                .findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(now, RosterStatus.DELETED));
         List<UUID> studentIds = expiredStudents.stream().map(BookingRosterStudent::getId).toList();
         if (!studentIds.isEmpty()) {
             medicalRepository.findByRosterStudentIdIn(studentIds).forEach(RosterStudentMedical::anonymize);
@@ -58,14 +61,19 @@ public class RosterRetentionService {
         expiredStudents.forEach(row -> row.anonymize(now));
         rosterStudentRepository.saveAll(expiredStudents);
 
-        List<BookingRosterAccompanying> expiredAdults =
-                accompanyingRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
-                        now, AccompanyingRosterStatus.ACTIVE);
+        List<BookingRosterAccompanying> expiredAdults = new ArrayList<>();
+        expiredAdults.addAll(accompanyingRepository
+                .findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
+                        now, AccompanyingRosterStatus.ACTIVE));
+        expiredAdults.addAll(accompanyingRepository
+                .findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
+                        now, AccompanyingRosterStatus.DELETED));
         expiredAdults.forEach(row -> row.anonymize(now));
         accompanyingRepository.saveAll(expiredAdults);
 
         Map<UUID, Long> rowsByBatchId = new HashMap<>();
         expiredStudents.stream()
+                .filter(row -> row.getImportBatch() != null)
                 .collect(Collectors.groupingBy(row -> row.getImportBatch().getId(), Collectors.counting()))
                 .forEach((batchId, count) -> rowsByBatchId.merge(batchId, count, Long::sum));
         // importBatch có thể null (HDV nhập tay, không qua Excel — V55, 2026-07-24); bỏ qua nhóm
@@ -85,5 +93,34 @@ public class RosterRetentionService {
         });
         batchRepository.saveAll(expiredBatches);
         return expiredStudents.size() + expiredAdults.size();
+    }
+
+    /**
+     * Dev/manual: anonymize all non-anonymized roster rows for one operation plan
+     * (ACTIVE + soft-DELETED; ignores retention_expires_at).
+     */
+    @Transactional
+    public int anonymizeForOperationPlan(UUID operationPlanId, Instant now) {
+        List<BookingRosterStudent> students = rosterStudentRepository
+                .findByOperationPlan_Id(operationPlanId)
+                .stream()
+                .filter(row -> row.getRosterStatus() != RosterStatus.ANONYMIZED)
+                .toList();
+        List<UUID> studentIds = students.stream().map(BookingRosterStudent::getId).toList();
+        if (!studentIds.isEmpty()) {
+            medicalRepository.findByRosterStudentIdIn(studentIds).forEach(RosterStudentMedical::anonymize);
+            medicalRepository.saveAll(medicalRepository.findByRosterStudentIdIn(studentIds));
+        }
+        students.forEach(row -> row.anonymize(now));
+        rosterStudentRepository.saveAll(students);
+
+        List<BookingRosterAccompanying> adults = accompanyingRepository
+                .findByOperationPlan_Id(operationPlanId)
+                .stream()
+                .filter(row -> row.getRosterStatus() != AccompanyingRosterStatus.ANONYMIZED)
+                .toList();
+        adults.forEach(row -> row.anonymize(now));
+        accompanyingRepository.saveAll(adults);
+        return students.size() + adults.size();
     }
 }

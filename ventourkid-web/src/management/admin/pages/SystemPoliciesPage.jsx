@@ -48,7 +48,7 @@ const CATEGORY_META = {
     accent: 'border-l-teal-500',
   },
   MEDIA: {
-    label: 'Media',
+    label: 'Hình ảnh / media',
     icon: Image,
     chip: 'bg-amber-50 text-amber-900 border-amber-200',
     accent: 'border-l-amber-500',
@@ -60,7 +60,7 @@ const CATEGORY_META = {
     accent: 'border-l-violet-500',
   },
   CONSENT: {
-    label: 'Consent phụ huynh',
+    label: 'Đồng ý phụ huynh',
     icon: Check,
     chip: 'bg-cyan-50 text-cyan-800 border-cyan-200',
     accent: 'border-l-cyan-500',
@@ -72,10 +72,16 @@ const CATEGORY_META = {
     accent: 'border-l-slate-500',
   },
   BLOG: {
-    label: 'Blog',
+    label: 'Tin tức / blog',
     icon: Newspaper,
     chip: 'bg-orange-50 text-orange-800 border-orange-200',
     accent: 'border-l-orange-500',
+  },
+  FEATURE: {
+    label: 'Tính năng',
+    icon: Settings2,
+    chip: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    accent: 'border-l-indigo-500',
   },
 }
 
@@ -412,7 +418,7 @@ function SystemPoliciesPage() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           icon={Settings2}
-          label="Tổng policy"
+          label="Tổng chính sách"
           value={policies.length}
           hint={`${categories.length} nhóm danh mục`}
         />
