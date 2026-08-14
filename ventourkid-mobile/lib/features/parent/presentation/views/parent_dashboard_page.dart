@@ -329,6 +329,15 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
   }
 
   void _openTracking(BuildContext context, ParentDashboardData data) {
+    if (data.children.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng liên kết học sinh trước khi theo dõi hành trình.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     final tourId = _resolveTourId(data);
     if (tourId != null) {
       context.push('/tracking/$tourId');
@@ -1015,13 +1024,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
             icon: const Icon(Iconsax.menu_1),
           ),
         ),
-        title: Text(
-          'Điều khiển PH',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            color: AppTheme.primary,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -1436,14 +1439,29 @@ class _JourneyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return _DashboardCard(
-      emphasized: true,
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(AppTheme.radiusLg),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.35)),
+            boxShadow: AppTheme.shadowMd,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppTheme.primarySoft.withValues(alpha: 0.55),
+                AppTheme.surface,
+              ],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
@@ -1565,6 +1583,7 @@ class _JourneyCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
