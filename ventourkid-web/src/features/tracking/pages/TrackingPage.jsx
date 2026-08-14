@@ -88,7 +88,7 @@ function connectionMeta(state) {
   return { label: 'Chưa kết nối', color: 'default', icon: <SignalWifiOffOutlinedIcon /> }
 }
 
-function TrackerRow({ location, eta, selected, onSelect }) {
+function TrackerRow({ location, selected, onSelect }) {
   const state = getStateMeta(location.signalStatus)
   return (
     <ListItemButton
@@ -116,11 +116,6 @@ function TrackerRow({ location, eta, selected, onSelect }) {
           {location.deviceCode || location.assignmentId?.slice(0, 8) || 'Chưa có mã'} · {location.latitude == null || location.longitude == null ? 'Chưa nhận vị trí' : formatTime(location.recordedAt)}
         </Typography>
         {location.targetType === 'VEHICLE' && (location.driverName || location.driverPhone) && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{location.driverName || 'Chưa rõ tài xế'}{location.driverPhone ? ` · ${location.driverPhone}` : ''}</Typography>}
-        {eta?.estimatedArrivalAt && (
-          <Typography variant="caption" color={eta.delayed ? 'warning.main' : 'text.secondary'}>
-            Dự kiến đến: {formatTime(eta.estimatedArrivalAt)}
-          </Typography>
-        )}
       </Box>
     </ListItemButton>
   )
@@ -320,10 +315,6 @@ export default function TrackingPage() {
   const selectedLocation = tracking.locations.find((item) => item.assignmentId === selectedAssignmentId)
     || filteredLocations[0]
     || null
-  const etaByAssignment = useMemo(
-    () => new Map(tracking.etas.map((eta) => [eta.assignmentId, eta])),
-    [tracking.etas],
-  )
   const connection = connectionMeta(tracking.connectionState)
   const stats = {
     vehicles: tracking.locations.filter((item) => item.targetType === 'VEHICLE').length,
@@ -387,7 +378,7 @@ export default function TrackingPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 112px)' }}>
       <AppPageHeader
         title="Theo dõi an toàn chuyến đi"
-        description="Vị trí xe, thời gian dự kiến đến, các điểm dừng và cảnh báo của kế hoạch bạn phụ trách."
+        description="Vị trí xe, các điểm dừng và cảnh báo của kế hoạch bạn phụ trách."
         action={operationPlanId && !requiresManagerClaim && (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Chip icon={connection.icon} label={connection.label} color={connection.color} variant="outlined" size="small" />
@@ -492,7 +483,6 @@ export default function TrackingPage() {
                   <TrackerRow
                     key={location.assignmentId}
                     location={location}
-                    eta={etaByAssignment.get(location.assignmentId)}
                     selected={selectedLocation?.assignmentId === location.assignmentId}
                     onSelect={() => setSelectedAssignmentId(location.assignmentId)}
                   />

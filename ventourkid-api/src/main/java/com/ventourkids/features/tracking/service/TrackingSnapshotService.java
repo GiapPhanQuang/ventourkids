@@ -116,8 +116,6 @@ public class TrackingSnapshotService {
                 .map(this::toAlert)
                 .toList();
 
-        alerts = alerts.stream().filter(alert -> !"ETA_DELAY".equalsIgnoreCase(alert.getAlertType())).toList();
-
         return TrackingSnapshotResponse.builder()
                 .operationPlanId(operationPlanId)
                 .generatedAt(Instant.now())

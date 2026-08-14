@@ -30,7 +30,6 @@ function streamUrl(ticket, lastEventId) {
 export function useTracking(operationPlanId) {
   const [snapshot, setSnapshot] = useState({
     locations: [],
-    etas: [],
     checkpoints: [],
     activeAlerts: [],
     generatedAt: null,
@@ -50,7 +49,6 @@ export function useTracking(operationPlanId) {
       if (next) {
         setSnapshot({
           locations: next.locations ?? [],
-          etas: next.etas ?? [],
           checkpoints: next.checkpoints ?? [],
           activeAlerts: next.activeAlerts ?? [],
           generatedAt: next.generatedAt ?? null,
@@ -115,8 +113,6 @@ export function useTracking(operationPlanId) {
             ? { ...item, signalStatus: value.signalStatus }
             : item),
         }))
-      } else if (eventType === 'eta.updated') {
-        setSnapshot((current) => ({ ...current, etas: upsertBy(current.etas, value) }))
       } else if (eventType === 'checkpoint.updated') {
         setSnapshot((current) => ({
           ...current,
@@ -155,7 +151,7 @@ export function useTracking(operationPlanId) {
           setConnectionState('LIVE')
           setError(null)
         })
-        for (const type of ['location.updated', 'device.state.changed', 'eta.updated', 'checkpoint.updated', 'alert.updated']) {
+        for (const type of ['location.updated', 'device.state.changed', 'checkpoint.updated', 'alert.updated']) {
           source.addEventListener(type, (event) => applyEvent(type, event))
         }
         source.addEventListener('stream.reset', () => fetchCurrentSnapshot({ silent: true }))
@@ -183,7 +179,7 @@ export function useTracking(operationPlanId) {
 
     lifecycle.bootstrapTimer = window.setTimeout(() => {
       if (lifecycle.disposed) return
-      setSnapshot({ locations: [], etas: [], checkpoints: [], activeAlerts: [], generatedAt: null })
+      setSnapshot({ locations: [], checkpoints: [], activeAlerts: [], generatedAt: null })
       if (!operationPlanId) {
         setConnectionState('IDLE')
         return
