@@ -2,11 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:map4d_map/map4d_map.dart';
 
+import '../../../tracking/presentation/widgets/marker_generator.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 
-/// Search map for a missing-student incident. Personal-device readings are
-/// discrete time-stamped dots; they are not rendered as a route.
+/// Search map for a missing-student incident using personal GPS reports in
+/// server-received order, with a distinct latest-position marker.
 class MissingStudentSearchMapScreen extends StatefulWidget {
   const MissingStudentSearchMapScreen({
     super.key,
@@ -24,26 +25,86 @@ class MissingStudentSearchMapScreen extends StatefulWidget {
 
 class _MissingStudentSearchMapScreenState
     extends State<MissingStudentSearchMapScreen> {
-  _TrailPoint? _selectedTrailPoint;
+  _TrailPoint? _selectedStudentLocation;
+  final Map<String, MFBitmap> _dotBitmaps = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _createDotBitmaps();
+  }
+
+  Future<void> _createDotBitmaps() async {
+    final bitmaps = await Future.wait([
+      createDotMarkerBitmap(Colors.red, diameter: 13),
+      createDotMarkerBitmap(Colors.red, diameter: 21),
+      createDotMarkerBitmap(AppTheme.primary, diameter: 17),
+      createCustomMarkerBitmap(
+        '',
+        Icons.location_on,
+        AppTheme.accentOrange,
+        size: 72,
+      ),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _dotBitmaps
+        ..['student-trail'] = bitmaps[0]
+        ..['student-latest'] = bitmaps[1]
+        ..['reporter'] = bitmaps[2]
+        ..['destination'] = bitmaps[3];
+    });
+  }
 
   List<_TrailPoint> get _personalTrail {
-    final trail = widget.snapshot['personalTrackerTrail'] as Map?;
-    final points = trail?['points'] as List? ?? const [];
-    return points
+    final points = (widget.snapshot['personalTrackerTrail'] as Map?)?['points']
+        as List?;
+    final trail = (points ?? const [])
         .whereType<Map>()
         .map(_trailPointFromMap)
         .whereType<_TrailPoint>()
         .toList(growable: false);
+    if (trail.isNotEmpty) return trail;
+
+    // Older immutable snapshots only contain the latest device location.
+    final tracker = widget.snapshot['studentTrackerLocation'] as Map?;
+    final location = tracker?['lastLocation'];
+    final latest = location is Map ? _trailPointFromMap(location) : null;
+    return latest == null ? const [] : [latest];
   }
 
-  List<_CheckpointPoint> get _checkpoints {
+  _TrailPoint? get _latestStudentLocation {
+    final trail = _personalTrail;
+    return trail.isEmpty ? null : trail.last;
+  }
+
+  Set<MFPolyline> get _trailPolylines {
+    final trail = _personalTrail;
+    if (trail.length < 2) return const <MFPolyline>{};
+    return {
+      MFPolyline(
+        polylineId: const MFPolylineId('missing-student-gps-trail'),
+        points: trail.map((point) => point.position).toList(growable: false),
+        color: Colors.red.withValues(alpha: 0.72),
+        width: 4,
+        zIndex: 8,
+      ),
+    };
+  }
+
+  _CheckpointPoint? get _destinationCheckpoint {
     final checkpoints = widget.snapshot['checkpoints'] as Map?;
     final itinerary = checkpoints?['itinerary'] as List? ?? const [];
-    return itinerary
+    final points = itinerary
         .whereType<Map>()
         .map(_checkpointFromMap)
         .whereType<_CheckpointPoint>()
         .toList(growable: false);
+    if (points.isEmpty) return null;
+    return points.lastWhere(
+      (point) => point.kind?.toUpperCase() == 'DROPOFF',
+      orElse: () => points.last,
+    );
   }
 
   _TrailPoint? _trailPointFromMap(Map value) {
@@ -51,8 +112,30 @@ class _MissingStudentSearchMapScreenState
     if (position == null) return null;
     return _TrailPoint(
       position: position,
-      recordedAt: DateTime.tryParse(value['recordedAt']?.toString() ?? ''),
+      recordedAt: _dateTimeFromApi(value['recordedAt']),
+      receivedAt: _dateTimeFromApi(value['receivedAt']),
     );
+  }
+
+  /// Incident snapshots created by older API/database configurations may store
+  /// an Instant as epoch seconds or milliseconds instead of an ISO string.
+  DateTime? _dateTimeFromApi(Object? value) {
+    if (value is num) return _dateTimeFromEpoch(value.toDouble());
+    final text = value?.toString().trim() ?? '';
+    if (text.isEmpty) return null;
+    final iso = DateTime.tryParse(text);
+    if (iso != null) return iso;
+    final epoch = double.tryParse(text);
+    return epoch == null ? null : _dateTimeFromEpoch(epoch);
+  }
+
+  DateTime? _dateTimeFromEpoch(double epoch) {
+    if (!epoch.isFinite || epoch <= 0) return null;
+    // Ten-digit values are epoch seconds; thirteen-digit values are millis.
+    final milliseconds = epoch.abs() >= 100000000000
+        ? epoch.round()
+        : (epoch * 1000).round();
+    return DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true);
   }
 
   _CheckpointPoint? _checkpointFromMap(Map value) {
@@ -81,109 +164,37 @@ class _MissingStudentSearchMapScreenState
     return reporter == null ? null : _pointFromMap(reporter);
   }
 
-  MFLatLng? get _vehicleLocation {
-    final vehicle = widget.snapshot['vehicleLocation'] as Map?;
-    final location = vehicle?['lastLocation'];
-    return location is Map ? _pointFromMap(location) : null;
-  }
-
-  List<MFLatLng> get _allPoints => [
-        ..._personalTrail.map((point) => point.position),
-        ..._checkpoints.map((checkpoint) => checkpoint.position),
-        if (_reporterLocation != null) _reporterLocation!,
-        if (_vehicleLocation != null) _vehicleLocation!,
-      ];
-
-  Set<MFCircle> get _overlays {
-    final circles = <MFCircle>{};
+  Set<MFMarker> get _markers {
+    final markers = <MFMarker>{};
     final trail = _personalTrail;
     for (var index = 0; index < trail.length; index++) {
       final point = trail[index];
       final latest = index == trail.length - 1;
-      circles.add(
-        MFCircle(
-          circleId: MFCircleId('personal-trail-$index'),
-          center: point.position,
-          radius: latest ? 28 : 14,
-          fillColor: AppTheme.primary.withValues(alpha: latest ? 0.85 : 0.52),
-          strokeColor: Colors.white,
-          strokeWidth: latest ? 3 : 1,
-          zIndex: latest ? 30 : 12,
-          consumeTapEvents: true,
-          onTap: () => setState(() => _selectedTrailPoint = point),
-        ),
-      );
-    }
-    for (var index = 0; index < _checkpoints.length; index++) {
-      circles.add(
-        MFCircle(
-          circleId: MFCircleId('checkpoint-$index'),
-          center: _checkpoints[index].position,
-          radius: 34,
-          fillColor: Colors.green.withValues(alpha: 0.72),
-          strokeColor: Colors.white,
-          strokeWidth: 3,
-          zIndex: 20,
-        ),
-      );
-    }
-    final vehicle = _vehicleLocation;
-    if (vehicle != null) {
-      circles.add(MFCircle(
-        circleId: const MFCircleId('vehicle-location-overlay'),
-        center: vehicle,
-        radius: 30,
-        fillColor: AppTheme.accentOrange.withValues(alpha: 0.78),
-        strokeColor: Colors.white,
-        strokeWidth: 3,
-        zIndex: 22,
-      ));
-    }
-    final reporter = _reporterLocation;
-    if (reporter != null) {
-      circles.add(MFCircle(
-        circleId: const MFCircleId('reporter-location-overlay'),
-        center: reporter,
-        radius: 24,
-        fillColor: Colors.red.withValues(alpha: 0.75),
-        strokeColor: Colors.white,
-        strokeWidth: 3,
-        zIndex: 22,
-      ));
-    }
-    return circles;
-  }
-
-  Set<MFMarker> get _markers {
-    final markers = <MFMarker>{};
-    final trail = _personalTrail;
-    if (trail.isNotEmpty) {
       markers.add(MFMarker(
-        markerId: const MFMarkerId('student-trail-first'),
-        position: trail.first.position,
-        icon: MFBitmap.defaultIcon,
+        markerId: MFMarkerId('missing-student-trail-$index'),
+        position: point.position,
+        icon: _dotBitmaps[latest ? 'student-latest' : 'student-trail'] ??
+            MFBitmap.defaultIcon,
+        zIndex: latest ? 30 : 12,
+        consumeTapEvents: true,
         infoWindow: MFInfoWindow(
-          title: 'Dấu vết GPS đầu: ${_formatTime(trail.first.recordedAt)}',
+          title: latest
+              ? 'Vị trí GPS mới nhất: ${_formatTime(point.receivedAt ?? point.recordedAt)}'
+              : 'GPS gửi đến máy chủ: ${_formatTime(point.receivedAt ?? point.recordedAt)}',
         ),
-      ));
-      markers.add(MFMarker(
-        markerId: const MFMarkerId('student-trail-latest'),
-        position: trail.last.position,
-        icon: MFBitmap.defaultIcon,
-        infoWindow: MFInfoWindow(
-          title: 'Dấu vết GPS mới nhất: ${_formatTime(trail.last.recordedAt)}',
-        ),
+        onTap: () => setState(() => _selectedStudentLocation = point),
       ));
     }
-    for (var index = 0; index < _checkpoints.length; index++) {
-      final checkpoint = _checkpoints[index];
+    final destination = _destinationCheckpoint;
+    if (destination != null) {
       markers.add(MFMarker(
-        markerId: MFMarkerId('checkpoint-$index'),
-        position: checkpoint.position,
-        icon: MFBitmap.defaultIcon,
+        markerId: const MFMarkerId('destination-checkpoint'),
+        position: destination.position,
+        icon: _dotBitmaps['destination'] ?? MFBitmap.defaultIcon,
+        zIndex: 20,
         infoWindow: MFInfoWindow(
-          title: 'Điểm đối chiếu: ${checkpoint.name}',
-          snippet: checkpoint.kind ?? 'Lịch trình',
+          title: 'Điểm đến: ${destination.name}',
+          snippet: destination.kind ?? 'Checkpoint',
         ),
       ));
     }
@@ -192,17 +203,9 @@ class _MissingStudentSearchMapScreenState
       markers.add(MFMarker(
         markerId: const MFMarkerId('reporter-location'),
         position: reporter,
-        icon: MFBitmap.defaultIcon,
+        icon: _dotBitmaps['reporter'] ?? MFBitmap.defaultIcon,
+        zIndex: 22,
         infoWindow: const MFInfoWindow(title: 'Vị trí người báo cáo'),
-      ));
-    }
-    final vehicle = _vehicleLocation;
-    if (vehicle != null) {
-      markers.add(MFMarker(
-        markerId: const MFMarkerId('vehicle-location'),
-        position: vehicle,
-        icon: MFBitmap.defaultIcon,
-        infoWindow: const MFInfoWindow(title: 'Vị trí xe lúc báo cáo'),
       ));
     }
     return markers;
@@ -216,11 +219,13 @@ class _MissingStudentSearchMapScreenState
 
   @override
   Widget build(BuildContext context) {
-    final trail = _personalTrail;
-    final allPoints = _allPoints;
-    final mapTarget = trail.isNotEmpty
-        ? trail.last.position
-        : (allPoints.isNotEmpty ? allPoints.last : const MFLatLng(21.0285, 105.8048));
+    final student = _latestStudentLocation;
+    final reporter = _reporterLocation;
+    final destination = _destinationCheckpoint;
+    final mapTarget = student?.position ??
+        reporter ??
+        destination?.position ??
+        const MFLatLng(21.0285, 105.8048);
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
@@ -232,19 +237,23 @@ class _MissingStudentSearchMapScreenState
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
-            color: trail.isEmpty ? AppTheme.errorContainer : AppTheme.primarySoft,
+            color: student == null
+                ? AppTheme.errorContainer
+                : AppTheme.primarySoft,
             child: Text(
-              trail.isEmpty
-                  ? 'Chưa có GPS cá nhân. Các điểm xanh lá, cam và đỏ chỉ là dữ liệu đối chiếu hỗ trợ tìm kiếm.'
-                  : 'Các chấm xanh là từng dấu vết GPS cá nhân theo thời gian, không phải tuyến đường. Chạm một chấm để xem thời gian ghi nhận.',
+              student == null
+                  ? 'Chưa có vị trí GPS cá nhân được ghi nhận cho học sinh này.'
+                  : 'Các chấm đỏ là GPS cá nhân trong 60 phút, theo thứ tự máy chủ nhận. Chấm xanh là người báo cáo; ghim cam là checkpoint điểm đến.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.4),
             ),
           ),
           Expanded(
-            child: allPoints.isEmpty
-                ? const Center(child: Text('Chưa có tọa độ nào để hiển thị trên bản đồ.'))
+            child: student == null
+                ? const Center(
+                    child: Text('Chưa có vị trí GPS mới nhất để hiển thị.'),
+                  )
                 : kIsWeb
-                    ? _MapFallback(hasPersonalTrail: trail.isNotEmpty)
+                    ? const _MapFallback()
                     : Stack(
                         children: [
                           MFMapView(
@@ -254,10 +263,10 @@ class _MissingStudentSearchMapScreenState
                             ),
                             buildingsEnabled: false,
                             markers: _markers,
-                            circles: _overlays,
-                            polylines: const <MFPolyline>{},
+                            circles: const <MFCircle>{},
+                            polylines: _trailPolylines,
                           ),
-                          if (_selectedTrailPoint != null)
+                          if (_selectedStudentLocation != null)
                             Positioned(
                               left: 16,
                               right: 16,
@@ -274,13 +283,13 @@ class _MissingStudentSearchMapScreenState
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          'Dấu vết GPS cá nhân: ${_formatTime(_selectedTrailPoint!.recordedAt)}',
+                                          'Máy chủ nhận lúc: ${_formatTime(_selectedStudentLocation!.receivedAt ?? _selectedStudentLocation!.recordedAt)}',
                                           style: Theme.of(context).textTheme.bodySmall,
                                         ),
                                       ),
                                       IconButton(
                                         tooltip: 'Đóng',
-                                        onPressed: () => setState(() => _selectedTrailPoint = null),
+                                        onPressed: () => setState(() => _selectedStudentLocation = null),
                                         icon: const Icon(Icons.close),
                                       ),
                                     ],
@@ -297,9 +306,13 @@ class _MissingStudentSearchMapScreenState
               spacing: 14,
               runSpacing: 8,
               children: [
-                const _Legend(color: AppTheme.primary, label: 'Dấu vết GPS cá nhân'),
-                const _Legend(color: Colors.green, label: 'Điểm đối chiếu lịch trình'),
-                const _Legend(color: AppTheme.accentOrange, label: 'Vị trí xe/người báo cáo'),
+                const _Legend(color: Colors.red, label: 'GPS học sinh (60 phút)'),
+                const _Legend(color: AppTheme.primary, label: 'Vị trí người báo cáo'),
+                const _Legend(
+                  color: AppTheme.accentOrange,
+                  label: 'Checkpoint điểm đến',
+                  icon: Icons.location_on,
+                ),
               ],
             ),
           ),
@@ -310,10 +323,15 @@ class _MissingStudentSearchMapScreenState
 }
 
 class _TrailPoint {
-  const _TrailPoint({required this.position, required this.recordedAt});
+  const _TrailPoint({
+    required this.position,
+    required this.recordedAt,
+    required this.receivedAt,
+  });
 
   final MFLatLng position;
   final DateTime? recordedAt;
+  final DateTime? receivedAt;
 }
 
 class _CheckpointPoint {
@@ -325,19 +343,23 @@ class _CheckpointPoint {
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.label});
+  const _Legend({required this.color, required this.label, this.icon});
   final Color color;
   final String label;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
+          if (icon != null)
+            Icon(icon, color: color, size: 18)
+          else
+            Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
           const SizedBox(width: 6),
           Text(label, style: Theme.of(context).textTheme.labelSmall),
         ],
@@ -345,17 +367,14 @@ class _Legend extends StatelessWidget {
 }
 
 class _MapFallback extends StatelessWidget {
-  const _MapFallback({required this.hasPersonalTrail});
-  final bool hasPersonalTrail;
+  const _MapFallback();
 
   @override
   Widget build(BuildContext context) => Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            hasPersonalTrail
-                ? 'Các dấu vết GPS cá nhân theo thời gian hiển thị trên ứng dụng Android/iOS.'
-                : 'Chưa có dấu vết GPS cá nhân để hiển thị.',
+            'Vị trí GPS mới nhất hiển thị trên ứng dụng Android/iOS.',
             textAlign: TextAlign.center,
           ),
         ),
