@@ -38,8 +38,12 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
     String? selectedRosterStudentId,
     String? selectedTourId,
   }) async {
-    final base = await _localDataSource.getDashboard();
-    final pendingTripLinks = await _loadPendingTripLinks();
+    // These sources do not depend on one another. Start both before awaiting
+    // either so the first home render is not the sum of both request times.
+    final baseFuture = _localDataSource.getDashboard();
+    final pendingTripLinksFuture = _loadPendingTripLinks();
+    final base = await baseFuture;
+    final pendingTripLinks = await pendingTripLinksFuture;
 
     try {
       final children = await _remoteDataSource.getLinkedChildren();
@@ -64,25 +68,18 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
         (child) => child.rosterStudentId == selectedRosterStudentId,
         orElse: () => children.first,
       );
-      final currentTour = await _remoteDataSource.getCurrentTour(
+      // The child is the only prerequisite; all following calls are
+      // independent and may run concurrently.
+      final currentTourFuture = _remoteDataSource.getCurrentTour(
         rosterStudentId: selectedChild.rosterStudentId,
         tourId: selectedTourId,
       );
-      final activeLivestreams = await _livestreamRemoteDataSource
+      final activeLivestreamsFuture = _livestreamRemoteDataSource
           .getParentActiveLivestreams();
-
-      List<ParentPostTourHistory> history = const [];
-      try {
-        final rawHistory = await _remoteDataSource.getTourHistory(
-          rosterStudentId: selectedChild.rosterStudentId,
-        );
-        history = rawHistory
-            .map(ParentDashboardMapper.mapTourHistoryRow)
-            .where((item) => item.tourId.isNotEmpty)
-            .toList();
-      } catch (_) {
-        history = const [];
-      }
+      final historyFuture = _loadTourHistory(selectedChild.rosterStudentId);
+      final currentTour = await currentTourFuture;
+      final activeLivestreams = await activeLivestreamsFuture;
+      var history = await historyFuture;
 
       // Grace window: linked child still has plan id after COMPLETED but history may lag.
       final planId = selectedChild.operationPlanId?.trim();
@@ -153,6 +150,22 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
           )
           .toList();
     } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<ParentPostTourHistory>> _loadTourHistory(
+    String rosterStudentId,
+  ) async {
+    try {
+      final rawHistory = await _remoteDataSource.getTourHistory(
+        rosterStudentId: rosterStudentId,
+      );
+      return rawHistory
+          .map(ParentDashboardMapper.mapTourHistoryRow)
+          .where((item) => item.tourId.isNotEmpty)
+          .toList();
+    } on Object {
       return const [];
     }
   }

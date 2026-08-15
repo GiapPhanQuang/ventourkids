@@ -1,12 +1,12 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://192.168.1.30:8080/api',
+    defaultValue: 'http://192.168.1.16:8080/api',
   );
 
   static const String appEnv = String.fromEnvironment(
     'APP_ENV',
-    defaultValue: 'local',
+    defaultValue: 'production',
   );
 
   static const String googleClientId = String.fromEnvironment(

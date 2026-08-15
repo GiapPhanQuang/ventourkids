@@ -53,9 +53,15 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         _loadTours();
       }
     });
-    Future.microtask(() async {
-      await ref.read(notificationRealtimeProvider.notifier).start();
-      await _loadTours();
+    Future.microtask(() {
+      // Keep the dashboard responsive if the notification SSE is slow.
+      unawaited(
+        ref
+            .read(notificationRealtimeProvider.notifier)
+            .start()
+            .catchError((Object _) {}),
+      );
+      unawaited(_loadTours());
     });
   }
 

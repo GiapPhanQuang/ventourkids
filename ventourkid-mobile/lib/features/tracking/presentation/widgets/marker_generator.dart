@@ -102,3 +102,29 @@ Future<MFBitmap> createCustomMarkerBitmap(
 
   return MFBitmap.fromBytes(uint8List);
 }
+
+/// Creates a fixed-size map dot. Unlike [MFCircle], this does not grow into a
+/// large geographical area when the map is zoomed in.
+Future<MFBitmap> createDotMarkerBitmap(
+  Color color, {
+  double diameter = 18,
+}) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final size = diameter + 8;
+  final center = Offset(size / 2, size / 2);
+
+  canvas.drawCircle(
+    center,
+    diameter / 2 + 2,
+    Paint()
+      ..color = Colors.black.withValues(alpha: 0.18)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+  );
+  canvas.drawCircle(center, diameter / 2 + 1, Paint()..color = Colors.white);
+  canvas.drawCircle(center, diameter / 2, Paint()..color = color);
+
+  final image = await recorder.endRecording().toImage(size.ceil(), size.ceil());
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  return MFBitmap.fromBytes(bytes!.buffer.asUint8List());
+}

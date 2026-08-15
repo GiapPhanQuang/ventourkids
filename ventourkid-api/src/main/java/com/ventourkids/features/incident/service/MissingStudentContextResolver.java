@@ -82,6 +82,7 @@ public class MissingStudentContextResolver {
     private Map<String, Object> loadCheckpoints(UUID planId) {
         List<Map<String, Object>> checkpoints = jdbcTemplate.queryForList("""
                 SELECT id, name, kind, sort_order, planned_start, latitude, longitude
+                FROM operation_checkpoints
                 WHERE operation_plan_id = ? ORDER BY sort_order
                 """, planId);
         return mapOf("status", checkpoints.isEmpty() ? "NOT_AVAILABLE" : "FOUND", "itinerary", checkpoints);
@@ -110,19 +111,29 @@ public class MissingStudentContextResolver {
         }, planId, studentId);
     }
 
+    /**
+     * Keeps the last hour of personal-device reports in the exact order the
+     * server received them. The order is intentionally not inferred from GPS
+     * timestamps because a device can upload buffered positions later.
+     */
     private Map<String, Object> loadPersonalTrackerTrail(Map<String, Object> tracker, Instant capturedAt) {
         UUID assignmentId = tracker.get("assignmentId") instanceof UUID id ? id : null;
         if (assignmentId == null) return mapOf("status", "NOT_AVAILABLE", "locationType", "STUDENT_DEVICE", "points", List.of());
         Instant from = capturedAt.minus(Duration.ofMinutes(60));
         List<Map<String, Object>> points = jdbcTemplate.query("""
-                SELECT COALESCE(filtered_latitude, latitude), COALESCE(filtered_longitude, longitude), recorded_at
+                SELECT COALESCE(filtered_latitude, latitude), COALESCE(filtered_longitude, longitude), recorded_at, received_at
                 FROM telemetry_events
-                WHERE assignment_id = ? AND recorded_at >= ? AND recorded_at <= ?
+                WHERE assignment_id = ? AND received_at >= ? AND received_at <= ?
                   AND COALESCE(filtered_latitude, latitude) IS NOT NULL
                   AND COALESCE(filtered_longitude, longitude) IS NOT NULL
-                ORDER BY recorded_at ASC LIMIT 720
-                """, (rs, row) -> mapOf("latitude", rs.getBigDecimal(1), "longitude", rs.getBigDecimal(2),
-                "recordedAt", rs.getTimestamp(3).toInstant()),
+                ORDER BY received_at ASC, recorded_at ASC LIMIT 720
+                """, (rs, row) -> {
+                    Timestamp recordedAt = rs.getTimestamp(3);
+                    Timestamp receivedAt = rs.getTimestamp(4);
+                    return mapOf("latitude", rs.getBigDecimal(1), "longitude", rs.getBigDecimal(2),
+                            "recordedAt", recordedAt == null ? null : recordedAt.toInstant(),
+                            "receivedAt", receivedAt == null ? null : receivedAt.toInstant());
+                },
                 assignmentId, Timestamp.from(from), Timestamp.from(capturedAt));
         return mapOf("status", points.isEmpty() ? "NOT_AVAILABLE" : "FOUND", "locationType", "STUDENT_DEVICE",
                 "windowMinutes", 60, "points", points);
