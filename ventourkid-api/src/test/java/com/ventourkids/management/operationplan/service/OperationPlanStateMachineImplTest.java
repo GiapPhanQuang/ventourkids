@@ -11,6 +11,8 @@ import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.entity.InsuranceDocument;
+import com.ventourkids.management.operationplan.entity.InsuranceStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -89,6 +92,27 @@ class OperationPlanStateMachineImplTest {
         assertThat(captor.getValue().getFromStatus()).isEqualTo(from.name());
         assertThat(captor.getValue().getToStatus()).isEqualTo(to.name());
         assertThat(captor.getValue().getActorAccountId()).isEqualTo(actorAccountId);
+    }
+
+    @Test
+    void transition_approve_verifiesPendingInsuranceDocumentsWithManagerAsVerifier() {
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_REVIEW);
+        InsuranceDocument pending = new InsuranceDocument();
+        pending.setStatus(InsuranceStatus.PENDING);
+        InsuranceDocument verified = new InsuranceDocument();
+        verified.setStatus(InsuranceStatus.VERIFIED);
+        UUID originalVerifier = UUID.randomUUID();
+        verified.setVerifiedByAccountId(originalVerifier);
+        plan.setInsuranceDocuments(List.of(pending, verified));
+        UUID managerAccountId = UUID.randomUUID();
+
+        stateMachine.transition(plan, OperationPlanTransitionEvent.APPROVE, managerAccountId, null);
+
+        assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.APPROVED);
+        assertThat(pending.getStatus()).isEqualTo(InsuranceStatus.VERIFIED);
+        assertThat(pending.getVerifiedByAccountId()).isEqualTo(managerAccountId);
+        assertThat(pending.getVerifiedAt()).isNotNull();
+        assertThat(verified.getVerifiedByAccountId()).isEqualTo(originalVerifier);
     }
 
     // OPPLAN-TC-112 — transition ngoài bảng (vd PENDING_PLANNING→READY) → 409, không ghi history.

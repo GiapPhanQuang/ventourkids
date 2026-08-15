@@ -174,6 +174,16 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             throw new AppException("VHC_VEHICLE_NOT_ACTIVE",
                     "Cannot link an inactive vehicle", HttpStatus.UNPROCESSABLE_ENTITY);
         }
+        long studentCount = vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
+        long accompanyingCount = accompanyingRepository.countByOperationVehicleIdAndRosterStatus(
+                vehicle.getId(), AccompanyingRosterStatus.ACTIVE);
+        long requiredSeatCount = studentCount + accompanyingCount;
+        if (requiredSeatCount > 0
+                && (registryVehicle.getSeatCapacity() == null || registryVehicle.getSeatCapacity() < requiredSeatCount)) {
+            throw new AppException("OPPLAN_VEHICLE_INSUFFICIENT_CAPACITY",
+                    "Selected vehicle has insufficient seats for this operation vehicle",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
         if (vehicleRepository.existsByOperationPlanIdAndVehicleIdAndIdNot(
                 planId, registryVehicle.getId(), vehicle.getId())) {
             throw new AppException("OPPLAN_VEHICLE_ALREADY_LINKED",
