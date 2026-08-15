@@ -236,7 +236,9 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
     }
     if (oldWidget.locations != widget.locations ||
         oldWidget.checkpoints != widget.checkpoints) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _fitAll());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _focusSelectedOrFitAll(),
+      );
     }
     if (widget.selectedAssignmentId != null &&
         widget.selectedAssignmentId != oldWidget.selectedAssignmentId) {
@@ -248,9 +250,42 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         }
       }
       if (match != null) {
-        setState(() => _selectedLocation = match);
+        final selectedMatch = match;
+        setState(() => _selectedLocation = selectedMatch);
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _focusLocation(selectedMatch),
+        );
       }
     }
+  }
+
+  TrackerLocationViewModel? get _selectedTracker {
+    final selectedAssignmentId = widget.selectedAssignmentId;
+    if (selectedAssignmentId == null) return null;
+    for (final location in widget.locations) {
+      if (location.assignmentId == selectedAssignmentId) return location;
+    }
+    return null;
+  }
+
+  Future<void> _focusSelectedOrFitAll() async {
+    final selected = _selectedTracker;
+    if (selected?.hasCoordinates == true) {
+      await _focusLocation(selected!);
+      return;
+    }
+    await _fitAll();
+  }
+
+  Future<void> _focusLocation(TrackerLocationViewModel location) async {
+    final controller = _controller;
+    if (controller == null || !location.hasCoordinates) return;
+    await controller.animateCamera(
+      MFCameraUpdate.newLatLngZoom(
+        MFLatLng(location.latitude!, location.longitude!),
+        15,
+      ),
+    );
   }
 
   Future<void> _fitAll() async {
@@ -310,7 +345,7 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
           buildingsEnabled: false,
           onMapCreated: (controller) {
             _controller = controller;
-            _fitAll();
+            _focusSelectedOrFitAll();
           },
         ),
         Positioned(
