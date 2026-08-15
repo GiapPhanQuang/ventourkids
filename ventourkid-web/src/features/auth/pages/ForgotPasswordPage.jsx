@@ -116,6 +116,10 @@ function ForgotPasswordPage() {
   const handleResetPassword = async (event) => {
     event.preventDefault()
     setServerError('')
+    if (confirmPassword && newPassword !== confirmPassword) {
+      setFieldErrors({ confirmPassword: ['Mật khẩu xác nhận không khớp.'] })
+      return
+    }
     const parsed = resetSchema.safeParse({
       email,
       otpCode,
@@ -131,7 +135,7 @@ function ForgotPasswordPage() {
     try {
       await resetPassword(parsed.data)
       toast.success('Cập nhật mật khẩu thành công.')
-      navigate('/login', { replace: true })
+      setStep('success')
     } catch (error) {
       setServerError(mapResetError(error, 'Không thể cập nhật mật khẩu. Vui lòng thử lại.'))
     } finally {
@@ -261,7 +265,7 @@ function ForgotPasswordPage() {
               )}
             </motion.button>
           </motion.form>
-        ) : (
+        ) : step === 'reset' ? (
           <motion.form className="space-y-4" noValidate onSubmit={handleResetPassword} variants={fadeUpMotion}>
             <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/70">
               Mã xác nhận đã được gửi tới <span className="font-medium text-white">{email}</span>.
@@ -343,7 +347,7 @@ function ForgotPasswordPage() {
                 <input
                   autoComplete="new-password"
                   className={`h-12 w-full rounded-xl border bg-white/10 pl-11 pr-12 text-sm text-white placeholder-white/35 outline-none backdrop-blur-sm transition focus:bg-white/15 ${
-                    firstError(fieldErrors, 'confirmPassword')
+                    (confirmPassword && newPassword !== confirmPassword) || firstError(fieldErrors, 'confirmPassword')
                       ? 'border-red-400/60 focus:border-red-400'
                       : 'border-white/20 focus:border-white/50'
                   }`}
@@ -361,7 +365,9 @@ function ForgotPasswordPage() {
                   {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
-              {firstError(fieldErrors, 'confirmPassword') ? (
+              {confirmPassword && newPassword !== confirmPassword ? (
+                <p className="mt-1.5 text-xs font-semibold text-red-300">Mật khẩu xác nhận không khớp.</p>
+              ) : firstError(fieldErrors, 'confirmPassword') ? (
                 <p className="mt-1.5 text-xs text-red-300">{firstError(fieldErrors, 'confirmPassword')}</p>
               ) : null}
             </div>
@@ -386,7 +392,7 @@ function ForgotPasswordPage() {
 
             <motion.button
               className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/25 bg-white/15 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-sm transition disabled:opacity-50"
-              disabled={resetting}
+              disabled={resetting || (Boolean(confirmPassword) && newPassword !== confirmPassword)}
               type="submit"
               whileHover={resetting ? {} : { scale: 1.02 }}
               whileTap={resetting ? {} : { scale: 0.98 }}
@@ -403,6 +409,28 @@ function ForgotPasswordPage() {
               )}
             </motion.button>
           </motion.form>
+        ) : (
+          <div className="space-y-5 text-center">
+            <div className="mx-auto grid size-16 place-items-center rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              <CheckCircle2 size={32} />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-white">Đổi mật khẩu thành công!</h2>
+              <p className="mt-2 text-sm text-white/70">
+                Mật khẩu của bạn đã được cập nhật thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.
+              </p>
+            </div>
+            <motion.button
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-neutral-950 shadow-lg transition hover:bg-neutral-100"
+              onClick={() => navigate('/login', { replace: true })}
+              type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              Back to login / Đăng nhập ngay
+              <ArrowRight size={18} />
+            </motion.button>
+          </div>
         )}
 
         <motion.div className="mt-6 text-center" variants={fadeUpMotion}>

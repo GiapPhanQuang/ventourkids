@@ -1,6 +1,9 @@
 /* eslint-disable react-refresh/only-export-components -- route configuration intentionally owns lazy page components. */
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
+
+import NotFound404Page from '../shared/components/NotFound404Page'
+import ServerErrorPage from '../shared/components/ServerErrorPage'
 
 import DashboardLayout from './layouts/DashboardLayout'
 import RootLayout from './layouts/RootLayout'
@@ -69,8 +72,6 @@ import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDeta
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
 import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
-import AttendanceHistoryPage from '../features/attendance/pages/AttendanceHistoryPage'
-import AttendanceHistoryDetailPage from '../features/attendance/pages/AttendanceHistoryDetailPage'
 import IncidentManagementPage from '../features/incident/pages/IncidentManagementPage'
 import IncidentStatisticsPage from '../features/incident/pages/IncidentStatisticsPage'
 import PublicBlogListPage from '../features/blog/pages/PublicBlogListPage'
@@ -86,12 +87,14 @@ import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
 import TrackerListPage from '../features/resource/pages/TrackerListPage'
 import TrackerDetailPage from '../features/resource/pages/TrackerDetailPage'
 import PublicConsentPage from '../features/consent/pages/PublicConsentPage'
-const OperationPlanQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanQueuePage'))
-const OperationPlanWorkspacePage = lazy(() => import('../features/operation-plan/pages/OperationPlanWorkspacePage'))
-const OperationPlanReviewQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanReviewQueuePage'))
-const OperationPlanReviewPage = lazy(() => import('../features/operation-plan/pages/OperationPlanReviewPage'))
-const CompletedTourReportsPage = lazy(() => import('../features/operation-plan/pages/CompletedTourReportsPage'))
-const CompletedTourReportDetailPage = lazy(() => import('../features/operation-plan/pages/CompletedTourReportDetailPage'))
+import { lazyWithChunkReload } from '../shared/utils/lazyWithChunkReload'
+
+const OperationPlanQueuePage = lazyWithChunkReload(() => import('../features/operation-plan/pages/OperationPlanQueuePage'))
+const OperationPlanWorkspacePage = lazyWithChunkReload(() => import('../features/operation-plan/pages/OperationPlanWorkspacePage'))
+const OperationPlanReviewQueuePage = lazyWithChunkReload(() => import('../features/operation-plan/pages/OperationPlanReviewQueuePage'))
+const OperationPlanReviewPage = lazyWithChunkReload(() => import('../features/operation-plan/pages/OperationPlanReviewPage'))
+const CompletedTourReportsPage = lazyWithChunkReload(() => import('../features/operation-plan/pages/CompletedTourReportsPage'))
+const CompletedTourReportDetailPage = lazyWithChunkReload(() => import('../features/operation-plan/pages/CompletedTourReportDetailPage'))
 
 function OperationPlanRouteFallback() {
   return (
@@ -126,6 +129,7 @@ const requirePerm = (element, ...permissions) => (
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
+    errorElement: <ServerErrorPage />,
     children: [
       {
         path: '/',
@@ -279,14 +283,6 @@ export const router = createBrowserRouter([
               {
                 path: '/face-ops',
                 element: requirePerm(<FaceOpsConsolePage />, PERMISSIONS.ATTENDANCE_OPERATE),
-              },
-              {
-                path: '/attendance/history',
-                element: requirePerm(<AttendanceHistoryPage />, PERMISSIONS.ATTENDANCE_OPERATE),
-              },
-              {
-                path: '/attendance/history/:tourId',
-                element: requirePerm(<AttendanceHistoryDetailPage />, PERMISSIONS.ATTENDANCE_OPERATE),
               },
               {
                 path: '/students',
@@ -518,7 +514,7 @@ export const router = createBrowserRouter([
       },
       {
         path: '*',
-        element: <Navigate to="/dashboard" replace />,
+        element: <NotFound404Page />,
       },
     ],
   },

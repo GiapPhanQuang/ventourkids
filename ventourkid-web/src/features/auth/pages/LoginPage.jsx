@@ -65,21 +65,27 @@ function redirectMobilePortal(navigate, session) {
 function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [serverError, setServerError] = useState('')
+  const [serverErrorCode, setServerErrorCode] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
-  const setSession = useAuthStore((state) => state.setSession)
+  const setSession = useAuthStore((state) => state.session ? state.setSession : (s) => useAuthStore.setState({ user: s.user }))
+
+  const searchParams = new URLSearchParams(location.search)
+  const prefilledEmail = searchParams.get('email') || searchParams.get('identifier') || ''
+
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(loginSchema),
-    defaultValues: { identifier: '', password: '', rememberMe: false },
+    defaultValues: { identifier: prefilledEmail, password: '', rememberMe: false },
   })
 
   const googleAuth = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
       setServerError('')
+      setServerErrorCode('')
       try {
         const session = await googleLogin({ googleToken: tokenResponse.access_token })
         if (isMobileOnlyRole(getUserRole(session.user))) {
@@ -100,11 +106,12 @@ function LoginPage() {
           setServerError(`Tài khoản ${ROLE_LABELS[session.user.role] || ''} sử dụng ứng dụng VentourKids trên thiết bị di động.`)
           return
         }
-        setSession({ ...session, rememberMe: true })
+        useAuthStore.getState().setSession({ ...session, rememberMe: true })
         toast.success('Đăng nhập thành công.')
         navigate(location.state?.from?.pathname || '/dashboard', { replace: true })
       } catch (error) {
         setServerError(error?.message || 'Đăng nhập Google thất bại.')
+        setServerErrorCode(error?.code || error?.details?.code || '')
       }
     },
     onError: () => {
@@ -114,6 +121,7 @@ function LoginPage() {
 
   const onSubmit = async (values) => {
     setServerError('')
+    setServerErrorCode('')
     try {
       const session = await login(values)
       if (isMobileOnlyRole(getUserRole(session.user))) {
@@ -134,11 +142,12 @@ function LoginPage() {
         setServerError(`Tài khoản ${ROLE_LABELS[session.user.role] || ''} sử dụng ứng dụng VentourKids trên thiết bị di động.`)
         return
       }
-      setSession({ ...session, rememberMe: values.rememberMe })
+      useAuthStore.getState().setSession({ ...session, rememberMe: values.rememberMe })
       toast.success('Đăng nhập thành công.')
       navigate(location.state?.from?.pathname || '/dashboard', { replace: true })
     } catch (error) {
-      const code = error?.details?.code
+      const code = error?.code || error?.details?.code
+      setServerErrorCode(code || '')
       const fallback =
         code === 'AUTH_ACCOUNT_INACTIVE'
           ? 'Tài khoản không hoạt động. Vui lòng liên hệ quản trị viên.'
@@ -197,8 +206,13 @@ function LoginPage() {
 
         <motion.form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-5" variants={fadeUpMotion}>
           {serverError ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-base leading-6 text-red-800">
-              {serverError}
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-base leading-6 text-red-800 flex flex-col gap-1">
+              <span>{serverError}</span>
+              {serverErrorCode && (
+                <span className="inline-flex items-center w-fit rounded bg-red-100 px-2 py-0.5 text-xs font-mono font-semibold text-red-700">
+                  [{serverErrorCode}]
+                </span>
+              )}
             </div>
           ) : null}
 
@@ -285,6 +299,7 @@ function LoginPage() {
             className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-neutral-900 text-base font-semibold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
             disabled={isSubmitting}
             type="submit"
+            data-testid="login-submit"
             whileHover={isSubmitting ? {} : { scale: 1.01 }}
             whileTap={isSubmitting ? {} : { scale: 0.99 }}
           >

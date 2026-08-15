@@ -7,6 +7,7 @@ import Button from '../../../shared/components/ui/Button'
 import DataTable from '../../../shared/components/ui/DataTable'
 import FilterBar, { FilterSelect } from '../../../shared/components/ui/FilterBar'
 import PageHeader from '../../../shared/components/ui/PageHeader'
+import Pagination from '../../../shared/components/ui/Pagination'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { PERMISSIONS, hasAnyPermission } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
@@ -46,6 +47,8 @@ function ActivityListPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [destinationFilter, setDestinationFilter] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
 
   useEffect(() => {
     Promise.all([listActivities(), listDestinations()])
@@ -56,6 +59,10 @@ function ActivityListPage() {
       .catch((error) => toast.error(error?.message || 'Không tải được danh sách hoạt động.'))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [search, statusFilter, destinationFilter])
 
   const destinationNameById = useMemo(
     () => Object.fromEntries(destinations.map((d) => [d.id, d.name])),
@@ -72,6 +79,12 @@ function ActivityListPage() {
       return matchesStatus && matchesDestination && matchesSearch
     })
   }, [activities, statusFilter, destinationFilter, search, destinationNameById])
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const paginatedRows = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return rows.slice(start, start + pageSize)
+  }, [rows, currentPage, pageSize])
 
   const stats = useMemo(
     () => ({
@@ -159,7 +172,17 @@ function ActivityListPage() {
       {loading ? (
         <p className="text-sm text-neutral-500">Đang tải...</p>
       ) : rows.length > 0 ? (
-        <DataTable columns={columns} rows={rows} onRowClick={(a) => navigate(`/management/activities/${a.id}`)} />
+        <>
+          <DataTable columns={columns} rows={paginatedRows} onRowClick={(a) => navigate(`/management/activities/${a.id}`)} />
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+            totalItems={rows.length}
+          />
+        </>
       ) : (
         <p className="text-sm text-neutral-500">Chưa có hoạt động nào.</p>
       )}

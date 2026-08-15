@@ -102,7 +102,7 @@ class NewsfeedItem {
 
   final String id;
 
-  /// Id thật của bản ghi trên server (media id hoặc blog post id) — dùng để gọi like/comment.
+  /// Id thật của bản ghi trên server. Media dùng cho like/comment, blog dùng cho điều hướng/chia sẻ.
   final String serverId;
   final NewsfeedItemKind kind;
   final String title;
@@ -398,7 +398,7 @@ class BlogPostPreview {
       category: category,
       mediaAttachments: attachments,
       publishedAt: publishedAt ?? createdAt,
-      interactions: interactions,
+      interactions: const NewsfeedInteractions(),
     );
   }
 }

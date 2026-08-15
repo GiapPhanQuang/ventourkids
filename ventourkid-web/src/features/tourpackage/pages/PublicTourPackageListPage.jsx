@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   LoaderCircle,
@@ -7,69 +7,18 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
 
 import { listPublicTourPackages } from '../api/publicTourPackageApi'
 import { formatVnd } from '../constants'
 import BrandLogo from '../../../shared/landing/components/BrandLogo'
 import MarketingHeroHeader from '../../../shared/landing/components/MarketingHeroHeader'
+import Pagination from '../../../shared/components/ui/Pagination'
 import { fadeUp, volcanoImage } from '../../../shared/landing/data/landingData'
 
 const fieldClass =
   'h-11 w-full rounded-full border border-neutral-200 bg-white px-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-900'
-
-const TOUR_PACKAGE_CACHE_PREFIX = 'ventourkid.publicTourPackages'
-const TOUR_PACKAGE_CACHE_VERSION = 4
-const TOUR_PACKAGE_CACHE_TTL_MS = 30 * 60 * 1000
-
-function hasCacheableFilters(filters = {}) {
-  return Object.keys(filters).length === 0
-}
-
-function cacheKeyOf(filters = {}) {
-  const normalized = Object.keys(filters)
-    .sort()
-    .reduce((acc, key) => {
-      const value = filters[key]
-      if (value !== undefined && value !== null && String(value).trim() !== '') {
-        acc[key] = String(value).trim()
-      }
-      return acc
-    }, {})
-
-  return `${TOUR_PACKAGE_CACHE_PREFIX}:v${TOUR_PACKAGE_CACHE_VERSION}:${JSON.stringify(normalized)}`
-}
-
-function readCachedPackages(filters) {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = window.localStorage.getItem(cacheKeyOf(filters))
-    if (!raw) return null
-    const cached = JSON.parse(raw)
-    if (!Array.isArray(cached?.data) || Date.now() - Number(cached.savedAt || 0) > TOUR_PACKAGE_CACHE_TTL_MS) {
-      return null
-    }
-    return cached.data
-  } catch {
-    return null
-  }
-}
-
-function writeCachedPackages(filters, data) {
-  if (typeof window === 'undefined' || !Array.isArray(data)) return
-  try {
-    window.localStorage.setItem(
-      cacheKeyOf(filters),
-      JSON.stringify({
-        data,
-        savedAt: Date.now(),
-      }),
-    )
-  } catch {
-    // Ignore storage quota/private-mode failures; the API response still renders.
-  }
-}
 
 function coverOf(tour) {
   if (!tour) return null
@@ -127,42 +76,68 @@ function ErrorState({ message, onRetry, retrying }) {
   )
 }
 
-
-
 function PackageCard({ tour }) {
   const cover = coverOf(tour)
   const destinations =
     (tour.destinationNames ?? []).length > 0 ? tour.destinationNames.join(', ') : 'Đang cập nhật điểm đến'
-  const meta = [tour.durationDays ? `${tour.durationDays} ngày` : null, tour.targetGrade || null]
+  const meta = [
+    tour.durationDays ? `${tour.durationDays} ngày` : null,
+    tour.targetGrade ? `Khối ${tour.targetGrade}` : null,
+  ]
     .filter(Boolean)
     .join(' · ')
+
+  const tags = tour.tagNames ?? []
 
   return (
     <motion.article className="group" whileHover={{ y: -6 }}>
       <Link to={`/tour-packages/${tour.id}`} className="block focus-visible:outline-none">
-        {cover ? (
-          <img
-            alt={cover.caption || tour.name}
-            className="h-[210px] w-full rounded-[18px] object-cover sm:h-[230px]"
-            loading="lazy"
-            src={cover.url}
-          />
-        ) : (
-          <div className="flex h-[210px] w-full items-center justify-center rounded-[18px] bg-neutral-200 sm:h-[230px]">
-            <MapPin className="text-neutral-400" size={28} />
-          </div>
-        )}
-        <h3 className="mt-4 line-clamp-2 text-xl font-semibold leading-snug tracking-tight">{tour.name}</h3>
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-neutral-400">
-          <MapPin size={12} />
+        <div className="relative overflow-hidden rounded-[18px]">
+          {cover ? (
+            <img
+              alt={cover.caption || tour.name}
+              className="h-[210px] w-full object-cover transition-transform duration-300 group-hover:scale-105 sm:h-[230px]"
+              loading="lazy"
+              src={cover.url}
+            />
+          ) : (
+            <div className="flex h-[210px] w-full items-center justify-center bg-neutral-200 sm:h-[230px]">
+              <MapPin className="text-neutral-400" size={28} />
+            </div>
+          )}
+          {meta && (
+            <span className="absolute left-3 top-3 rounded-full bg-neutral-950/80 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
+              {meta}
+            </span>
+          )}
+        </div>
+        
+        <h3 className="mt-4 line-clamp-2 text-xl font-semibold leading-snug tracking-tight group-hover:text-neutral-700 transition-colors">
+          {tour.name}
+        </h3>
+        
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-neutral-500 font-medium">
+          <MapPin size={13} className="text-neutral-400 shrink-0" />
           <span className="line-clamp-1">{destinations}</span>
         </p>
+
+        {tags.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {tags.slice(0, 3).map((t) => (
+              <span key={t} className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">
+                #{t}
+              </span>
+            ))}
+          </div>
+        )}
+
         <p className="mt-3 min-h-[44px] line-clamp-2 text-sm leading-6 text-neutral-500">
-          {tour.description?.trim() || meta || 'Xem chi tiết lịch trình và điều kiện đặt tour.'}
+          {tour.description?.trim() || 'Xem chi tiết lịch trình và điều kiện đặt tour.'}
         </p>
+
         <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-lg font-medium">{formatVnd(tour.basePrice)} / học sinh</p>
-          <span className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-4 py-2.5 text-sm text-neutral-950 transition group-hover:border-neutral-900">
+          <span className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-4 py-2.5 text-sm text-neutral-950 transition group-hover:border-neutral-900 group-hover:bg-neutral-950 group-hover:text-white">
             Xem chi tiết <ArrowRight size={15} />
           </span>
         </div>
@@ -175,6 +150,8 @@ function PublicTourPackageListPage() {
   const heroRef = useRef(null)
   const latestLoadIdRef = useRef(0)
   const reduceMotion = useReducedMotion()
+  const [searchParams, setSearchParams] = useSearchParams()
+
   const { scrollYProgress } = useScroll({
     target: heroRef,
     offset: ['start start', 'end start'],
@@ -188,12 +165,29 @@ function PublicTourPackageListPage() {
   const [retrying, setRetrying] = useState(false)
   const [error, setError] = useState(null)
 
-  const [keyword, setKeyword] = useState('')
-  const [gradeFilter, setGradeFilter] = useState('')
-  const [durationFilter, setDurationFilter] = useState('')
-  const [destinationFilter, setDestinationFilter] = useState('')
-  const [tagFilter, setTagFilter] = useState('')
-  const [maxPriceFilter, setMaxPriceFilter] = useState('')
+  const keyword = searchParams.get('q') || ''
+  const gradeFilter = searchParams.get('grade') || ''
+  const durationFilter = searchParams.get('duration') || ''
+  const destinationFilter = searchParams.get('dest') || ''
+  const tagFilter = searchParams.get('tag') || ''
+  const maxPriceFilter = searchParams.get('maxPrice') || ''
+  const currentPage = Math.max(1, Number(searchParams.get('page')) || 1)
+  const pageSize = 6
+
+  const updateParam = (key, val) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (val) {
+        next.set(key, val)
+      } else {
+        next.delete(key)
+      }
+      if (key !== 'page') {
+        next.delete('page')
+      }
+      return next
+    })
+  }
 
   useEffect(() => {
     document.documentElement.classList.add('landing-page-html')
@@ -215,20 +209,9 @@ function PublicTourPackageListPage() {
     return filters
   }, [keyword, gradeFilter, durationFilter, destinationFilter, tagFilter, maxPriceFilter])
 
-  const loadPackages = async ({ filters = activeFilters, isRetry = false } = {}) => {
+  const loadPackages = useCallback(async ({ filters = activeFilters, isRetry = false } = {}) => {
     const loadId = latestLoadIdRef.current + 1
     latestLoadIdRef.current = loadId
-
-    if (!isRetry && hasCacheableFilters(filters)) {
-      const cached = readCachedPackages(filters)
-      if (cached) {
-        setPackages(cached)
-        setError(null)
-        setLoading(false)
-        setRetrying(false)
-        return
-      }
-    }
 
     if (isRetry) setRetrying(true)
     else setLoading(true)
@@ -238,9 +221,6 @@ function PublicTourPackageListPage() {
       if (loadId !== latestLoadIdRef.current) return
       const safeData = Array.isArray(data) ? data : []
       setPackages(safeData)
-      if (hasCacheableFilters(filters)) {
-        writeCachedPackages(filters, safeData)
-      }
     } catch {
       if (loadId !== latestLoadIdRef.current) return
       setError('Không tải được danh sách gói tour. Vui lòng thử lại sau.')
@@ -251,14 +231,14 @@ function PublicTourPackageListPage() {
         setRetrying(false)
       }
     }
-  }
+  }, [activeFilters])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       loadPackages({ filters: activeFilters })
     }, keyword.trim() ? 300 : 0)
     return () => window.clearTimeout(timer)
-  }, [activeFilters])
+  }, [activeFilters, keyword, loadPackages])
 
   const gradeOptions = useMemo(
     () => [...new Set(packages.map((p) => p.targetGrade).filter(Boolean))],
@@ -282,15 +262,15 @@ function PublicTourPackageListPage() {
   )
 
   const resetFilters = () => {
-    setKeyword('')
-    setGradeFilter('')
-    setDurationFilter('')
-    setDestinationFilter('')
-    setTagFilter('')
-    setMaxPriceFilter('')
+    setSearchParams(new URLSearchParams())
   }
 
-  const rows = packages
+  const totalPages = Math.max(1, Math.ceil(packages.length / pageSize))
+  const paginatedPackages = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return packages.slice(start, start + pageSize)
+  }, [packages, currentPage, pageSize])
+
   const heroImageSrc = volcanoImage
 
   return (
@@ -308,7 +288,6 @@ function PublicTourPackageListPage() {
         <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/25 to-black/55" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(255,255,255,0.16),transparent_30%),linear-gradient(90deg,rgba(0,0,0,0.18),transparent_42%,rgba(0,0,0,0.12))]" />
 
-        {/* Header hòa vào ảnh — cùng pattern BromoHero /home */}
         <MarketingHeroHeader activeHref="/tour-packages" />
 
         <div className="relative z-10 mx-auto flex max-w-[1100px] flex-col justify-end px-5 pb-14 pt-20 sm:pb-16 sm:pt-24 md:pb-20">
@@ -353,10 +332,10 @@ function PublicTourPackageListPage() {
                   id="tour-package-search"
                   placeholder="Tìm theo tên gói…"
                   value={keyword}
-                  onChange={(event) => setKeyword(event.target.value)}
+                  onChange={(event) => updateParam('q', event.target.value)}
                 />
               </div>
-              <select className={fieldClass} disabled={loading} value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)}>
+              <select className={fieldClass} disabled={loading} value={gradeFilter} onChange={(e) => updateParam('grade', e.target.value)}>
                 <option value="">Khối lớp</option>
                 {gradeOptions.map((grade) => (
                   <option key={grade} value={grade}>
@@ -368,7 +347,7 @@ function PublicTourPackageListPage() {
                 className={fieldClass}
                 disabled={loading}
                 value={durationFilter}
-                onChange={(e) => setDurationFilter(e.target.value)}
+                onChange={(e) => updateParam('duration', e.target.value)}
               >
                 <option value="">Số ngày</option>
                 {durationOptions.map((days) => (
@@ -381,7 +360,7 @@ function PublicTourPackageListPage() {
                 className={fieldClass}
                 disabled={loading}
                 value={destinationFilter}
-                onChange={(e) => setDestinationFilter(e.target.value)}
+                onChange={(e) => updateParam('dest', e.target.value)}
               >
                 <option value="">Điểm đến</option>
                 {destinationOptions.map((name) => (
@@ -390,7 +369,7 @@ function PublicTourPackageListPage() {
                   </option>
                 ))}
               </select>
-              <select className={fieldClass} disabled={loading} value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}>
+              <select className={fieldClass} disabled={loading} value={tagFilter} onChange={(e) => updateParam('tag', e.target.value)}>
                 <option value="">Chủ đề</option>
                 {tagOptions.map((name) => (
                   <option key={name} value={name}>
@@ -412,9 +391,63 @@ function PublicTourPackageListPage() {
                 placeholder="VNĐ"
                 type="number"
                 value={maxPriceFilter}
-                onChange={(event) => setMaxPriceFilter(event.target.value)}
+                onChange={(event) => updateParam('maxPrice', event.target.value)}
               />
             </div>
+
+            {hasFilters && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-100">
+                <span className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Đang lọc:</span>
+                {keyword && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white shadow-sm">
+                    &quot;{keyword}&quot;
+                    <button type="button" onClick={() => updateParam('q', '')} className="hover:text-neutral-300">
+                      <X size={12} />
+                    </button>
+                  </span>
+                )}
+                {gradeFilter && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white shadow-sm">
+                    Khối {gradeFilter}
+                    <button type="button" onClick={() => updateParam('grade', '')} className="hover:text-neutral-300">
+                      <X size={12} />
+                    </button>
+                  </span>
+                )}
+                {durationFilter && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white shadow-sm">
+                    {durationFilter} ngày
+                    <button type="button" onClick={() => updateParam('duration', '')} className="hover:text-neutral-300">
+                      <X size={12} />
+                    </button>
+                  </span>
+                )}
+                {destinationFilter && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white shadow-sm">
+                    {destinationFilter}
+                    <button type="button" onClick={() => updateParam('dest', '')} className="hover:text-neutral-300">
+                      <X size={12} />
+                    </button>
+                  </span>
+                )}
+                {tagFilter && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950 px-3.5 py-1 text-xs font-semibold text-white shadow">
+                    Thẻ: {tagFilter}
+                    <button type="button" onClick={() => updateParam('tag', '')} className="hover:text-amber-300">
+                      <X size={13} />
+                    </button>
+                  </span>
+                )}
+                {maxPriceFilter && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white shadow-sm">
+                    &lt;= {formatVnd(Number(maxPriceFilter))}
+                    <button type="button" onClick={() => updateParam('maxPrice', '')} className="hover:text-neutral-300">
+                      <X size={12} />
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
           </section>
 
           <section aria-busy={loading || retrying} aria-label="Danh sách gói tour" className="pt-10">
@@ -423,15 +456,26 @@ function PublicTourPackageListPage() {
               <ErrorState message={error} onRetry={() => loadPackages({ isRetry: true })} retrying={retrying} />
             ) : null}
 
-            {!loading && !error && rows.length > 0 ? (
-              <motion.div {...fadeUp} className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-                {rows.map((tour) => (
-                  <PackageCard key={tour.id} tour={tour} />
-                ))}
-              </motion.div>
+            {!loading && !error && packages.length > 0 ? (
+              <>
+                <motion.div {...fadeUp} className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+                  {paginatedPackages.map((tour) => (
+                    <PackageCard key={tour.id} tour={tour} />
+                  ))}
+                </motion.div>
+                <div className="mt-10 border-t border-neutral-100 pt-6">
+                  <Pagination
+                    currentPage={currentPage}
+                    totalPages={totalPages}
+                    onPageChange={(page) => updateParam('page', page > 1 ? String(page) : '')}
+                    pageSize={pageSize}
+                    totalItems={packages.length}
+                  />
+                </div>
+              </>
             ) : null}
 
-            {!loading && !error && rows.length === 0 ? (
+            {!loading && !error && packages.length === 0 ? (
               <EmptyState hasFilters={hasFilters} onReset={resetFilters} />
             ) : null}
           </section>

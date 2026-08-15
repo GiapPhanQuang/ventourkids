@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -21,16 +21,17 @@ import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadi
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
 import OpPlanPhaseNav from '../components/OpPlanPhaseNav'
 import { buildWorkspacePhases } from '../components/opPlanUi'
+import { lazyWithChunkReload } from '../../../shared/utils/lazyWithChunkReload'
 
-const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
-const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
-const GuideAssignmentTab = lazy(() => import('../components/GuideAssignmentTab'))
-const AccompanyingTab = lazy(() => import('../components/AccompanyingTab'))
-const NotesTab = lazy(() => import('../components/NotesTab'))
-const PrepTasksTab = lazy(() => import('../components/PrepTasksTab'))
-const InsuranceTab = lazy(() => import('../components/InsuranceTab'))
-const ReadyCheckTab = lazy(() => import('../components/ReadyCheckTab'))
-const ClosingTab = lazy(() => import('../components/ClosingTab'))
+const CheckpointsTab = lazyWithChunkReload(() => import('../components/CheckpointsTab'))
+const VehiclesTab = lazyWithChunkReload(() => import('../components/VehiclesTab'))
+const GuideAssignmentTab = lazyWithChunkReload(() => import('../components/GuideAssignmentTab'))
+const AccompanyingTab = lazyWithChunkReload(() => import('../components/AccompanyingTab'))
+const NotesTab = lazyWithChunkReload(() => import('../components/NotesTab'))
+const PrepTasksTab = lazyWithChunkReload(() => import('../components/PrepTasksTab'))
+const InsuranceTab = lazyWithChunkReload(() => import('../components/InsuranceTab'))
+const ReadyCheckTab = lazyWithChunkReload(() => import('../components/ReadyCheckTab'))
+const ClosingTab = lazyWithChunkReload(() => import('../components/ClosingTab'))
 
 function OperationPlanReviewPage() {
   const { id } = useParams()

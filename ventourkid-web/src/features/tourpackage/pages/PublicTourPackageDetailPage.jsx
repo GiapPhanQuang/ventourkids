@@ -25,8 +25,13 @@ function PublicTourPackageDetailPage() {
     setNotFound(false)
     getPublicTourPackage(id)
       .then((data) => {
-        setTour(data)
-        setNotFound(false)
+        if (!data || (data.status && data.status !== 'PUBLISHED')) {
+          setTour(null)
+          setNotFound(true)
+        } else {
+          setTour(data)
+          setNotFound(false)
+        }
       })
       .catch(() => {
         setTour(null)
@@ -79,6 +84,37 @@ function PublicTourPackageDetailPage() {
     .filter(Boolean)
     .join(' · ')
 
+  // Group itinerary by Day -> Destination -> Activity
+  const groupedItinerary = (tour.itineraryItems ?? []).length > 0
+    ? (() => {
+        const dayMap = new Map()
+        tour.itineraryItems.forEach((item) => {
+          const dayNo = item.dayNo ?? 1
+          if (!dayMap.has(dayNo)) {
+            dayMap.set(dayNo, new Map())
+          }
+          const destMap = dayMap.get(dayNo)
+          const destName =
+            item.destinationName ||
+            (item.kind === 'PICKUP' ? 'Điểm đón (Tại trường)' : item.kind === 'DROPOFF' ? 'Điểm trả (Tại trường)' : 'Điểm đến')
+          if (!destMap.has(destName)) {
+            destMap.set(destName, [])
+          }
+          destMap.get(destName).push(item)
+        })
+
+        return Array.from(dayMap.entries())
+          .sort(([d1], [d2]) => d1 - d2)
+          .map(([dayNo, destMap]) => ({
+            dayNo,
+            destinations: Array.from(destMap.entries()).map(([destName, itemList]) => ({
+              destinationName: destName,
+              activities: itemList.sort((a, b) => (a.timeOfDay || '').localeCompare(b.timeOfDay || '')),
+            })),
+          }))
+      })()
+    : []
+
   return (
     <PublicShell
       activeHref="/tour-packages"
@@ -125,19 +161,46 @@ function PublicTourPackageDetailPage() {
             </section>
           ) : null}
 
-          <section>
+          <section className="space-y-4">
             <h2 className="text-xl font-semibold tracking-tight text-neutral-950">Lịch trình dự kiến</h2>
-            {(tour.itineraryItems ?? []).length > 0 ? (
-              <div className="mt-5 space-y-4">
-                {tour.itineraryItems.map((item, index) => (
-                  <div key={item.id ?? `${item.dayNo}-${item.timeOfDay}-${index}`} className="flex gap-3 text-sm">
-                    <span className="flex h-7 w-28 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
-                      Ngày {item.dayNo ?? 1} · {item.timeOfDay ?? '—'}
-                    </span>
-                    <p className="pt-1 text-neutral-600">
-                      <span className="font-medium text-neutral-800">{item.title || item.activityName}</span>
-                      {item.destinationName ? ` · ${item.destinationName}` : ''}
-                    </p>
+            {groupedItinerary.length > 0 ? (
+              <div className="mt-4 space-y-6">
+                {groupedItinerary.map(({ dayNo, destinations }) => (
+                  <div key={dayNo} className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+                    <div className="mb-4 flex items-center gap-2 border-b border-neutral-100 pb-3">
+                      <span className="flex h-7 px-3.5 items-center justify-center rounded-full bg-neutral-950 text-xs font-semibold text-white shadow-sm">
+                        Ngày {dayNo}
+                      </span>
+                    </div>
+
+                    <div className="space-y-5">
+                      {destinations.map(({ destinationName, activities }) => (
+                        <div key={destinationName} className="space-y-2.5">
+                          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-blue-600">
+                            <MapPin size={13} />
+                            <span>{destinationName}</span>
+                          </div>
+
+                          <div className="space-y-2 pl-4 border-l-2 border-neutral-100">
+                            {activities.map((act, idx) => (
+                              <div key={act.id || idx} className="flex items-start gap-3 rounded-xl bg-neutral-50 p-3">
+                                <span className="shrink-0 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs font-bold text-neutral-700">
+                                  {act.timeOfDay || '—'}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-semibold text-neutral-900">
+                                    {act.title || act.activityName}
+                                  </p>
+                                  {act.description && (
+                                    <p className="mt-1 text-xs leading-relaxed text-neutral-500">{act.description}</p>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>

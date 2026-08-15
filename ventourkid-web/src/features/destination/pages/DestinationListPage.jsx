@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import Button from '../../../shared/components/ui/Button'
 import FilterBar, { FilterSelect } from '../../../shared/components/ui/FilterBar'
 import PageHeader from '../../../shared/components/ui/PageHeader'
+import Pagination from '../../../shared/components/ui/Pagination'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { PERMISSIONS, hasAnyPermission } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
@@ -75,6 +76,8 @@ function DestinationListPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
 
   useEffect(() => {
     listDestinations()
@@ -82,6 +85,10 @@ function DestinationListPage() {
       .catch((error) => toast.error(error?.message || 'Không tải được danh sách đối tác điểm đến.'))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [search, statusFilter])
 
   const rows = useMemo(() => {
     const keyword = search.trim().toLowerCase()
@@ -94,6 +101,12 @@ function DestinationListPage() {
       return matchesStatus && matchesSearch
     })
   }, [destinations, statusFilter, search])
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const paginatedRows = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return rows.slice(start, start + pageSize)
+  }, [rows, currentPage, pageSize])
 
   const stats = useMemo(
     () => ({
@@ -217,7 +230,7 @@ function DestinationListPage() {
                 </td>
               </tr>
             ) : (
-              rows.map((d) => (
+              paginatedRows.map((d) => (
                 <tr
                   key={d.id}
                   onClick={() => navigate(`/management/destinations/${d.id}`)}
@@ -264,11 +277,16 @@ function DestinationListPage() {
         </table>
       </div>
 
-      {/* Footer count */}
+      {/* Pagination */}
       {!loading && rows.length > 0 && (
-        <p className="mt-3 text-xs text-neutral-400">
-          Hiển thị {rows.length} / {destinations.length} đối tác
-        </p>
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+          totalItems={rows.length}
+        />
       )}
     </>
   )

@@ -67,8 +67,19 @@ function refreshSession() {
   return refreshRequest
 }
 
-function expireLocalSession() {
+import { toast } from 'sonner'
+
+function expireLocalSession(code) {
   clearUser()
+  localStorage.setItem('vtk_auth_logout_event', String(Date.now()))
+  if (code === 'AUTH_REFRESH_REUSE_DETECTED') {
+    toast.error('Cảnh báo bảo mật: Phát hiện sử dụng lại token cũ. Toàn bộ phiên đăng nhập đã bị hủy vì lý do an toàn.', {
+      description: '[AUTH_REFRESH_REUSE_DETECTED]',
+      duration: 8000,
+    })
+  } else {
+    toast.info('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.')
+  }
   if (window.location.pathname !== '/login') {
     window.location.assign('/login')
   }
@@ -118,19 +129,26 @@ axiosClient.interceptors.response.use(
     }
 
     const status = error.response?.status
+    const code = error.response?.data?.code || error.response?.data?.details?.code
     const request = error.config
+
+    if (code === 'AUTH_REFRESH_REUSE_DETECTED') {
+      expireLocalSession('AUTH_REFRESH_REUSE_DETECTED')
+      return Promise.reject(toClientError(error))
+    }
 
     if (status === 401 && request && !request._authRetry && !request.skipAuthRefresh) {
       request._authRetry = true
       try {
         await refreshSession()
         return await axiosClient(request)
-      } catch {
-        expireLocalSession()
+      } catch (refreshErr) {
+        const refreshCode = refreshErr?.response?.data?.code || refreshErr?.response?.data?.details?.code
+        expireLocalSession(refreshCode)
       }
     }
 
-    if (status === 401 && !request?.skipAuthRefresh) expireLocalSession()
+    if (status === 401 && !request?.skipAuthRefresh) expireLocalSession(code)
     return Promise.reject(toClientError(error))
   },
 )

@@ -7,8 +7,12 @@ import {
   DialogActions,
   Button,
   TextField,
-  CircularProgress
+  CircularProgress,
+  Box,
+  Typography,
+  Paper
 } from '@mui/material'
+import { History } from 'lucide-react'
 
 export default function AccountActionDialog({
   open,
@@ -16,8 +20,10 @@ export default function AccountActionDialog({
   description,
   confirmText,
   confirmColor,
-  requireInput,
+  requireInput = true,
   inputLabel,
+  actionType,
+  history = [],
   isSubmitting,
   onClose,
   onConfirm
@@ -27,7 +33,6 @@ export default function AccountActionDialog({
 
   useEffect(() => {
     if (open) {
-       
       setInputValue('')
       setError('')
     }
@@ -35,7 +40,7 @@ export default function AccountActionDialog({
 
   const handleConfirm = () => {
     if (requireInput && !inputValue.trim()) {
-      setError('Vui lòng nhập lý do')
+      setError('Vui lòng nhập lý do (Bắt buộc)')
       return
     }
     if (requireInput && inputValue.trim().length > 500) {
@@ -45,18 +50,21 @@ export default function AccountActionDialog({
     onConfirm(inputValue.trim())
   }
 
+  const dataTestId = actionType === 'lock' ? 'lock-account' : actionType === 'unlock' ? 'unlock-account' : undefined
+
   return (
     <Dialog open={open} onClose={isSubmitting ? null : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{title}</DialogTitle>
+      <DialogTitle sx={{ fontWeight: 800 }}>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText sx={{ mb: requireInput ? 2 : 0 }}>
           {description}
         </DialogContentText>
+
         {requireInput && (
           <TextField
             autoFocus
             margin="dense"
-            label={inputLabel}
+            label={`${inputLabel} *`}
             type="text"
             fullWidth
             variant="outlined"
@@ -68,9 +76,28 @@ export default function AccountActionDialog({
               if (error) setError('')
             }}
             error={!!error}
-            helperText={error}
+            helperText={error || 'Bắt buộc nhập lý do thao tác'}
             disabled={isSubmitting}
+            sx={{ mb: 2 }}
           />
+        )}
+
+        {history && history.length > 0 && (
+          <Paper variant="outlined" sx={{ p: 2, borderRadius: 2, bgcolor: 'grey.50' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+              <History size={16} className="text-neutral-500" />
+              <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>
+                Lịch sử lý do gần nhất (Reason History):
+              </Typography>
+            </Box>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+              {history.slice(0, 3).map((item, idx) => (
+                <Typography key={idx} variant="caption" color="text.secondary">
+                  • {item.date || '—'}: {item.reason} ({item.actor || 'Admin'})
+                </Typography>
+              ))}
+            </Box>
+          </Paper>
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -81,7 +108,8 @@ export default function AccountActionDialog({
           onClick={handleConfirm}
           color={confirmColor}
           variant="contained"
-          disabled={isSubmitting}
+          data-testid={dataTestId}
+          disabled={isSubmitting || (requireInput && !inputValue.trim())}
           startIcon={isSubmitting ? <CircularProgress size={20} color="inherit" /> : null}
         >
           {confirmText}

@@ -82,7 +82,6 @@ const schoolNavSections = [
     items: [
       { label: 'Danh sách booking', path: '/school-rep/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
-      { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
     ],
   },
@@ -128,7 +127,6 @@ const adminNavSections = [
       { label: 'Trường học', path: '/management/schools', icon: SchoolOutlinedIcon, permission: PERMISSIONS.SCHOOL_MANAGE },
       { label: 'Người dùng', path: '/management/users', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ACCOUNT_MANAGE },
       { label: 'Vai trò & quyền', path: '/management/roles', icon: AdminPanelSettingsOutlinedIcon, permission: PERMISSIONS.ROLE_MANAGE },
-      { label: 'Phiên đăng nhập', path: '/management/sessions', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.SESSION_MANAGE },
     ],
   },
   {
@@ -137,16 +135,13 @@ const adminNavSections = [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
-      { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Thiết bị GPS', path: '/management/gps-devices', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.GPS_DEVICE_MANAGE },
       { label: 'Gan thiet bi GPS', path: '/operations/gps-assignments', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.TRACKING_ASSIGN },
       { label: 'Thay thiet bi GPS', path: '/operations/gps-replacements', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.TRACKING_REPLACE },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
       { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, permission: PERMISSIONS.INCIDENT_MANAGE },
-      { label: 'Duyệt media', path: '/management/media-review', icon: RuleOutlinedIcon, permission: PERMISSIONS.MEDIA_MODERATE },
-      { label: 'Media S3', path: '/management/media', icon: PermMediaOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
-      { label: 'Media bài viết', path: '/management/media?prefix=blog-media/', icon: ArticleOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
+      { label: 'Quản lý Media', path: '/management/media', icon: PermMediaOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
       { label: 'Chính sách hệ thống', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
       { label: 'Liên hệ công khai', path: '/management/contact-site', icon: ContactMailOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
@@ -186,11 +181,10 @@ const staffNavSections = [
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
-      { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
       { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, permission: PERMISSIONS.INCIDENT_MANAGE },
-      { label: 'Duyệt media', path: '/management/media-review', icon: RuleOutlinedIcon, permission: PERMISSIONS.MEDIA_MODERATE },
+      { label: 'Quản lý Media', path: '/management/media', icon: PermMediaOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
       { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
       { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
@@ -551,6 +545,17 @@ function DashboardLayout() {
           <Box sx={{ display: { xs: 'none', sm: 'block' }, mr: 1 }}>
             <LanguageSwitcher variant="dashboard" />
           </Box>
+          {hasAnyPermission(user, [PERMISSIONS.MEDIA_MANAGE, PERMISSIONS.MEDIA_MODERATE]) && (
+            <Tooltip title="Quản lý Media">
+              <IconButton
+                aria-label="Quản lý Media"
+                onClick={() => navigate('/management/media')}
+                sx={{ mr: 0.5 }}
+              >
+                <PermMediaOutlinedIcon />
+              </IconButton>
+            </Tooltip>
+          )}
           <Tooltip title="Thông báo">
             <IconButton
               aria-label={unreadCount > 0 ? `Thông báo, có ${unreadCount} chưa đọc` : 'Thông báo'}

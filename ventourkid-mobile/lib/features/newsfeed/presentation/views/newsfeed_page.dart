@@ -266,33 +266,23 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   }
 
   Future<NewsfeedItem> _sendToggleLike(NewsfeedItem item) async {
-    if (item.kind == NewsfeedItemKind.media) {
-      final media = await ref
-          .read(mediaRemoteDataSourceProvider)
-          .toggleLike(mediaId: item.serverId);
-      return item.copyWith(
-        interactions: NewsfeedInteractions.fromMedia(media.interactions),
-      );
-    }
-    final post = await ref
-        .read(newsfeedRemoteDataSourceProvider)
-        .toggleBlogLike(postId: item.serverId);
-    return item.copyWith(interactions: post.interactions);
+    if (item.kind != NewsfeedItemKind.media) return item;
+    final media = await ref
+        .read(mediaRemoteDataSourceProvider)
+        .toggleLike(mediaId: item.serverId);
+    return item.copyWith(
+      interactions: NewsfeedInteractions.fromMedia(media.interactions),
+    );
   }
 
   Future<NewsfeedItem> _sendComment(NewsfeedItem item, String text) async {
-    if (item.kind == NewsfeedItemKind.media) {
-      final media = await ref
-          .read(mediaRemoteDataSourceProvider)
-          .addComment(mediaId: item.serverId, content: text);
-      return item.copyWith(
-        interactions: NewsfeedInteractions.fromMedia(media.interactions),
-      );
-    }
-    final post = await ref
-        .read(newsfeedRemoteDataSourceProvider)
-        .addBlogComment(postId: item.serverId, content: text);
-    return item.copyWith(interactions: post.interactions);
+    if (item.kind != NewsfeedItemKind.media) return item;
+    final media = await ref
+        .read(mediaRemoteDataSourceProvider)
+        .addComment(mediaId: item.serverId, content: text);
+    return item.copyWith(
+      interactions: NewsfeedInteractions.fromMedia(media.interactions),
+    );
   }
 
   Future<void> _toggleLike(NewsfeedItem item) async {
@@ -332,6 +322,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   }
 
   Future<void> _showComments(NewsfeedItem item) async {
+    if (item.kind != NewsfeedItemKind.media) return;
     final updated = await showModalBottomSheet<NewsfeedItem>(
       context: context,
       isScrollControlled: true,
@@ -785,6 +776,7 @@ class _NewsfeedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isVideo = item.mediaType?.toUpperCase() == 'VIDEO';
+    final canInteract = item.kind == NewsfeedItemKind.media;
     final imageUrl = item.imageUrl == null
         ? ''
         : resolveMediaUrl(item.imageUrl!);
@@ -871,40 +863,50 @@ class _NewsfeedCard extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  _InteractionSummary(interactions: interactions),
-                  const Divider(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _InteractionButton(
-                          icon: interactions.likedByCurrentUser
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          label: 'Thích',
-                          active: interactions.likedByCurrentUser,
-                          onPressed: onLike,
+                  if (canInteract) ...[
+                    _InteractionSummary(interactions: interactions),
+                    const Divider(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _InteractionButton(
+                            icon: interactions.likedByCurrentUser
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            label: 'Thích',
+                            active: interactions.likedByCurrentUser,
+                            onPressed: onLike,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _InteractionButton(
-                          icon: Icons.mode_comment_outlined,
-                          label: 'Bình luận',
-                          onPressed: onComment,
+                        Expanded(
+                          child: _InteractionButton(
+                            icon: Icons.mode_comment_outlined,
+                            label: 'Bình luận',
+                            onPressed: onComment,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _InteractionButton(
-                          icon: Icons.ios_share_rounded,
-                          label: 'Chia sẻ',
-                          onPressed: onShare,
+                        Expanded(
+                          child: _InteractionButton(
+                            icon: Icons.ios_share_rounded,
+                            label: 'Chia sẻ',
+                            onPressed: onShare,
+                          ),
                         ),
-                      ),
+                      ],
+                    ),
+                    if (interactions.comments.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _CommentPreview(comment: interactions.comments.last),
                     ],
-                  ),
-                  if (interactions.comments.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    _CommentPreview(comment: interactions.comments.last),
-                  ],
+                  ] else
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: _InteractionButton(
+                        icon: Icons.ios_share_rounded,
+                        label: 'Chia sẻ',
+                        onPressed: onShare,
+                      ),
+                    ),
                 ],
               ),
             ),

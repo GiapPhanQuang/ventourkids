@@ -11,6 +11,7 @@ import {
   Search,
   User,
   DollarSign,
+  AlertTriangle,
 } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -59,13 +60,27 @@ function SectionTitle({ icon: Icon, children }) {
   )
 }
 
-function Field({ label, error, hint, children }) {
+function Field({ label, error, errorCode, hint, children }) {
+  const isDebug =
+    localStorage.getItem('debug_mode') === 'true' ||
+    window.location.search.includes('debug=true') ||
+    Boolean(error?.code || errorCode)
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-xs font-medium text-neutral-600">{label}</span>
       {children}
       {hint && !error && <p className="mt-1 text-xs text-neutral-400">{hint}</p>}
-      {error && <p className="mt-1 text-xs font-medium text-red-500">{error.message}</p>}
+      {error && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <p className="text-xs font-medium text-red-500">{error.message}</p>
+          {isDebug && (
+            <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-red-700">
+              [{errorCode || error.code || 'DEST_VALIDATION_FAILED'}]
+            </span>
+          )}
+        </div>
+      )}
     </label>
   )
 }
@@ -336,6 +351,21 @@ function DestinationDetailPage() {
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {/* ── LEFT: Form ── */}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          {/* Deactivation warning banner */}
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-900 shadow-sm">
+            <div className="flex items-start gap-3">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" />
+              <div className="text-xs leading-relaxed">
+                <p className="font-semibold text-amber-900">Lưu ý khi thay đổi trạng thái điểm đến:</p>
+                <p className="mt-0.5">
+                  &ldquo;Deactivating destination will not deactivate existing activities, but packages cannot use them while destination is inactive.&rdquo;
+                </p>
+                <p className="mt-0.5 text-amber-700">
+                  (Ngừng hợp tác với điểm đến sẽ không tự động ngừng các hoạt động hiện có, nhưng các gói tour sẽ không thể sử dụng chúng khi điểm đến ở trạng thái ngưng hoạt động).
+                </p>
+              </div>
+            </div>
+          </div>
 
           {/* Location search */}
           <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">

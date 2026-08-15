@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FileText, Flag, Play } from 'lucide-react'
@@ -36,19 +36,20 @@ import OpPlanWorkflowStepper from '../components/OpPlanWorkflowStepper'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
 import { buildWorkspacePhases } from '../components/opPlanUi'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
+import { lazyWithChunkReload } from '../../../shared/utils/lazyWithChunkReload'
 
 // Keep the first navigation focused on the overview. Each operational tool is
 // downloaded only when its tab is opened, rather than blocking the workspace.
-const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
-const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
-const GuideAssignmentTab = lazy(() => import('../components/GuideAssignmentTab'))
-const BackupGpsCustodyTab = lazy(() => import('../components/BackupGpsCustodyTab'))
-const AccompanyingTab = lazy(() => import('../components/AccompanyingTab'))
-const NotesTab = lazy(() => import('../components/NotesTab'))
-const PrepTasksTab = lazy(() => import('../components/PrepTasksTab'))
-const InsuranceTab = lazy(() => import('../components/InsuranceTab'))
-const ReadyCheckTab = lazy(() => import('../components/ReadyCheckTab'))
-const ClosingTab = lazy(() => import('../components/ClosingTab'))
+const CheckpointsTab = lazyWithChunkReload(() => import('../components/CheckpointsTab'))
+const VehiclesTab = lazyWithChunkReload(() => import('../components/VehiclesTab'))
+const GuideAssignmentTab = lazyWithChunkReload(() => import('../components/GuideAssignmentTab'))
+const BackupGpsCustodyTab = lazyWithChunkReload(() => import('../components/BackupGpsCustodyTab'))
+const AccompanyingTab = lazyWithChunkReload(() => import('../components/AccompanyingTab'))
+const NotesTab = lazyWithChunkReload(() => import('../components/NotesTab'))
+const PrepTasksTab = lazyWithChunkReload(() => import('../components/PrepTasksTab'))
+const InsuranceTab = lazyWithChunkReload(() => import('../components/InsuranceTab'))
+const ReadyCheckTab = lazyWithChunkReload(() => import('../components/ReadyCheckTab'))
+const ClosingTab = lazyWithChunkReload(() => import('../components/ClosingTab'))
 
 function OperationPlanWorkspacePage() {
   const { id } = useParams()

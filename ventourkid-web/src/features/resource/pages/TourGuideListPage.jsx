@@ -62,7 +62,7 @@ function TourGuideListPage() {
         description="Đăng ký và quản lý hồ sơ hướng dẫn viên đã có tài khoản với vai trò TOUR_GUIDE."
         actions={
           canManage ? (
-            <Button icon={<Plus size={15} />} onClick={() => navigate('/management/tour-guides/new')}>
+            <Button data-testid="add-guide" icon={<Plus size={15} />} onClick={() => navigate('/management/tour-guides/new')}>
               Đăng ký hướng dẫn viên
             </Button>
           ) : undefined

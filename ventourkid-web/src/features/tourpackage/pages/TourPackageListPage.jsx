@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import Button from '../../../shared/components/ui/Button'
 import FilterBar, { FilterSelect } from '../../../shared/components/ui/FilterBar'
 import PageHeader from '../../../shared/components/ui/PageHeader'
+import Pagination from '../../../shared/components/ui/Pagination'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { PERMISSIONS, hasAnyPermission } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
@@ -84,6 +85,8 @@ function TourPackageListPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
 
   useEffect(() => {
     listTourPackages()
@@ -91,6 +94,10 @@ function TourPackageListPage() {
       .catch((error) => toast.error(error?.message || 'Không tải được danh sách gói tour.'))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [search, statusFilter])
 
   const rows = useMemo(() => {
     const keyword = search.trim().toLowerCase()
@@ -100,6 +107,12 @@ function TourPackageListPage() {
       return matchesStatus && matchesSearch
     })
   }, [packages, statusFilter, search])
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const paginatedRows = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return rows.slice(start, start + pageSize)
+  }, [rows, currentPage, pageSize])
 
   const stats = useMemo(
     () => ({
@@ -230,7 +243,7 @@ function TourPackageListPage() {
                 </td>
               </tr>
             ) : (
-              rows.map((p) => (
+              paginatedRows.map((p) => (
                 <tr
                   key={p.id}
                   onClick={() => navigate(`/management/tour-packages/${p.id}`)}
@@ -260,11 +273,16 @@ function TourPackageListPage() {
         </table>
       </div>
 
-      {/* Footer count */}
+      {/* Pagination */}
       {!loading && rows.length > 0 && (
-        <p className="mt-3 text-xs text-neutral-400">
-          Hiển thị {rows.length} / {packages.length} gói tour
-        </p>
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+          totalItems={rows.length}
+        />
       )}
     </>
   )

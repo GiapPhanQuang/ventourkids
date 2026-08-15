@@ -33,16 +33,21 @@ function VehicleListPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  const providerNames = useMemo(
-    () => [...new Set(vehicles.map((v) => v.providerName).filter(Boolean))],
-    [vehicles],
-  )
+  const providersList = useMemo(() => {
+    const map = new Map()
+    vehicles.forEach((v) => {
+      if (v.providerId && !map.has(v.providerId)) {
+        map.set(v.providerId, { id: v.providerId, name: v.providerName || `Nhà xe ${v.providerId.slice(0, 8)}` })
+      }
+    })
+    return Array.from(map.values())
+  }, [vehicles])
 
   const rows = useMemo(() => {
     const keyword = search.trim().toLowerCase()
     return vehicles.filter((v) => {
       const matchesStatus = !statusFilter || v.status === statusFilter
-      const matchesProvider = !providerFilter || v.providerName === providerFilter
+      const matchesProvider = !providerFilter || v.providerId === providerFilter
       const matchesSearch = !keyword || v.plateNumber?.toLowerCase().includes(keyword)
       return matchesStatus && matchesProvider && matchesSearch
     })
@@ -66,7 +71,7 @@ function VehicleListPage() {
         description="Danh mục phương tiện thuộc các nhà xe đối tác (không gồm tài xế — dữ liệu theo chuyến)."
         actions={
           canManage ? (
-            <Button icon={<Plus size={15} />} onClick={() => navigate('/management/vehicles/new')}>
+            <Button data-testid="add-vehicle" icon={<Plus size={15} />} onClick={() => navigate('/management/vehicles/new')}>
               Thêm xe
             </Button>
           ) : null
@@ -74,7 +79,21 @@ function VehicleListPage() {
       />
       <FilterBar placeholder="Tìm theo biển số..." value={search} onChange={setSearch}>
         <FilterSelect label="Trạng thái" options={STATUS_OPTIONS} value={statusFilter} onChange={setStatusFilter} />
-        <FilterSelect label="Nhà xe" options={providerNames} value={providerFilter} onChange={setProviderFilter} />
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-neutral-500 font-medium">Nhà xe:</span>
+          <select
+            className="h-9 rounded-lg border border-neutral-200 bg-white px-3 text-xs text-neutral-900 outline-none focus:border-blue-500"
+            value={providerFilter}
+            onChange={(e) => setProviderFilter(e.target.value)}
+          >
+            <option value="">Tất cả nhà xe</option>
+            {providersList.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} (ID: {p.id.slice(0, 6)}…)
+              </option>
+            ))}
+          </select>
+        </div>
       </FilterBar>
       {rows.length > 0 ? (
         <DataTable columns={columns} rows={rows} onRowClick={(v) => navigate(`/management/vehicles/${v.id}`)} />

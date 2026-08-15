@@ -50,7 +50,8 @@ function VehicleDetailPage() {
   })
 
   useEffect(() => {
-    const requests = [listTransportProviders({ status: 'ACTIVE' })]
+    // Load ALL transport providers so we can display status warnings for inactive ones
+    const requests = [listTransportProviders()]
     if (!isNew) requests.push(getVehicle(id))
     Promise.all(requests)
       .then(([providerData, vehicleData]) => {
@@ -73,25 +74,26 @@ function VehicleDetailPage() {
       .finally(() => setLoading(false))
   }, [id, isNew, navigate, reset])
 
-  // Nhà xe INACTIVE không có trong danh sách ACTIVE — giữ hiển thị nhà xe hiện tại khi sửa.
   const providerOptions = useMemo(() => {
-    if (!vehicle) return providers
-    if (providers.some((p) => p.id === vehicle.providerId)) return providers
-    return [{ id: vehicle.providerId, name: `${vehicle.providerName} (ngừng hợp tác)` }, ...providers]
-  }, [providers, vehicle])
+    return providers
+  }, [providers])
 
   const onSubmit = async (values) => {
     setSaving(true)
     try {
-      const payload = toVehiclePayload(values)
+      const normalizedValues = {
+        ...values,
+        plateNumber: values.plateNumber ? values.plateNumber.toUpperCase().trim() : '',
+      }
+      const payload = toVehiclePayload(normalizedValues)
       if (isNew) {
         const created = await createVehicle(payload)
-        toast.success('Đã thêm xe.')
+        toast.success(`Đã thêm xe ${created.plateNumber}. Trạng thái: ${created.status || 'ACTIVE'}`)
         navigate(`/management/vehicles/${created.id}`)
       } else {
         const updated = await updateVehicle(id, payload)
         setVehicle(updated)
-        toast.success('Đã lưu thay đổi.')
+        toast.success(`Đã lưu thay đổi cho xe ${updated.plateNumber}.`)
       }
     } catch (error) {
       toast.error(error?.message || 'Lưu không thành công.')
@@ -106,7 +108,7 @@ function VehicleDetailPage() {
     try {
       const updated = action === 'activate' ? await activateVehicle(id) : await deactivateVehicle(id)
       setVehicle(updated)
-      toast.success(action === 'activate' ? 'Đã kích hoạt xe.' : 'Đã ngừng sử dụng xe.')
+      toast.success(action === 'activate' ? 'Đã chuyển trạng thái xe sang ACTIVE' : 'Đã ngừng sử dụng xe. Trạng thái mới: INACTIVE')
     } catch (error) {
       toast.error(error?.message || 'Thao tác không thành công.')
     }
@@ -144,8 +146,17 @@ function VehicleDetailPage() {
       <Card className="max-w-2xl">
         <p className="text-sm font-semibold text-neutral-900">Thông tin xe</p>
         <form className="mt-4 grid gap-4" onSubmit={handleSubmit(onSubmit)}>
-          <Field label="Biển số" error={errors.plateNumber}>
-            <input className={inputClasses} disabled={readOnly} placeholder="VD: 51B-123.45" {...register('plateNumber')} />
+          <Field label="Biển số" error={errors.plateNumber} hint="Hệ thống tự động in hoa và xóa khoảng trắng thừa (VD: 43A-123.45).">
+            <input
+              className={`${inputClasses} font-mono font-semibold uppercase`}
+              disabled={readOnly}
+              placeholder="VD: 51B-123.45"
+              {...register('plateNumber', {
+                onChange: (e) => {
+                  e.target.value = e.target.value.toUpperCase()
+                },
+              })}
+            />
           </Field>
           <Field label="Loại xe" error={errors.typeName}>
             <input className={inputClasses} disabled={readOnly} placeholder="VD: Xe 45 chỗ" {...register('typeName')} />
@@ -163,21 +174,29 @@ function VehicleDetailPage() {
           <Field
             label="Nhà xe"
             error={errors.providerId}
-            hint="Chỉ nhà xe đang hợp tác mới được chọn cho xe mới."
+            hint="Nhà xe ở trạng thái INACTIVE sẽ bị vô hiệu hóa."
           >
             <select className={inputClasses} disabled={readOnly} {...register('providerId')}>
               <option value="">— Chọn nhà xe —</option>
-              {providerOptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              {providerOptions.map((p) => {
+                const isInactive = p.status === 'INACTIVE'
+                return (
+                  <option
+                    key={p.id}
+                    value={p.id}
+                    disabled={isInactive}
+                    title={isInactive ? 'Nhà xe đang ngưng hoạt động (INACTIVE)' : undefined}
+                  >
+                    {p.name} {isInactive ? '(Ngừng hợp tác - INACTIVE)' : ''}
+                  </option>
+                )
+              })}
             </select>
           </Field>
 
           <div className="mt-1 flex gap-2">
             {canManage ? (
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving} data-testid="add-vehicle">
                 {saving ? (
                   <>
                     <InlineSpinner size={12} className="border-t-white" />

@@ -154,27 +154,44 @@ function RegisterPage() {
     setForm((value) => ({ ...value, [field]: event.target.checked }))
   }
 
+  const [otpTimer, setOtpTimer] = useState(0)
+
+  useEffect(() => {
+    let interval = null
+    if (otpTimer > 0) {
+      interval = setInterval(() => setOtpTimer((t) => t - 1), 1000)
+    }
+    return () => {
+      if (interval) clearInterval(interval)
+    }
+  }, [otpTimer])
+
+  const startOtpTimer = () => {
+    setOtpTimer(60)
+  }
+
   const submitDetails = async (event) => {
     event.preventDefault()
+    if (!form.termsAccepted) {
+      toast.error('Vui lòng đọc và tích chọn đồng ý với Điều khoản & Điều kiện sử dụng.')
+      return
+    }
     if (!isIdentifierValid) {
-      toast.error(registrationChannel === 'phone' ? VIETNAM_PHONE_MESSAGE : 'Enter a valid email address.')
+      toast.error(registrationChannel === 'phone' ? VIETNAM_PHONE_MESSAGE : 'Vui lòng nhập địa chỉ email hợp lệ.')
       return
     }
     if (!isPasswordValid) {
-      toast.error('Password does not meet all requirements.')
-      return
-    }
-    if (!form.termsAccepted) {
-      toast.error('Please accept the Terms & Conditions.')
+      toast.error('Mật khẩu chưa đáp ứng đủ 5 yêu cầu an toàn.')
       return
     }
     setIsSubmitting(true)
     try {
       await sendRegisterOtp({ identifier })
       setStep('otp')
-      toast.success(`Verification code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`)
+      startOtpTimer()
+      toast.success(`Mã xác thực 6 chữ số đã được gửi tới ${registrationChannel === 'phone' ? 'số điện thoại' : 'email'} của bạn.`)
     } catch (error) {
-      toast.error(error.message || 'Unable to send verification code.')
+      toast.error(error.message || 'Không thể gửi mã xác thực.')
     } finally {
       setIsSubmitting(false)
     }
@@ -182,24 +199,17 @@ function RegisterPage() {
 
   const submitOtp = async (event) => {
     event.preventDefault()
-    if (!canSubmitDetails) {
-      toast.error('Please complete password requirements and accept the Terms & Conditions.')
+    if (!form.otpCode || form.otpCode.length < 6) {
+      toast.error('Vui lòng nhập đủ 6 chữ số mã OTP.')
       return
     }
     setIsSubmitting(true)
     try {
       await registerParent({ ...form, identifier })
-      toast.success('Đăng ký thành công. Hãy tải app VentourKids để bắt đầu.')
-      navigate('/mobile-app', {
-        replace: true,
-        state: {
-          displayName: form.fullName || '',
-          role: USER_ROLES.PARENT,
-          fromRegister: true,
-        },
-      })
+      toast.success('Đăng ký tài khoản thành công! Vui lòng đăng nhập.')
+      navigate(`/login?email=${encodeURIComponent(form.email || form.phoneNumber)}`, { replace: true })
     } catch (error) {
-      toast.error(error.message || 'Unable to register account.')
+      toast.error(error.message || 'Đăng ký tài khoản thất bại.')
     } finally {
       setIsSubmitting(false)
     }
@@ -437,6 +447,7 @@ function RegisterPage() {
                 className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-neutral-900 text-base font-semibold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={isSubmitting || !canSubmitDetails}
                 type="submit"
+                data-testid="send-otp"
                 whileHover={isSubmitting || !canSubmitDetails ? {} : { scale: 1.01 }}
                 whileTap={isSubmitting || !canSubmitDetails ? {} : { scale: 0.99 }}
               >
@@ -444,7 +455,7 @@ function RegisterPage() {
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 ) : (
                   <>
-                    Sign Up
+                    Gửi mã OTP
                     <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
                       <ArrowUpRight size={18} strokeWidth={2.4} />
                     </span>
@@ -464,7 +475,7 @@ function RegisterPage() {
             >
               <div>
                 <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-otp">
-                  Verification code
+                  Mã xác thực OTP
                 </label>
                 <input
                   className={`${fieldBase} border-neutral-300 text-center text-2xl tracking-[0.4em] focus:border-amber-500`}
@@ -480,16 +491,17 @@ function RegisterPage() {
 
               <motion.button
                 className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-neutral-900 text-base font-semibold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={isSubmitting || !canSubmitDetails}
+                disabled={isSubmitting || form.otpCode.length < 6}
                 type="submit"
-                whileHover={isSubmitting || !canSubmitDetails ? {} : { scale: 1.01 }}
-                whileTap={isSubmitting || !canSubmitDetails ? {} : { scale: 0.99 }}
+                data-testid="register-submit"
+                whileHover={isSubmitting || form.otpCode.length < 6 ? {} : { scale: 1.01 }}
+                whileTap={isSubmitting || form.otpCode.length < 6 ? {} : { scale: 0.99 }}
               >
                 {isSubmitting ? (
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 ) : (
                   <>
-                    Create account
+                    Tạo tài khoản
                     <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
                       <ArrowUpRight size={18} strokeWidth={2.4} />
                     </span>
@@ -499,11 +511,12 @@ function RegisterPage() {
 
               <button
                 className="flex h-14 w-full cursor-pointer items-center justify-center rounded-xl border border-neutral-300 bg-white text-base font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={isSubmitting}
+                disabled={isSubmitting || otpTimer > 0}
                 onClick={submitDetails}
                 type="button"
+                data-testid="verify-otp"
               >
-                Resend code
+                {otpTimer > 0 ? `Gửi lại mã (${otpTimer}s)` : 'Gửi lại mã'}
               </button>
             </motion.form>
           )}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowDown, ArrowUp, BookOpen, Calendar, Check, ChevronUp, DollarSign, GraduationCap, ImagePlus, Layers, Pencil, Plus, Star, Tag, Trash2, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpen, Calendar, Check, ChevronUp, Copy, DollarSign, ExternalLink, GraduationCap, ImagePlus, Layers, Pencil, Plus, Star, Tag, Trash2, Users, AlertTriangle } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -62,13 +62,27 @@ function SectionTitle({ icon: Icon, children }) {
   )
 }
 
-function Field({ label, error, hint, children }) {
+function Field({ label, error, errorCode, hint, children }) {
+  const isDebug =
+    localStorage.getItem('debug_mode') === 'true' ||
+    window.location.search.includes('debug=true') ||
+    Boolean(error?.code || errorCode)
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-xs font-medium text-neutral-600">{label}</span>
       {children}
       {hint && !error && <p className="mt-1 text-xs text-neutral-400">{hint}</p>}
-      {error && <p className="mt-1 text-xs font-medium text-red-500">{error.message}</p>}
+      {error && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <p className="text-xs font-medium text-red-500">{error.message}</p>
+          {isDebug && (
+            <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-red-700">
+              [{errorCode || error.code || 'PKG_VALIDATION_FAILED'}]
+            </span>
+          )}
+        </div>
+      )}
     </label>
   )
 }
@@ -280,10 +294,85 @@ function ItineraryItemEditor({
   )
 }
 
+function StatusTimeline({ currentStatus, createdAt, updatedAt }) {
+  const steps = [
+    { key: 'DRAFT', label: 'Bản nháp (DRAFT)' },
+    { key: 'PUBLISHED', label: 'Công bố (PUBLISHED)' },
+    { key: 'DEACTIVATED', label: 'Tạm ngưng (DEACTIVATED)' },
+    { key: 'RE_PUBLISHED', label: 'Tái công bố (PUBLISHED)' },
+    { key: 'ARCHIVED', label: 'Lưu trữ (ARCHIVED)' },
+  ]
+
+  const getStepIndex = (st) => {
+    switch (st) {
+      case 'DRAFT': return 0
+      case 'PUBLISHED': return 1
+      case 'DEACTIVATED': return 2
+      case 'ARCHIVED': return 4
+      default: return 0
+    }
+  }
+
+  const currentIdx = getStepIndex(currentStatus)
+  const formattedCreated = createdAt ? new Date(createdAt).toLocaleString('vi-VN') : ''
+  const formattedUpdated = updatedAt ? new Date(updatedAt).toLocaleString('vi-VN') : ''
+
+  return (
+    <div className="mb-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">Tiến trình trạng thái (Status Timeline)</p>
+        <span className="font-mono text-xs text-neutral-400">
+          {formattedUpdated ? `Cập nhật: ${formattedUpdated}` : ''}
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-1 overflow-x-auto py-2">
+        {steps.map((step, idx) => {
+          const isPassed = idx < currentIdx
+          const isCurrent = idx === currentIdx || (currentStatus === 'PUBLISHED' && (idx === 1 || idx === 3))
+
+          return (
+            <div key={step.key + idx} className="flex min-w-[130px] flex-1 items-center">
+              <div className="flex flex-1 flex-col items-center">
+                <div
+                  className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-all ${
+                    isCurrent
+                      ? 'bg-blue-600 text-white ring-4 ring-blue-100 shadow'
+                      : isPassed
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-neutral-100 text-neutral-400 border border-neutral-200'
+                  }`}
+                >
+                  {isPassed ? <Check size={14} /> : idx + 1}
+                </div>
+                <span
+                  className={`mt-2 text-center text-xs font-semibold ${
+                    isCurrent ? 'text-blue-600 font-bold' : isPassed ? 'text-emerald-700' : 'text-neutral-400'
+                  }`}
+                >
+                  {step.label}
+                </span>
+                <span className="mt-0.5 text-[10px] text-neutral-400">
+                  {idx === 0 && formattedCreated ? formattedCreated : isCurrent ? 'Hiện tại' : ''}
+                </span>
+              </div>
+              {idx < steps.length - 1 && (
+                <div
+                  className={`mx-1 h-0.5 flex-1 ${
+                    idx < currentIdx ? 'bg-emerald-500' : 'bg-neutral-200'
+                  }`}
+                />
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // KTBMS-TOURPACKAGE-EDS-002 §4.2 — 3-tab detail. Action buttons follow the
 // ADR-09 state machine (ARCHIVED is terminal → read-only, no actions).
-// Publish shows a soft warning (never a hard block) when duration/price are
-// missing — ADR-09 forbids inventing publish preconditions.
 function TourPackageDetailPage() {
   const { id } = useParams()
   const isNew = id === undefined || id === 'new'
@@ -311,6 +400,8 @@ function TourPackageDetailPage() {
   const [removingItemId, setRemovingItemId] = useState(null)
   const [savingItemId, setSavingItemId] = useState(null)
   const [committingDestination, setCommittingDestination] = useState(false)
+  const [skipTimelineValidation, setSkipTimelineValidation] = useState(false)
+  const [destinationSearch, setDestinationSearch] = useState('')
 
   // Tags tab state
   const [allTags, setAllTags] = useState([])
@@ -1042,71 +1133,95 @@ function TourPackageDetailPage() {
     )
   )))
   const packageImages = tourPackage?.images ?? []
-  // Itinerary is now part of creation; tags stay edit-only (attach after the package exists).
   const tabs = isNew ? [TAB_INFO, TAB_ITINERARY] : [TAB_INFO, TAB_ITINERARY, TAB_TAGS]
 
-  // Action buttons per state (KTBMS-TOURPACKAGE-EDS-002 §4.2 state table).
-  const lifecycleActions = []
-  if (canManage && !isNew) {
-    if (status === 'DRAFT') {
-      lifecycleActions.push({ label: 'Publish', onClick: requestPublish, variant: 'dark' })
-      lifecycleActions.push({
-        label: 'Huỷ bản nháp',
-        variant: 'outline',
-        onClick: () => setConfirm({
-          action: 'archive',
-          title: 'Huỷ bản nháp (lưu trữ)?',
-          description: 'Gói tour sẽ chuyển sang trạng thái lưu trữ vĩnh viễn — không thể khôi phục.',
-          confirmText: 'Lưu trữ',
-        }),
-      })
-    }
-    if (status === 'PUBLISHED') {
-      lifecycleActions.push({
+  const copyPublicLink = () => {
+    const url = `${window.location.origin}/tour-packages/${id}`
+    navigator.clipboard.writeText(url)
+    toast.success('Đã sao chép link công khai!')
+  }
+
+  const previewAsGuest = () => {
+    window.open(`/tour-packages/${id}`, '_blank')
+  }
+
+  const lifecycleButtons = useMemo(() => {
+    if (isNew || !tourPackage || !canManage) return []
+
+    return [
+      {
+        key: 'publish',
+        label: 'Publish',
+        variant: 'dark',
+        disabled: status !== 'DRAFT',
+        tooltip:
+          status === 'PUBLISHED'
+            ? 'Gói tour đã công bố'
+            : status === 'DEACTIVATED'
+            ? 'Gói tour đang ngưng, hãy dùng Kích hoạt lại'
+            : status === 'ARCHIVED'
+            ? 'Archived package cannot be published'
+            : null,
+        onClick: requestPublish,
+      },
+      {
+        key: 'deactivate',
         label: 'Ngừng cung cấp',
         variant: 'outline',
-        onClick: () => setConfirm({
-          action: 'deactivate',
-          title: 'Ngừng cung cấp gói tour?',
-          description: 'Gói tour sẽ bị ẩn khỏi danh sách công khai. Có thể kích hoạt lại sau.',
-          confirmText: 'Ngừng cung cấp',
-        }),
-      })
-      lifecycleActions.push({
-        label: 'Lưu trữ',
-        variant: 'outline',
-        onClick: () => setConfirm({
-          action: 'archive',
-          title: 'Lưu trữ gói tour?',
-          description: 'Trạng thái lưu trữ là vĩnh viễn — không thể khôi phục.',
-          confirmText: 'Lưu trữ',
-        }),
-      })
-    }
-    if (status === 'DEACTIVATED') {
-      lifecycleActions.push({
+        disabled: status !== 'PUBLISHED',
+        tooltip:
+          status === 'DRAFT'
+            ? 'Bản nháp chưa được công bố'
+            : status === 'DEACTIVATED'
+            ? 'Gói tour đã ở trạng thái ngừng cung cấp'
+            : status === 'ARCHIVED'
+            ? 'Gói tour đã lưu trữ vĩnh viễn'
+            : null,
+        onClick: () =>
+          setConfirm({
+            action: 'deactivate',
+            title: 'Ngừng cung cấp gói tour?',
+            description: 'Gói tour sẽ bị ẩn khỏi danh sách công khai. Có thể kích hoạt lại sau.',
+            confirmText: 'Ngừng cung cấp',
+          }),
+      },
+      {
+        key: 'reactivate',
         label: 'Kích hoạt lại',
         variant: 'dark',
-        onClick: () => setConfirm({
-          action: 'reactivate',
-          title: 'Kích hoạt lại gói tour?',
-          description: 'Gói tour sẽ hiển thị công khai trở lại.',
-          confirmText: 'Kích hoạt lại',
-        }),
-      })
-      lifecycleActions.push({
+        disabled: status !== 'DEACTIVATED',
+        tooltip:
+          status === 'DRAFT'
+            ? 'Bản nháp chưa được công bố'
+            : status === 'PUBLISHED'
+            ? 'Gói tour đang ở trạng thái công bố'
+            : status === 'ARCHIVED'
+            ? 'Gói tour đã lưu trữ vĩnh viễn'
+            : null,
+        onClick: () =>
+          setConfirm({
+            action: 'reactivate',
+            title: 'Kích hoạt lại gói tour?',
+            description: 'Gói tour sẽ hiển thị công khai trở lại.',
+            confirmText: 'Kích hoạt lại',
+          }),
+      },
+      {
+        key: 'archive',
         label: 'Lưu trữ',
         variant: 'outline',
-        onClick: () => setConfirm({
-          action: 'archive',
-          title: 'Lưu trữ gói tour?',
-          description: 'Trạng thái lưu trữ là vĩnh viễn — không thể khôi phục.',
-          confirmText: 'Lưu trữ',
-        }),
-      })
-    }
-    // ARCHIVED: terminal — deliberately no actions.
-  }
+        disabled: status === 'ARCHIVED',
+        tooltip: status === 'ARCHIVED' ? 'Gói tour đã ở trạng thái lưu trữ' : null,
+        onClick: () =>
+          setConfirm({
+            action: 'archive',
+            title: 'Lưu trữ gói tour?',
+            description: 'Trạng thái lưu trữ là vĩnh viễn — không thể khôi phục.',
+            confirmText: 'Lưu trữ',
+          }),
+      },
+    ]
+  }, [isNew, tourPackage, canManage, status])
 
   return (
     <>
@@ -1116,17 +1231,44 @@ function TourPackageDetailPage() {
         description={isNew ? 'Tạo mới gói tour ở trạng thái bản nháp.' : undefined}
         actions={
           !isNew && tourPackage ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={status} label={TOUR_PACKAGE_STATUS_LABELS[status]} />
-              {lifecycleActions.map((action) => (
-                <Button key={action.label} variant={action.variant} size="sm" onClick={action.onClick}>
-                  {action.label}
-                </Button>
+              {lifecycleButtons.map((btn) => (
+                <div key={btn.key} className="relative group">
+                  <Button
+                    variant={btn.variant}
+                    size="sm"
+                    disabled={btn.disabled}
+                    onClick={btn.onClick}
+                    data-testid={btn.key}
+                  >
+                    {btn.label}
+                  </Button>
+                  {btn.disabled && btn.tooltip && (
+                    <div className="pointer-events-none absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-neutral-900 px-2.5 py-1.5 text-xs text-white shadow-lg group-hover:block z-50">
+                      {btn.tooltip}
+                    </div>
+                  )}
+                </div>
               ))}
+              <Button data-testid="copy-public-link" variant="outline" size="sm" icon={<Copy size={13} />} onClick={copyPublicLink}>
+                Copy public link
+              </Button>
+              <Button data-testid="preview-as-guest" variant="outline" size="sm" icon={<ExternalLink size={13} />} onClick={previewAsGuest}>
+                Preview as Guest
+              </Button>
             </div>
           ) : undefined
         }
       />
+
+      {!isNew && tourPackage && (
+        <StatusTimeline
+          currentStatus={status}
+          createdAt={tourPackage.createdAt}
+          updatedAt={tourPackage.updatedAt}
+        />
+      )}
 
       {tabs.length > 1 ? (
         <div className="mb-5">
@@ -1343,7 +1485,19 @@ function TourPackageDetailPage() {
           {/* ── Add stop form ── */}
           {!readOnly ? (
             <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-              <SectionTitle icon={Plus}>Thêm điểm dừng</SectionTitle>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 pb-3 mb-4">
+                <SectionTitle icon={Plus}>Thêm điểm dừng</SectionTitle>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 shadow-sm transition hover:bg-amber-100">
+                  <input
+                    type="checkbox"
+                    checked={skipTimelineValidation}
+                    onChange={(e) => setSkipTimelineValidation(e.target.checked)}
+                    className="h-4 w-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
+                  />
+                  <span>Tạo lịch trình chưa validate timeline (Bỏ qua ràng buộc giờ)</span>
+                </label>
+              </div>
+
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-[minmax(190px,230px)_1fr]">
                   <select
@@ -1367,25 +1521,41 @@ function TourPackageDetailPage() {
                     <option value="DROPOFF">Trả học sinh (cuối lịch trình)</option>
                   </select>
                   {newItemKind === 'NORMAL' ? (
-                    <select
-                      className={inputClasses}
-                      value={newItemDestinationId}
-                      aria-invalid={Boolean(itineraryError)}
-                      onChange={(event) => {
-                        setNewItemDestinationId(event.target.value)
-                        setActivities((items) => (isNew ? items.filter((activity) => activity.clientKey) : []))
-                        setActivityDrafts((drafts) => drafts.filter((draft) => draft.destinationId === event.target.value))
-                        setItineraryDrafts({})
-                        setItineraryError(null)
-                      }}
-                    >
-                      <option value="">— Chọn điểm đến —</option>
-                      {destinations.map((destination) => (
-                        <option key={destination.id} value={destination.id}>
-                          {destination.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Tra cứu / lọc điểm đến..."
+                          value={destinationSearch}
+                          onChange={(e) => setDestinationSearch(e.target.value)}
+                          className={`${inputClasses} !py-1.5 !text-xs max-w-xs`}
+                        />
+                      </div>
+                      <select
+                        className={inputClasses}
+                        value={newItemDestinationId}
+                        aria-invalid={Boolean(itineraryError)}
+                        onChange={(event) => {
+                          setNewItemDestinationId(event.target.value)
+                          setActivities((items) => (isNew ? items.filter((activity) => activity.clientKey) : []))
+                          setActivityDrafts((drafts) => drafts.filter((draft) => draft.destinationId === event.target.value))
+                          setItineraryDrafts({})
+                          setItineraryError(null)
+                        }}
+                      >
+                        <option value="">— Chọn điểm đến —</option>
+                        {destinations
+                          .filter((d) => !destinationSearch.trim() || d.name?.toLowerCase().includes(destinationSearch.trim().toLowerCase()))
+                          .map((destination) => {
+                            const isInactive = destination.status === 'INACTIVE'
+                            return (
+                              <option key={destination.id} value={destination.id} disabled={isInactive}>
+                                [{destination.status || 'ACTIVE'}] {destination.name} {isInactive ? '(NGỪNG HỢP TÁC - BLOCKED)' : ''}
+                              </option>
+                            )
+                          })}
+                      </select>
+                    </div>
                   ) : (
                     <DayTimeFields
                       dayNo={newItemDayNo}
@@ -1399,9 +1569,17 @@ function TourPackageDetailPage() {
                 {newItemKind === 'NORMAL' ? (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
-                        Activity templates tại điểm đến
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                          Activity templates tại điểm đến
+                        </p>
+                        {newItemDestinationId && (
+                          <StatusPill
+                            status={destinations.find((d) => d.id === newItemDestinationId)?.status || 'ACTIVE'}
+                            label={destinations.find((d) => d.id === newItemDestinationId)?.status === 'INACTIVE' ? 'DESTINATION INACTIVE' : 'DESTINATION ACTIVE'}
+                          />
+                        )}
+                      </div>
                       <Button type="button" size="sm" icon={<Plus size={14} />} disabled={!newItemDestinationId} onClick={addActivityDraft}>
                         Activity
                       </Button>
@@ -1419,6 +1597,7 @@ function TourPackageDetailPage() {
                     {visibleActivities.map((activity) => {
                       const activityItems = itemsForActivity(activity)
                       const drafts = itineraryDrafts[activity.id] ?? []
+                      const isActivityInactive = activity.status === 'INACTIVE'
                       return (
                         <div key={activity.id} className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
                           <div className="mb-3 flex items-start justify-between gap-3">
@@ -1429,6 +1608,10 @@ function TourPackageDetailPage() {
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <p className="text-sm font-semibold text-neutral-900">{activity.name}</p>
+                                  <StatusPill
+                                    status={activity.status || 'ACTIVE'}
+                                    label={activity.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE'}
+                                  />
                                   {activity.clientKey ? (
                                     <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">
                                       Mới trong bản nháp
@@ -1436,9 +1619,21 @@ function TourPackageDetailPage() {
                                   ) : null}
                                 </div>
                                 {activity.detail ? <p className="mt-0.5 text-xs text-neutral-500">{activity.detail}</p> : null}
+                                {isActivityInactive && (
+                                  <p className="mt-1 text-xs font-semibold text-red-500">
+                                    Hoạt động đang ở trạng thái INACTIVE — không thể tạo điểm dừng.
+                                  </p>
+                                )}
                               </div>
                             </div>
-                            <Button type="button" size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => addItineraryDraft(activity.id)}>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              icon={<Plus size={14} />}
+                              disabled={isActivityInactive}
+                              onClick={() => addItineraryDraft(activity.id)}
+                            >
                               Item
                             </Button>
                           </div>

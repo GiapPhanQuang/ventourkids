@@ -3,6 +3,7 @@ package com.ventourkids.management.tourcatalog.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
 import com.ventourkids.management.tourcatalog.service.PublicTourPackageService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,12 +46,16 @@ public class PublicTourPackageController {
             @RequestParam(defaultValue = "false") boolean summary) {
         List<PublicTourPackageResponse> response = publicTourPackageService.searchPublic(
                 targetGrade, durationDays, destinationName, tag, minPrice, maxPrice, keyword, summary);
-        return ResponseEntity.ok(ApiResponse.success("Tour packages retrieved successfully", response));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success("Tour packages retrieved successfully", response));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<PublicTourPackageResponse>> findById(@PathVariable UUID id) {
         PublicTourPackageResponse response = publicTourPackageService.findPublicById(id);
-        return ResponseEntity.ok(ApiResponse.success("Tour package retrieved successfully", response));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success("Tour package retrieved successfully", response));
     }
 }

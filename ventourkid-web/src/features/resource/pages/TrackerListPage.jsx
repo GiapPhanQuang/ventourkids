@@ -56,7 +56,7 @@ function TrackerListPage() {
         description="Danh mục thiết bị GPS. Mã thiết bị cũng chính là nội dung mã QR dán trên thiết bị."
         actions={
           canManage ? (
-            <Button icon={<Plus size={15} />} onClick={() => navigate('/management/trackers/new')}>
+            <Button data-testid="add-tracker" icon={<Plus size={15} />} onClick={() => navigate('/management/trackers/new')}>
               Đăng ký thiết bị
             </Button>
           ) : undefined

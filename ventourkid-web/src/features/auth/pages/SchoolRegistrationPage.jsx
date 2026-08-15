@@ -7,8 +7,10 @@ import {
   Compass,
   Eye,
   EyeOff,
+  FileText,
   MapPin,
   Smartphone,
+  Upload,
   User,
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'motion/react'
@@ -83,6 +85,7 @@ function isEmail(value) {
 const steps = [
   { id: 'account', title: 'Thông tin', icon: User },
   { id: 'school', title: 'Trường học', icon: Building2 },
+  { id: 'proof', title: 'Minh chứng', icon: FileText },
   { id: 'otp', title: 'OTP', icon: Smartphone },
 ]
 
@@ -163,7 +166,26 @@ function SchoolRegistrationPage() {
   const [schoolOptions, setSchoolOptions] = useState([])
   const [placeOptions, setPlaceOptions] = useState([])
   const [schoolSearchLoading, setSchoolSearchLoading] = useState(false)
+  const [proofFile, setProofFile] = useState(null)
+  const [proofError, setProofError] = useState('')
   const navigate = useNavigate()
+
+  const handleProofFileChange = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setProofError('Chỉ chấp nhận định dạng file PDF (Only PDF accepted).')
+      setProofFile(null)
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setProofError('Dung lượng file tối đa là 10MB.')
+      setProofFile(null)
+      return
+    }
+    setProofError('')
+    setProofFile(file)
+  }
 
   const step = steps[stepIndex].id
 
@@ -314,6 +336,39 @@ function SchoolRegistrationPage() {
     }
   }
 
+  const handleNextFromSchool = () => {
+    const hasDbSchool = schoolSource === 'db' && selectedSchool?.id
+    const hasMapSchool =
+      schoolSource === 'map' &&
+      form.schoolName &&
+      form.schoolAddressLine &&
+      form.schoolLatitude != null &&
+      form.schoolLongitude != null
+
+    if (!hasDbSchool && !hasMapSchool) {
+      toast.error(
+        schoolSource === 'db'
+          ? 'Vui lòng chọn trường trong danh sách, hoặc tìm trên bản đồ.'
+          : 'Vui lòng chọn trường từ Map4D.',
+      )
+      return
+    }
+
+    if (hasMapSchool) {
+      const schoolPhone = normalizePhoneNumber(form.schoolPhone)
+      if (!schoolPhone || schoolPhone.length < 9) {
+        toast.error('Vui lòng nhập số điện thoại cơ quan của trường.')
+        return
+      }
+      if (form.schoolEmail && !isEmail(form.schoolEmail)) {
+        toast.error('Email cơ quan không hợp lệ.')
+        return
+      }
+    }
+
+    setStepIndex(2)
+  }
+
   const submitRegistration = async (e) => {
     e.preventDefault()
 
@@ -369,7 +424,7 @@ function SchoolRegistrationPage() {
       const res = await submitSchoolRegistration(payload)
       setRequestId(res.requestId)
       toast.success('Đã gửi mã OTP tới số điện thoại của bạn.')
-      setStepIndex(2)
+      setStepIndex(3)
     } catch (err) {
       const dup = extractSchoolDuplicate(err)
       if (dup) {
@@ -824,12 +879,75 @@ function SchoolRegistrationPage() {
                 </div>
               )}
 
+              <PrimaryButton disabled={isSubmitting} onClick={handleNextFromSchool} type="button">
+                Tiếp tục đến tải minh chứng
+                <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
+                  <ArrowUpRight size={18} strokeWidth={2.4} />
+                </span>
+              </PrimaryButton>
+            </motion.form>
+          )}
+
+          {step === 'proof' && (
+            <motion.form
+              key="stepProof"
+              variants={stepSlide}
+              initial="hidden"
+              animate="show"
+              exit="exit"
+              className="space-y-5"
+              onSubmit={submitRegistration}
+            >
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-neutral-800">
+                  Tải lên tài liệu minh chứng (Proof Document) *
+                </label>
+                <p className="mb-3 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                  ⚠️ Only PDF accepted (Chỉ chấp nhận file định dạng PDF, tối đa 10MB).
+                </p>
+                <div className="relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-neutral-300 bg-neutral-50 p-6 text-center transition hover:border-amber-500 hover:bg-amber-50/30">
+                  <Upload className="mb-2 text-neutral-400" size={32} />
+                  <p className="text-sm font-medium text-neutral-700">Kéo thả file PDF vào đây hoặc bấm để chọn file</p>
+                  <p className="mt-1 text-xs text-neutral-400">File quyết định bổ nhiệm, giấy ủy quyền hoặc văn bản chứng minh đại diện trường (.pdf)</p>
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    onChange={handleProofFileChange}
+                    className="absolute inset-0 cursor-pointer opacity-0"
+                  />
+                </div>
+                {proofError && <p className="mt-2 text-xs font-semibold text-red-600">{proofError}</p>}
+
+                {proofFile && (
+                  <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="grid size-9 place-items-center rounded-lg bg-emerald-600 text-white font-bold text-xs">
+                        PDF
+                      </div>
+                      <div>
+                        <p className="font-semibold text-emerald-950">{proofFile.name}</p>
+                        <p className="text-xs text-emerald-700 font-medium">
+                          {(proofFile.size / (1024 * 1024)).toFixed(2)} MB · Đã chọn file hợp lệ
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setProofFile(null)}
+                      className="text-xs font-semibold text-red-600 hover:underline"
+                    >
+                      Xóa file
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <PrimaryButton disabled={isSubmitting} type="submit">
                 {isSubmitting ? (
                   <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                 ) : (
                   <>
-                    Gửi mã OTP
+                    Gửi mã OTP xác nhận
                     <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
                       <ArrowUpRight size={18} strokeWidth={2.4} />
                     </span>

@@ -316,31 +316,42 @@ export default function UserManagementPage() {
                     {getStatusChip(row.status)}
                   </TableCell>
                   <TableCell align="center">
-                    <Tooltip title="Đổi phân quyền">
-                      <span>
-                        <IconButton 
-                          color="primary" 
-                          onClick={() => openRoleDialog(row)}
-                          disabled={row.status === 'ANONYMIZED'}
-                        >
-                          <ShieldAlert size={20} />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
+                    {row.status === 'ANONYMIZED' ? (
+                      <Tooltip title="Cannot modify anonymized account (Không thể thao tác trên tài khoản đã ẩn danh)">
+                        <span>
+                          <IconButton disabled size="small">
+                            <Lock size={18} />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    ) : (
+                      <>
+                        <Tooltip title="Đổi phân quyền">
+                          <span>
+                            <IconButton 
+                              color="primary" 
+                              onClick={() => openRoleDialog(row)}
+                            >
+                              <ShieldAlert size={20} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
 
-                    {row.status === 'ACTIVE' && (
-                      <Tooltip title="Khóa tài khoản">
-                        <IconButton color="error" onClick={() => openActionDialog('lock', row.accountId)}>
-                          <Lock size={20} />
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                    {row.status === 'LOCKED' && (
-                      <Tooltip title="Mở khóa tài khoản">
-                        <IconButton color="success" onClick={() => openActionDialog('unlock', row.accountId)}>
-                          <Unlock size={20} />
-                        </IconButton>
-                      </Tooltip>
+                        {row.status === 'ACTIVE' && (
+                          <Tooltip title="Khóa tài khoản">
+                            <IconButton color="error" onClick={() => openActionDialog('lock', row.accountId)}>
+                              <Lock size={20} />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                        {row.status === 'LOCKED' && (
+                          <Tooltip title="Mở khóa tài khoản">
+                            <IconButton color="success" onClick={() => openActionDialog('unlock', row.accountId)}>
+                              <Unlock size={20} />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                      </>
                     )}
                   </TableCell>
                 </TableRow>
@@ -366,6 +377,7 @@ export default function UserManagementPage() {
       <AccountActionDialog
         open={actionConfig.open}
         {...getDialogProps()}
+        actionType={actionConfig.type}
         isSubmitting={isSubmitting}
         onClose={() => setActionConfig({ open: false, type: null, accountId: null })}
         onConfirm={handleConfirmAction}

@@ -1,11 +1,12 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/theme/app_theme.dart';
 import '../../data/services/mobile_face_embedding_service.dart';
+import 'local_file_cleanup.dart';
 
 class LiveFaceCapturePanel extends StatefulWidget {
   const LiveFaceCapturePanel({
@@ -108,7 +109,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
           selectedCamera,
           preset,
           enableAudio: false,
-          imageFormatGroup: Platform.isAndroid
+          imageFormatGroup: defaultTargetPlatform == TargetPlatform.android
               ? ImageFormatGroup.nv21
               : ImageFormatGroup.bgra8888,
         );
@@ -163,7 +164,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         controller.value.isStreamingImages) {
       return;
     }
-    if (Platform.isAndroid) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _startFallbackCaptureLoop();
       return;
     }
@@ -393,14 +394,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   }
 
   Future<void> _deleteQuietly(String path) async {
-    try {
-      final file = File(path);
-      if (await file.exists()) {
-        await file.delete();
-      }
-    } catch (_) {
-      // Best effort cleanup for discarded probe frames.
-    }
+    await deleteLocalFileQuietly(path);
   }
 
   @override

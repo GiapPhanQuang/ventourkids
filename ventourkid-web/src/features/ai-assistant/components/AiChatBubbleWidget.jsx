@@ -41,15 +41,18 @@ const panelMotion = {
 
 function AiChatBubbleWidget() {
   const location = useLocation()
-  const isOpen = useAiChatBubbleStore((state) => state.isOpen)
-  const closeChat = useAiChatBubbleStore((state) => state.closeChat)
-  const toggleChat = useAiChatBubbleStore((state) => state.toggleChat)
-  const { messages, isLoading, sendMessage, clearChat } = useAiChat()
-  const { config, loading } = useAiChatConfig()
 
   if (isHiddenPath(location.pathname)) {
     return null
   }
+
+  return <AiChatBubbleContent />
+}
+
+function AiChatBubbleContent() {
+  const isOpen = useAiChatBubbleStore((state) => state.isOpen)
+  const toggleChat = useAiChatBubbleStore((state) => state.toggleChat)
+  const { config, loading } = useAiChatConfig()
 
   if (!loading && !config.enabled) {
     return null
@@ -68,135 +71,7 @@ function AiChatBubbleWidget() {
       }}
     >
       <AnimatePresence>
-        {isOpen ? (
-          <Box
-            component={motion.div}
-            key="ai-chat-panel"
-            {...panelMotion}
-            style={{ transformOrigin: 'bottom right' }}
-            sx={{
-              bottom: FAB_SIZE + PANEL_GAP,
-              position: 'absolute',
-              right: 0,
-              zIndex: 1,
-            }}
-          >
-            <Paper
-              elevation={0}
-              role="dialog"
-              aria-label="Trợ lý AI VentourKids"
-              sx={{
-                bgcolor: '#fff',
-                border: `1px solid ${THEME.border}`,
-                borderRadius: '18px',
-                boxShadow: '0 16px 40px rgba(0,0,0,0.16), 0 2px 8px rgba(0,0,0,0.06)',
-                display: 'flex',
-                flexDirection: 'column',
-                height: { xs: 'min(68vh, 520px)', sm: 520 },
-                maxHeight: 'calc(100dvh - 100px)',
-                overflow: 'hidden',
-                width: { xs: 'min(calc(100vw - 28px), 360px)', sm: 360 },
-              }}
-            >
-              <Stack
-                direction="row"
-                sx={{
-                  alignItems: 'center',
-                  flexShrink: 0,
-                  justifyContent: 'space-between',
-                  bgcolor: THEME.ink,
-                  color: '#fff',
-                  minHeight: 52,
-                  px: 1.5,
-                  py: 0.75,
-                }}
-              >
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-                  <Box
-                    sx={{
-                      alignItems: 'center',
-                      bgcolor: 'rgba(255,255,255,0.12)',
-                      border: '1px solid rgba(255,255,255,0.22)',
-                      borderRadius: '999px',
-                      display: 'grid',
-                      flexShrink: 0,
-                      height: 30,
-                      placeItems: 'center',
-                      width: 30,
-                    }}
-                  >
-                    <MessageCircle size={14} strokeWidth={2.2} />
-                  </Box>
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography
-                      sx={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.2 }}
-                    >
-                      Trợ lý VentourKids
-                    </Typography>
-                    <Typography
-                      noWrap
-                      sx={{ fontSize: 11, lineHeight: 1.25, opacity: 0.78 }}
-                    >
-                      {config.audienceLabel
-                        ? `Đang hỗ trợ: ${config.audienceLabel}`
-                        : 'Hỏi đáp từ knowledge base đã phê duyệt'}
-                    </Typography>
-                  </Box>
-                </Stack>
-                <Stack direction="row" spacing={0} sx={{ flexShrink: 0, ml: 0.5 }}>
-                  {messages.length ? (
-                    <Tooltip title="Xóa hội thoại">
-                      <IconButton
-                        aria-label="Xóa hội thoại"
-                        color="inherit"
-                        disabled={isLoading}
-                        onClick={clearChat}
-                        size="small"
-                        sx={{ opacity: 0.9 }}
-                      >
-                        <DeleteOutlineOutlinedIcon sx={{ fontSize: 18 }} />
-                      </IconButton>
-                    </Tooltip>
-                  ) : null}
-                  <Tooltip title="Đóng">
-                    <IconButton
-                      aria-label="Đóng trợ lý AI"
-                      color="inherit"
-                      onClick={closeChat}
-                      size="small"
-                      sx={{ opacity: 0.9 }}
-                    >
-                      <X size={17} strokeWidth={2.2} />
-                    </IconButton>
-                  </Tooltip>
-                </Stack>
-              </Stack>
-
-              <Box
-                sx={{
-                  bgcolor: THEME.canvas,
-                  display: 'flex',
-                  flex: 1,
-                  flexDirection: 'column',
-                  minHeight: 0,
-                  overflow: 'hidden',
-                }}
-              >
-                <AiChatPanel
-                  audienceLabel={config.audienceLabel}
-                  compact
-                  disclaimer={config.disclaimer}
-                  isLoading={isLoading}
-                  messages={messages}
-                  onSubmit={sendMessage}
-                  onSuggestedQuestion={sendMessage}
-                  suggestedQuestions={config.suggestedQuestions}
-                  welcomeMessage={config.welcomeMessage}
-                />
-              </Box>
-            </Paper>
-          </Box>
-        ) : null}
+        {isOpen ? <AiChatBubblePanel config={config} /> : null}
       </AnimatePresence>
 
       <Tooltip title={isOpen ? 'Đóng trợ lý AI' : 'Hỏi trợ lý AI'}>
@@ -239,6 +114,141 @@ function AiChatBubbleWidget() {
           <MessageCircle size={20} strokeWidth={2.2} />
         </Box>
       </Tooltip>
+    </Box>
+  )
+}
+
+function AiChatBubblePanel({ config }) {
+  const closeChat = useAiChatBubbleStore((state) => state.closeChat)
+  const { messages, isLoading, sendMessage, clearChat } = useAiChat()
+
+  return (
+    <Box
+      component={motion.div}
+      key="ai-chat-panel"
+      {...panelMotion}
+      style={{ transformOrigin: 'bottom right' }}
+      sx={{
+        bottom: FAB_SIZE + PANEL_GAP,
+        position: 'absolute',
+        right: 0,
+        zIndex: 1,
+      }}
+    >
+      <Paper
+        elevation={0}
+        role="dialog"
+        aria-label="Trợ lý AI VentourKids"
+        sx={{
+          bgcolor: '#fff',
+          border: `1px solid ${THEME.border}`,
+          borderRadius: '18px',
+          boxShadow: '0 16px 40px rgba(0,0,0,0.16), 0 2px 8px rgba(0,0,0,0.06)',
+          display: 'flex',
+          flexDirection: 'column',
+          height: { xs: 'min(68vh, 520px)', sm: 520 },
+          maxHeight: 'calc(100dvh - 100px)',
+          overflow: 'hidden',
+          width: { xs: 'min(calc(100vw - 28px), 360px)', sm: 360 },
+        }}
+      >
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: 'center',
+            flexShrink: 0,
+            justifyContent: 'space-between',
+            bgcolor: THEME.ink,
+            color: '#fff',
+            minHeight: 52,
+            px: 1.5,
+            py: 0.75,
+          }}
+        >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+            <Box
+              sx={{
+                alignItems: 'center',
+                bgcolor: 'rgba(255,255,255,0.12)',
+                border: '1px solid rgba(255,255,255,0.22)',
+                borderRadius: '999px',
+                display: 'grid',
+                flexShrink: 0,
+                height: 30,
+                placeItems: 'center',
+                width: 30,
+              }}
+            >
+              <MessageCircle size={14} strokeWidth={2.2} />
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography
+                sx={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.2 }}
+              >
+                Trợ lý VentourKids
+              </Typography>
+              <Typography
+                noWrap
+                sx={{ fontSize: 11, lineHeight: 1.25, opacity: 0.78 }}
+              >
+                {config.audienceLabel
+                  ? `Đang hỗ trợ: ${config.audienceLabel}`
+                  : 'Hỏi đáp từ knowledge base đã phê duyệt'}
+              </Typography>
+            </Box>
+          </Stack>
+          <Stack direction="row" spacing={0} sx={{ flexShrink: 0, ml: 0.5 }}>
+            {messages.length ? (
+              <Tooltip title="Xóa hội thoại">
+                <IconButton
+                  aria-label="Xóa hội thoại"
+                  color="inherit"
+                  disabled={isLoading}
+                  onClick={clearChat}
+                  size="small"
+                  sx={{ opacity: 0.9 }}
+                >
+                  <DeleteOutlineOutlinedIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            <Tooltip title="Đóng">
+              <IconButton
+                aria-label="Đóng trợ lý AI"
+                color="inherit"
+                onClick={closeChat}
+                size="small"
+                sx={{ opacity: 0.9 }}
+              >
+                <X size={17} strokeWidth={2.2} />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        </Stack>
+
+        <Box
+          sx={{
+            bgcolor: THEME.canvas,
+            display: 'flex',
+            flex: 1,
+            flexDirection: 'column',
+            minHeight: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <AiChatPanel
+            audienceLabel={config.audienceLabel}
+            compact
+            disclaimer={config.disclaimer}
+            isLoading={isLoading}
+            messages={messages}
+            onSubmit={sendMessage}
+            onSuggestedQuestion={sendMessage}
+            suggestedQuestions={config.suggestedQuestions}
+            welcomeMessage={config.welcomeMessage}
+          />
+        </Box>
+      </Paper>
     </Box>
   )
 }

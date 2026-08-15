@@ -5,6 +5,19 @@ import { getSession, logout as revokeSession } from '../api/authApi'
 
 const initialUser = getUser()
 
+// Listen to multi-tab storage logout events
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'vtk_auth_logout_event') {
+      clearUser()
+      useAuthStore.setState({ user: null, isAuthenticated: false, isInitialized: true })
+      if (window.location.pathname !== '/login') {
+        window.location.assign('/login')
+      }
+    }
+  })
+}
+
 export const useAuthStore = create((set) => ({
   user: initialUser,
   isAuthenticated: Boolean(initialUser),
@@ -51,6 +64,7 @@ export const useAuthStore = create((set) => ({
       await revokeSession()
     } finally {
       clearUser()
+      localStorage.setItem('vtk_auth_logout_event', String(Date.now()))
       set({ user: null, isAuthenticated: false, isInitialized: true })
     }
   },
