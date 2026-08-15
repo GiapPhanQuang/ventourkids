@@ -50,6 +50,25 @@ public class InvitationExpiryJob {
         Instant now = Instant.now();
         int invitations = invitationRepository.expireAllPendingPastDue(now);
         int grants = grantRepository.expireAllPastDue(now);
+        int normalizedTripLinks = jdbcTemplate.update("""
+                UPDATE parent_links pl
+                SET expires_at = GREATEST(
+                        pl.created_at + INTERVAL '7 days',
+                        ((b.desired_tour_date + 7)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                    ),
+                    updated_at = now()
+                FROM operation_plans op
+                JOIN bookings b ON b.id = op.booking_id
+                WHERE pl.operation_plan_id = op.id
+                  AND pl.link_type = 'TRIP'
+                  AND pl.status = 'ACTIVE'
+                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                  AND pl.expires_at IS NOT NULL
+                  AND pl.expires_at < GREATEST(
+                        pl.created_at + INTERVAL '7 days',
+                        ((b.desired_tour_date + 7)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                    )
+                """);
         int tripLinks = jdbcTemplate.update("""
                 UPDATE parent_links
                 SET status = 'EXPIRED',
@@ -59,9 +78,9 @@ public class InvitationExpiryJob {
                   AND expires_at IS NOT NULL
                   AND expires_at < ?
                 """, Timestamp.from(now));
-        if (invitations > 0 || grants > 0 || tripLinks > 0) {
-            log.info("Invitation expiry job: expired {} invitations, {} field grants, {} trip links",
-                    invitations, grants, tripLinks);
+        if (invitations > 0 || grants > 0 || normalizedTripLinks > 0 || tripLinks > 0) {
+            log.info("Invitation expiry job: expired {} invitations, {} field grants, {} trip links; normalized {} trip links",
+                    invitations, grants, tripLinks, normalizedTripLinks);
         } else {
             log.debug("Invitation expiry job: nothing to expire");
         }

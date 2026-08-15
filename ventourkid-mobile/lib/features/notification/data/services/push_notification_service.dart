@@ -12,6 +12,56 @@ import '../datasources/notification_remote_data_source.dart';
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
+  await _showLocalNotification(message);
+}
+
+const _androidChannelId = 'ventourkid_default';
+const _androidChannelName = 'VentourKid';
+const _androidChannelDescription = 'Thông báo tour và vận hành';
+
+Future<void> _showLocalNotification(RemoteMessage message) async {
+  final notification = message.notification;
+  final title = notification?.title ?? message.data['title']?.toString();
+  final body = notification?.body ?? message.data['body']?.toString();
+  if (title == null && body == null) return;
+
+  final local = FlutterLocalNotificationsPlugin();
+  const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+  await local.initialize(const InitializationSettings(android: androidInit));
+  const channel = AndroidNotificationChannel(
+    _androidChannelId,
+    _androidChannelName,
+    description: _androidChannelDescription,
+    importance: Importance.high,
+  );
+  await local
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >()
+      ?.createNotificationChannel(channel);
+
+  final visibleTitle = title ?? 'VentourKid';
+  final visibleBody = body ?? '';
+  await local.show(
+    message.hashCode,
+    visibleTitle,
+    visibleBody,
+    NotificationDetails(
+      android: AndroidNotificationDetails(
+        _androidChannelId,
+        _androidChannelName,
+        channelDescription: _androidChannelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        styleInformation: BigTextStyleInformation(
+          visibleBody,
+          contentTitle: visibleTitle,
+          summaryText: _androidChannelName,
+        ),
+      ),
+    ),
+    payload: jsonEncode(message.data),
+  );
 }
 
 typedef PushTapHandler = void Function(Map<String, dynamic> data);
@@ -139,13 +189,18 @@ class PushNotificationService {
       message.hashCode,
       title ?? 'VentourKid',
       body ?? '',
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           'ventourkid_default',
           'VentourKid',
           channelDescription: 'Thông báo tour và vận hành',
           importance: Importance.high,
           priority: Priority.high,
+          styleInformation: BigTextStyleInformation(
+            body ?? '',
+            contentTitle: title ?? 'VentourKid',
+            summaryText: 'VentourKid',
+          ),
         ),
       ),
       payload: jsonEncode(message.data),

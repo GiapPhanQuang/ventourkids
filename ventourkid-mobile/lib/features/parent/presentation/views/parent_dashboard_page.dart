@@ -1350,8 +1350,15 @@ class _PendingTripLinkCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 14),
+            if (!activity.linkAllowed) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Hoạt động đã quá ngày dự kiến, đang chờ đơn vị vận hành cập nhật.',
+                style: textTheme.bodySmall?.copyWith(color: AppTheme.cta),
+              ),
+            ],
             FilledButton.icon(
-              onPressed: onLink,
+              onPressed: activity.linkAllowed ? onLink : null,
               icon: const Icon(Iconsax.link_2, size: 18),
               label: const Text('Liên kết học sinh'),
               style: FilledButton.styleFrom(

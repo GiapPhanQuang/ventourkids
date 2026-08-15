@@ -7,7 +7,6 @@ import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
-import com.google.firebase.messaging.Notification;
 import com.ventourkids.features.notification.dto.NotificationResponse;
 import com.ventourkids.features.notification.entity.DeviceToken;
 import jakarta.annotation.PostConstruct;
@@ -98,6 +97,8 @@ public class FcmPushService {
         }
 
         Map<String, String> data = toStringMap(notification.payload());
+        data.put("title", notification.title() != null ? notification.title() : "VentourKid");
+        data.put("body", notification.body() != null ? notification.body() : "");
         data.put("type", notification.type() != null ? notification.type().name() : "SYSTEM");
         data.put("notificationId", notification.notificationId() != null
                 ? notification.notificationId().toString() : "");
@@ -121,10 +122,6 @@ public class FcmPushService {
         try {
             Message message = Message.builder()
                     .setToken(deviceToken.getToken())
-                    .setNotification(Notification.builder()
-                            .setTitle(title)
-                            .setBody(body)
-                            .build())
                     .putAllData(data)
                     .setAndroidConfig(AndroidConfig.builder()
                             .setPriority(AndroidConfig.Priority.HIGH)
