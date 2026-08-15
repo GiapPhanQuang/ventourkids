@@ -81,7 +81,7 @@ public class MissingStudentContextResolver {
 
     private Map<String, Object> loadCheckpoints(UUID planId) {
         List<Map<String, Object>> checkpoints = jdbcTemplate.queryForList("""
-                SELECT id, name, kind, sort_order, planned_start FROM operation_checkpoints
+                SELECT id, name, kind, sort_order, planned_start, latitude, longitude
                 WHERE operation_plan_id = ? ORDER BY sort_order
                 """, planId);
         return mapOf("status", checkpoints.isEmpty() ? "NOT_AVAILABLE" : "FOUND", "itinerary", checkpoints);

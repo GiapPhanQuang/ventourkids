@@ -142,6 +142,15 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     context.push(uri.toString());
   }
 
+  void _openIncidentList(BuildContext context, ParentDashboardData data) {
+    final tourId = _resolveTourId(data);
+    if (tourId == null) {
+      _showMessage(context, 'Chưa xác định được tour đang hoạt động để xem sự cố.');
+      return;
+    }
+    context.push('/incident/list?tourId=$tourId');
+  }
+
   Future<void> _openNewsfeed(
     BuildContext context,
     WidgetRef ref,
@@ -691,6 +700,15 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FilledButton.icon(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _openIncidentList(context, data);
+            },
+            icon: const Icon(Icons.visibility_outlined),
+            label: const Text('Xem sự cố của tour'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
             onPressed: () {
               Navigator.of(context).pop();
               _openIncidentReport(context, ref, data);
