@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.dto.CreateAiKnowledgeChunkRequest;
 import com.ventourkids.features.aiassistant.entity.AiKnowledgeChunk;
+import com.ventourkids.features.aiassistant.event.AiKnowledgeReindexEvent;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
 import com.ventourkids.features.aiassistant.repository.AiKnowledgeChunkRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,17 +14,21 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.io.DefaultResourceLoader;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import com.ventourkids.features.aiassistant.event.AiKnowledgeReindexEvent;
 
 @ExtendWith(MockitoExtension.class)
 class AiKnowledgeChunkServiceTest {
@@ -113,6 +118,71 @@ class AiKnowledgeChunkServiceTest {
     }
 
     @Test
+    void importFromMarkdown_realGuideFileProducesUniqueKeysUnder64() throws Exception {
+        KnowledgeChunkingService realChunking = new KnowledgeChunkingService(
+                AiPropertiesTestSupport.defaults(),
+                new DefaultResourceLoader()
+        );
+        // Rebind service with real chunking parser
+        knowledgeChunkService = new AiKnowledgeChunkService(
+                chunkRepository,
+                new KnowledgeChunkAudienceCodec(new ObjectMapper()),
+                realChunking,
+                AiPropertiesTestSupport.defaults(),
+                eventPublisher
+        );
+
+        Path guide = Path.of("..", "..", "02-Requirement", "VentourKids_Huong_Dan_Su_Dung_Theo_Vai_Tro.md")
+                .toAbsolutePath()
+                .normalize();
+        assumeTrue(Files.exists(guide), "Guide markdown missing: " + guide);
+
+        List<String> lines = Files.readAllLines(guide);
+        String sourceRef = "VentourKids_Huong_Dan_Su_Dung_Theo_Vai_Tro.md";
+        String normalized = AiKnowledgeChunkService.normalizeSourceRef(sourceRef);
+        when(chunkRepository.findBySourceRef(normalized)).thenReturn(List.of());
+        when(chunkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        int imported = knowledgeChunkService.importFromMarkdown(lines, null, sourceRef, null);
+
+        assertTrue(imported > 20, "expected many Q/A chunks, got " + imported);
+        ArgumentCaptor<AiKnowledgeChunk> captor = ArgumentCaptor.forClass(AiKnowledgeChunk.class);
+        verify(chunkRepository, times(imported)).save(captor.capture());
+        List<String> keys = captor.getAllValues().stream().map(AiKnowledgeChunk::getChunkKey).toList();
+        assertEquals(imported, keys.stream().distinct().count(), "chunk_key collisions after truncate");
+        assertTrue(keys.stream().allMatch(key -> key.length() <= 64));
+    }
+
+    @Test
+    void importFromMarkdown_longSourceRefKeepsUniqueChunkKeys() {
+        String longSectionSlug = "ventourkids-huong-dan-su-dung-theo-vai-tro";
+        when(chunkingService.parseMarkdown(any(), any())).thenReturn(List.of(
+                new KnowledgeChunk(longSectionSlug + "-001", "Sec", List.of("guest"), "Q1?", "A1.", "c1", false),
+                new KnowledgeChunk(longSectionSlug + "-002", "Sec", List.of("guest"), "Q2?", "A2.", "c2", false),
+                new KnowledgeChunk(longSectionSlug + "-003", "Sec", List.of("guest"), "Q3?", "A3.", "c3", false)
+        ));
+        when(chunkRepository.findBySourceRef(longSectionSlug)).thenReturn(List.of());
+        when(chunkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        int imported = knowledgeChunkService.importFromMarkdown(
+                List.of("## Q1: Q1?", "**A:** A1."),
+                null,
+                "VentourKids_Huong_Dan_Su_Dung_Theo_Vai_Tro.md",
+                null
+        );
+
+        assertEquals(3, imported);
+        ArgumentCaptor<AiKnowledgeChunk> captor = ArgumentCaptor.forClass(AiKnowledgeChunk.class);
+        verify(chunkRepository, times(3)).save(captor.capture());
+        List<String> keys = captor.getAllValues().stream().map(AiKnowledgeChunk::getChunkKey).toList();
+        assertEquals(3, keys.stream().distinct().count());
+        assertTrue(keys.stream().allMatch(key -> key.length() <= 64));
+        assertTrue(keys.stream().anyMatch(key -> key.endsWith("001") || key.contains("001")));
+        assertTrue(keys.stream().anyMatch(key -> key.endsWith("002") || key.contains("002")));
+        assertTrue(keys.stream().anyMatch(key -> key.endsWith("003") || key.contains("003")));
+    }
+
+    @Test
     void normalizeSourceRef_slugsFilename() {
         assertEquals("parent-faq", AiKnowledgeChunkService.normalizeSourceRef("Parent_FAQ.md"));
         assertEquals("parent-faq", AiKnowledgeChunkService.normalizeSourceRef("parent-faq"));
@@ -137,6 +207,7 @@ class AiKnowledgeChunkServiceTest {
 
         assertEquals(1, imported);
         verify(chunkRepository).deleteBySourceRef("parent-faq");
+        verify(chunkRepository, times(2)).flush();
         ArgumentCaptor<AiKnowledgeReindexEvent> eventCaptor = ArgumentCaptor.forClass(AiKnowledgeReindexEvent.class);
         verify(eventPublisher).publishEvent(eventCaptor.capture());
         assertEquals(AiKnowledgeReindexEvent.Scope.SOURCE_REF, eventCaptor.getValue().scope());

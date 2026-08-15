@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -220,10 +221,19 @@ public class KnowledgeBaseIndexer implements ApplicationRunner {
     }
 
     private List<IndexedChunk> embedChunks(List<KnowledgeChunk> chunks) {
+        if (chunks.isEmpty()) {
+            return List.of();
+        }
+        List<String> texts = chunks.stream().map(KnowledgeChunk::content).toList();
+        List<float[]> embeddings = embeddingClient.embedAll(texts);
+        if (embeddings.size() != chunks.size()) {
+            throw new AppException("AI_SERVICE_UNAVAILABLE",
+                    "Embedding count mismatch for knowledge chunks",
+                    HttpStatus.SERVICE_UNAVAILABLE);
+        }
         List<IndexedChunk> indexedChunks = new ArrayList<>(chunks.size());
-        for (KnowledgeChunk chunk : chunks) {
-            float[] embedding = embeddingClient.embed(chunk.content());
-            indexedChunks.add(new IndexedChunk(chunk, embedding));
+        for (int index = 0; index < chunks.size(); index++) {
+            indexedChunks.add(new IndexedChunk(chunks.get(index), embeddings.get(index)));
         }
         return indexedChunks;
     }

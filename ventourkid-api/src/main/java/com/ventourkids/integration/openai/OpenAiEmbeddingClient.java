@@ -2,6 +2,7 @@ package com.ventourkids.integration.openai;
 
 import com.ventourkids.common.exception.AppException;
 import dev.langchain4j.data.embedding.Embedding;
+import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
 import dev.langchain4j.model.output.Response;
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * OpenAI embeddings client backed by LangChain4j.
@@ -19,6 +22,8 @@ import java.time.Duration;
 @Component
 public class OpenAiEmbeddingClient {
     private static final Logger log = LoggerFactory.getLogger(OpenAiEmbeddingClient.class);
+    /** OpenAI accepts large batches; keep requests bounded for latency/timeouts. */
+    private static final int EMBED_BATCH_SIZE = 64;
 
     private final OpenAiProperties properties;
     private volatile EmbeddingModel embeddingModel;
@@ -28,21 +33,48 @@ public class OpenAiEmbeddingClient {
     }
 
     public float[] embed(String text) {
+        List<float[]> vectors = embedAll(List.of(text));
+        return vectors.get(0);
+    }
+
+    /**
+     * Embed many texts in as few OpenAI round-trips as possible (batched {@code embedAll}).
+     */
+    public List<float[]> embedAll(List<String> texts) {
         if (!properties.isConfigured()) {
             throw new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI API key is not configured",
                     HttpStatus.SERVICE_UNAVAILABLE);
         }
-        if (!StringUtils.hasText(text)) {
-            throw new AppException("VALIDATION_FAILED", "Embedding input is required", HttpStatus.BAD_REQUEST);
+        if (texts == null || texts.isEmpty()) {
+            return List.of();
+        }
+        for (String text : texts) {
+            if (!StringUtils.hasText(text)) {
+                throw new AppException("VALIDATION_FAILED", "Embedding input is required", HttpStatus.BAD_REQUEST);
+            }
         }
 
         try {
-            Response<Embedding> response = embeddingModel().embed(text);
-            if (response == null || response.content() == null) {
-                throw new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI returned an empty embedding response",
-                        HttpStatus.SERVICE_UNAVAILABLE);
+            List<float[]> vectors = new ArrayList<>(texts.size());
+            for (int start = 0; start < texts.size(); start += EMBED_BATCH_SIZE) {
+                int end = Math.min(start + EMBED_BATCH_SIZE, texts.size());
+                List<TextSegment> segments = texts.subList(start, end).stream()
+                        .map(TextSegment::from)
+                        .toList();
+                Response<List<Embedding>> response = embeddingModel().embedAll(segments);
+                if (response == null || response.content() == null || response.content().size() != segments.size()) {
+                    throw new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI returned an empty embedding response",
+                            HttpStatus.SERVICE_UNAVAILABLE);
+                }
+                for (Embedding embedding : response.content()) {
+                    if (embedding == null) {
+                        throw new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI returned an empty embedding response",
+                                HttpStatus.SERVICE_UNAVAILABLE);
+                    }
+                    vectors.add(embedding.vector());
+                }
             }
-            return response.content().vector();
+            return vectors;
         } catch (AppException exception) {
             throw exception;
         } catch (RuntimeException exception) {
@@ -64,6 +96,7 @@ public class OpenAiEmbeddingClient {
                             .modelName(properties.embeddingModel())
                             .timeout(Duration.ofSeconds(Math.max(properties.timeoutSeconds(), 1)))
                             .maxRetries(1)
+                            .maxSegmentsPerBatch(EMBED_BATCH_SIZE)
                             .build();
                     embeddingModel = current;
                 }

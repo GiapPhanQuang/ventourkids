@@ -78,11 +78,11 @@ class KnowledgeBaseIndexerPartialReindexTest {
         when(knowledgeChunkService.loadApprovedKnowledgeChunks()).thenReturn(List.of(chunk));
         when(vectorSnapshotService.computeContentHash(anyList())).thenReturn("hash-1");
         when(vectorStoreModeResolver.resolve(anyInt())).thenReturn(AiVectorStoreMode.MEMORY);
-        when(embeddingClient.embed(anyString())).thenReturn(new float[]{0.1f, 0.2f});
+        when(embeddingClient.embedAll(anyList())).thenReturn(List.of(new float[]{0.1f, 0.2f}));
 
         indexer.reindexChunkKey("parent-001");
 
-        verify(embeddingClient).embed(chunk.content());
+        verify(embeddingClient).embedAll(List.of(chunk.content()));
         verify(inMemoryVectorStore).upsertPartial(anyList());
         verify(embeddingRepository, never()).saveEmbeddings(anyList(), anyString(), anyString());
     }
@@ -95,7 +95,7 @@ class KnowledgeBaseIndexerPartialReindexTest {
         when(knowledgeChunkService.loadApprovedKnowledgeChunks()).thenReturn(List.of(chunk));
         when(vectorSnapshotService.computeContentHash(anyList())).thenReturn("hash-2");
         when(vectorStoreModeResolver.resolve(anyInt())).thenReturn(AiVectorStoreMode.PGVECTOR);
-        when(embeddingClient.embed(anyString())).thenReturn(new float[]{0.3f, 0.4f});
+        when(embeddingClient.embedAll(anyList())).thenReturn(List.of(new float[]{0.3f, 0.4f}));
 
         indexer.reindexBySourceRef("parent-faq", List.of("old-key-1"));
 
@@ -115,7 +115,7 @@ class KnowledgeBaseIndexerPartialReindexTest {
 
         verify(embeddingRepository).clearEmbeddings(List.of("gone"));
         verify(inMemoryVectorStore).removeByChunkKeys(List.of("gone"));
-        verify(embeddingClient, never()).embed(anyString());
+        verify(embeddingClient, never()).embedAll(anyList());
     }
 
     private static KnowledgeChunk sampleChunk(String key) {

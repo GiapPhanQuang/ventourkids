@@ -137,6 +137,8 @@ public class AiKnowledgeChunkService {
                 .map(AiKnowledgeChunk::getChunkKey)
                 .toList();
         chunkRepository.deleteBySourceRef(normalizedSourceRef);
+        // Ensure deletes are flushed before inserts — avoids unique collisions on re-import.
+        chunkRepository.flush();
 
         int imported = 0;
         for (KnowledgeChunk parsedChunk : parsed) {
@@ -335,17 +337,39 @@ public class AiKnowledgeChunkService {
         return candidate;
     }
 
+    /**
+     * Build a unique {@code chunk_key} within the 64-char DB limit.
+     * When {@code import-{sourceRef}-{originalChunkId}} is too long, keep the
+     * <em>end</em> of {@code originalChunkId} (contains {@code -001}/{@code -002}…)
+     * so sequential chunks from the same long section do not collide.
+     */
     private String buildImportChunkKey(String sourceRef, String originalChunkId) {
+        String safeOriginal = StringUtils.hasText(originalChunkId) ? originalChunkId : "chunk";
         String prefix = "import-" + sourceRef + "-";
-        String key = prefix + originalChunkId;
+        String key = prefix + safeOriginal;
         if (key.length() <= 64) {
             return key;
         }
-        int maxOriginal = Math.max(8, 64 - prefix.length());
-        String trimmedOriginal = originalChunkId.length() <= maxOriginal
-                ? originalChunkId
-                : originalChunkId.substring(0, maxOriginal);
-        return prefix + trimmedOriginal;
+
+        int maxOriginal = 64 - prefix.length();
+        if (maxOriginal < 8) {
+            // sourceRef itself is very long: fall back to hashed compact key
+            String compact = "i-" + shortHash(sourceRef) + "-" + shortHash(safeOriginal);
+            return compact.length() <= 64 ? compact : compact.substring(0, 64);
+        }
+
+        String trimmedOriginal = safeOriginal.length() <= maxOriginal
+                ? safeOriginal
+                : safeOriginal.substring(safeOriginal.length() - maxOriginal).replaceFirst("^-+", "");
+        if (!StringUtils.hasText(trimmedOriginal)) {
+            trimmedOriginal = shortHash(safeOriginal);
+        }
+        String candidate = prefix + trimmedOriginal;
+        return candidate.length() <= 64 ? candidate : candidate.substring(0, 64);
+    }
+
+    private static String shortHash(String value) {
+        return String.format("%08x", value.hashCode());
     }
 
     private String slugify(String value) {
