@@ -42,6 +42,8 @@ class LivestreamSetupPlanItemOption {
     required this.audienceVehicleIds,
     this.plannedStart,
     this.plannedEnd,
+    this.checkpointName,
+    this.vehicleLabel,
   });
 
   factory LivestreamSetupPlanItemOption.fromJson(Map<String, dynamic> json) {
@@ -56,6 +58,8 @@ class LivestreamSetupPlanItemOption {
           .toList(),
       plannedStart: DateTime.tryParse(json['plannedStart']?.toString() ?? ''),
       plannedEnd: DateTime.tryParse(json['plannedEnd']?.toString() ?? ''),
+      checkpointName: json['checkpointName']?.toString(),
+      vehicleLabel: json['vehicleLabel']?.toString(),
     );
   }
 
@@ -67,6 +71,8 @@ class LivestreamSetupPlanItemOption {
   final List<String> audienceVehicleIds;
   final DateTime? plannedStart;
   final DateTime? plannedEnd;
+  final String? checkpointName;
+  final String? vehicleLabel;
 }
 
 class LivestreamSetupOptions {

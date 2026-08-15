@@ -87,6 +87,7 @@ class LivestreamServiceTest {
     @Mock private NotificationService notificationService;
     @Mock private JdbcTemplate jdbcTemplate;
     @Mock private CheckpointProgressService checkpointProgressService;
+    @Mock private com.ventourkids.features.media.service.TourMediaService tourMediaService;
 
     @InjectMocks
     private LivestreamService livestreamService;
@@ -235,6 +236,15 @@ class LivestreamServiceTest {
                             && s.getRecordingRetentionExpiresAt() != null
                             && Integer.valueOf(30).equals(s.getRecordingRetentionDays())
                             && "DELETE_AFTER_RETENTION".equals(s.getRecordingRetentionPolicy())));
+            verify(tourMediaService).publishLivestreamRecording(
+                    eq(TOUR_ID),
+                    eq(liveSession.getId()),
+                    eq(GUIDE_ID),
+                    eq(CHECKPOINT_ID),
+                    isNull(),
+                    eq(s3Url),
+                    any(),
+                    isNull());
             verify(jdbcTemplate).update(contains("INSERT INTO audit_logs"),
                     any(), eq("RECORDING_READY"), eq(GUIDE_ID), eq(liveSession.getId()), contains("\"retentionProof\":true"));
         }
@@ -251,6 +261,22 @@ class LivestreamServiceTest {
 
             verify(sessionRepository).save(argThat(s ->
                     s.getS3Url().equals("recordings/tour-001/1719820000.mp4")));
+        }
+
+        @Test
+        @DisplayName("Egress ended không khớp egressId → fallback theo room name")
+        void shouldUpdateS3UrlUsingRoomFallback() {
+            String s3Url = "https://test-bucket.s3.ap-southeast-1.amazonaws.com/recordings/tour-001/1719820000.mp4";
+            LivestreamSession liveSession = makeLiveSession();
+            when(sessionRepository.findByEgressId("EG_other")).thenReturn(Optional.empty());
+            when(sessionRepository.findByLivekitRoomId(TOUR_ID.toString())).thenReturn(Optional.of(liveSession));
+            when(sessionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            livestreamService.handleEgressEndedWebhook("EG_other", s3Url, TOUR_ID.toString());
+
+            verify(sessionRepository).save(argThat(s ->
+                    s.getS3Url().equals("recordings/tour-001/1719820000.mp4")
+                            && "EG_other".equals(s.getEgressId())));
         }
     }
 

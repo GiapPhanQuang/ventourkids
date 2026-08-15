@@ -8,9 +8,11 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../app/providers.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../features/media/domain/entities/tour_media_item.dart';
+import '../../../../features/media/presentation/views/network_video_player_page.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/media_poster_image.dart';
 import '../../domain/entities/newsfeed_item.dart';
 
 enum _NewsfeedFilter { all, media, blog }
@@ -346,6 +348,18 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     _replaceItem(updated);
   }
 
+  void _playVideo(NewsfeedItem item) {
+    openTourMediaVideoByFields(
+      context,
+      tourId: item.tourId ?? widget.tourId ?? '',
+      livestreamSessionId: item.livestreamSessionId,
+      fileUrl: item.mediaAttachments.isNotEmpty
+          ? item.mediaAttachments.first.url
+          : item.imageUrl,
+      title: item.title,
+    );
+  }
+
   List<NewsfeedItem> _applyFilter(List<NewsfeedItem> items) {
     return switch (_filter) {
       _NewsfeedFilter.all => items,
@@ -432,6 +446,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
                 onLike: () => _toggleLike(item),
                 onShare: () => _shareItem(item),
                 onComment: () => _showComments(item),
+                onPlayVideo: () => _playVideo(item),
               ),
               const SizedBox(height: 12),
             ],
@@ -774,6 +789,7 @@ class _NewsfeedCard extends StatelessWidget {
     required this.onLike,
     required this.onShare,
     required this.onComment,
+    required this.onPlayVideo,
   });
 
   final NewsfeedItem item;
@@ -781,6 +797,7 @@ class _NewsfeedCard extends StatelessWidget {
   final VoidCallback onLike;
   final VoidCallback onShare;
   final VoidCallback onComment;
+  final VoidCallback onPlayVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -804,13 +821,17 @@ class _NewsfeedCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (attachments.isNotEmpty)
-              _FeedMediaGallery(attachments: attachments, title: item.title)
+              _FeedMediaGallery(
+                attachments: attachments,
+                title: item.title,
+                onPlayVideo: isVideo ? onPlayVideo : null,
+              )
             else if (isViewableMediaUrl(imageUrl))
               _FeedImage(
                 url: imageUrl,
                 isVideo: isVideo,
                 onTap: isVideo
-                    ? null
+                    ? onPlayVideo
                     : () => _openFullscreenImage(
                         context,
                         NewsfeedMediaAttachment(
@@ -822,7 +843,10 @@ class _NewsfeedCard extends StatelessWidget {
                       ),
               )
             else if (isVideo)
-              const _VideoPlaceholder(),
+              GestureDetector(
+                onTap: onPlayVideo,
+                child: const _VideoPlaceholder(),
+              ),
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -1183,10 +1207,15 @@ class _CommentTile extends StatelessWidget {
 }
 
 class _FeedMediaGallery extends StatelessWidget {
-  const _FeedMediaGallery({required this.attachments, required this.title});
+  const _FeedMediaGallery({
+    required this.attachments,
+    required this.title,
+    this.onPlayVideo,
+  });
 
   final List<NewsfeedMediaAttachment> attachments;
   final String title;
+  final VoidCallback? onPlayVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -1198,6 +1227,7 @@ class _FeedMediaGallery extends StatelessWidget {
         child: _FeedMediaTile(
           attachment: visibleAttachments.first,
           title: title,
+          onPlayVideo: onPlayVideo,
         ),
       );
     }
@@ -1216,6 +1246,7 @@ class _FeedMediaGallery extends StatelessWidget {
           attachment: visibleAttachments[index],
           title: title,
           extraCount: index == visibleAttachments.length - 1 ? extraCount : 0,
+          onPlayVideo: onPlayVideo,
         );
       },
     );
@@ -1227,38 +1258,36 @@ class _FeedMediaTile extends StatelessWidget {
     required this.attachment,
     required this.title,
     this.extraCount = 0,
+    this.onPlayVideo,
   });
 
   final NewsfeedMediaAttachment attachment;
   final String title;
   final int extraCount;
+  final VoidCallback? onPlayVideo;
 
   @override
   Widget build(BuildContext context) {
-    final url = resolveMediaUrl(attachment.displayUrl);
-    final hasThumbnail = attachment.thumbnailUrl?.trim().isNotEmpty == true;
-    final canPreview =
-        isViewableMediaUrl(url) && (!attachment.isVideo || hasThumbnail);
+    final posterSource = attachment.isVideo
+        ? attachment.thumbnailUrl
+        : attachment.displayUrl;
+    final canPreview = hasMediaPoster(posterSource);
     final canOpenImage = canPreview && !attachment.isVideo;
     final badge = _mediaAttachmentBadge(attachment);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: canOpenImage
+      onTap: attachment.isVideo
+          ? onPlayVideo
+          : canOpenImage
           ? () => _openFullscreenImage(context, attachment, title)
           : null,
       child: Stack(
         fit: StackFit.expand,
         children: [
           if (canPreview)
-            Image.network(
-              url,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, progress) {
-                if (progress == null) return child;
-                return const _ImageLoading();
-              },
-              errorBuilder: (context, error, stackTrace) =>
-                  const _ImageFallback(),
+            MediaPosterImage(
+              source: posterSource,
+              fallback: const _MediaFallback(),
             )
           else
             const _MediaFallback(),
@@ -1370,15 +1399,9 @@ class _FeedImage extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.network(
-              url,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, progress) {
-                if (progress == null) return child;
-                return const _ImageLoading();
-              },
-              errorBuilder: (context, error, stackTrace) =>
-                  const _ImageFallback(),
+            MediaPosterImage(
+              source: url,
+              fallback: const _ImageFallback(),
             ),
             if (isVideo)
               const Center(

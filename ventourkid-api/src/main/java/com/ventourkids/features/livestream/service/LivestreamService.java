@@ -27,6 +27,7 @@ import com.ventourkids.features.livestream.event.LivestreamStartedEvent;
 import com.ventourkids.features.livestream.repository.LivestreamSessionAudienceRepository;
 import com.ventourkids.features.livestream.repository.LivestreamSessionRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
+import com.ventourkids.features.media.service.TourMediaService;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
@@ -50,6 +51,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -75,6 +78,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 /**
  * Service xử lý toàn bộ nghiệp vụ của module Livestream.
@@ -123,6 +127,7 @@ public class LivestreamService {
     private final NotificationService notificationService;
     private final JdbcTemplate jdbcTemplate;
     private final CheckpointProgressService checkpointProgressService;
+    private final TourMediaService tourMediaService;
 
     @Value("${aws.access-key}")
     private String awsAccessKey;
@@ -166,7 +171,8 @@ public class LivestreamService {
             KafkaEventPublisher kafkaEventPublisher,
             NotificationService notificationService,
             JdbcTemplate jdbcTemplate,
-            CheckpointProgressService checkpointProgressService) {
+            CheckpointProgressService checkpointProgressService,
+            TourMediaService tourMediaService) {
         this.sessionRepository = sessionRepository;
         this.audienceRepository = audienceRepository;
         this.liveKitConfig = liveKitConfig;
@@ -181,6 +187,7 @@ public class LivestreamService {
         this.notificationService = notificationService;
         this.jdbcTemplate = jdbcTemplate;
         this.checkpointProgressService = checkpointProgressService;
+        this.tourMediaService = tourMediaService;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -375,37 +382,53 @@ public class LivestreamService {
         if (LiveKitAdminClient.isPlaceholderEgressId(egressId)) {
             return;
         }
-        CompletableFuture.runAsync(() -> {
-            for (int attempt = 1; attempt <= EGRESS_POLL_ATTEMPTS; attempt++) {
-                try {
-                    Optional<String> s3Key = liveKitAdminClient.fetchCompletedEgressS3Key(egressId, roomName);
-                    if (s3Key.isPresent()) {
-                        handleEgressEndedWebhook(egressId, s3Key.get());
-                        log.info("[LivestreamService] Egress {} finalized via polling (attempt {})",
-                                egressId, attempt);
-                        return;
-                    }
-                    Thread.sleep(EGRESS_POLL_INTERVAL_MS);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return;
-                } catch (Exception e) {
-                    log.warn("[LivestreamService] Egress poll {}/{} failed for {}: {}",
-                            attempt, EGRESS_POLL_ATTEMPTS, egressId, e.getMessage());
+        Runnable pollTask = () -> pollEgressUntilReady(egressId, roomName);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    CompletableFuture.runAsync(pollTask);
                 }
-            }
-            log.warn("[LivestreamService] Timed out waiting for egress {} to upload recording to S3 "
-                            + "(~{}s). Opening VOD later will retry LiveKit lookup. Check LiveKit Cloud egress "
-                            + "status and AWS IAM PutObject on bucket '{}'.",
-                    egressId,
-                    (EGRESS_POLL_ATTEMPTS * EGRESS_POLL_INTERVAL_MS) / 1000,
-                    System.getenv().getOrDefault("AWS_BUCKET_NAME", "AWS_BUCKET_NAME"));
+            });
+            return;
+        }
+        CompletableFuture.runAsync(pollTask);
+    }
+
+    private void pollEgressUntilReady(String egressId, String roomName) {
+        for (int attempt = 1; attempt <= EGRESS_POLL_ATTEMPTS; attempt++) {
             try {
-                liveKitAdminClient.fetchCompletedEgressS3Key(egressId, roomName);
-            } catch (Exception ignored) {
-                // already logged inside client
+                LiveKitAdminClient.EgressRecordingLookup lookup =
+                        liveKitAdminClient.lookupEgressRecording(egressId, roomName);
+                if (lookup.state() == LiveKitAdminClient.EgressRecordingState.READY
+                        && lookup.s3Key() != null) {
+                    String resolvedEgressId = lookup.egressId() != null ? lookup.egressId() : egressId;
+                    handleEgressEndedWebhook(resolvedEgressId, lookup.s3Key(), roomName);
+                    log.info("[LivestreamService] Egress {} finalized via polling (attempt {})",
+                            resolvedEgressId, attempt);
+                    return;
+                }
+                if (lookup.state() == LiveKitAdminClient.EgressRecordingState.UNAVAILABLE
+                        || lookup.state() == LiveKitAdminClient.EgressRecordingState.PLACEHOLDER) {
+                    log.warn("[LivestreamService] Egress {} will not produce a recording: {}",
+                            egressId, lookup.detail());
+                    return;
+                }
+                Thread.sleep(EGRESS_POLL_INTERVAL_MS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Exception e) {
+                log.warn("[LivestreamService] Egress poll {}/{} failed for {}: {}",
+                        attempt, EGRESS_POLL_ATTEMPTS, egressId, e.getMessage());
             }
-        });
+        }
+        log.warn("[LivestreamService] Timed out waiting for egress {} to upload recording to S3 "
+                        + "(~{}s). Opening VOD later will retry LiveKit lookup. Check LiveKit Cloud egress "
+                        + "status and AWS IAM PutObject on bucket '{}'.",
+                egressId,
+                (EGRESS_POLL_ATTEMPTS * EGRESS_POLL_INTERVAL_MS) / 1000,
+                System.getenv().getOrDefault("AWS_BUCKET_NAME", "AWS_BUCKET_NAME"));
     }
 
     /**
@@ -418,11 +441,28 @@ public class LivestreamService {
      * @param s3Url    Đường dẫn file MP4 trên S3.
      */
     public void handleEgressEndedWebhook(String egressId, String s3Url) {
-        sessionRepository.findByEgressId(egressId).ifPresent(session -> {
-            applyRecordingReady(session, s3Url);
-            recordLivestreamAudit(session, session.getGuideId(), "RECORDING_READY",
-                    recordingReadyAuditPayload(session, session.getS3Url()));
-        });
+        handleEgressEndedWebhook(egressId, s3Url, null);
+    }
+
+    public void handleEgressEndedWebhook(String egressId, String s3Url, String roomName) {
+        Optional<LivestreamSession> found = Optional.empty();
+        if (StringUtils.hasText(egressId)) {
+            found = sessionRepository.findByEgressId(egressId);
+        }
+        if (found.isEmpty() && StringUtils.hasText(roomName)) {
+            found = sessionRepository.findByLivekitRoomId(roomName);
+        }
+        if (found.isEmpty()) {
+            log.warn("[LivestreamService] egress_ended for unknown egress {} room {}", egressId, roomName);
+            return;
+        }
+        LivestreamSession session = found.get();
+        if (StringUtils.hasText(egressId) && !egressId.equals(session.getEgressId())) {
+            session.setEgressId(egressId);
+        }
+        applyRecordingReady(session, s3Url);
+        recordLivestreamAudit(session, session.getGuideId(), "RECORDING_READY",
+                recordingReadyAuditPayload(session, session.getS3Url()));
     }
 
     /**
@@ -448,6 +488,11 @@ public class LivestreamService {
 
     @Transactional(readOnly = true)
     public GuideLivestreamSetupOptionsResponse getGuideSetupOptions(UUID tourId, UUID guideAccountId) {
+        return getGuideSetupOptions(tourId, guideAccountId, null);
+    }
+
+    public GuideLivestreamSetupOptionsResponse getGuideSetupOptions(
+            UUID tourId, UUID guideAccountId, UUID includePlanItemId) {
         List<OperationVehicle> vehicleEntities =
                 vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(tourId);
         if (vehicleEntities.isEmpty()) {
@@ -470,7 +515,7 @@ public class LivestreamService {
         List<UUID> myVehicleIds = accessService.findGuideVehicleIds(guideAccountId, tourId);
 
         List<GuideLivestreamSetupOptionsResponse.LivestreamSetupPlanItemOption> planItems =
-                loadGuideLivestreamItems(tourId, myVehicleIds);
+                loadGuideLivestreamItems(tourId, myVehicleIds, includePlanItemId, checkpoints, vehicles);
         return new GuideLivestreamSetupOptionsResponse(
                 tourId, checkpoints, vehicles, myVehicleIds, planItems);
     }
@@ -507,10 +552,25 @@ public class LivestreamService {
     }
 
     private List<GuideLivestreamSetupOptionsResponse.LivestreamSetupPlanItemOption>
-            loadGuideLivestreamItems(UUID tourId, List<UUID> myVehicleIds) {
+            loadGuideLivestreamItems(
+                    UUID tourId,
+                    List<UUID> myVehicleIds,
+                    UUID includePlanItemId,
+                    List<GuideLivestreamSetupOptionsResponse.LivestreamSetupCheckpointOption> checkpoints,
+                    List<GuideLivestreamSetupOptionsResponse.LivestreamSetupVehicleOption> vehicles) {
+        Map<UUID, String> checkpointNames = checkpoints.stream()
+                .collect(Collectors.toMap(
+                        GuideLivestreamSetupOptionsResponse.LivestreamSetupCheckpointOption::id,
+                        GuideLivestreamSetupOptionsResponse.LivestreamSetupCheckpointOption::name,
+                        (left, right) -> left));
+        Map<UUID, String> vehicleLabels = vehicles.stream()
+                .collect(Collectors.toMap(
+                        GuideLivestreamSetupOptionsResponse.LivestreamSetupVehicleOption::id,
+                        GuideLivestreamSetupOptionsResponse.LivestreamSetupVehicleOption::label,
+                        (left, right) -> left));
         return planItemRepository.findByOperationPlanIdAndItemKindOrderBySortOrderAsc(
                         tourId, "LIVESTREAM").stream()
-                .filter(item -> myVehicleIds.contains(item.getOperationVehicleId()))
+                .filter(item -> shouldIncludeLivestreamItem(item, myVehicleIds, includePlanItemId))
                 .map(item -> {
                     Map<String, Object> config = readPlanItemConfig(item.getLivestreamConfig());
                     List<UUID> audiences = parseAudienceVehicleIds(config);
@@ -518,9 +578,22 @@ public class LivestreamService {
                             item.getId(), item.getAnchorCheckpointId(), item.getOperationVehicleId(),
                             item.getTitle(), item.getPlannedStart(), item.getPlannedEnd(),
                             String.valueOf(config.getOrDefault("audienceScope", "VEHICLE")),
-                            audiences);
+                            audiences,
+                            checkpointNames.get(item.getAnchorCheckpointId()),
+                            vehicleLabels.get(item.getOperationVehicleId()));
                 })
                 .toList();
+    }
+
+    private static boolean shouldIncludeLivestreamItem(
+            OperationPlanItem item, List<UUID> myVehicleIds, UUID includePlanItemId) {
+        if (includePlanItemId != null && includePlanItemId.equals(item.getId())) {
+            return true;
+        }
+        if (myVehicleIds == null || myVehicleIds.isEmpty()) {
+            return true;
+        }
+        return item.getOperationVehicleId() != null && myVehicleIds.contains(item.getOperationVehicleId());
     }
 
     private static LivestreamAudienceScope parseAudienceScope(String raw) {
@@ -874,6 +947,24 @@ public class LivestreamService {
             session.setEndedAt(now);
         }
         sessionRepository.save(session);
+        publishRecordingToMediaTimeline(session);
+    }
+
+    private void publishRecordingToMediaTimeline(LivestreamSession session) {
+        try {
+            tourMediaService.publishLivestreamRecording(
+                    session.getTourId(),
+                    session.getId(),
+                    session.getGuideId(),
+                    session.getCheckpointId(),
+                    session.getTitle(),
+                    session.getS3Url(),
+                    session.getStartedAt() != null ? session.getStartedAt() : session.getRecordingReadyAt(),
+                    session.getThumbnailUrl());
+        } catch (RuntimeException exception) {
+            log.warn("[LivestreamService] Unable to publish livestream VOD {} to media timeline: {}",
+                    session.getId(), exception.getMessage());
+        }
     }
 
     private ReplaySessionResponse mapReplaySession(LivestreamSession session) {
@@ -949,6 +1040,11 @@ public class LivestreamService {
             }
         } else {
             key = trimLeadingSlash(key);
+        }
+
+        int recordingsIdx = key.indexOf("recordings/");
+        if (recordingsIdx > 0) {
+            key = key.substring(recordingsIdx);
         }
 
         if (!key.startsWith("recordings/")

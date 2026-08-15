@@ -71,10 +71,11 @@ public class LivestreamController {
     @GetMapping("/guides/setup-options")
     public ApiResponse<GuideLivestreamSetupOptionsResponse> getGuideSetupOptions(
             @RequestParam UUID tourId,
+            @RequestParam(required = false) UUID planItemId,
             Principal principal) {
         UUID guideId = UUID.fromString(principal.getName());
         GuideLivestreamSetupOptionsResponse options =
-                livestreamService.getGuideSetupOptions(tourId, guideId);
+                livestreamService.getGuideSetupOptions(tourId, guideId, planItemId);
         return ApiResponse.success("Guide livestream setup options", options);
     }
 

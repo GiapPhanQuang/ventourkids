@@ -27,6 +27,8 @@ public record MediaItemResponse(
         Instant capturedAt,
         Instant createdAt,
         List<FaceMatchResponse> faceMatches,
-        MediaInteractionResponse interactions
+        MediaInteractionResponse interactions,
+        UUID livestreamSessionId,
+        String thumbnailUrl
 ) {
 }

@@ -29,4 +29,13 @@ public interface MediaStorageService {
 
     /** Hard-delete the S3 object and {@code document_metadata} row when present. */
     void delete(UUID documentMetadataId);
+
+    /**
+     * Gắn metadata cho object S3 đã tồn tại (ví dụ bản ghi livestream) mà không upload lại.
+     */
+    DocumentMetadata registerExistingObject(
+            String objectKey,
+            String originalFilename,
+            String mimeType,
+            long sizeBytes);
 }

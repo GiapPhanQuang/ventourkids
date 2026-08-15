@@ -479,6 +479,15 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
               'planItemId': item.planItemId,
               'fromItinerary': 'true',
               if (item.completed) 'retryStream': 'true',
+              if (item.title.trim().isNotEmpty) 'title': item.title,
+              if ((item.operationVehicleId ?? '').isNotEmpty)
+                'vehicleId': item.operationVehicleId!,
+              if ((item.vehicleLabel ?? '').isNotEmpty)
+                'vehicleLabel': item.vehicleLabel!,
+              if ((item.checkpointId ?? '').isNotEmpty)
+                'checkpointId': item.checkpointId!,
+              if ((item.checkpointName ?? '').isNotEmpty)
+                'checkpointName': item.checkpointName!,
             },
           ).toString(),
         );

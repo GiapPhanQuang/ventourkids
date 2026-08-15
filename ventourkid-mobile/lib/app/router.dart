@@ -297,6 +297,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             initialPlanItemId: state.uri.queryParameters['planItemId'],
             fromItinerary: state.uri.queryParameters['fromItinerary'] == 'true',
             retryStream: state.uri.queryParameters['retryStream'] == 'true',
+            initialTitle: state.uri.queryParameters['title'],
+            initialVehicleId: state.uri.queryParameters['vehicleId'],
+            initialVehicleLabel: state.uri.queryParameters['vehicleLabel'],
+            initialCheckpointId: state.uri.queryParameters['checkpointId'],
+            initialCheckpointName: state.uri.queryParameters['checkpointName'],
           );
         },
       ),

@@ -23,5 +23,7 @@ public record GuideLivestreamSetupOptionsResponse(
             Instant plannedStart,
             Instant plannedEnd,
             String audienceScope,
-            List<UUID> audienceVehicleIds) {}
+            List<UUID> audienceVehicleIds,
+            String checkpointName,
+            String vehicleLabel) {}
 }

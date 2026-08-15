@@ -21,6 +21,14 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
 
     Page<TourMedia> findByTourIdAndStatus(UUID tourId, MediaStatus status, Pageable pageable);
 
+    @Query(value = """
+            SELECT id
+            FROM tour_media
+            WHERE interactions->>'livestreamSessionId' = :sessionId
+            LIMIT 1
+            """, nativeQuery = true)
+    java.util.Optional<UUID> findIdByLivestreamSessionId(@Param("sessionId") String sessionId);
+
     List<TourMedia> findByTourIdAndStatusAndIncidentIdIsNull(UUID tourId, MediaStatus status);
 
     /**
