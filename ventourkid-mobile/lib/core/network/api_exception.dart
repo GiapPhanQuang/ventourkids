@@ -1,21 +1,32 @@
 import 'package:dio/dio.dart';
 
 class ApiException implements Exception {
-  const ApiException({required this.message, this.statusCode, this.details});
+  const ApiException({
+    required this.message,
+    this.statusCode,
+    this.code,
+    this.details,
+  });
 
   final String message;
   final int? statusCode;
+  final String? code;
   final Object? details;
 
   factory ApiException.fromDioException(DioException error) {
     final statusCode = error.response?.statusCode;
     final responseData = error.response?.data;
-    final responseMessage = responseData is Map<String, dynamic>
-        ? responseData['message']?.toString()
-        : null;
+    String? responseMessage;
+    String? responseCode;
+    if (responseData is Map) {
+      final map = Map<String, dynamic>.from(responseData);
+      responseMessage = map['message']?.toString();
+      responseCode = map['code']?.toString();
+    }
 
     return ApiException(
       statusCode: statusCode,
+      code: responseCode,
       details: responseData,
       message: responseMessage ?? _messageFor(error, statusCode),
     );

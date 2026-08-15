@@ -114,16 +114,10 @@ public class ParentChildService {
 
     @Transactional
     public LinkChildResponse linkChild(UUID parentId, LinkChildRequest request) {
-        SchoolRow school = findSchool(request.schoolCode());
-        StudentRow student = findVerifiedStudent(
-                school.id(),
-                request.studentCode(),
-                request.fullName(),
-                request.dateOfBirth());
-
-        return createActiveLink(parentId, student, school, null, "CHILD_LINKED", Map.of(
-                "verificationMethod", "IDENTIFIERS",
-                "studentCode", request.studentCode().trim()));
+        throw new AppException(
+                "PAR_CHILD_LINK_DEPRECATED",
+                "Long-term CHILD linking is deprecated. Use the trip OTP flow instead.",
+                HttpStatus.GONE);
     }
 
     @Transactional(readOnly = true)
@@ -257,77 +251,24 @@ public class ParentChildService {
 
     @Transactional
     public LinkChildResponse linkChildByStudentId(UUID parentId, UUID studentId, LinkChildDetailsRequest request) {
-        ParentTripCandidate candidate = findLinkableTripCandidate(parentId, null, studentId);
-        CreateParentTripLinkRequest tripRequest = new CreateParentTripLinkRequest(
-                candidate.operationPlanId(),
-                candidate.rosterStudentId(),
-                request == null ? null : request.guardianName(),
-                request == null ? null : request.relationship(),
-                request == null ? null : request.phone(),
-                request == null ? null : request.note());
-        return createParentTripLink(parentId, tripRequest);
+        throw tripLinkOtpRequired();
     }
 
+    /**
+     * @deprecated Direct TRIP create without OTP is removed. Use {@link ParentTripLinkService#verifyOtp}
+     *             or staff invitation upsert.
+     */
+    @Deprecated
     @Transactional
     public LinkChildResponse createParentTripLink(UUID parentId, CreateParentTripLinkRequest request) {
-        ParentContext parent = parentContext(parentId, true);
-        ParentTripCandidate candidate = findLinkableTripCandidate(parentId, request.operationPlanId(), request.rosterStudentId());
-        Optional<ExistingLinkRow> existingLink = findParentTripLink(
-                parent.profileId(),
-                request.operationPlanId(),
-                request.rosterStudentId());
-        UUID linkId = existingLink.map(ExistingLinkRow::id).orElseGet(UUID::randomUUID);
-        if (existingLink.isPresent()) {
-            jdbcTemplate.update("""
-                    UPDATE parent_links
-                    SET status = 'ACTIVE',
-                        guardian_name = ?,
-                        relationship = ?,
-                        contact_phone = ?,
-                        note = ?,
-                        revoked_at = NULL,
-                        updated_at = now()
-                    WHERE id = ?
-                    """,
-                    safeTrim(request.guardianName()),
-                    safeTrim(request.relationship()),
-                    safeTrim(request.phone()),
-                    safeTrim(request.note()),
-                    linkId);
-        } else {
-            jdbcTemplate.update("""
-                    INSERT INTO parent_links
-                        (id, parent_profile_id, operation_plan_id, roster_student_id, status, link_type,
-                         guardian_name, relationship, contact_phone, note, linked_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, 'ACTIVE', 'TRIP', ?, ?, ?, ?, now(), now(), now())
-                    """,
-                    linkId,
-                    parent.profileId(),
-                    request.operationPlanId(),
-                    request.rosterStudentId(),
-                    safeTrim(request.guardianName()),
-                    safeTrim(request.relationship()),
-                    safeTrim(request.phone()),
-                    safeTrim(request.note()));
-        }
+        throw tripLinkOtpRequired();
+    }
 
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("verificationMethod", "PARENT_PHONE_HASH");
-        metadata.put("operationPlanId", request.operationPlanId());
-        metadata.put("rosterStudentId", request.rosterStudentId());
-        metadata.put("guardianName", safeTrim(request.guardianName()));
-        metadata.put("relationship", safeTrim(request.relationship()));
-        metadata.put("phone", safeTrim(request.phone()));
-        metadata.put("note", safeTrim(request.note()));
-        publishLinkEvent(linkId, parentId, candidate.studentId(), candidate.schoolId(), "PARENT_TRIP_LINKED", metadata);
-
-        return new LinkChildResponse(
-                linkId,
-                candidate.studentId(),
-                candidate.fullName(),
-                candidate.schoolName(),
-                candidate.className(),
-                "ACTIVE");
+    private static AppException tripLinkOtpRequired() {
+        return new AppException(
+                "PAR_TRIP_LINK_OTP_REQUIRED",
+                "Parent trip links must be created via OTP verification",
+                HttpStatus.GONE);
     }
 
     private List<ParentStudentSearchResponse> searchChildrenByNameWithElasticsearch(
@@ -357,41 +298,10 @@ public class ParentChildService {
 
     @Transactional
     public LinkChildByFaceResponse linkChildByFace(UUID parentId, LinkChildByFaceRequest request) {
-        SchoolRow school = findSchool(request.schoolCode());
-        BigDecimal threshold = request.matchThreshold() == null ? DEFAULT_FACE_LINK_THRESHOLD : request.matchThreshold();
-        List<FaceSearchResult> candidates = faceVectorService.search(new FaceSearchRequest(
-                school.id(),
-                request.embedding(),
-                request.topK()));
-        if (candidates.isEmpty()) {
-            throw new AppException("PAR-FACE-001", "No enrolled child face matched this scan", HttpStatus.NOT_FOUND);
-        }
-
-        FaceSearchResult best = candidates.get(0);
-        if (best.confidence() == null || best.confidence().compareTo(threshold) < 0) {
-            throw new AppException("PAR-FACE-002", "Face match confidence is too low to link child", HttpStatus.UNPROCESSABLE_ENTITY);
-        }
-        if (candidates.size() > 1 && best.confidence().subtract(candidates.get(1).confidence()).abs().compareTo(AMBIGUOUS_FACE_GAP) < 0) {
-            throw new AppException("PAR-FACE-003", "Face scan is ambiguous; please use student identifiers", HttpStatus.CONFLICT);
-        }
-
-        StudentRow student = findStudentById(school.id(), best.studentId());
-        LinkChildResponse link = createActiveLink(parentId, student, school, null, "CHILD_LINKED_BY_FACE", Map.of(
-                "verificationMethod", "FACE_SCAN",
-                "confidence", best.confidence(),
-                "matchedRosterStudentId", best.rosterStudentId(),
-                "inputImageUrl", request.inputImageUrl() == null ? "" : request.inputImageUrl()));
-        return new LinkChildByFaceResponse(
-                link.linkId(),
-                link.studentId(),
-                link.studentName(),
-                link.schoolName(),
-                link.grade(),
-                link.linkStatus(),
-                best.confidence(),
-                best.rosterStudentId(),
-                "FACE_SCAN",
-                candidates);
+        throw new AppException(
+                "PAR_CHILD_LINK_DEPRECATED",
+                "Long-term CHILD linking is deprecated. Use the trip OTP flow instead.",
+                HttpStatus.GONE);
     }
 
     private LinkChildResponse createActiveLink(
@@ -737,12 +647,20 @@ public class ParentChildService {
                     "operationPlanId is required to authorize face attendance",
                     HttpStatus.BAD_REQUEST);
         }
+        if (!StringUtils.hasText(request.otpCode())) {
+            throw new AppException(
+                    "PAR_FACE_AUTHZ_OTP_REQUIRED",
+                    "Consent OTP is required to change face attendance authorization",
+                    HttpStatus.BAD_REQUEST);
+        }
         TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
         if (!request.operationPlanId().equals(access.operationPlanId())) {
             throw new AppException("PAR-FACE-AUTHZ-002",
                     "Parent trip link does not match the requested operation plan",
                     HttpStatus.FORBIDDEN);
         }
+        parentTripLinkService.verifyConsentOtp(
+                parentId, request.operationPlanId(), access.rosterStudentId(), request.otpCode());
         return authorizationRecordService.recordParentFaceConsent(
                 request.operationPlanId(),
                 access.rosterStudentId(),
@@ -1676,6 +1594,8 @@ public class ParentChildService {
                 FROM parent_links
                 WHERE parent_profile_id = ?
                   AND roster_student_id = ?
+                  AND status = 'ACTIVE'
+                  AND (expires_at IS NULL OR expires_at > now())
                 """,
                 Integer.class,
                 parentProfileId,

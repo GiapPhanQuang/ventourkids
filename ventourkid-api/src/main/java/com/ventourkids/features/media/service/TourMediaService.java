@@ -408,7 +408,7 @@ public class TourMediaService {
                     visibleStatuses,
                     pageable);
             case MY_CHILD -> {
-                accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId, normalizedStudentName);
+                accessPolicyService.assertCanViewChildMediaByIdOrName(actorId, authorities, tourId, studentId, normalizedStudentName);
                 UUID scopedStudentId = resolveSearchableStudentId(actorId, authorities, tourId, studentId, normalizedStudentName);
                 if (scopedStudentId != null) {
                     yield tourMediaRepository.findVisibleMediaForStudent(
@@ -458,7 +458,7 @@ public class TourMediaService {
             UUID tourId,
             UUID studentId,
             String studentName) {
-        if (accessPolicyService.canSearchAllStudents(authorities)) {
+        if (accessPolicyService.canSearchAllStudents(actorId, authorities)) {
             return studentId;
         }
         List<UUID> linkedStudentIds = findLinkedRosterStudentIds(actorId, tourId);

@@ -19,7 +19,16 @@ import { toast } from 'sonner'
 
 import { getSchools } from '../api/adminManagementApi'
 
-const SCHOOL_STATUSES = ['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'MERGED_DUPLICATE']
+const SCHOOL_STATUSES = [
+  { value: 'PENDING_VERIFICATION', label: 'Chờ xác minh' },
+  { value: 'ACTIVE', label: 'Đang hoạt động' },
+  { value: 'SUSPENDED', label: 'Tạm khóa' },
+  { value: 'INACTIVE', label: 'Ngừng hoạt động' },
+  { value: 'MERGED_DUPLICATE', label: 'Đã gộp trùng' },
+]
+
+const statusLabel = (status) =>
+  SCHOOL_STATUSES.find((item) => item.value === status)?.label || status
 
 function RegisteredSchoolsPage() {
   const [rows, setRows] = useState([])
@@ -57,7 +66,7 @@ function RegisteredSchoolsPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" sx={{ fontWeight: 800 }}>Registered Schools</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Trường học đã đăng ký</Typography>
         <Typography color="text.secondary">Danh sách trường học đã đăng ký trên hệ thống.</Typography>
       </Box>
 
@@ -65,21 +74,23 @@ function RegisteredSchoolsPage() {
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
           <TextField
             fullWidth
-            label="Keyword"
+            label="Từ khóa"
             value={filters.keyword}
             onChange={(event) => setFilters((current) => ({ ...current, keyword: event.target.value }))}
             size="small"
           />
           <TextField
             select
-            label="Status"
+            label="Trạng thái"
             value={filters.status}
             onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}
             size="small"
             sx={{ minWidth: 220 }}
           >
             <MenuItem value="">Tất cả</MenuItem>
-            {SCHOOL_STATUSES.map((status) => <MenuItem key={status} value={status}>{status}</MenuItem>)}
+            {SCHOOL_STATUSES.map((status) => (
+              <MenuItem key={status.value} value={status.value}>{status.label}</MenuItem>
+            ))}
           </TextField>
           <Button onClick={() => { setPage(0); load() }} variant="contained">Tìm</Button>
         </Stack>
@@ -89,11 +100,11 @@ function RegisteredSchoolsPage() {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>School</TableCell>
-              <TableCell>Contact</TableCell>
-              <TableCell>Address</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell>Updated</TableCell>
+              <TableCell>Trường</TableCell>
+              <TableCell>Liên hệ</TableCell>
+              <TableCell>Địa chỉ</TableCell>
+              <TableCell>Trạng thái</TableCell>
+              <TableCell>Cập nhật</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -110,8 +121,14 @@ function RegisteredSchoolsPage() {
                   <Typography color="text.secondary" variant="caption">{row.phone}</Typography>
                 </TableCell>
                 <TableCell>{row.addressLine}</TableCell>
-                <TableCell><Chip label={row.status} size="small" color={row.status === 'ACTIVE' ? 'success' : 'default'} /></TableCell>
-                <TableCell>{new Date(row.updatedAt).toLocaleDateString()}</TableCell>
+                <TableCell>
+                  <Chip
+                    label={statusLabel(row.status)}
+                    size="small"
+                    color={row.status === 'ACTIVE' ? 'success' : 'default'}
+                  />
+                </TableCell>
+                <TableCell>{new Date(row.updatedAt).toLocaleDateString('vi-VN')}</TableCell>
               </TableRow>
             )) : (
               <TableRow><TableCell colSpan={5}>Không có trường học.</TableCell></TableRow>
@@ -125,6 +142,7 @@ function RegisteredSchoolsPage() {
           rowsPerPage={size}
           onPageChange={(event, nextPage) => setPage(nextPage)}
           onRowsPerPageChange={(event) => { setSize(Number(event.target.value)); setPage(0) }}
+          labelRowsPerPage="Số dòng mỗi trang"
         />
       </Paper>
     </Box>

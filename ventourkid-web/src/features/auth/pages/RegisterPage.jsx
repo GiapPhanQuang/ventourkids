@@ -428,8 +428,16 @@ function RegisterPage() {
                     type="button"
                   >
                     Điều khoản &amp; Điều kiện sử dụng
-                  </button>{' '}
-                  của VentourKids.
+                  </button>
+                  {' '}và{' '}
+                  <button
+                    className="cursor-pointer font-semibold text-amber-700 underline underline-offset-2 transition hover:text-amber-800"
+                    onClick={() => navigate('/privacy-policy')}
+                    type="button"
+                  >
+                    Chính sách bảo vệ dữ liệu cá nhân
+                  </button>
+                  {' '}của VentourKids.
                 </span>
               </label>
 

@@ -157,13 +157,13 @@ function ProvisioningPanel({ provisioning }) {
   }
 
   const rows = [
-    { label: 'Mã credential', value: provisioning.credentialRef },
+    { label: 'Mã chứng thực', value: provisioning.credentialRef },
     { label: 'Mã bí mật HMAC', value: provisioning.secret },
     { label: 'Máy chủ MQTT', value: provisioning.mqttBrokerUrl },
-    { label: 'MQTT client ID', value: provisioning.mqttClientId },
+    { label: 'Mã client MQTT', value: provisioning.mqttClientId },
     { label: 'Tên đăng nhập MQTT', value: provisioning.mqttUsername },
     { label: 'Mật khẩu MQTT', value: provisioning.mqttPassword },
-    { label: 'Topic MQTT', value: provisioning.mqttTopic },
+    { label: 'Chủ đề MQTT', value: provisioning.mqttTopic },
     { label: 'Điểm HTTPS', value: provisioning.httpsEndpoint },
     { label: 'Nội dung QR', value: provisioning.qrPayload },
   ]
@@ -172,7 +172,7 @@ function ProvisioningPanel({ provisioning }) {
     <Card variant="outlined" sx={{ borderRadius: 2 }}>
       <CardContent>
         <Alert severity="warning" sx={{ mb: 1.5 }}>
-          QR thiết bị chỉ dùng để nhận diện/thay thiết bị. QR “Nạp GPSEmulator” là QR riêng, chứa credential để nạp nhanh — chỉ quét trên điện thoại được cấp quyền và không chia sẻ ảnh QR.
+          QR thiết bị chỉ dùng để nhận diện/thay thiết bị. QR “Nạp GPSEmulator” là QR riêng, chứa chứng thực để nạp nhanh — chỉ quét trên điện thoại được cấp quyền và không chia sẻ ảnh QR.
         </Alert>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
           <KeyIcon color="primary" fontSize="small" />
@@ -268,7 +268,7 @@ function DeviceListPanel({
         >
           <TextField
             fullWidth
-            label="Tìm theo mã thiết bị / credential"
+            label="Tìm theo mã thiết bị / chứng thực"
             onChange={(event) => onFilterChange('keyword', event.target.value)}
             size="small"
             value={filters.keyword}
@@ -281,15 +281,15 @@ function DeviceListPanel({
             }}
           />
           <FormControl fullWidth size="small" sx={{ minWidth: { md: 180 } }}>
-            <InputLabel id="credential-status-filter-label">Credential</InputLabel>
+            <InputLabel id="credential-status-filter-label">Chứng thực</InputLabel>
             <Select
-              label="Credential"
+              label="Chứng thực"
               labelId="credential-status-filter-label"
               onChange={(event) => onFilterChange('credentialStatus', event.target.value)}
               value={filters.credentialStatus}
             >
               {CREDENTIAL_STATUS_OPTIONS.map((status) => (
-                <MenuItem key={status || 'all'} value={status}>{status ? statusLabel(status) : 'Tất cả credential'}</MenuItem>
+                <MenuItem key={status || 'all'} value={status}>{status ? statusLabel(status) : 'Tất cả chứng thực'}</MenuItem>
               ))}
             </Select>
           </FormControl>
@@ -321,8 +321,8 @@ function DeviceListPanel({
             <TableHead>
               <TableRow>
                 <TableCell>Mã thiết bị</TableCell>
-                <TableCell>Mã credential</TableCell>
-                <TableCell>Credential</TableCell>
+                <TableCell>Mã chứng thực</TableCell>
+                <TableCell>Chứng thực</TableCell>
                 <TableCell>Cấp phát</TableCell>
                 <TableCell>Trạng thái TB</TableCell>
                 <TableCell>Lần thấy gần nhất</TableCell>
@@ -414,10 +414,10 @@ function DeviceSummary({ device }) {
         <TableHead>
           <TableRow>
             <TableCell>Mã thiết bị</TableCell>
-            <TableCell>Mã credential</TableCell>
+            <TableCell>Mã chứng thực</TableCell>
             <TableCell>Cấp phát</TableCell>
             <TableCell>Trạng thái TB</TableCell>
-            <TableCell>Credential</TableCell>
+            <TableCell>Chứng thực</TableCell>
             <TableCell>Lần thấy gần nhất</TableCell>
             <TableCell>Lần xác thực gần nhất</TableCell>
           </TableRow>
@@ -585,9 +585,9 @@ function GpsDeviceManagementPage() {
         ? { ...response.provisioning, deviceCode: response.device?.deviceCode }
         : null)
       await fetchDevices()
-      toast.success(response.provisioning ? 'Đã xoay credential.' : 'Credential mới đang đồng bộ broker.')
+      toast.success(response.provisioning ? 'Đã xoay chứng thực.' : 'Chứng thực mới đang đồng bộ broker.')
     } catch (error) {
-      toast.error(error.message || 'Không thể xoay credential')
+      toast.error(error.message || 'Không thể xoay chứng thực')
     } finally {
       setBusyAction(null)
     }
@@ -644,7 +644,7 @@ function GpsDeviceManagementPage() {
     <Box>
       <AppPageHeader
         title="Quản lý thiết bị GPS"
-        description="Đăng ký thiết bị vào hệ thống và lấy credential/QR để cấu hình thiết bị vật lý."
+        description="Đăng ký thiết bị vào hệ thống và lấy chứng thực/QR để cấu hình thiết bị vật lý."
         action={(
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button disabled={!canReveal || Boolean(busyAction)} onClick={handleReveal} startIcon={<KeyIcon />} variant="contained">
@@ -654,7 +654,7 @@ function GpsDeviceManagementPage() {
               Thử lại broker
             </Button>
             <Button disabled={!canRotate || Boolean(busyAction)} onClick={handleRotate} startIcon={<RefreshOutlinedIcon />} variant="outlined">
-              Xoay credential
+              Xoay chứng thực
             </Button>
             <Button disabled={!canRevoke || Boolean(busyAction)} onClick={handleRevoke} startIcon={<LockOutlinedIcon />} color="error">
               Thu hồi

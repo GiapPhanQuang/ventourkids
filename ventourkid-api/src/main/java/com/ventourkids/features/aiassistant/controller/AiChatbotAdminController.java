@@ -6,6 +6,7 @@ import com.ventourkids.features.aiassistant.dto.AiFaqEntryResponse;
 import com.ventourkids.features.aiassistant.dto.CreateAiFaqEntryRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiChatbotConfigRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiFaqEntryRequest;
+import com.ventourkids.features.aiassistant.event.AiKnowledgeReindexEvent;
 import com.ventourkids.features.aiassistant.service.AiChatbotConfigService;
 import com.ventourkids.features.aiassistant.service.AiFaqService;
 import com.ventourkids.features.aiassistant.dto.AiKnowledgeChunkResponse;
@@ -14,11 +15,11 @@ import com.ventourkids.features.aiassistant.dto.CreateAiKnowledgeChunkRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiKnowledgeChunkRequest;
 import com.ventourkids.features.aiassistant.service.AiKnowledgeChunkService;
 import com.ventourkids.features.aiassistant.service.AiKnowledgeDocumentService;
-import com.ventourkids.features.aiassistant.service.KnowledgeBaseIndexer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -45,7 +46,7 @@ public class AiChatbotAdminController {
     private final AiFaqService faqService;
     private final AiKnowledgeChunkService knowledgeChunkService;
     private final AiKnowledgeDocumentService knowledgeDocumentService;
-    private final KnowledgeBaseIndexer knowledgeBaseIndexer;
+    private final ApplicationEventPublisher eventPublisher;
 
     @GetMapping("/config")
     @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
@@ -165,9 +166,11 @@ public class AiChatbotAdminController {
                 resolvedSourceRef,
                 actorId(authentication)
         );
+        // Do not override markdown # headings with the file name — that forced one long
+        // section slug and collided chunk_key values after the 64-char truncate.
         int imported = knowledgeChunkService.importFromMarkdown(
                 lines,
-                sectionName,
+                null,
                 resolvedSourceRef,
                 actorId(authentication),
                 documentMetadata
@@ -192,17 +195,18 @@ public class AiChatbotAdminController {
             @org.springframework.web.bind.annotation.RequestParam(value = "sourceRef", required = false) String sourceRef) {
         UUID effectiveDocumentMetadataId = documentMetadataId != null ? documentMetadataId : legacyDocumentId;
         if (effectiveDocumentMetadataId != null) {
-            knowledgeBaseIndexer.reindexByDocumentMetadataId(effectiveDocumentMetadataId, List.of());
+            eventPublisher.publishEvent(
+                    AiKnowledgeReindexEvent.byDocumentMetadataId(effectiveDocumentMetadataId, List.of()));
             return ApiResponse.success("Knowledge document partial reindex triggered successfully", null);
         }
         if (sourceRef != null && !sourceRef.isBlank()) {
-            knowledgeBaseIndexer.reindexBySourceRef(
-                    AiKnowledgeChunkService.normalizeSourceRef(sourceRef),
-                    List.of()
-            );
+            eventPublisher.publishEvent(
+                    AiKnowledgeReindexEvent.bySourceRef(
+                            AiKnowledgeChunkService.normalizeSourceRef(sourceRef),
+                            List.of()));
             return ApiResponse.success("Knowledge base partial reindex triggered successfully", null);
         }
-        knowledgeBaseIndexer.reindex();
+        eventPublisher.publishEvent(AiKnowledgeReindexEvent.full(true));
         return ApiResponse.success("Knowledge base reindex triggered successfully", null);
     }
 

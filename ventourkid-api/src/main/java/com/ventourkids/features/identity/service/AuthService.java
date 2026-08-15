@@ -383,13 +383,32 @@ public class AuthService {
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN);
         }
+        List<AccountRole> roles = resolveRoles(account.getId());
+        UUID schoolId = null;
+        String schoolName = null;
+        String positionTitle = null;
+        if (roles.contains(AccountRole.SCHOOL_REPRESENTATIVE)) {
+            UserProfile schoolRep = userProfileRepository
+                    .findByAccount_IdAndRoleType(account.getId(), UserProfile.ROLE_SCHOOL_REP)
+                    .orElse(null);
+            if (schoolRep != null) {
+                positionTitle = schoolRep.getPositionTitle();
+                if (schoolRep.getSchool() != null) {
+                    schoolId = schoolRep.getSchool().getId();
+                    schoolName = schoolRep.getSchool().getName();
+                }
+            }
+        }
         return new AuthSessionResponse(
                 account.getId(),
                 account.getPhoneNumber(),
                 account.getEmail(),
                 account.getFullName(),
-                resolveRoles(account.getId()),
-                resolvePermissions(account.getId()));
+                roles,
+                resolvePermissions(account.getId()),
+                schoolId,
+                schoolName,
+                positionTitle);
     }
 
     /**

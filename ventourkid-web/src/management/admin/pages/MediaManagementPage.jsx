@@ -254,17 +254,17 @@ function MediaManagementPage() {
 
   const handleUpload = async () => {
     if (!uploadFile) {
-      toast.error('Chon file can upload')
+      toast.error('Chọn file cần tải lên')
       return
     }
     try {
       setUploading(true)
       const uploaded = await uploadS3Object({ file: uploadFile, prefix: uploadPrefix })
-      toast.success(`Da upload ${uploaded.key}`)
+      toast.success(`Đã tải lên ${uploaded.key}`)
       setUploadFile(null)
       load({ reset: true })
     } catch (error) {
-      toast.error(error.message || 'Không thể upload lên S3')
+      toast.error(error.message || 'Không thể tải lên S3')
     } finally {
       setUploading(false)
     }
@@ -289,11 +289,11 @@ function MediaManagementPage() {
     if (!renameTarget) return
     const nextKey = renameKey.trim()
     if (!nextKey) {
-      toast.error('Nhap object key moi')
+      toast.error('Nhập khóa đối tượng mới')
       return
     }
     if (nextKey === renameTarget.key) {
-      toast.error('Object key mới phải khác key hiện tại')
+      toast.error('Khóa đối tượng mới phải khác khóa hiện tại')
       return
     }
 
@@ -304,11 +304,11 @@ function MediaManagementPage() {
         overwrite: renameOverwrite,
         reason: renameReason.trim() || undefined,
       })
-      toast.success(`Da doi key thanh ${updated.key}`)
+      toast.success(`Đã đổi khóa thành ${updated.key}`)
       closeRenameDialog({ force: true })
       load({ reset: true })
     } catch (error) {
-      toast.error(error.message || 'Không thể đổi object key')
+      toast.error(error.message || 'Không thể đổi khóa đối tượng')
     } finally {
       setRenaming(false)
     }
@@ -318,19 +318,19 @@ function MediaManagementPage() {
     if (!deleteTarget) return
     try {
       await deleteS3Object(deleteTarget.key)
-      toast.success('Da xoa object S3')
+      toast.success('Đã xóa đối tượng S3')
       setDeleteTarget(null)
       load({ reset: true })
     } catch (error) {
-      toast.error(error.message || 'Không thể xóa object S3')
+      toast.error(error.message || 'Không thể xóa đối tượng S3')
     }
   }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" sx={{ fontWeight: 800 }}>Media S3</Typography>
-        <Typography color="text.secondary">Quan ly toan bo object trong bucket S3 cua he thong, gom ca blog-media cua tat ca bai viet.</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Quản lý media S3</Typography>
+        <Typography color="text.secondary">Quản lý toàn bộ tệp trong kho S3 của hệ thống, gồm cả media bài viết.</Typography>
       </Box>
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -338,17 +338,17 @@ function MediaManagementPage() {
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <FolderOutlinedIcon color="primary" />
             <Box>
-              <Typography color="text.secondary" variant="caption">Bucket</Typography>
+              <Typography color="text.secondary" variant="caption">Kho (bucket)</Typography>
               <Typography sx={{ fontWeight: 800 }}>{bucketName || 'Đang tải...'}</Typography>
             </Box>
           </Stack>
         </Paper>
         <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, p: 2 }}>
-          <Typography color="text.secondary" variant="caption">Objects hiển thị</Typography>
+          <Typography color="text.secondary" variant="caption">Số đối tượng hiển thị</Typography>
           <Typography sx={{ fontWeight: 800 }}>{objects.length}</Typography>
         </Paper>
         <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, p: 2 }}>
-          <Typography color="text.secondary" variant="caption">Dung luong trang nay</Typography>
+          <Typography color="text.secondary" variant="caption">Dung lượng trang này</Typography>
           <Typography sx={{ fontWeight: 800 }}>{formatBytes(totalBytes)}</Typography>
         </Paper>
       </Stack>
@@ -357,7 +357,7 @@ function MediaManagementPage() {
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
           <TextField
             fullWidth
-            label="Prefix"
+            label="Tiền tố đường dẫn"
             value={prefix}
             onChange={(event) => setPrefix(event.target.value)}
             size="small"
@@ -365,18 +365,18 @@ function MediaManagementPage() {
           />
           <TextField
             select
-            label="Nhanh"
+            label="Lọc nhanh"
             value={PREFIX_OPTIONS.includes(prefix) ? prefix : ''}
             onChange={(event) => setPrefix(event.target.value)}
             size="small"
             sx={{ minWidth: 210 }}
           >
-            <MenuItem value="">Tat ca</MenuItem>
+            <MenuItem value="">Tất cả</MenuItem>
             {PREFIX_OPTIONS.filter(Boolean).map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
           </TextField>
           <TextField
             select
-            label="So dong"
+            label="Số dòng"
             value={maxKeys}
             onChange={(event) => setMaxKeys(Number(event.target.value))}
             size="small"
@@ -384,7 +384,7 @@ function MediaManagementPage() {
           >
             {PAGE_SIZES.map((item) => <MenuItem key={item} value={item}>{item}</MenuItem>)}
           </TextField>
-          <Button onClick={handleSearch} variant="contained">Loc</Button>
+          <Button onClick={handleSearch} variant="contained">Lọc</Button>
           <Tooltip title="Tải lại">
             <IconButton onClick={() => load({ reset: true })}>
               <RefreshOutlinedIcon />
@@ -396,19 +396,19 @@ function MediaManagementPage() {
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ alignItems: { md: 'center' } }}>
           <TextField
-            label="Upload prefix"
+            label="Tiền tố khi tải lên"
             value={uploadPrefix}
             onChange={(event) => setUploadPrefix(event.target.value)}
             size="small"
             sx={{ minWidth: { md: 260 } }}
           />
           <Button component="label" startIcon={<CloudUploadOutlinedIcon />} variant="outlined">
-            Chon file
+            Chọn tệp
             <input hidden type="file" onChange={(event) => setUploadFile(event.target.files?.[0] || null)} />
           </Button>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography noWrap color="text.secondary" variant="body2">
-              {uploadFile ? `${uploadFile.name} - ${formatBytes(uploadFile.size)}` : 'Chưa chọn file'}
+              {uploadFile ? `${uploadFile.name} - ${formatBytes(uploadFile.size)}` : 'Chưa chọn tệp'}
             </Typography>
           </Box>
           {uploadPreviewUrl ? (
@@ -424,7 +424,7 @@ function MediaManagementPage() {
               }}
             >
               <Box
-                alt={uploadFile?.name || 'Upload preview'}
+                alt={uploadFile?.name || 'Xem trước tải lên'}
                 component="img"
                 src={uploadPreviewUrl}
                 sx={{ height: '100%', objectFit: 'cover', width: '100%' }}
@@ -432,7 +432,7 @@ function MediaManagementPage() {
             </Box>
           ) : null}
           <Button disabled={uploading || !uploadFile} onClick={handleUpload} variant="contained">
-            Upload
+            {uploading ? 'Đang tải lên…' : 'Tải lên'}
           </Button>
         </Stack>
       </Paper>
@@ -442,19 +442,19 @@ function MediaManagementPage() {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Preview</TableCell>
-              <TableCell>Object key</TableCell>
-              <TableCell>Size</TableCell>
-              <TableCell>Storage</TableCell>
-              <TableCell>Last modified</TableCell>
-              <TableCell align="right">Actions</TableCell>
+              <TableCell>Xem trước</TableCell>
+              <TableCell>Khóa đối tượng</TableCell>
+              <TableCell>Kích thước</TableCell>
+              <TableCell>Lưu trữ</TableCell>
+              <TableCell>Sửa lần cuối</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {!loading && !objects.length ? (
               <TableRow>
                 <TableCell colSpan={6}>
-                  <Alert severity="info">Không có object nào với prefix hiện tại.</Alert>
+                  <Alert severity="info">Không có đối tượng nào với tiền tố hiện tại.</Alert>
                 </TableCell>
               </TableRow>
             ) : objects.map((row) => (
@@ -523,12 +523,12 @@ function MediaManagementPage() {
                       <DownloadOutlinedIcon />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Doi key">
+                  <Tooltip title="Đổi khóa">
                     <IconButton onClick={() => openRenameDialog(row)}>
                       <DriveFileRenameOutlineOutlinedIcon />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Xóa object">
+                  <Tooltip title="Xóa đối tượng">
                     <IconButton color="error" onClick={() => setDeleteTarget(row)}>
                       <DeleteOutlineOutlinedIcon />
                     </IconButton>
@@ -543,36 +543,36 @@ function MediaManagementPage() {
             Trang S3 token {tokenStack.length + 1}
           </Typography>
           <Stack direction="row" spacing={1}>
-            <Button disabled={!tokenStack.length || loading} onClick={handlePrevious}>Truoc</Button>
-            <Button disabled={!nextToken || loading} onClick={handleNext} variant="outlined">Tiep</Button>
+            <Button disabled={!tokenStack.length || loading} onClick={handlePrevious}>Trước</Button>
+            <Button disabled={!nextToken || loading} onClick={handleNext} variant="outlined">Tiếp</Button>
           </Stack>
         </Stack>
       </Paper>
 
       <Dialog fullWidth maxWidth="sm" open={Boolean(renameTarget)} onClose={closeRenameDialog}>
-        <DialogTitle>Doi object key</DialogTitle>
+        <DialogTitle>Đổi khóa đối tượng</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <TextField
-              label="Key hiện tại"
+              label="Khóa hiện tại"
               value={renameTarget?.key || ''}
               size="small"
               InputProps={{ readOnly: true }}
             />
             <TextField
               autoFocus
-              label="Key moi"
+              label="Khóa mới"
               value={renameKey}
               onChange={(event) => setRenameKey(event.target.value)}
               size="small"
               placeholder="admin-uploads/file-moi.jpg"
             />
             <TextField
-              label="Ly do"
+              label="Lý do"
               value={renameReason}
               onChange={(event) => setRenameReason(event.target.value)}
               size="small"
-              placeholder="Doi ten/di chuyen object"
+              placeholder="Đổi tên / di chuyển đối tượng"
             />
             <FormControlLabel
               control={(
@@ -581,7 +581,7 @@ function MediaManagementPage() {
                   onChange={(event) => setRenameOverwrite(event.target.checked)}
                 />
               )}
-              label="Ghi de neu key moi da ton tai"
+              label="Ghi đè nếu khóa mới đã tồn tại"
             />
           </Stack>
         </DialogContent>
@@ -593,7 +593,7 @@ function MediaManagementPage() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Xóa object S3"
+        title="Xóa đối tượng S3"
         description={deleteTarget ? `Xóa vĩnh viễn object: ${deleteTarget.key}` : ''}
         confirmText="Xóa"
         cancelText="Hủy"
@@ -602,7 +602,7 @@ function MediaManagementPage() {
       />
 
       <Dialog fullWidth maxWidth="md" open={Boolean(previewTarget)} onClose={() => setPreviewTarget(null)}>
-        <DialogTitle>Preview anh</DialogTitle>
+        <DialogTitle>Xem trước ảnh</DialogTitle>
         <DialogContent>
           {previewTarget ? (
             <Stack spacing={2} sx={{ pt: 1 }}>
@@ -627,7 +627,7 @@ function MediaManagementPage() {
           ) : null}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setPreviewTarget(null)}>Dong</Button>
+          <Button onClick={() => setPreviewTarget(null)}>Đóng</Button>
         </DialogActions>
       </Dialog>
     </Box>

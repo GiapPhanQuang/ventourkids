@@ -369,7 +369,7 @@ function MediaDetailPreview({ item }) {
                       width: 'max-content',
                     }}
                   >
-                    {match.studentDisplayName || match.studentId || 'Unknown'}
+                    {match.studentDisplayName || match.studentId || 'Không rõ'}
                   </Box>
                 </Box>
               )

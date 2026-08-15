@@ -74,11 +74,27 @@ function expireLocalSession() {
   }
 }
 
+const TRIP_LINK_ERROR_MESSAGES = {
+  PAR_TRIP_OTP_LOCKED: 'Bạn đã nhập sai OTP quá nhiều lần. Vui lòng chờ rồi gửi lại mã mới.',
+  PAR_TRIP_OTP_INVALID: 'Mã OTP không đúng. Vui lòng kiểm tra lại.',
+  PAR_TRIP_OTP_EXPIRED: 'Mã OTP đã hết hạn. Vui lòng gửi lại mã mới.',
+  PAR_TRIP_ALREADY_LINKED: 'Bạn đã liên kết học sinh này. Vui lòng làm mới danh sách con.',
+  PAR_TRIP_OTP_RESEND_TOO_SOON: 'Vui lòng chờ thêm giây lát trước khi gửi lại OTP.',
+  PAR_TRIP_CANDIDATE_NOT_FOUND: 'Không tìm thấy học sinh phù hợp với số điện thoại / thông tin đã nhập.',
+  PAR_TRIP_STUDENT_NOT_FOUND: 'Không tìm thấy học sinh phù hợp với số điện thoại / thông tin đã nhập.',
+  PAR_TRIP_ACTIVITY_NOT_FOUND: 'Không tìm thấy hoạt động phù hợp để liên kết.',
+  PAR_TRIP_LINK_OTP_REQUIRED: 'Liên kết chuyến phải xác thực bằng OTP.',
+  PAR_CHILD_LINK_DEPRECATED: 'Liên kết dài hạn đã ngừng hỗ trợ. Vui lòng liên kết theo chuyến bằng OTP.',
+}
+
 function toClientError(error) {
   const status = error.response?.status
+  const code = error.response?.data?.code
   return {
     status,
+    code,
     message:
+      TRIP_LINK_ERROR_MESSAGES[code] ||
       error.response?.data?.message ||
       HTTP_STATUS_MESSAGES[status] ||
       (error.code === 'ECONNABORTED'

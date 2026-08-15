@@ -394,7 +394,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
           },
         ),
         icon: const Icon(Icons.map_outlined),
-        label: Text(points.isEmpty ? 'Mở bản đồ tìm kiếm' : 'Xem đường GPS cá nhân trên bản đồ'),
+        label: Text(points.isEmpty ? 'Mở bản đồ tìm kiếm' : 'Xem các dấu vết GPS trên bản đồ'),
       ),
       const SizedBox(height: 10),
       if (points.isEmpty)

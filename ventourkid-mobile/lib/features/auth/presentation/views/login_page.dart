@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -84,9 +86,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         );
 
     if (mounted && success) {
-      await ref.read(notificationRealtimeProvider.notifier).start();
-      await ref.read(pushNotificationServiceProvider).syncTokenWithBackend();
-      if (mounted) context.go('/home');
+      context.go('/home');
+      _startPostLoginServices();
     }
   }
 
@@ -100,9 +101,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           .googleLogin(googleToken: googleResult.accessToken);
 
       if (mounted && success) {
-        await ref.read(notificationRealtimeProvider.notifier).start();
-        await ref.read(pushNotificationServiceProvider).syncTokenWithBackend();
-        if (mounted) context.go('/home');
+        context.go('/home');
+        _startPostLoginServices();
       }
     } on GoogleSignInCancelledException {
       // User pressed back / dismissed the picker — no error toast.
@@ -118,6 +118,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  /// FCM registration is retried later and must not block the first screen
+  /// after a successful login.
+  void _startPostLoginServices() {
+    unawaited(_ignorePostLoginFailure(
+      ref.read(pushNotificationServiceProvider).syncTokenWithBackend(),
+    ));
+  }
+
+  Future<void> _ignorePostLoginFailure(Future<void> task) async {
+    try {
+      await task;
+    } on Object {
+      // FCM setup must not turn an otherwise successful login into a failed
+      // navigation.
+    }
+  }
+
   void _touch(String field) {
     ref.read(authViewModelProvider.notifier).clearError();
     setState(() => _touchedFields.add(field));
@@ -129,8 +146,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final authState = ref.watch(authViewModelProvider);
 
     return AuthMediaScaffold(
-      child: AuthViewport(
-        child: SingleChildScrollView(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AuthViewport(
+            child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 36, 18, 24),
           child: Column(
             children: [
@@ -281,7 +301,108 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 text:
                     'Dữ liệu vị trí của trẻ được bảo vệ theo quyền riêng tư gia đình.',
               ),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: () =>
+                        context.push('/legal/privacy?from=/login'),
+                    child: Text(
+                      'Chính sách bảo vệ dữ liệu',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '·',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => context.push('/legal/terms?from=/login'),
+                    child: Text(
+                      'Điều khoản sử dụng',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
+          ),
+            ),
+          ),
+          if (authState.isLoading)
+            const _LoginLoadingOverlay(),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoginLoadingOverlay extends StatelessWidget {
+  const _LoginLoadingOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang đăng nhập, vui lòng chờ',
+      liveRegion: true,
+      child: AbsorbPointer(
+        absorbing: true,
+        child: ColoredBox(
+          color: Color(0x990B1F3A),
+          child: Center(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x33000000),
+                    blurRadius: 24,
+                    offset: Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  ),
+                  SizedBox(height: 16),
+                  Text(
+                    'Đang đăng nhập',
+                    style: TextStyle(
+                      color: AppTheme.ink,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Đang thiết lập phiên làm việc an toàn…',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppTheme.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

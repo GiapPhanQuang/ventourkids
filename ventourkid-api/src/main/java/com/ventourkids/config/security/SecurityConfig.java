@@ -119,6 +119,8 @@ public class SecurityConfig {
                                                 .hasAuthority("AI_CHATBOT_MANAGE")
                                                 .requestMatchers("/api/v1/admin/retention-policies/**")
                                                 .hasAuthority("DATA_RETENTION_MANAGE")
+                                                .requestMatchers("/api/v1/admin/dev/**")
+                                                .hasAuthority("DATA_RETENTION_MANAGE")
                                                 .requestMatchers("/api/v1/admin/sessions/**")
                                                 .hasAuthority("SESSION_MANAGE")
                                                 .requestMatchers("/api/v1/admin/schools/**")

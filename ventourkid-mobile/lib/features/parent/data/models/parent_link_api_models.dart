@@ -29,6 +29,8 @@ class TripLinkActivityModel {
     this.tourDate,
     this.parentPhoneMasked,
     this.pendingStudentCount = 0,
+    this.linkAllowed = true,
+    this.blockingReason,
   });
 
   factory TripLinkActivityModel.fromJson(Map<String, dynamic> json) {
@@ -40,6 +42,8 @@ class TripLinkActivityModel {
       tourDate: json['tourDate']?.toString(),
       parentPhoneMasked: json['parentPhoneMasked'] as String?,
       pendingStudentCount: json['pendingStudentCount'] as int? ?? 0,
+      linkAllowed: json['linkAllowed'] as bool? ?? true,
+      blockingReason: json['blockingReason'] as String?,
     );
   }
 
@@ -50,6 +54,8 @@ class TripLinkActivityModel {
   final String? tourDate;
   final String? parentPhoneMasked;
   final int pendingStudentCount;
+  final bool linkAllowed;
+  final String? blockingReason;
 
   String get activityLinkKey =>
       [operationPlanId, bookingId].where((value) => value?.isNotEmpty == true).join(':');

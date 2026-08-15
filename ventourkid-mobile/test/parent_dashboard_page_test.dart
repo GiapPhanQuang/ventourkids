@@ -10,9 +10,15 @@ import 'package:ventourkid_mobile/features/parent/presentation/views/parent_dash
 import 'package:ventourkid_mobile/shared/theme/app_theme.dart';
 
 class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
+  const _LocalOnlyParentDashboardRepository({this.pendingTripLinks = const []});
+
+  final List<ParentPendingTripLink> pendingTripLinks;
+
   @override
   Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) {
-    return const ParentDashboardLocalDataSourceImpl().getDashboard();
+    return const ParentDashboardLocalDataSourceImpl()
+        .getDashboard()
+        .then((value) => value.copyWith(pendingTripLinks: pendingTripLinks));
   }
 
   @override
@@ -75,14 +81,62 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    final authorizations = find.text('Ủy quyền');
-    expect(authorizations, findsOneWidget);
-    await tester.tap(authorizations);
+    // Authorization entry was removed from parent dashboard (dev hide).
+    expect(find.text('Ủy quyền'), findsNothing);
+    expect(find.text('Trạng thái ủy quyền'), findsNothing);
+
+    expect(find.text('Livestream'), findsOneWidget);
+    expect(find.text('Đăng ký khuôn mặt'), findsOneWidget);
+    expect(find.text('Hồ sơ con'), findsOneWidget);
+  });
+
+  testWidgets('shows a blocked warning and disables linking for a passed activity', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      initialLocation: '/parent/dashboard',
+      routes: [
+        GoRoute(
+          path: '/parent/dashboard',
+          builder: (context, state) => const ParentDashboardPage(),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          parentDashboardRepositoryProvider.overrideWithValue(
+            const _LocalOnlyParentDashboardRepository(
+              pendingTripLinks: [
+                ParentPendingTripLink(
+                  operationPlanId: 'plan-passed',
+                  tourName: 'Hoạt động đã qua',
+                  tourDate: '2026-08-14',
+                  linkAllowed: false,
+                  blockingReason: 'TOUR_DATE_PASSED',
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Trạng thái ủy quyền'), findsOneWidget);
-    expect(find.text('Chưa có dữ liệu ủy quyền'), findsOneWidget);
-    expect(find.textContaining('Bạn có thể xác nhận điều khoản'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Hoạt động đã quá ngày dự kiến, đang chờ đơn vị vận hành cập nhật.'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Hoạt động đã quá ngày dự kiến, đang chờ đơn vị vận hành cập nhật.'), findsOneWidget);
+    final linkButton = find.widgetWithText(FilledButton, 'Liên kết học sinh');
+    expect(linkButton, findsOneWidget);
+    expect(tester.widget<FilledButton>(linkButton).onPressed, isNull);
   });
 }

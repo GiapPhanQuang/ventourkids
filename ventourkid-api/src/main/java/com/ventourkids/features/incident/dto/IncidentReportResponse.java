@@ -32,6 +32,7 @@ public record IncidentReportResponse(
         Double latitude,
         Double longitude,
         List<UUID> affectedStudentIds,
+        List<AffectedStudentRef> affectedStudents,
         UUID lastCheckpointId,
         UUID acknowledgedBy,
         Instant acknowledgedAt,

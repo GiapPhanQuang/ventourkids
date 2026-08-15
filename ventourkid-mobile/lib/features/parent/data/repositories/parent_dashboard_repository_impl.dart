@@ -147,6 +147,8 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
               tourDate: item.tourDate,
               parentPhoneMasked: item.parentPhoneMasked,
               pendingStudentCount: item.pendingStudentCount,
+              linkAllowed: item.linkAllowed,
+              blockingReason: item.blockingReason,
             ),
           )
           .toList();

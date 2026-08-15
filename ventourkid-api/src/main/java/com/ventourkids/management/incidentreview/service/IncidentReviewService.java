@@ -32,13 +32,15 @@ public interface IncidentReviewService {
 
     /**
      * List all incidents for management view, with optional status filter.
+     * School representatives only see incidents for their school.
      */
-    List<IncidentSummaryResponse> listIncidents(UUID tourId, IncidentStatus statusFilter);
+    List<IncidentSummaryResponse> listIncidents(UUID tourId, IncidentStatus statusFilter, UUID actorId);
 
     /**
      * Get aggregated statistics (UC-INC-06).
+     * School representatives only see statistics for their school.
      */
-    IncidentStatisticsResponse getStatistics(UUID tourId);
+    IncidentStatisticsResponse getStatistics(UUID tourId, UUID actorId);
 
     /**
      * Scheduled auto-escalation task — invoked periodically to escalate OPEN

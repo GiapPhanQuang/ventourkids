@@ -319,6 +319,8 @@ class ParentPendingTripLink {
     this.tourDate,
     this.parentPhoneMasked,
     this.pendingStudentCount = 0,
+    this.linkAllowed = true,
+    this.blockingReason,
   });
 
   final String operationPlanId;
@@ -328,6 +330,8 @@ class ParentPendingTripLink {
   final String? tourDate;
   final String? parentPhoneMasked;
   final int pendingStudentCount;
+  final bool linkAllowed;
+  final String? blockingReason;
 
   String get activityLinkKey => [
     operationPlanId,

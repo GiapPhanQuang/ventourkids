@@ -2,10 +2,14 @@ package com.ventourkids.features.incident.service;
 
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.repository.AccountRepository;
+import com.ventourkids.features.incident.dto.AffectedStudentRef;
+import com.ventourkids.features.roster.service.RosterStudentNameResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -16,10 +20,15 @@ public class IncidentDisplayContextService {
 
     private final JdbcTemplate jdbcTemplate;
     private final AccountRepository accountRepository;
+    private final RosterStudentNameResolver rosterStudentNameResolver;
 
-    public IncidentDisplayContextService(JdbcTemplate jdbcTemplate, AccountRepository accountRepository) {
+    public IncidentDisplayContextService(
+            JdbcTemplate jdbcTemplate,
+            AccountRepository accountRepository,
+            RosterStudentNameResolver rosterStudentNameResolver) {
         this.jdbcTemplate = jdbcTemplate;
         this.accountRepository = accountRepository;
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
     }
 
     public TourDisplay resolveTour(UUID bookingId, UUID operationPlanId) {
@@ -73,6 +82,38 @@ public class IncidentDisplayContextService {
                 .map(Account::getFullName)
                 .filter(name -> name != null && !name.isBlank())
                 .orElse("Người báo cáo");
+    }
+
+    /**
+     * Builds display refs for affected students. Always one entry per id.
+     * Falls back to snapshot {@code studentDisplayName} then a clear placeholder.
+     */
+    public List<AffectedStudentRef> resolveAffectedStudents(
+            List<UUID> studentIds,
+            Map<String, Object> operationalContextSnapshot) {
+        if (studentIds == null || studentIds.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, String> names = rosterStudentNameResolver.resolveByRosterStudentIds(studentIds);
+        String snapshotName = null;
+        if (operationalContextSnapshot != null) {
+            Object value = operationalContextSnapshot.get("studentDisplayName");
+            if (value instanceof String text && !text.isBlank()) {
+                snapshotName = text.trim();
+            }
+        }
+        List<AffectedStudentRef> refs = new ArrayList<>(studentIds.size());
+        for (UUID id : studentIds) {
+            String name = names.get(id);
+            if (name == null || name.isBlank()) {
+                name = snapshotName;
+            }
+            if (name == null || name.isBlank()) {
+                name = "Không rõ tên";
+            }
+            refs.add(new AffectedStudentRef(id, name));
+        }
+        return refs;
     }
 
     public record TourDisplay(String tourName, String schoolName) {

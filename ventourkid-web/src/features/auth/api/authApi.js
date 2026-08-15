@@ -57,6 +57,9 @@ export async function getSession({ skipAuthRefresh = false, accessToken } = {}) 
     role,
     roles: session.roles ?? [role],
     permissions: session.permissions,
+    schoolId: session.schoolId ?? null,
+    schoolName: session.schoolName ?? null,
+    positionTitle: session.positionTitle ?? null,
   }
 }
 

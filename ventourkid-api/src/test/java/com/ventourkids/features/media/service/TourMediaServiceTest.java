@@ -20,6 +20,7 @@ import com.ventourkids.features.media.entity.TourMedia;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
+import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
 import com.ventourkids.features.notification.service.NotificationService;
@@ -85,7 +86,7 @@ class TourMediaServiceTest {
                 mediaStorageService,
                 insightFaceClient,
                 faceVectorService,
-                new MediaAccessPolicyService(),
+                new MediaAccessPolicyService(mock(SchoolTourAccessService.class)),
                 new TourMediaMapper(),
                 new BigDecimal("0.72"),
                 new BigDecimal("0.45"),

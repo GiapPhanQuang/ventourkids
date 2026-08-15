@@ -90,7 +90,8 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         grants.put(AccountRole.SCHOOL_REPRESENTATIVE, union(base,
                 "DASHBOARD_SCHOOL_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "TOUR_REQUEST_CREATE",
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "ROSTER_VIEW", "DOCUMENT_REVIEW",
-                "TEACHER_VIEW", "MESSAGE_VIEW", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE"));
+                "TEACHER_VIEW", "MESSAGE_VIEW", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
+                "MEDIA_VIEW", "MEDIA_SEARCH_ALL_STUDENTS", "INCIDENT_VIEW"));
         // TOURPACKAGE_VIEW: sale cần tham chiếu gói tour có sẵn khi tạo booking OFFLINE (ADR-ALT-01).
         // ACTIVITY_VIEW + DESTINATION_VIEW: sale cần xem catalog hoạt động/điểm đến khi tạo đề xuất.
         grants.put(AccountRole.SALES_STAFF, union(base,

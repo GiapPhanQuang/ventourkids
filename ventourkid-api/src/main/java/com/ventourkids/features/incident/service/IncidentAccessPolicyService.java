@@ -1,6 +1,7 @@
 package com.ventourkids.features.incident.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
@@ -22,6 +23,7 @@ import java.util.UUID;
  * <ul>
  *   <li>Tour Manager / Tour Operator / Admin / {@code INCIDENT_MANAGE}: view any tour anytime.</li>
  *   <li>Guide / Teacher / accompanying adults: only tours they are assigned to.</li>
+ *   <li>School representatives: view-only for tours belonging to their school.</li>
  *   <li>Parents: tours where they have an active trip link (and for by-student, that child).</li>
  *   <li>Original reporter: can always view their own report.</li>
  * </ul>
@@ -38,9 +40,13 @@ public class IncidentAccessPolicyService {
             "ROLE_TOUR_OPERATOR_STAFF");
 
     private final JdbcTemplate jdbcTemplate;
+    private final SchoolTourAccessService schoolTourAccessService;
 
-    public IncidentAccessPolicyService(JdbcTemplate jdbcTemplate) {
+    public IncidentAccessPolicyService(
+            JdbcTemplate jdbcTemplate,
+            SchoolTourAccessService schoolTourAccessService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.schoolTourAccessService = schoolTourAccessService;
     }
 
     public boolean canViewAnyTour() {
@@ -111,7 +117,9 @@ public class IncidentAccessPolicyService {
         if (tour == null || tour.bookingId() == null) {
             throw new AppException("INC_TOUR_REQUIRED", "Tour is required", HttpStatus.BAD_REQUEST);
         }
-        if (canViewAnyTour() || isTourParticipant(actorId, tour)) {
+        if (canViewAnyTour()
+                || isTourParticipant(actorId, tour)
+                || isSchoolTourViewer(actorId, tour.operationPlanId(), tour.bookingId())) {
             return;
         }
         throw new AppException(
@@ -129,6 +137,9 @@ public class IncidentAccessPolicyService {
             return;
         }
         if (actorId.equals(report.getReporterId())) {
+            return;
+        }
+        if (isSchoolTourViewer(actorId, report.getTourInstanceId(), report.getTourId())) {
             return;
         }
         TourContext tour = new TourContext(report.getTourId(), report.getTourInstanceId(), false);
@@ -150,6 +161,25 @@ public class IncidentAccessPolicyService {
                 "INC_VIEW_FORBIDDEN",
                 "You are not allowed to view this incident",
                 HttpStatus.FORBIDDEN);
+    }
+
+    public boolean isSchoolTourViewer(UUID actorId, UUID operationPlanId, UUID bookingId) {
+        return schoolTourAccessService.canAccessIncidentTourAsSchoolRep(actorId, operationPlanId, bookingId);
+    }
+
+    /** True when actor may see live missing-student operational context. */
+    public boolean canViewActiveMissingStudentContext(UUID actorId, IncidentReport report) {
+        if (canViewAnyTour()) {
+            return true;
+        }
+        if (report == null) {
+            return false;
+        }
+        if (report.getStatus() == IncidentStatus.RESOLVED || report.getStatus() == IncidentStatus.CLOSED) {
+            return false;
+        }
+        UUID planId = report.getTourInstanceId();
+        return planId != null && (isAssignedGuideOnPlan(actorId, planId) || isFieldAdultOnPlan(actorId, planId));
     }
 
     public void assertParentLinkedToStudent(UUID parentAccountId, UUID studentId, UUID operationPlanIdHint) {
@@ -260,13 +290,13 @@ public class IncidentAccessPolicyService {
 
     /** Sensitive missing-student context is visible only while field response is active. */
     public void assertCanViewActiveMissingStudentContext(UUID actorId, IncidentReport report) {
-        if (canViewAnyTour()) return;
+        if (canViewActiveMissingStudentContext(actorId, report)) {
+            return;
+        }
         if (report.getStatus() == IncidentStatus.RESOLVED || report.getStatus() == IncidentStatus.CLOSED) {
             throw new AppException("INC_CONTEXT_CLOSED", "Missing-student location context is no longer available",
                     HttpStatus.FORBIDDEN);
         }
-        UUID planId = report.getTourInstanceId();
-        if (planId != null && (isAssignedGuideOnPlan(actorId, planId) || isFieldAdultOnPlan(actorId, planId))) return;
         throw new AppException("INC_CONTEXT_FORBIDDEN", "You are not an active field participant for this incident",
                 HttpStatus.FORBIDDEN);
     }

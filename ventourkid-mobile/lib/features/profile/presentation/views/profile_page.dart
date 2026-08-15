@@ -316,6 +316,33 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   ),
                 ),
                 const SizedBox(height: 24),
+                const ParentSectionHeader(
+                  title: 'Pháp lý & quyền riêng tư',
+                  subtitle: 'Xem chính sách bảo vệ dữ liệu và điều khoản sử dụng.',
+                ),
+                const SizedBox(height: 12),
+                ParentCard(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.shield_outlined),
+                        title: const Text('Chính sách bảo vệ dữ liệu cá nhân'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => context.push('/legal/privacy?from=/profile'),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.gavel_outlined),
+                        title: const Text('Điều khoản sử dụng'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => context.push('/legal/terms?from=/profile'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: _saving ? null : _saveProfile,
                   icon: _saving

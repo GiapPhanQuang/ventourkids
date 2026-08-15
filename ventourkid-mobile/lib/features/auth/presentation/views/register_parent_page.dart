@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,8 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  late final TapGestureRecognizer _termsTap;
+  late final TapGestureRecognizer _privacyTap;
   bool _acceptTerms = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -31,7 +34,18 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
   final Set<String> _touchedFields = {};
 
   @override
+  void initState() {
+    super.initState();
+    _termsTap = TapGestureRecognizer()
+      ..onTap = () => context.push('/legal/terms?from=/register-parent');
+    _privacyTap = TapGestureRecognizer()
+      ..onTap = () => context.push('/legal/privacy?from=/register-parent');
+  }
+
+  @override
   void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -343,24 +357,28 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                                 style: textTheme.bodySmall?.copyWith(
                                   color: AppTheme.onSurfaceVariant,
                                 ),
-                                children: const [
-                                  TextSpan(text: 'Tôi đồng ý với '),
+                                children: [
+                                  const TextSpan(text: 'Tôi đồng ý với '),
                                   TextSpan(
                                     text: 'Điều khoản sử dụng',
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       color: AppTheme.secondary,
                                       fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.underline,
                                     ),
+                                    recognizer: _termsTap,
                                   ),
-                                  TextSpan(text: ' và '),
+                                  const TextSpan(text: ' và '),
                                   TextSpan(
-                                    text: 'Chính sách quyền riêng tư',
-                                    style: TextStyle(
+                                    text: 'Chính sách bảo vệ dữ liệu cá nhân',
+                                    style: const TextStyle(
                                       color: AppTheme.secondary,
                                       fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.underline,
                                     ),
+                                    recognizer: _privacyTap,
                                   ),
-                                  TextSpan(text: '.'),
+                                  const TextSpan(text: '.'),
                                 ],
                               ),
                             ),

@@ -39,7 +39,6 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -85,6 +84,7 @@ public class ParentInvitationService {
     private final PhoneNumberValidator phoneNumberValidator;
     private final JdbcTemplate jdbcTemplate;
     private final ApplicationEventPublisher eventPublisher;
+    private final TripLinkExpiryPolicy tripLinkExpiryPolicy;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -100,7 +100,8 @@ public class ParentInvitationService {
             ParentInvitationProperties properties,
             PhoneNumberValidator phoneNumberValidator,
             JdbcTemplate jdbcTemplate,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            TripLinkExpiryPolicy tripLinkExpiryPolicy) {
         this.authorizationService = authorizationService;
         this.accountRepository = accountRepository;
         this.roleAssignmentRepository = roleAssignmentRepository;
@@ -113,6 +114,7 @@ public class ParentInvitationService {
         this.phoneNumberValidator = phoneNumberValidator;
         this.jdbcTemplate = jdbcTemplate;
         this.eventPublisher = eventPublisher;
+        this.tripLinkExpiryPolicy = tripLinkExpiryPolicy;
     }
 
     // =========================================================================
@@ -520,7 +522,7 @@ public class ParentInvitationService {
 
     private void upsertTripLink(UUID parentProfileId, UUID operationPlanId, UUID rosterStudentId,
                                 String contactPhone, LocalDate tourDate) {
-        Timestamp expiresAt = Timestamp.from(tripLinkExpiresAt(tourDate));
+        Timestamp expiresAt = Timestamp.from(tripLinkExpiryPolicy.expiresAt(tourDate));
         int updated = jdbcTemplate.update("""
                 UPDATE parent_links
                 SET status = 'ACTIVE',
@@ -541,13 +543,6 @@ public class ParentInvitationService {
                     """, UUID.randomUUID(), parentProfileId, operationPlanId,
                     rosterStudentId, contactPhone, expiresAt);
         }
-    }
-
-    private Instant tripLinkExpiresAt(LocalDate tourDate) {
-        if (tourDate == null) {
-            return Instant.now().plus(Duration.ofDays(2));
-        }
-        return tourDate.plusDays(2).atStartOfDay(ZoneId.systemDefault()).toInstant();
     }
 
     // =========================================================================

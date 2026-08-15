@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 public class RosterVehicleAssignmentService {
 
     private static final Pattern SEAT_CAPACITY_IN_TYPE = Pattern.compile("\\b(\\d{1,3})\\s*ch(?:o|ỗ)\\b",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
 
     private static final String DEFAULT_VEHICLE_TYPE = "Xe 45 chỗ";
 
