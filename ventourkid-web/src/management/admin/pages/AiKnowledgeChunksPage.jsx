@@ -252,7 +252,7 @@ function AiKnowledgeChunksPage() {
     setImporting(true)
     try {
       const imported = await importAiKnowledgeMarkdown(file)
-      toast.success(`Đã nhập ${imported} mục từ markdown`)
+      toast.success(`Đã nhập ${imported} mục. Đang đồng bộ embedding nền…`)
       await loadChunks()
     } catch (error) {
       toast.error(error.message || 'Không thể nhập markdown')
@@ -315,7 +315,7 @@ function AiKnowledgeChunksPage() {
             startIcon={<UploadFileOutlinedIcon />}
             variant="outlined"
           >
-            Nhập markdown
+            {importing ? 'Đang nhập…' : 'Nhập markdown'}
             <input hidden accept=".md,text/markdown" onChange={handleImportMarkdown} type="file" />
           </Button>
           <Tooltip title="Tải lại danh sách">

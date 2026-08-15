@@ -14,7 +14,11 @@ class LivestreamRepositoryImpl implements LivestreamRepository {
   @override
   Future<LivestreamSetupOptions> getGuideSetupOptions({
     required String tourId,
-  }) => _remoteDataSource.getGuideSetupOptions(tourId: tourId);
+    String? planItemId,
+  }) => _remoteDataSource.getGuideSetupOptions(
+    tourId: tourId,
+    planItemId: planItemId,
+  );
 
   @override
   Future<List<ParentActiveLivestream>> getParentActiveLivestreams() =>

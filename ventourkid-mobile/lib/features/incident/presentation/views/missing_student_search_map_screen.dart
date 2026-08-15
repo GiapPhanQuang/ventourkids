@@ -5,8 +5,8 @@ import 'package:map4d_map/map4d_map.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 
-/// Search map for a missing-student incident. A line is rendered only from a
-/// personal tracker trail; vehicle/reporter locations are contextual markers.
+/// Search map for a missing-student incident. Personal-device readings are
+/// discrete time-stamped dots; they are not rendered as a route.
 class MissingStudentSearchMapScreen extends StatefulWidget {
   const MissingStudentSearchMapScreen({
     super.key,
@@ -24,14 +24,45 @@ class MissingStudentSearchMapScreen extends StatefulWidget {
 
 class _MissingStudentSearchMapScreenState
     extends State<MissingStudentSearchMapScreen> {
-  List<MFLatLng> get _personalTrail {
+  _TrailPoint? _selectedTrailPoint;
+
+  List<_TrailPoint> get _personalTrail {
     final trail = widget.snapshot['personalTrackerTrail'] as Map?;
     final points = trail?['points'] as List? ?? const [];
     return points
         .whereType<Map>()
-        .map(_pointFromMap)
-        .whereType<MFLatLng>()
+        .map(_trailPointFromMap)
+        .whereType<_TrailPoint>()
         .toList(growable: false);
+  }
+
+  List<_CheckpointPoint> get _checkpoints {
+    final checkpoints = widget.snapshot['checkpoints'] as Map?;
+    final itinerary = checkpoints?['itinerary'] as List? ?? const [];
+    return itinerary
+        .whereType<Map>()
+        .map(_checkpointFromMap)
+        .whereType<_CheckpointPoint>()
+        .toList(growable: false);
+  }
+
+  _TrailPoint? _trailPointFromMap(Map value) {
+    final position = _pointFromMap(value);
+    if (position == null) return null;
+    return _TrailPoint(
+      position: position,
+      recordedAt: DateTime.tryParse(value['recordedAt']?.toString() ?? ''),
+    );
+  }
+
+  _CheckpointPoint? _checkpointFromMap(Map value) {
+    final position = _pointFromMap(value);
+    if (position == null) return null;
+    return _CheckpointPoint(
+      position: position,
+      name: value['name']?.toString() ?? 'Điểm lịch trình',
+      kind: value['kind']?.toString(),
+    );
   }
 
   MFLatLng? _pointFromMap(Map value) {
@@ -57,47 +88,104 @@ class _MissingStudentSearchMapScreenState
   }
 
   List<MFLatLng> get _allPoints => [
-    ..._personalTrail,
-    if (_reporterLocation != null) _reporterLocation!,
-    if (_vehicleLocation != null) _vehicleLocation!,
-  ];
+        ..._personalTrail.map((point) => point.position),
+        ..._checkpoints.map((checkpoint) => checkpoint.position),
+        if (_reporterLocation != null) _reporterLocation!,
+        if (_vehicleLocation != null) _vehicleLocation!,
+      ];
 
-  Set<MFCircle> get _personalTrailPointMarker {
+  Set<MFCircle> get _overlays {
+    final circles = <MFCircle>{};
     final trail = _personalTrail;
-    if (trail.isEmpty) return const <MFCircle>{};
-    return {
-      MFCircle(
-        circleId: const MFCircleId('personal-trail-latest-point'),
-        center: trail.last,
-        radius: 24,
-        fillColor: AppTheme.primary.withValues(alpha: 0.30),
-        strokeColor: AppTheme.primary,
+    for (var index = 0; index < trail.length; index++) {
+      final point = trail[index];
+      final latest = index == trail.length - 1;
+      circles.add(
+        MFCircle(
+          circleId: MFCircleId('personal-trail-$index'),
+          center: point.position,
+          radius: latest ? 28 : 14,
+          fillColor: AppTheme.primary.withValues(alpha: latest ? 0.85 : 0.52),
+          strokeColor: Colors.white,
+          strokeWidth: latest ? 3 : 1,
+          zIndex: latest ? 30 : 12,
+          consumeTapEvents: true,
+          onTap: () => setState(() => _selectedTrailPoint = point),
+        ),
+      );
+    }
+    for (var index = 0; index < _checkpoints.length; index++) {
+      circles.add(
+        MFCircle(
+          circleId: MFCircleId('checkpoint-$index'),
+          center: _checkpoints[index].position,
+          radius: 34,
+          fillColor: Colors.green.withValues(alpha: 0.72),
+          strokeColor: Colors.white,
+          strokeWidth: 3,
+          zIndex: 20,
+        ),
+      );
+    }
+    final vehicle = _vehicleLocation;
+    if (vehicle != null) {
+      circles.add(MFCircle(
+        circleId: const MFCircleId('vehicle-location-overlay'),
+        center: vehicle,
+        radius: 30,
+        fillColor: AppTheme.accentOrange.withValues(alpha: 0.78),
+        strokeColor: Colors.white,
         strokeWidth: 3,
-        zIndex: 20,
-      ),
-    };
+        zIndex: 22,
+      ));
+    }
+    final reporter = _reporterLocation;
+    if (reporter != null) {
+      circles.add(MFCircle(
+        circleId: const MFCircleId('reporter-location-overlay'),
+        center: reporter,
+        radius: 24,
+        fillColor: Colors.red.withValues(alpha: 0.75),
+        strokeColor: Colors.white,
+        strokeWidth: 3,
+        zIndex: 22,
+      ));
+    }
+    return circles;
   }
 
   Set<MFMarker> get _markers {
     final markers = <MFMarker>{};
     final trail = _personalTrail;
     if (trail.isNotEmpty) {
-      markers.add(
-        MFMarker(
-          markerId: const MFMarkerId('student-trail-start'),
-          position: trail.first,
-          icon: MFBitmap.defaultIcon,
-          infoWindow: const MFInfoWindow(title: 'Điểm đầu dữ liệu GPS cá nhân'),
+      markers.add(MFMarker(
+        markerId: const MFMarkerId('student-trail-first'),
+        position: trail.first.position,
+        icon: MFBitmap.defaultIcon,
+        infoWindow: MFInfoWindow(
+          title: 'Dấu vết GPS đầu: ${_formatTime(trail.first.recordedAt)}',
         ),
-      );
-      markers.add(
-        MFMarker(
-          markerId: const MFMarkerId('student-trail-last'),
-          position: trail.last,
-          icon: MFBitmap.defaultIcon,
-          infoWindow: const MFInfoWindow(title: 'Điểm GPS cá nhân cuối cùng'),
+      ));
+      markers.add(MFMarker(
+        markerId: const MFMarkerId('student-trail-latest'),
+        position: trail.last.position,
+        icon: MFBitmap.defaultIcon,
+        infoWindow: MFInfoWindow(
+          title: 'Dấu vết GPS mới nhất: ${_formatTime(trail.last.recordedAt)}',
         ),
-      );
+      ));
+    }
+    for (var index = 0; index < _checkpoints.length; index++) {
+      final checkpoint = _checkpoints[index];
+      markers.add(MFMarker(
+        markerId: MFMarkerId('checkpoint-$index'),
+        position: checkpoint.position,
+        icon: MFBitmap.defaultIcon,
+        infoWindow: MFInfoWindow(
+          title: 'Điểm đối chiếu: ${checkpoint.name}',
+          snippet: checkpoint.kind ?? 'Lịch trình',
+        ),
+      ));
     }
     final reporter = _reporterLocation;
     if (reporter != null) {
@@ -120,11 +208,19 @@ class _MissingStudentSearchMapScreenState
     return markers;
   }
 
+  String _formatTime(DateTime? value) {
+    if (value == null) return 'không rõ thời gian';
+    final local = value.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}:${local.second.toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final trail = _personalTrail;
     final allPoints = _allPoints;
-    final mapTarget = trail.isNotEmpty ? trail.last : allPoints.last;
+    final mapTarget = trail.isNotEmpty
+        ? trail.last.position
+        : (allPoints.isNotEmpty ? allPoints.last : const MFLatLng(21.0285, 105.8048));
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
@@ -139,10 +235,8 @@ class _MissingStudentSearchMapScreenState
             color: trail.isEmpty ? AppTheme.errorContainer : AppTheme.primarySoft,
             child: Text(
               trail.isEmpty
-                  ? 'Học sinh chưa được gán GPS cá nhân: không có đường đi cá nhân để hiển thị. Các điểm trên bản đồ chỉ là dữ kiện hỗ trợ tìm kiếm.'
-                  : trail.length == 1
-                  ? 'Chỉ có 1 điểm GPS cá nhân trong khoảng dữ liệu; điểm màu xanh là vị trí gần nhất. Cần ít nhất 2 điểm để vẽ đường đi.'
-                  : 'Đường màu xanh là dữ liệu GPS của thiết bị cá nhân, không khẳng định tuyệt đối vị trí học sinh.',
+                  ? 'Chưa có GPS cá nhân. Các điểm xanh lá, cam và đỏ chỉ là dữ liệu đối chiếu hỗ trợ tìm kiếm.'
+                  : 'Các chấm xanh là từng dấu vết GPS cá nhân theo thời gian, không phải tuyến đường. Chạm một chấm để xem thời gian ghi nhận.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.4),
             ),
           ),
@@ -150,37 +244,62 @@ class _MissingStudentSearchMapScreenState
             child: allPoints.isEmpty
                 ? const Center(child: Text('Chưa có tọa độ nào để hiển thị trên bản đồ.'))
                 : kIsWeb
-                ? _MapFallback(hasPersonalTrail: trail.isNotEmpty)
-                : MFMapView(
-                    initialCameraPosition: MFCameraPosition(
-                      target: mapTarget,
-                      zoom: 15,
-                    ),
-                    buildingsEnabled: false,
-                    markers: _markers,
-                    circles: _personalTrailPointMarker,
-                    polylines: trail.length < 2
-                        ? const <MFPolyline>{}
-                        : {
-                            MFPolyline(
-                              polylineId: const MFPolylineId('personal-trail'),
-                              points: trail,
-                              color: AppTheme.primary,
-                              width: 7,
+                    ? _MapFallback(hasPersonalTrail: trail.isNotEmpty)
+                    : Stack(
+                        children: [
+                          MFMapView(
+                            initialCameraPosition: MFCameraPosition(
+                              target: mapTarget,
+                              zoom: 15,
                             ),
-                          },
-                  ),
+                            buildingsEnabled: false,
+                            markers: _markers,
+                            circles: _overlays,
+                            polylines: const <MFPolyline>{},
+                          ),
+                          if (_selectedTrailPoint != null)
+                            Positioned(
+                              left: 16,
+                              right: 16,
+                              bottom: 16,
+                              child: Material(
+                                elevation: 4,
+                                borderRadius: BorderRadius.circular(12),
+                                color: Colors.white,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.access_time, color: AppTheme.primary),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Dấu vết GPS cá nhân: ${_formatTime(_selectedTrailPoint!.recordedAt)}',
+                                          style: Theme.of(context).textTheme.bodySmall,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Đóng',
+                                        onPressed: () => setState(() => _selectedTrailPoint = null),
+                                        icon: const Icon(Icons.close),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            child: Row(
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 8,
               children: [
-                _Legend(
-                  color: AppTheme.primary,
-                  label: trail.length < 2 ? 'Điểm GPS cá nhân' : 'Đường GPS cá nhân',
-                ),
-                const SizedBox(width: 16),
-                const _Legend(color: AppTheme.accentOrange, label: 'Điểm hỗ trợ'),
+                const _Legend(color: AppTheme.primary, label: 'Dấu vết GPS cá nhân'),
+                const _Legend(color: Colors.green, label: 'Điểm đối chiếu lịch trình'),
+                const _Legend(color: AppTheme.accentOrange, label: 'Vị trí xe/người báo cáo'),
               ],
             ),
           ),
@@ -188,6 +307,21 @@ class _MissingStudentSearchMapScreenState
       ),
     );
   }
+}
+
+class _TrailPoint {
+  const _TrailPoint({required this.position, required this.recordedAt});
+
+  final MFLatLng position;
+  final DateTime? recordedAt;
+}
+
+class _CheckpointPoint {
+  const _CheckpointPoint({required this.position, required this.name, this.kind});
+
+  final MFLatLng position;
+  final String name;
+  final String? kind;
 }
 
 class _Legend extends StatelessWidget {
@@ -199,7 +333,11 @@ class _Legend extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 18, height: 4, color: color),
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
           const SizedBox(width: 6),
           Text(label, style: Theme.of(context).textTheme.labelSmall),
         ],
@@ -216,8 +354,8 @@ class _MapFallback extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           child: Text(
             hasPersonalTrail
-                ? 'Bản đồ và đường GPS cá nhân hiển thị trên ứng dụng Android/iOS.'
-                : 'Không có đường GPS cá nhân để hiển thị.',
+                ? 'Các dấu vết GPS cá nhân theo thời gian hiển thị trên ứng dụng Android/iOS.'
+                : 'Chưa có dấu vết GPS cá nhân để hiển thị.',
             textAlign: TextAlign.center,
           ),
         ),

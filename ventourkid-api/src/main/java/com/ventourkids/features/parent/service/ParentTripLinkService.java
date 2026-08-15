@@ -27,7 +27,6 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +47,7 @@ public class ParentTripLinkService {
     private final StudentIdentityService studentIdentityService;
     private final SmsClient smsClient;
     private final Map4dClient map4dClient;
+    private final TripLinkExpiryPolicy tripLinkExpiryPolicy;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -57,13 +57,15 @@ public class ParentTripLinkService {
             AuthProperties authProperties,
             StudentIdentityService studentIdentityService,
             SmsClient smsClient,
-            Map4dClient map4dClient) {
+            Map4dClient map4dClient,
+            TripLinkExpiryPolicy tripLinkExpiryPolicy) {
         this.jdbcTemplate = jdbcTemplate;
         this.redisTemplate = redisTemplate;
         this.authProperties = authProperties;
         this.studentIdentityService = studentIdentityService;
         this.smsClient = smsClient;
         this.map4dClient = map4dClient;
+        this.tripLinkExpiryPolicy = tripLinkExpiryPolicy;
     }
 
     @Transactional(readOnly = true)
@@ -76,7 +78,9 @@ public class ParentTripLinkService {
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS tour_date,
                        MIN(brs.parent_phone_masked) AS parent_phone_masked,
-                       COUNT(DISTINCT brs.id) AS pending_student_count
+                       COUNT(DISTINCT brs.id) AS pending_student_count,
+                       CASE WHEN b.desired_tour_date < ? THEN false ELSE true END AS link_allowed,
+                       CASE WHEN b.desired_tour_date < ? THEN 'TOUR_DATE_PASSED' ELSE NULL END AS blocking_reason
                 FROM booking_roster_students brs
                 JOIN schools sch ON sch.id = brs.school_id
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
@@ -105,15 +109,20 @@ public class ParentTripLinkService {
                         rs.getString("tour_name"),
                         rs.getDate("tour_date") == null ? null : rs.getDate("tour_date").toLocalDate(),
                         rs.getString("parent_phone_masked"),
-                        rs.getLong("pending_student_count")),
+                        rs.getLong("pending_student_count"),
+                        rs.getBoolean("link_allowed"),
+                        rs.getString("blocking_reason")),
                 parent.profileId(),
-                parent.phoneHash());
+                parent.phoneHash(),
+                java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)),
+                java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)));
     }
 
     @Transactional(readOnly = true)
     public ParentTourPackagePreviewResponse getPendingTourPackage(UUID parentAccountId, UUID operationPlanId) {
         ParentContext parent = parentContext(parentAccountId, true);
         OperationPlanScope scope = findOperationPlanScope(parent, operationPlanId);
+        requireLinkAllowed(scope.tourDate());
         List<ParentTourPackageRow> packages = jdbcTemplate.query("""
                 SELECT b.tour_package_id, COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name
                 FROM bookings b
@@ -279,7 +288,7 @@ public class ParentTripLinkService {
 
         UUID linkId = findExistingLink(parent.profileId(), candidate.operationPlanId(), rosterStudentId)
                 .orElseGet(UUID::randomUUID);
-        Instant expiresAt = expiresAt(candidate.tourDate());
+        Instant expiresAt = tripLinkExpiryPolicy.expiresAt(candidate.tourDate());
         Timestamp expiresAtTimestamp = Timestamp.from(expiresAt);
         int updated = jdbcTemplate.update("""
                 UPDATE parent_links
@@ -382,7 +391,9 @@ public class ParentTripLinkService {
         if (rows.isEmpty()) {
             throw new AppException("PAR_TRIP_CANDIDATE_NOT_FOUND", "No pending trip candidate matches this parent phone number", HttpStatus.FORBIDDEN);
         }
-        return rows.get(0);
+        CandidateRow candidate = rows.get(0);
+        requireLinkAllowed(candidate.tourDate());
+        return candidate;
     }
 
     private CandidateRow requireCandidateByIdentity(ParentContext parent, UUID operationPlanId, ParentTripLinkStudentRequest request) {
@@ -458,6 +469,7 @@ public class ParentTripLinkService {
             throw new AppException("PAR_TRIP_STUDENT_NOT_FOUND", "Không tìm thấy học sinh nào trong hoạt động này khớp với thông tin định danh bạn cung cấp", HttpStatus.FORBIDDEN);
         }
         CandidateRow candidate = rows.get(0);
+        requireLinkAllowed(candidate.tourDate());
         if ("LINKED".equals(candidate.linkStatus())) {
             throw new AppException("PAR_TRIP_ALREADY_LINKED", "Trip is already linked", HttpStatus.CONFLICT);
         }
@@ -473,7 +485,8 @@ public class ParentTripLinkService {
                 SELECT b.id AS booking_id,
                        brs.school_id,
                        sch.name AS school_name,
-                       sch.address_line AS school_address
+                       sch.address_line AS school_address,
+                       b.desired_tour_date AS tour_date
                 FROM operation_plans op
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN booking_roster_students brs ON brs.operation_plan_id = op.id
@@ -498,7 +511,8 @@ public class ParentTripLinkService {
                         rs.getObject("booking_id", UUID.class),
                         rs.getObject("school_id", UUID.class),
                         rs.getString("school_name"),
-                        rs.getString("school_address")),
+                        rs.getString("school_address"),
+                        rs.getDate("tour_date") == null ? null : rs.getDate("tour_date").toLocalDate()),
                 parent.profileId(),
                 operationPlanId,
                 parent.phoneHash());
@@ -568,17 +582,13 @@ public class ParentTripLinkService {
         return rows.stream().findFirst();
     }
 
-    /**
-     * Trip links expire ~7 days after the planned tour date, but never in the past
-     * at create time — otherwise OTP verify succeeds while reads treat the link as gone.
-     */
-    private Instant expiresAt(LocalDate tourDate) {
-        Instant floor = Instant.now().plus(Duration.ofDays(7));
-        if (tourDate == null) {
-            return floor;
+    /** Reject new links for activities whose planned Vietnam date has passed. */
+    private void requireLinkAllowed(LocalDate tourDate) {
+        if (tourDate != null && tourDate.isBefore(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE))) {
+            throw new AppException("PAR_TRIP_ACTIVITY_PASSED",
+                    "This activity has passed its planned date and cannot accept new parent links",
+                    HttpStatus.CONFLICT);
         }
-        Instant byTour = tourDate.plusDays(7).atStartOfDay(ZoneId.systemDefault()).toInstant();
-        return byTour.isAfter(floor) ? byTour : floor;
     }
 
     private String otpKey(UUID parentProfileId, UUID rosterStudentId) {
@@ -640,6 +650,7 @@ public class ParentTripLinkService {
             String linkStatus) {
     }
 
-    private record OperationPlanScope(UUID bookingId, UUID schoolId, String schoolName, String schoolAddress) {
+    private record OperationPlanScope(
+            UUID bookingId, UUID schoolId, String schoolName, String schoolAddress, LocalDate tourDate) {
     }
 }

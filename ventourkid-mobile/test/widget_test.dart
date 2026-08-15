@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -113,6 +115,20 @@ class FakeAuthRepository implements AuthRepository {
   }) async {}
 }
 
+class _PendingLoginRepository extends FakeAuthRepository {
+  _PendingLoginRepository() : super(authenticated: false);
+
+  final Completer<void> loginCompleter = Completer<void>();
+
+  @override
+  Future<void> login({
+    required String identifier,
+    required String password,
+  }) {
+    return loginCompleter.future;
+  }
+}
+
 class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
   @override
   Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) {
@@ -143,6 +159,27 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Chưa có tài khoản? Đăng ký'), findsOneWidget);
+  });
+
+  testWidgets('blocks the full login screen while credentials are submitted', (
+    WidgetTester tester,
+  ) async {
+    final repository = _PendingLoginRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: LoginPage()),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField).first, 'parent@example.com');
+    await tester.enterText(find.byType(TextField).last, 'password123');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pump();
+
+    expect(find.byType(AbsorbPointer), findsOneWidget);
   });
 
   testWidgets('shows parent dashboard when repository session exists', (

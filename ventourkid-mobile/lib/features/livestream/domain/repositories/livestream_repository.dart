@@ -3,7 +3,10 @@ import '../../data/models/livestream_setup_models.dart';
 import '../../data/models/livestream_token_model.dart';
 
 abstract interface class LivestreamRepository {
-  Future<LivestreamSetupOptions> getGuideSetupOptions({required String tourId});
+  Future<LivestreamSetupOptions> getGuideSetupOptions({
+    required String tourId,
+    String? planItemId,
+  });
 
   Future<List<ParentActiveLivestream>> getParentActiveLivestreams();
 

@@ -141,6 +141,22 @@ public class S3MediaStorageService implements MediaStorageService {
     }
 
     @Override
+    public DocumentMetadata registerExistingObject(
+            String objectKey,
+            String originalFilename,
+            String mimeType,
+            long sizeBytes) {
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setBucketName(bucketName);
+        metadata.setObjectKey(objectKey);
+        metadata.setOriginalFilename(sanitizeFilename(originalFilename));
+        metadata.setMimeType(StringUtils.hasText(mimeType) ? mimeType : "video/mp4");
+        metadata.setSizeBytes(Math.max(sizeBytes, 0));
+        metadata.setVisibility("PRIVATE");
+        return documentMetadataRepository.save(metadata);
+    }
+
+    @Override
     public void delete(UUID documentMetadataId) {
         DocumentMetadata metadata = documentMetadataRepository.findById(documentMetadataId).orElse(null);
         if (metadata == null) {

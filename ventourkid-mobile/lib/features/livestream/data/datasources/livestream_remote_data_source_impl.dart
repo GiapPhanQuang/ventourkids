@@ -12,10 +12,14 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
   @override
   Future<LivestreamSetupOptions> getGuideSetupOptions({
     required String tourId,
+    String? planItemId,
   }) async {
     final response = await _dio.dio.get(
       '/v1/livestreams/guides/setup-options',
-      queryParameters: {'tourId': tourId},
+      queryParameters: {
+        'tourId': tourId,
+        if (planItemId != null && planItemId.isNotEmpty) 'planItemId': planItemId,
+      },
     );
     return LivestreamSetupOptions.fromJson(
       Map<String, dynamic>.from(response.data['data'] as Map),

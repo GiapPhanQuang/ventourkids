@@ -12,8 +12,10 @@ import '../../../../features/attendance/domain/entities/offline_attendance.dart'
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/media_poster_image.dart';
 import '../../data/datasources/media_remote_data_source.dart';
 import '../../domain/entities/tour_media_item.dart';
+import 'network_video_player_page.dart';
 
 class MediaTimelinePage extends ConsumerStatefulWidget {
   const MediaTimelinePage({
@@ -1128,11 +1130,26 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
           ),
           Expanded(
             child: isVideo
-                ? const Center(
-                    child: Icon(
-                      Icons.play_circle_outline_rounded,
-                      color: Colors.white70,
-                      size: 72,
+                ? GestureDetector(
+                    onTap: () => openTourMediaVideo(context, item: _item),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        MediaPosterImage(
+                          source: _item.thumbnailUrl,
+                          fallback: const ColoredBox(
+                            color: Colors.black26,
+                            child: SizedBox.expand(),
+                          ),
+                        ),
+                        const Center(
+                          child: Icon(
+                            Icons.play_circle_outline_rounded,
+                            color: Colors.white70,
+                            size: 72,
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 : _FaceOverlayImage(url: imageUrl, matches: _item.faceMatches),
@@ -1534,12 +1551,23 @@ class _MediaTile extends StatelessWidget {
             children: [
               Expanded(
                 child: item.mediaType == 'VIDEO'
-                    ? const ColoredBox(
-                        color: Colors.black12,
-                        child: Icon(
-                          Icons.play_circle_outline_rounded,
-                          size: 48,
-                        ),
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          MediaPosterImage(
+                            source: item.thumbnailUrl,
+                            fallback: const ColoredBox(
+                              color: Colors.black12,
+                              child: SizedBox.expand(),
+                            ),
+                          ),
+                          const Center(
+                            child: Icon(
+                              Icons.play_circle_outline_rounded,
+                              size: 48,
+                            ),
+                          ),
+                        ],
                       )
                     : isViewableMediaUrl(imageUrl)
                     ? Image.network(
@@ -1562,6 +1590,8 @@ class _MediaTile extends StatelessWidget {
                     Text(
                       item.caption?.isNotEmpty == true
                           ? item.caption!
+                          : item.livestreamSessionId?.isNotEmpty == true
+                          ? 'Bản ghi livestream'
                           : item.mediaType == 'VIDEO'
                           ? 'Video chuyến đi'
                           : 'Ảnh chuyến đi',
@@ -1571,7 +1601,9 @@ class _MediaTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      bestMatch == null
+                      item.livestreamSessionId?.isNotEmpty == true
+                          ? 'Bản ghi livestream'
+                          : bestMatch == null
                           ? _faceStatusLabel(item.faceProcessingStatus)
                           : '${bestMatch.studentDisplayName ?? bestMatch.studentId} ${(bestMatch.confidence * 100).round()}%',
                       maxLines: 1,

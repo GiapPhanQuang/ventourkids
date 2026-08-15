@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import retrofit2.Response;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -116,6 +117,7 @@ public class LiveKitAdminClient {
                     .build();
 
             LivekitEgress.EncodedFileOutput fileOutput = LivekitEgress.EncodedFileOutput.newBuilder()
+                    .setFileType(LivekitEgress.EncodedFileType.MP4)
                     .setFilepath(s3Key)
                     .setDisableManifest(true)
                     .setS3(s3Upload)
@@ -316,21 +318,44 @@ public class LiveKitAdminClient {
             return EgressRecordingLookup.unavailable(status.name() + ": " + info.getError());
         }
         if (status != LivekitEgress.EgressStatus.EGRESS_COMPLETE) {
-            log.debug("[LiveKit] Egress {} still {} (fileResults={})",
-                    info.getEgressId(), status, info.getFileResultsCount());
+            log.debug("[LiveKit] Egress {} still {} (fileResults={} hasDeprecatedFile={})",
+                    info.getEgressId(), status, info.getFileResultsCount(), info.hasFile());
             return EgressRecordingLookup.pending();
         }
-        if (info.getFileResultsCount() == 0) {
-            log.warn("[LiveKit] Egress {} COMPLETE but no fileResults", info.getEgressId());
-            return EgressRecordingLookup.unavailable("COMPLETE without fileResults");
+        Optional<String> recordingKey = extractRecordingObjectKey(info);
+        if (recordingKey.isEmpty()) {
+            log.warn("[LiveKit] Egress {} COMPLETE but no fileResults/file.location/filename "
+                            + "(fileResults={} hasDeprecatedFile={})",
+                    info.getEgressId(), info.getFileResultsCount(), info.hasFile());
+            return EgressRecordingLookup.unavailable("COMPLETE without recording file info");
         }
-        String filename = info.getFileResults(0).getFilename();
-        if (filename == null || filename.isBlank()) {
-            log.warn("[LiveKit] Egress {} COMPLETE but filename blank", info.getEgressId());
-            return EgressRecordingLookup.unavailable("COMPLETE with blank filename");
+        log.info("[LiveKit] Egress {} COMPLETE → {}", info.getEgressId(), recordingKey.get());
+        return EgressRecordingLookup.ready(recordingKey.get(), info.getEgressId());
+    }
+
+    /**
+     * LiveKit Cloud often leaves {@code fileResults} empty and only fills the deprecated
+     * {@code result.file} oneof. Prefer {@code location} (S3 URI) then {@code filename}.
+     */
+    public static Optional<String> extractRecordingObjectKey(LivekitEgress.EgressInfo info) {
+        if (info == null) {
+            return Optional.empty();
         }
-        log.info("[LiveKit] Egress {} COMPLETE → {}", info.getEgressId(), filename);
-        return EgressRecordingLookup.ready(filename, info.getEgressId());
+        List<LivekitEgress.FileInfo> files = new ArrayList<>(info.getFileResultsList());
+        if (info.hasFile()) {
+            files.add(info.getFile());
+        }
+        for (LivekitEgress.FileInfo file : files) {
+            String location = file.getLocation();
+            if (location != null && !location.isBlank()) {
+                return Optional.of(location.trim());
+            }
+            String filename = file.getFilename();
+            if (filename != null && !filename.isBlank()) {
+                return Optional.of(filename.trim());
+            }
+        }
+        return Optional.empty();
     }
 
     public static boolean isPlaceholderEgressId(String egressId) {

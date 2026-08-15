@@ -237,6 +237,8 @@ class TourMediaControllerTest {
                 Instant.parse("2026-08-02T01:00:00Z"),
                 Instant.parse("2026-08-02T01:01:00Z"),
                 List.of(),
-                new MediaInteractionResponse(0, 0, false, List.of()));
+                new MediaInteractionResponse(0, 0, false, List.of()),
+                null,
+                null);
     }
 }

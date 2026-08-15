@@ -42,6 +42,20 @@ class TourMediaMapperTest {
         assertThat(response.faceMatches().get(0).studentId()).isEqualTo(studentId);
         assertThat(response.faceMatches().get(0).studentDisplayName()).isEqualTo("Tran Thi Binh");
         assertThat(response.faceMatches().get(0).matchStatus()).isEqualTo(FaceMatchStatus.MATCHED);
+        assertThat(response.thumbnailUrl()).isNull();
+    }
+
+    @Test
+    void toItemResponseExposesLivestreamThumbnail() {
+        TourMedia media = sampleMedia(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        media.setMediaType(MediaType.VIDEO);
+        media.getInteractions().put("livestreamSessionId", UUID.randomUUID().toString());
+        media.getInteractions().put("thumbnailUrl", "abc123thumb");
+
+        MediaItemResponse response = mapper.toItemResponse(media, "https://cdn.example/vod.mp4", List.of());
+
+        assertThat(response.thumbnailUrl()).isEqualTo("abc123thumb");
+        assertThat(response.livestreamSessionId()).isNotNull();
     }
 
     @Test

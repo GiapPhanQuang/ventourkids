@@ -35,6 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +46,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -95,7 +97,8 @@ class TourMediaServiceTest {
                 kafkaEnabled,
                 true,
                 accountDisplayNameResolver,
-                rosterStudentNameResolver);
+                rosterStudentNameResolver,
+                null);
     }
 
     @BeforeEach
@@ -749,6 +752,64 @@ class TourMediaServiceTest {
         verify(mediaStorageService, never()).download(media.getDocumentMetadataId());
         verify(insightFaceClient, never()).embed(any(byte[].class), anyString());
         verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_FACE_PROCESSED"), any());
+    }
+
+    @Test
+    void publishLivestreamRecordingCreatesApprovedVideoPost() {
+        UUID tourId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID guideId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setId(UUID.randomUUID());
+        when(tourMediaRepository.findIdByLivestreamSessionId(sessionId.toString())).thenReturn(Optional.empty());
+        when(mediaStorageService.registerExistingObject(anyString(), anyString(), anyString(), eq(0L)))
+                .thenReturn(metadata);
+
+        service.publishLivestreamRecording(
+                tourId,
+                sessionId,
+                guideId,
+                checkpointId,
+                "Khám phá bảo tàng",
+                "recordings/tour/vehicle/cp/clip.mp4",
+                Instant.parse("2026-08-15T08:00:00Z"),
+                "thumb-base64");
+
+        TourMedia saved = savedMedia.get();
+        assertThat(saved.getTourId()).isEqualTo(tourId);
+        assertThat(saved.getCheckpointId()).isEqualTo(checkpointId);
+        assertThat(saved.getUploaderAccountId()).isEqualTo(guideId);
+        assertThat(saved.getMediaType()).isEqualTo(MediaType.VIDEO);
+        assertThat(saved.getStatus()).isEqualTo(MediaStatus.APPROVED);
+        assertThat(saved.getCaption()).isEqualTo("Khám phá bảo tàng");
+        assertThat(saved.getInteractions().get("livestreamSessionId")).isEqualTo(sessionId.toString());
+        assertThat(saved.getInteractions().get("thumbnailUrl")).isEqualTo("thumb-base64");
+        verify(mediaStorageService).registerExistingObject(
+                eq("recordings/tour/vehicle/cp/clip.mp4"),
+                eq("clip.mp4"),
+                eq("video/mp4"),
+                eq(0L));
+    }
+
+    @Test
+    void publishLivestreamRecordingIsIdempotent() {
+        UUID sessionId = UUID.randomUUID();
+        when(tourMediaRepository.findIdByLivestreamSessionId(sessionId.toString()))
+                .thenReturn(Optional.of(UUID.randomUUID()));
+
+        service.publishLivestreamRecording(
+                UUID.randomUUID(),
+                sessionId,
+                UUID.randomUUID(),
+                null,
+                "Title",
+                "recordings/clip.mp4",
+                Instant.parse("2026-08-15T08:00:00Z"),
+                null);
+
+        verify(mediaStorageService, never()).registerExistingObject(anyString(), anyString(), anyString(), anyLong());
+        verify(tourMediaRepository, never()).save(any(TourMedia.class));
     }
 
     private TourMedia sampleMedia(UUID mediaId) {

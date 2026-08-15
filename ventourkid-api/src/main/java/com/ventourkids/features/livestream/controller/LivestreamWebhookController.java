@@ -1,6 +1,7 @@
 package com.ventourkids.features.livestream.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.livestream.service.LiveKitAdminClient;
 import com.ventourkids.features.livestream.service.LivestreamMetrics;
 import com.ventourkids.features.livestream.service.LivestreamService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -78,7 +79,11 @@ public class LivestreamWebhookController {
      */
     @Operation(summary = "LiveKit Webhook — nhận sự kiện từ LiveKit Server",
                description = "Verify SHA256 signature rồi cập nhật DB. Chỉ LiveKit Server được gọi endpoint này.")
-    @PostMapping(value = "/livekit", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value = "/livekit", consumes = {
+            MediaType.APPLICATION_JSON_VALUE,
+            "application/webhook+json",
+            MediaType.ALL_VALUE
+    })
     public ResponseEntity<ApiResponse<Void>> handleLiveKitWebhook(
             @RequestBody String body,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
@@ -124,22 +129,24 @@ public class LivestreamWebhookController {
     private void handleEgressEnded(WebhookEvent event) {
         try {
             String egressId = event.getEgressInfo().getEgressId();
-            // Lấy S3 URL từ file output đầu tiên
-            String s3Url = event.getEgressInfo()
-                    .getFileResultsList()
-                    .stream()
-                    .findFirst()
-                    .map(r -> r.getFilename())
+            String roomName = event.getEgressInfo().getRoomName();
+            if (roomName == null || roomName.isBlank()) {
+                roomName = event.hasRoom() ? event.getRoom().getName() : null;
+            }
+            String s3Url = LiveKitAdminClient.extractRecordingObjectKey(event.getEgressInfo())
                     .orElse(null);
 
             if (s3Url != null) {
-                // Xây dựng S3 URL đầy đủ nếu cần (LiveKit trả về key, không phải full URL)
-                livestreamService.handleEgressEndedWebhook(egressId, s3Url);
+                livestreamService.handleEgressEndedWebhook(egressId, s3Url, roomName);
                 livestreamMetrics.incrementWebhook(event.getEvent(), "success");
                 log.info("[LiveKit Webhook] Egress {} ended, S3 URL: {}", egressId, s3Url);
             } else {
                 livestreamMetrics.incrementWebhook(event.getEvent(), "failure");
-                log.warn("[LiveKit Webhook] Egress {} ended but no file result found", egressId);
+                log.warn("[LiveKit Webhook] Egress {} ended but no file result found "
+                                + "(fileResults={} hasDeprecatedFile={})",
+                        egressId,
+                        event.getEgressInfo().getFileResultsCount(),
+                        event.getEgressInfo().hasFile());
             }
         } catch (Exception e) {
             livestreamMetrics.incrementWebhook(event.getEvent(), "failure");

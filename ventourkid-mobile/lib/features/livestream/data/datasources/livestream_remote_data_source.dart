@@ -3,7 +3,10 @@ import '../models/livestream_setup_models.dart';
 import '../models/livestream_token_model.dart';
 
 abstract interface class LivestreamRemoteDataSource {
-  Future<LivestreamSetupOptions> getGuideSetupOptions({required String tourId});
+  Future<LivestreamSetupOptions> getGuideSetupOptions({
+    required String tourId,
+    String? planItemId,
+  });
 
   Future<List<ParentActiveLivestream>> getParentActiveLivestreams();
 

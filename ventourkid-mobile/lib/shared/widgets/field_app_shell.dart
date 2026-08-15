@@ -59,7 +59,8 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
         path == '/forgot-password' ||
         path == '/verify-otp' ||
         path.startsWith('/invite/') ||
-        path.startsWith('/consent/')) {
+        path.startsWith('/consent/') ||
+        path.startsWith('/livestream')) {
       return false;
     }
     return _isFieldRole;

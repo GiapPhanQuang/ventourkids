@@ -21,12 +21,22 @@ class GuideLiveSetupPage extends ConsumerStatefulWidget {
     this.initialPlanItemId,
     this.fromItinerary = false,
     this.retryStream = false,
+    this.initialTitle,
+    this.initialVehicleId,
+    this.initialVehicleLabel,
+    this.initialCheckpointId,
+    this.initialCheckpointName,
   });
 
   final String tourId;
   final String? initialPlanItemId;
   final bool fromItinerary;
   final bool retryStream;
+  final String? initialTitle;
+  final String? initialVehicleId;
+  final String? initialVehicleLabel;
+  final String? initialCheckpointId;
+  final String? initialCheckpointName;
 
   @override
   ConsumerState<GuideLiveSetupPage> createState() => _GuideLiveSetupPageState();
@@ -80,7 +90,10 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     try {
       final options = await ref
           .read(livestreamRepositoryProvider)
-          .getGuideSetupOptions(tourId: widget.tourId);
+          .getGuideSetupOptions(
+            tourId: widget.tourId,
+            planItemId: widget.initialPlanItemId,
+          );
       if (!mounted) return;
       setState(() {
         _options = options;
@@ -92,11 +105,13 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
             : null;
         final item = preferredItem ??
             (options.planItems.isNotEmpty ? options.planItems.first : null);
-        _selectedPlanItemId = item?.id;
-        _selectedVehicleId = item?.operationVehicleId;
-        _selectedCheckpointId = item?.checkpointId;
+        _selectedPlanItemId = item?.id ?? preferredId;
+        _selectedVehicleId =
+            _nonEmpty(item?.operationVehicleId) ?? widget.initialVehicleId;
+        _selectedCheckpointId =
+            _nonEmpty(item?.checkpointId) ?? widget.initialCheckpointId;
         _audienceScope = item?.audienceScope ?? 'VEHICLE';
-        _titleController.text = item?.title ?? '';
+        _titleController.text = _nonEmpty(item?.title) ?? widget.initialTitle ?? '';
         _selectedAudienceVehicleIds
           ..clear()
           ..addAll(item?.audienceVehicleIds ?? const []);
@@ -322,24 +337,43 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
   }
 
   String _planItemLabel(LivestreamSetupOptions options) {
-    for (final item in options.planItems) {
-      if (item.id == _selectedPlanItemId) return item.title;
-    }
-    return '—';
+    final item = _selectedPlanItem(options);
+    return _nonEmpty(item?.title) ?? _nonEmpty(widget.initialTitle) ?? '—';
   }
 
   String _vehicleLabel(LivestreamSetupOptions options) {
     for (final vehicle in options.vehicles) {
       if (vehicle.id == _selectedVehicleId) return vehicle.label;
     }
-    return '—';
+    final item = _selectedPlanItem(options);
+    return _nonEmpty(item?.vehicleLabel) ??
+        _nonEmpty(widget.initialVehicleLabel) ??
+        '—';
   }
 
   String _locationLabel(LivestreamSetupOptions options) {
     for (final location in options.checkpoints) {
       if (location.id == _selectedCheckpointId) return location.name;
     }
-    return '—';
+    final item = _selectedPlanItem(options);
+    return _nonEmpty(item?.checkpointName) ??
+        _nonEmpty(widget.initialCheckpointName) ??
+        '—';
+  }
+
+  LivestreamSetupPlanItemOption? _selectedPlanItem(LivestreamSetupOptions options) {
+    final id = _selectedPlanItemId;
+    if (id == null || id.isEmpty) return null;
+    for (final item in options.planItems) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
+
+  static String? _nonEmpty(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed;
   }
 
   Widget _buildSetupPreview(dynamic state) {
@@ -436,7 +470,7 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    IgnorePointer(child: _buildAudienceScopeSelector(options)),
+                    _buildAudienceScopeSelector(options),
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _titleController,
@@ -580,74 +614,20 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
   }
 
   Widget _buildAudienceScopeSelector(LivestreamSetupOptions options) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Ai được xem?',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-          RadioListTile<String>(
-            value: 'VEHICLE',
-            groupValue: _audienceScope,
-            onChanged: (v) => setState(() => _audienceScope = v!),
-            title: const Text(
-              'Chỉ xe của tôi',
-              style: TextStyle(color: Colors.white),
-            ),
-            activeColor: Colors.white,
-            contentPadding: EdgeInsets.zero,
-          ),
-          RadioListTile<String>(
-            value: 'TOUR',
-            groupValue: _audienceScope,
-            onChanged: (v) => setState(() => _audienceScope = v!),
-            title: const Text('Cả đoàn', style: TextStyle(color: Colors.white)),
-            activeColor: Colors.white,
-            contentPadding: EdgeInsets.zero,
-          ),
-          RadioListTile<String>(
-            value: 'SELECTED_VEHICLES',
-            groupValue: _audienceScope,
-            onChanged: (v) => setState(() => _audienceScope = v!),
-            title: const Text('Chọn xe', style: TextStyle(color: Colors.white)),
-            activeColor: Colors.white,
-            contentPadding: EdgeInsets.zero,
-          ),
-          if (_audienceScope == 'SELECTED_VEHICLES') ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: options.vehicles.map((vehicle) {
-                final selected = _selectedAudienceVehicleIds.contains(
-                  vehicle.id,
-                );
-                return FilterChip(
-                  label: Text(vehicle.label),
-                  selected: selected,
-                  onSelected: (on) {
-                    setState(() {
-                      if (on) {
-                        _selectedAudienceVehicleIds.add(vehicle.id);
-                      } else {
-                        _selectedAudienceVehicleIds.remove(vehicle.id);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-          ],
-        ],
-      ),
+    final selectedVehicles = options.vehicles
+        .where((vehicle) => _selectedAudienceVehicleIds.contains(vehicle.id))
+        .toList();
+    final scopeLabel = switch (_audienceScope) {
+      'TOUR' => 'Cả đoàn',
+      'SELECTED_VEHICLES' => selectedVehicles.isEmpty
+          ? 'Chọn xe'
+          : selectedVehicles.map((vehicle) => vehicle.label).join(', '),
+      _ => 'Chỉ xe của tôi',
+    };
+    return _buildReadOnlyField(
+      label: 'Ai được xem?',
+      value: scopeLabel,
+      icon: Icons.visibility_outlined,
     );
   }
 
