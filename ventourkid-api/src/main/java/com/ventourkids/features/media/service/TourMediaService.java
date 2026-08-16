@@ -442,7 +442,7 @@ public class TourMediaService {
 
         List<MediaItemResponse> visibleItems = page.getContent().stream()
                 .filter(media -> isVisibleToViewer(media, actorId))
-                .map(media -> toItemResponse(media, actorId))
+                .map(media -> toItemResponse(media, actorId, authorities))
                 .toList();
         return new PageImpl<>(visibleItems, pageable, page.getTotalElements());
     }
@@ -547,7 +547,7 @@ public class TourMediaService {
             throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
         }
         assertLivestreamVodVisible(actorId, media);
-        return toItemResponse(media, actorId);
+        return toItemResponse(media, actorId, authorities);
     }
 
     @Transactional
@@ -566,7 +566,7 @@ public class TourMediaService {
         media.setInteractions(interactions);
         TourMedia saved = tourMediaRepository.save(media);
         recordAudit(saved.getId(), actorId, removed ? "UNLIKE" : "LIKE", "Updated media like");
-        return toItemResponse(saved, actorId);
+        return toItemResponse(saved, actorId, authorities);
     }
 
     @Transactional
@@ -593,7 +593,7 @@ public class TourMediaService {
         media.setInteractions(interactions);
         TourMedia saved = tourMediaRepository.save(media);
         recordAudit(saved.getId(), actorId, "COMMENT", "Added media comment");
-        return toItemResponse(saved, actorId);
+        return toItemResponse(saved, actorId, authorities);
     }
 
     @Transactional
@@ -619,7 +619,7 @@ public class TourMediaService {
         TourMedia saved = tourMediaRepository.save(media);
         recordAudit(saved.getId(), actorId, "UPDATE", "Updated media metadata");
         publishSearchOutbox("MEDIA_UPDATED", saved);
-        return toItemResponse(saved, actorId);
+        return toItemResponse(saved, actorId, authorities);
     }
 
     @Transactional
@@ -659,7 +659,7 @@ public class TourMediaService {
         publishSearchOutbox(saved.getStatus() == MediaStatus.APPROVED ? "MEDIA_APPROVED" : "MEDIA_REJECTED", saved);
         notifyUploaderModerationResult(saved);
 
-        return toItemResponse(saved, actorId);
+        return toItemResponse(saved, actorId, authorities);
     }
 
     private void notifyUploaderModerationResult(TourMedia media) {
@@ -997,13 +997,28 @@ public class TourMediaService {
     }
 
     private MediaItemResponse toItemResponse(TourMedia media) {
-        return toItemResponse(media, null);
+        return toItemResponse(media, null, Set.of());
     }
 
     private MediaItemResponse toItemResponse(TourMedia media, UUID viewerAccountId) {
+        return toItemResponse(media, viewerAccountId, Set.of());
+    }
+
+    private MediaItemResponse toItemResponse(TourMedia media, UUID viewerAccountId, Set<String> authorities) {
         applyLivestreamThumbnailFallback(media);
         String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
         List<MediaFaceMatch> matches = findFaceMatches(media.getId());
+        // Phụ huynh (không có quyền MEDIA_SEARCH_ALL_STUDENTS): chỉ thấy faceMatches của con mình đã liên kết trên tour.
+        if (viewerAccountId != null && !accessPolicyService.canSearchAllStudents(viewerAccountId, authorities)) {
+            List<UUID> linkedStudentIds = findLinkedRosterStudentIds(viewerAccountId, media.getTourId());
+            if (linkedStudentIds.isEmpty()) {
+                matches = List.of();
+            } else {
+                matches = matches.stream()
+                        .filter(m -> m.getStudentId() != null && linkedStudentIds.contains(m.getStudentId()))
+                        .toList();
+            }
+        }
         // media_face_matches lưu tên đã che; giải mã tên thật ở đây để chỉ response mới có
         // tên đầy đủ, dữ liệu trong DB giữ nguyên dạng che.
         return mapper.toItemResponse(media, url, matches, viewerAccountId, resolveFullNames(matches));

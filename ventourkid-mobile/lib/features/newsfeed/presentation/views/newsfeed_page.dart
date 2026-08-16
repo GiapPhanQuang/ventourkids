@@ -1,9 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
@@ -312,25 +313,17 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     }
   }
 
-  Future<void> _shareItem(NewsfeedItem item) async {
-    final urls = item.mediaAttachments
-        .map((attachment) => resolveMediaUrl(attachment.url))
-        .where((url) => url.isNotEmpty)
-        .toList();
-    if (urls.isEmpty && item.imageUrl != null) {
-      final url = resolveMediaUrl(item.imageUrl!);
-      if (url.isNotEmpty) urls.add(url);
+  Future<void> _downloadItem(NewsfeedItem item) async {
+    final rawUrl = item.mediaAttachments.isNotEmpty
+        ? item.mediaAttachments.first.url
+        : item.imageUrl;
+    if (rawUrl != null && rawUrl.isNotEmpty) {
+      await downloadMediaToDevice(context, rawUrl);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bài viết không có tệp media để tải về.')),
+      );
     }
-    await SharePlus.instance.share(
-      ShareParams(
-        subject: item.title,
-        text: [
-          item.title,
-          if (item.body != null && item.body!.isNotEmpty) item.body!,
-          ...urls,
-        ].join('\n\n'),
-      ),
-    );
   }
 
   Future<void> _showComments(NewsfeedItem item) async {
@@ -444,7 +437,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
               _NewsfeedCard(
                 item: item,
                 onLike: () => _toggleLike(item),
-                onShare: () => _shareItem(item),
+                onDownload: () => _downloadItem(item),
                 onComment: () => _showComments(item),
                 onPlayVideo: () => _playVideo(item),
               ),
@@ -787,7 +780,7 @@ class _NewsfeedCard extends StatelessWidget {
   const _NewsfeedCard({
     required this.item,
     required this.onLike,
-    required this.onShare,
+    required this.onDownload,
     required this.onComment,
     required this.onPlayVideo,
   });
@@ -795,7 +788,7 @@ class _NewsfeedCard extends StatelessWidget {
   final NewsfeedItem item;
   NewsfeedInteractions get interactions => item.interactions;
   final VoidCallback onLike;
-  final VoidCallback onShare;
+  final VoidCallback onDownload;
   final VoidCallback onComment;
   final VoidCallback onPlayVideo;
 
@@ -918,9 +911,9 @@ class _NewsfeedCard extends StatelessWidget {
                       ),
                       Expanded(
                         child: _InteractionButton(
-                          icon: Icons.ios_share_rounded,
-                          label: 'Chia sẻ',
-                          onPressed: onShare,
+                          icon: Icons.file_download_outlined,
+                          label: 'Tải về',
+                          onPressed: onDownload,
                         ),
                       ),
                     ],
@@ -1696,4 +1689,39 @@ String _dateLabel(DateTime? value) {
   if (value == null) return '';
   final local = value.toLocal();
   return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
+}
+
+Future<void> downloadMediaToDevice(BuildContext context, String rawUrl) async {
+  final url = resolveMediaUrl(rawUrl);
+  if (!isViewableMediaUrl(url)) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Đường dẫn tệp media không hợp lệ.')),
+    );
+    return;
+  }
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text('Đang tải media về thiết bị...')),
+  );
+  try {
+    final dio = Dio();
+    final tempDir = await getTemporaryDirectory();
+    final lower = url.toLowerCase();
+    final ext = lower.contains('.mp4') || lower.contains('.mov') ? 'mp4' : 'jpg';
+    final savePath = '${tempDir.path}/ventourkid_${DateTime.now().millisecondsSinceEpoch}.$ext';
+    await dio.download(url, savePath);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Đã tải thành công tệp về máy ($ext)!'),
+        backgroundColor: AppTheme.accentGreen,
+      ),
+    );
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Không thể tải media về máy. Vui lòng thử lại.')),
+    );
+  }
 }
