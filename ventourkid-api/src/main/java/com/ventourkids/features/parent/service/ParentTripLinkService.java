@@ -112,10 +112,10 @@ public class ParentTripLinkService {
                         rs.getLong("pending_student_count"),
                         rs.getBoolean("link_allowed"),
                         rs.getString("blocking_reason")),
-                parent.profileId(),
-                parent.phoneHash(),
                 java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)),
-                java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)));
+                java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)),
+                parent.profileId(),
+                parent.phoneHash());
     }
 
     @Transactional(readOnly = true)

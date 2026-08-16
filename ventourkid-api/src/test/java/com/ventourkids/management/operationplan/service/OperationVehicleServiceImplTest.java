@@ -531,6 +531,31 @@ class OperationVehicleServiceImplTest {
     }
 
     @Test
+    void link_whenRegistryVehicleCannotFitAssignedPeople_rejectsLink() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle slot = makeVehicle(plan.getId());
+        com.ventourkids.management.transportsupplier.entity.Vehicle registryVehicle =
+                new com.ventourkids.management.transportsupplier.entity.Vehicle();
+        registryVehicle.setId(UUID.randomUUID());
+        registryVehicle.setStatus(com.ventourkids.management.transportsupplier.entity.VehicleStatus.ACTIVE);
+        registryVehicle.setSeatCapacity(16);
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(slot.getId())).thenReturn(Optional.of(slot));
+        when(registryVehicleRepository.findById(registryVehicle.getId())).thenReturn(Optional.of(registryVehicle));
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(slot.getId())).thenReturn(15L);
+        when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(
+                slot.getId(), AccompanyingRosterStatus.ACTIVE)).thenReturn(2L);
+
+        LinkVehicleRequest req = new LinkVehicleRequest();
+        req.setVehicleId(registryVehicle.getId());
+
+        assertThatThrownBy(() -> service.link(plan.getId(), slot.getId(), req, UUID.randomUUID(), false))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_VEHICLE_INSUFFICIENT_CAPACITY");
+        verify(vehicleRepository, never()).save(any());
+    }
+
+    @Test
     void assignTracker_whenTrackerAlreadyReservedInSamePlan_throwsConflict() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
         OperationVehicle slot = makeVehicle(plan.getId());

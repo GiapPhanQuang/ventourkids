@@ -8,6 +8,8 @@ import { getStateMeta } from '../utils/trackerState'
 const DEFAULT_CENTER = { lat: 21.028511, lng: 105.804817 }
 const MAP4D_SDK_ID = 'map4d-web-sdk'
 const MAP4D_CALLBACK = '__ventourKidsMap4dLoaded'
+const OVERLAY_DRAW_DELAY_MS = 250
+const SELECTION_FOCUS_DELAY_MS = OVERLAY_DRAW_DELAY_MS + 50
 let map4dSdkPromise
 
 function loadMap4dSdk() {
@@ -61,9 +63,17 @@ function centerOf(values) {
 
 function focusCamera(map, coordinate, zoom = 15) {
   if (!map || !coordinate) return
-  // Map4D Web SDK v2 accepts latitude/longitude directly in setCenter. Its
-  // moveCamera API has a different camera shape and silently kept the prior
-  // checkpoint (usually the school/start) when passed `target`.
+  // Map4D's direct setCenter is not applied reliably after overlay redraws.
+  // Its camera API keeps the selected GPS coordinate as the viewport target.
+  if (typeof map.moveCamera === 'function') {
+    map.moveCamera({ target: coordinate, zoom }, { animate: true, duration: 450 })
+    return
+  }
+  if (typeof map.panTo === 'function') {
+    map.panTo(coordinate, { animate: true, duration: 450 })
+    map.setZoom?.(zoom)
+    return
+  }
   map.setCenter?.(coordinate)
   map.setZoom?.(zoom)
 }
@@ -176,8 +186,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
 
   useEffect(() => {
     if (!mapReady || initialFitDoneRef.current || !allCoordinates.length) return
-    mapRef.current?.setCenter?.(centerOf(allCoordinates))
-    mapRef.current?.setZoom?.(allCoordinates.length > 1 ? 12 : 14)
+    focusCamera(mapRef.current, centerOf(allCoordinates), allCoordinates.length > 1 ? 12 : 14)
     initialFitDoneRef.current = true
   }, [allCoordinates, mapReady])
 
@@ -244,7 +253,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
         marker.setMap?.(map)
         overlaysRef.current.push(marker)
       }
-    }, 250)
+    }, OVERLAY_DRAW_DELAY_MS)
 
     return () => {
       window.clearTimeout(overlayTimerRef.current)
@@ -256,16 +265,19 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     const selected = validLocations.find((location) => location.assignmentId === selectedId)
     const coordinate = coordinateOf(selected)
     if (!coordinate) return
-    // Selection and marker redraw happen in the same React commit. Defer one
-    // frame so Map4D has its final container dimensions before recentering.
-    const frame = window.requestAnimationFrame(() => focusCamera(mapRef.current, coordinate))
-    return () => window.cancelAnimationFrame(frame)
+    // Marker redraw calls map.resize() after its delay. Focus afterwards,
+    // otherwise that resize can restore the previous viewport and make a list
+    // selection look as though it did nothing.
+    const timer = window.setTimeout(() => {
+      mapRef.current?.resize?.()
+      focusCamera(mapRef.current, coordinate)
+    }, SELECTION_FOCUS_DELAY_MS)
+    return () => window.clearTimeout(timer)
   }, [mapReady, selectedId, validLocations])
 
   const recenter = useCallback(() => {
     if (!mapRef.current || !allCoordinates.length) return
-    mapRef.current.setCenter?.(centerOf(allCoordinates))
-    mapRef.current.setZoom?.(allCoordinates.length > 1 ? 12 : 14)
+    focusCamera(mapRef.current, centerOf(allCoordinates), allCoordinates.length > 1 ? 12 : 14)
   }, [allCoordinates])
 
   if (!env.map4dWebApiKey || mapError) {

@@ -8,6 +8,9 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   FormControl,
   IconButton,
   InputAdornment,
@@ -249,6 +252,11 @@ function DeviceListPanel({
   onRowsPerPageChange,
   onResetFilters,
   onSelectDevice,
+  onReveal,
+  onRetry,
+  onRotate,
+  onRevoke,
+  busyAction,
   selectedDeviceCode,
 }) {
   const devices = devicesPage?.content ?? []
@@ -364,9 +372,23 @@ function DeviceListPanel({
                     <TableCell>{formatTime(device.lastSeenAt)}</TableCell>
                     <TableCell>{formatTime(device.lastAuthenticatedAt)}</TableCell>
                     <TableCell align="right">
-                      <Button onClick={() => onSelectDevice(device)} size="small" variant="outlined">
+                      <Stack direction="row" spacing={0.25} sx={{ justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
+                        <Tooltip title={device.provisioningStatus === 'READY' ? 'Lấy bundle và QR' : 'Bundle chỉ có khi thiết bị đã sẵn sàng'}>
+                          <span><IconButton aria-label={`Lấy bundle cho ${device.deviceCode}`} color="primary" disabled={Boolean(busyAction) || device.provisioningStatus !== 'READY'} onClick={() => onReveal(device)} size="small"><KeyIcon fontSize="small" /></IconButton></span>
+                        </Tooltip>
+                        <Tooltip title={device.provisioningStatus === 'BROKER_SYNC_FAILED' || device.brokerSyncError ? 'Thử lại đồng bộ broker' : 'Broker không có lỗi cần thử lại'}>
+                          <span><IconButton aria-label={`Thử lại broker cho ${device.deviceCode}`} color="warning" disabled={Boolean(busyAction) || !(device.provisioningStatus === 'BROKER_SYNC_FAILED' || device.brokerSyncError)} onClick={() => onRetry(device)} size="small"><RefreshOutlinedIcon fontSize="small" /></IconButton></span>
+                        </Tooltip>
+                        <Tooltip title="Xoay chứng thực">
+                          <span><IconButton aria-label={`Xoay chứng thực cho ${device.deviceCode}`} disabled={Boolean(busyAction) || device.provisioningStatus === 'REVOKED'} onClick={() => onRotate(device)} size="small"><RefreshOutlinedIcon fontSize="small" /></IconButton></span>
+                        </Tooltip>
+                        <Tooltip title="Thu hồi thiết bị">
+                          <span><IconButton aria-label={`Thu hồi ${device.deviceCode}`} color="error" disabled={Boolean(busyAction) || device.provisioningStatus === 'REVOKED'} onClick={() => onRevoke(device)} size="small"><LockOutlinedIcon fontSize="small" /></IconButton></span>
+                        </Tooltip>
+                      <Button onClick={() => onSelectDevice(device)} size="small" sx={{ display: 'none' }} variant="outlined">
                         Chọn
                       </Button>
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 ))
@@ -447,6 +469,7 @@ function GpsDeviceManagementPage() {
   const [lookupCode, setLookupCode] = useState('')
   const [currentDevice, setCurrentDevice] = useState(null)
   const [provisioning, setProvisioning] = useState(null)
+  const [isProvisioningDialogOpen, setProvisioningDialogOpen] = useState(false)
   const [busyAction, setBusyAction] = useState(null)
   const [loadingDevices, setLoadingDevices] = useState(false)
   const [devicesPage, setDevicesPage] = useState({
@@ -547,6 +570,7 @@ function GpsDeviceManagementPage() {
       setProvisioning(response.provisioning
         ? { ...response.provisioning, deviceCode: response.device?.deviceCode }
         : null)
+      setProvisioningDialogOpen(Boolean(response.provisioning))
       setCreateCode('')
       await fetchDevices()
       toast.success(response.provisioning ? 'Đã tạo thiết bị và cấp bundle.' : 'Đã tạo thiết bị, đang đồng bộ broker.')
@@ -575,15 +599,18 @@ function GpsDeviceManagementPage() {
     }
   }
 
-  const handleRotate = async () => {
-    if (!selectedDeviceCode) return
+  const handleRotate = async (device = currentDevice) => {
+    const deviceCode = normalizeDeviceCode(device?.deviceCode)
+    if (!deviceCode || !window.confirm(`Xoay chứng thực của ${deviceCode}? Cấu hình cũ sẽ không còn dùng được.`)) return
+    syncDevice(device)
     setBusyAction('rotate')
     try {
-      const response = await rotateGpsDeviceCredential(selectedDeviceCode)
+      const response = await rotateGpsDeviceCredential(deviceCode)
       syncDevice(response.device)
       setProvisioning(response.provisioning
         ? { ...response.provisioning, deviceCode: response.device?.deviceCode }
         : null)
+      setProvisioningDialogOpen(Boolean(response.provisioning))
       await fetchDevices()
       toast.success(response.provisioning ? 'Đã xoay chứng thực.' : 'Chứng thực mới đang đồng bộ broker.')
     } catch (error) {
@@ -593,13 +620,16 @@ function GpsDeviceManagementPage() {
     }
   }
 
-  const handleReveal = async () => {
-    if (!selectedDeviceCode) return
+  const handleReveal = async (device = currentDevice) => {
+    const deviceCode = normalizeDeviceCode(device?.deviceCode)
+    if (!deviceCode) return
+    syncDevice(device)
     setBusyAction('reveal')
     try {
-      const response = await getGpsProvisioningBundle(selectedDeviceCode)
+      const response = await getGpsProvisioningBundle(deviceCode)
       syncDevice(response.device)
       setProvisioning({ ...response.provisioning, deviceCode: response.device?.deviceCode })
+      setProvisioningDialogOpen(true)
       toast.success('Bundle đã được mở. Hãy lưu cấu hình thiết bị ngay.')
     } catch (error) {
       toast.error(error.message || 'Không thể mở bundle cấu hình')
@@ -608,12 +638,14 @@ function GpsDeviceManagementPage() {
     }
   }
 
-  const handleRetry = async () => {
-    if (!selectedDeviceCode) return
+  const handleRetry = async (device = currentDevice) => {
+    const deviceCode = normalizeDeviceCode(device?.deviceCode)
+    if (!deviceCode) return
+    syncDevice(device)
     setBusyAction('retry')
     try {
-      const device = await retryGpsBrokerSync(selectedDeviceCode)
-      syncDevice(device)
+      const updatedDevice = await retryGpsBrokerSync(deviceCode)
+      syncDevice(updatedDevice)
       setProvisioning(null)
       await fetchDevices()
       toast.success('Đã đưa yêu cầu đồng bộ broker vào hàng đợi.')
@@ -640,13 +672,31 @@ function GpsDeviceManagementPage() {
     }
   }
 
+  const handleRevokeDevice = async (device) => {
+    const deviceCode = normalizeDeviceCode(device?.deviceCode)
+    if (!deviceCode || !window.confirm(`Thu hồi thiết bị ${deviceCode}? Thiết bị sẽ không thể gửi telemetry.`)) return
+    syncDevice(device)
+    setBusyAction('revoke')
+    try {
+      const updatedDevice = await revokeGpsDevice(deviceCode)
+      syncDevice(updatedDevice)
+      setProvisioning(null)
+      await fetchDevices()
+      toast.success('Đã thu hồi thiết bị và khóa broker client.')
+    } catch (error) {
+      toast.error(error.message || 'Không thể thu hồi thiết bị')
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
   return (
     <Box>
       <AppPageHeader
         title="Quản lý thiết bị GPS"
         description="Đăng ký thiết bị vào hệ thống và lấy chứng thực/QR để cấu hình thiết bị vật lý."
         action={(
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ display: 'none' }}>
             <Button disabled={!canReveal || Boolean(busyAction)} onClick={handleReveal} startIcon={<KeyIcon />} variant="contained">
               Lấy bundle một lần
             </Button>
@@ -673,8 +723,27 @@ function GpsDeviceManagementPage() {
         onResetFilters={handleResetFilters}
         onRowsPerPageChange={handleRowsPerPageChange}
         onSelectDevice={handleSelectDevice}
+        onReveal={handleReveal}
+        onRetry={handleRetry}
+        onRotate={handleRotate}
+        onRevoke={handleRevokeDevice}
+        busyAction={busyAction}
         selectedDeviceCode={selectedDeviceCode}
       />
+
+      <Dialog
+        fullWidth
+        maxWidth="md"
+        onClose={() => setProvisioningDialogOpen(false)}
+        open={isProvisioningDialogOpen}
+      >
+        <DialogTitle sx={{ fontWeight: 800 }}>
+          Bundle cấp phát {provisioning?.deviceCode ? `– ${provisioning.deviceCode}` : ''}
+        </DialogTitle>
+        <DialogContent dividers>
+          <ProvisioningPanel provisioning={provisioning} />
+        </DialogContent>
+      </Dialog>
 
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: 'minmax(360px, 440px) 1fr' } }}>
         <Stack spacing={2.5}>

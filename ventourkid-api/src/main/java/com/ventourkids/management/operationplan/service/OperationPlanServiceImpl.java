@@ -509,6 +509,16 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             UUID actorOperatorProfileId, boolean actorIsManagerOrAdmin) {
         OperationPlan plan = getOrThrow(planId);
         requireLeadOrManager(plan, actorOperatorProfileId, actorIsManagerOrAdmin);
+        ReadyCheckResponse check = readyValidator.checkForReviewSubmission(plan);
+        if (!check.ready()) {
+            String missing = check.gates().stream()
+                    .filter(g -> !g.passed())
+                    .map(g -> g.code() + ": " + g.message())
+                    .collect(java.util.stream.Collectors.joining(" | "));
+            throw new AppException("OPPLAN_REVIEW_PRECONDITION_FAILED",
+                    "Chưa thể gửi duyệt. Hoàn tất các điều kiện bắt buộc: " + missing,
+                    HttpStatus.CONFLICT);
+        }
         stateMachine.transition(plan, OperationPlanTransitionEvent.SUBMIT, actorAccountId, null);
         return toDetail(operationPlanRepository.save(plan));
     }
@@ -713,7 +723,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     @Override
     @Transactional(readOnly = true)
     public ReadyCheckResponse checkReady(UUID planId) {
-        return readyValidator.check(getOrThrow(planId));
+        OperationPlan plan = getOrThrow(planId);
+        return plan.getStatus() == OperationPlanStatus.PLANNING
+                ? readyValidator.checkForReviewSubmission(plan)
+                : readyValidator.check(plan);
     }
 
     @Override

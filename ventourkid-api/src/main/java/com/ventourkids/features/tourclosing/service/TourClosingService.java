@@ -32,6 +32,7 @@ import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,6 +77,7 @@ public class TourClosingService {
     private final TourClosingChecklistRepository checklistRepository;
     private final OperationPlanRepository operationPlanRepository;
     private final OperationVehicleRepository operationVehicleRepository;
+    private final OperationVehicleRosterRepository operationVehicleRosters;
     private final AttendanceSessionService attendanceSessionService;
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final TrackerAssignmentService trackerAssignmentService;
@@ -92,6 +94,7 @@ public class TourClosingService {
             TourClosingChecklistRepository checklistRepository,
             OperationPlanRepository operationPlanRepository,
             OperationVehicleRepository operationVehicleRepository,
+            OperationVehicleRosterRepository operationVehicleRosters,
             AttendanceSessionService attendanceSessionService,
             TrackerAssignmentRepository trackerAssignmentRepository,
             TrackerAssignmentService trackerAssignmentService,
@@ -106,6 +109,7 @@ public class TourClosingService {
         this.checklistRepository = checklistRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.operationVehicleRepository = operationVehicleRepository;
+        this.operationVehicleRosters = operationVehicleRosters;
         this.attendanceSessionService = attendanceSessionService;
         this.trackerAssignmentRepository = trackerAssignmentRepository;
         this.trackerAssignmentService = trackerAssignmentService;
@@ -769,7 +773,7 @@ public class TourClosingService {
     /** A vehicle may hand over students or return its GPS only after its own required attendance and DROPOFF close. */
     private void requireVehicleClosingEligible(UUID operationPlanId, UUID operationVehicleId) {
         if (findVehicle(operationPlanId, operationVehicleId) == null) {
-            throw new AppException("CLS-004", "Operation vehicle is not part of this plan", HttpStatus.BAD_REQUEST);
+            throw new AppException("CLS-004", "Xe không thuộc kế hoạch vận hành này", HttpStatus.BAD_REQUEST);
         }
         List<UUID> incompleteItems = jdbcTemplate.query("""
                 SELECT i.id
@@ -788,7 +792,7 @@ public class TourClosingService {
                 operationPlanId, operationVehicleId, operationVehicleId);
         if (!incompleteItems.isEmpty()) {
             throw new AppException("CLS_VEHICLE_REQUIRED_ATTENDANCE_INCOMPLETE",
-                    "Vehicle still has incomplete required attendance: " + incompleteItems, HttpStatus.CONFLICT);
+                    "Xe vẫn còn điểm danh bắt buộc chưa hoàn tất: " + incompleteItems, HttpStatus.CONFLICT);
         }
         Boolean dropoffClosed = jdbcTemplate.queryForObject("""
                 SELECT EXISTS (
@@ -802,7 +806,8 @@ public class TourClosingService {
                 """, Boolean.class, operationPlanId, operationVehicleId);
         if (!Boolean.TRUE.equals(dropoffClosed)) {
             throw new AppException("CLS_VEHICLE_DROPOFF_INCOMPLETE",
-                    "Vehicle must complete its DROPOFF attendance before handover or GPS return", HttpStatus.CONFLICT);
+                    "Xe phải hoàn tất điểm danh trả khách trước khi bàn giao học sinh hoặc thu hồi GPS",
+                    HttpStatus.CONFLICT);
         }
     }
 
@@ -814,12 +819,12 @@ public class TourClosingService {
         UUID guideProfileId = tourGuideProfileRepository.findByAccount_Id(actorAccountId)
                 .map(profile -> profile.getId())
                 .orElseThrow(() -> new AppException("CLS_VEHICLE_ACTION_FORBIDDEN",
-                        "Only the guide assigned to this vehicle or a manager/admin may perform this action",
+                        "Chỉ HDV được phân công cho xe này hoặc quản lý/quản trị viên mới được thực hiện thao tác",
                         HttpStatus.FORBIDDEN));
         OperationVehicle vehicle = findVehicle(operationPlanId, operationVehicleId);
         if (vehicle == null || !guideProfileId.equals(vehicle.getTourGuideProfileId())) {
             throw new AppException("CLS_VEHICLE_ACTION_FORBIDDEN",
-                    "Guide may only hand over students or return GPS for their assigned vehicle", HttpStatus.FORBIDDEN);
+                    "HDV chỉ được bàn giao học sinh hoặc thu hồi GPS của xe được phân công", HttpStatus.FORBIDDEN);
         }
     }
 
@@ -884,15 +889,17 @@ public class TourClosingService {
                         .map(p -> p.getId()).orElse(null);
                 if (!actorIsManagerOrAdmin && !Objects.equals(guideProfileId, assignment.getTargetId())) {
                     throw new AppException("CLS_BACKUP_CUSTODY_FORBIDDEN",
-                            "Guide may only return backup GPS handed over to them", HttpStatus.FORBIDDEN);
+                            "HDV chỉ được thu hồi GPS dự phòng đã bàn giao cho mình", HttpStatus.FORBIDDEN);
                 }
             } else {
-                if (assignment.getOperationVehicleId() == null) {
+                UUID responsibleVehicleId = resolveAssignmentVehicleId(operationPlanId, assignment);
+                if (responsibleVehicleId == null) {
                     throw new AppException("CLS_DEVICE_VEHICLE_REQUIRED",
-                            "Only vehicle-scoped GPS devices may be returned through vehicle closing", HttpStatus.CONFLICT);
+                            "GPS phải được gán cho xe hoặc cho học sinh đang được xếp vào một xe",
+                            HttpStatus.CONFLICT);
                 }
-                requireVehicleClosingEligible(operationPlanId, assignment.getOperationVehicleId());
-                requireGuideOwnsVehicleUnlessManager(operationPlanId, assignment.getOperationVehicleId(), actorAccountId,
+                requireVehicleClosingEligible(operationPlanId, responsibleVehicleId);
+                requireGuideOwnsVehicleUnlessManager(operationPlanId, responsibleVehicleId, actorAccountId,
                         actorIsManagerOrAdmin);
             }
             matchedAny = true;
@@ -913,7 +920,7 @@ public class TourClosingService {
             if (entry != null && !entry.isReturned()) {
                 if (entry.getOperationVehicleId() == null) {
                     throw new AppException("CLS_DEVICE_VEHICLE_REQUIRED",
-                            "Only vehicle-scoped GPS devices may be returned through vehicle closing", HttpStatus.CONFLICT);
+                            "Chỉ có thể thu hồi GPS gắn với xe hoặc học sinh đã được xếp xe", HttpStatus.CONFLICT);
                 }
                 requireVehicleClosingEligible(operationPlanId, entry.getOperationVehicleId());
                 requireGuideOwnsVehicleUnlessManager(operationPlanId, entry.getOperationVehicleId(), actorAccountId,
@@ -1669,8 +1676,9 @@ public class TourClosingService {
             }
             entry.setAssignmentId(assignment.getId());
             entry.setDeviceId(assignment.getDeviceId());
-            entry.setOperationVehicleId(assignment.getOperationVehicleId());
-            entry.setLabel(resolveDeviceLabel(code, assignment.getOperationVehicleId(), vehicleById));
+            UUID responsibleVehicleId = resolveAssignmentVehicleId(operationPlanId, assignment);
+            entry.setOperationVehicleId(responsibleVehicleId);
+            entry.setLabel(resolveDeviceLabel(code, responsibleVehicleId, vehicleById));
         }
 
         for (OperationVehicle vehicle : vehicles) {
@@ -1706,6 +1714,21 @@ public class TourClosingService {
             return vehicleLabel + " · " + code;
         }
         return code;
+    }
+
+    private UUID resolveAssignmentVehicleId(UUID operationPlanId, TrackerAssignment assignment) {
+        if (assignment.getOperationVehicleId() != null) {
+            return assignment.getOperationVehicleId();
+        }
+        if (!"SELECTED_STUDENT".equalsIgnoreCase(assignment.getTargetType())
+                || assignment.getRosterStudentId() == null) {
+            return null;
+        }
+        return operationVehicleRosters
+                .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(
+                        operationPlanId, assignment.getRosterStudentId())
+                .map(roster -> roster.getOperationVehicleId())
+                .orElse(null);
     }
 
     private static boolean isExpectedDeviceCode(ClosingGates.DevicesGate devices, String code) {

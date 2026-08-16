@@ -11,6 +11,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import {
   getOperationPlan,
+  getOperationPlanReadyCheck,
   startOperationPlan,
   submitOperationPlanForReview,
 } from '../api/operationPlanApi'
@@ -69,6 +70,7 @@ function OperationPlanWorkspacePage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [submissionCheck, setSubmissionCheck] = useState(null)
   const [starting, setStarting] = useState(false)
   const [contractDrawerOpen, setContractDrawerOpen] = useState(false)
 
@@ -76,6 +78,13 @@ function OperationPlanWorkspacePage() {
     try {
       const detail = await getOperationPlan(id)
       setPlan(detail)
+      if (detail.status === 'PLANNING') {
+        getOperationPlanReadyCheck(id)
+          .then(setSubmissionCheck)
+          .catch(() => setSubmissionCheck(null))
+      } else {
+        setSubmissionCheck(null)
+      }
       if (detail.bookingId) {
         setLoadingBooking(true)
         setLoadingRosterStats(true)
@@ -255,7 +264,14 @@ function OperationPlanWorkspacePage() {
               Hợp đồng
             </Button>
             {canEdit ? (
-              <Button size="sm" onClick={handleSubmit} disabled={submitting}>
+              <Button
+                size="sm"
+                onClick={handleSubmit}
+                disabled={submitting || submissionCheck?.ready !== true}
+                title={submissionCheck?.ready === false
+                  ? 'Hoàn tất tất cả checklist bắt buộc trước khi gửi duyệt.'
+                  : undefined}
+              >
                 {submitting ? (
                   <>
                     <InlineSpinner size={12} className="border-t-white" />
