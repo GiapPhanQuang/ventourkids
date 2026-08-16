@@ -9,6 +9,7 @@ import com.ventourkids.features.roster.repository.BookingRosterStudentRepository
 import com.ventourkids.management.operationplan.dto.GuideAssignmentCoverage;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
+import com.ventourkids.management.operationplan.entity.InsuranceDocument;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -414,6 +415,24 @@ class OperationPlanReadyValidatorTest {
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G16-insurance").passed()).isTrue();
+        org.mockito.Mockito.verifyNoInteractions(insuranceReadyGate);
+    }
+
+    @Test
+    void checkForReviewSubmission_requiresUploadedInsuranceButNotManagerVerification() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+
+        ReadyCheckResponse missingUpload = validator.checkForReviewSubmission(plan);
+
+        assertThat(gate(missingUpload, "G16-insurance").passed()).isFalse();
+        InsuranceDocument uploaded = new InsuranceDocument();
+        uploaded.setDocumentId(UUID.randomUUID());
+        plan.setInsuranceDocuments(List.of(uploaded));
+
+        ReadyCheckResponse uploadedCheck = validator.checkForReviewSubmission(plan);
+
+        assertThat(gate(uploadedCheck, "G16-insurance").passed()).isTrue();
         org.mockito.Mockito.verifyNoInteractions(insuranceReadyGate);
     }
 
