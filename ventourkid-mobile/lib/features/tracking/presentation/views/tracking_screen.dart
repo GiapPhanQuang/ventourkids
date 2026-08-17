@@ -141,9 +141,13 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
         _snapshot = snapshot;
         _loading = false;
         _error = null;
-        _selectedAssignmentId ??= snapshot.locations.isEmpty
-            ? null
-            : snapshot.locations.first.assignmentId;
+        final selectedStillExists = _selectedAssignmentId != null &&
+            snapshot.locations.any(
+              (location) => location.assignmentId == _selectedAssignmentId,
+            );
+        if (!selectedStillExists) {
+          _selectedAssignmentId = _automaticFocusAssignmentId(snapshot.locations);
+        }
       });
       unawaited(ref.read(trackingOfflineOutboxProvider).flush(_remote));
     } catch (error) {
@@ -281,6 +285,29 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       if (location.assignmentId == _selectedAssignmentId) return location;
     }
     return _snapshot.locations.isEmpty ? null : _snapshot.locations.first;
+  }
+
+  /// A personal tracker is more specific than the vehicle tracker. Fall back
+  /// to the assigned vehicle when the child has no usable personal GPS fix.
+  String? _automaticFocusAssignmentId(
+    List<TrackerLocationViewModel> locations,
+  ) {
+    for (final location in locations) {
+      if (location.isStudent &&
+          !location.isVehicleProxy &&
+          location.hasCoordinates) {
+        return location.assignmentId;
+      }
+    }
+    for (final location in locations) {
+      if (location.isVehicle && location.hasCoordinates) {
+        return location.assignmentId;
+      }
+    }
+    for (final location in locations) {
+      if (location.hasCoordinates) return location.assignmentId;
+    }
+    return locations.isEmpty ? null : locations.first.assignmentId;
   }
 
   Future<void> _acknowledge(TrackingAlertViewModel alert) async {

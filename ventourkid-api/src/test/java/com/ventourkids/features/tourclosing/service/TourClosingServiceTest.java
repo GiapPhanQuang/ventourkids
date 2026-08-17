@@ -29,8 +29,10 @@ import com.ventourkids.features.tracking.service.TrackerAssignmentService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
+import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,6 +73,8 @@ class TourClosingServiceTest {
     @Mock
     private OperationVehicleRepository operationVehicleRepository;
     @Mock
+    private OperationVehicleRosterRepository operationVehicleRosters;
+    @Mock
     private AttendanceSessionService attendanceSessionService;
     @Mock
     private TrackerAssignmentRepository trackerAssignmentRepository;
@@ -105,6 +109,7 @@ class TourClosingServiceTest {
                 checklistRepository,
                 operationPlanRepository,
                 operationVehicleRepository,
+                operationVehicleRosters,
                 attendanceSessionService,
                 trackerAssignmentRepository,
                 trackerAssignmentService,
@@ -425,6 +430,65 @@ class TourClosingServiceTest {
         verify(trackerAssignmentService).unassignTracker(assignmentId);
         assertThat(response.gates().getDevices().isOk()).isTrue();
         assertThat(response.gates().getDevices().getByDevice().get(0).getReturnedSource()).isEqualTo("QR");
+    }
+
+    @Test
+    void returnDevices_fromQrPayload_allowsGuideToReturnPersonalStudentTrackerOnTheirVehicle() {
+        UUID vehicleId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        UUID assignmentId = UUID.randomUUID();
+        UUID deviceId = UUID.randomUUID();
+        UUID guideProfileId = UUID.randomUUID();
+
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setOperationPlanId(planId);
+        vehicle.setTourGuideProfileId(guideProfileId);
+        TrackerAssignment assignment = TrackerAssignment.builder()
+                .id(assignmentId)
+                .deviceId(deviceId)
+                .operationPlanId(planId)
+                .rosterStudentId(studentId)
+                .targetType("SELECTED_STUDENT")
+                .active(true)
+                .assignedAt(Instant.now())
+                .build();
+        GpsDevice device = new GpsDevice();
+        device.setId(deviceId);
+        device.setDeviceCode("GPS-STUDENT-QR");
+        TourGuideProfile guide = new TourGuideProfile();
+        guide.setId(guideProfileId);
+        OperationVehicleRoster roster = new OperationVehicleRoster(
+                planId, vehicleId, studentId, actorId);
+
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(baseChecklist()));
+        when(trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(planId))
+                .thenReturn(List.of(assignment));
+        when(gpsDeviceRepository.findById(deviceId)).thenReturn(Optional.of(device));
+        when(deviceQrCodeService.resolveFromScan("GPS-STUDENT-QR:cred"))
+                .thenReturn(Optional.of(device));
+        when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of(vehicle));
+        when(operationVehicleRosters.findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(planId, studentId))
+                .thenReturn(Optional.of(roster));
+        when(tourGuideProfileRepository.findByAccount_Id(actorId)).thenReturn(Optional.of(guide));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
+                eq(planId), eq(vehicleId), eq(vehicleId))).thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), eq(planId), eq(vehicleId)))
+                .thenReturn(true);
+        when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        TourClosingChecklistResponse response = service.returnDevices(
+                planId, actorId, false, new ReturnDevicesRequest(null, null, "GPS-STUDENT-QR:cred"));
+
+        verify(trackerAssignmentService).unassignTracker(assignmentId);
+        assertThat(response.gates().getDevices().isOk()).isTrue();
+        assertThat(response.gates().getDevices().getByDevice()).anyMatch(entry ->
+                assignmentId.equals(entry.getAssignmentId())
+                        && vehicleId.equals(entry.getOperationVehicleId())
+                        && entry.isReturned()
+                        && "QR".equals(entry.getReturnedSource()));
     }
 
     @Test

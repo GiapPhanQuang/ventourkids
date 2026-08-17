@@ -414,7 +414,7 @@ function SchoolRegistrationPage() {
     }
     setIsSubmitting(true)
     try {
-      await verifySchoolRegistrationPhone(requestId, normalizePhoneNumber(form.phone), form.otpCode)
+      await verifySchoolRegistrationPhone(requestId, form.email.trim().toLowerCase(), form.otpCode)
       toast.success('Đăng ký thành công! Bạn có thể đăng nhập.')
       navigate('/login', { replace: true })
     } catch (err) {

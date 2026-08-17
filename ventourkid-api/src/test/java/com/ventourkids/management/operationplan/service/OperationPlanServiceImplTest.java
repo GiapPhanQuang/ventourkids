@@ -140,6 +140,8 @@ class OperationPlanServiceImplTest {
         lenient().when(operationPlanItemRepository.repointItemsFromDuplicateCheckpoints(any())).thenReturn(0);
         lenient().when(operationCheckpointRepository.deleteDuplicateCheckpointsBySortOrder(any())).thenReturn(0);
         lenient().when(executionService.findIncompleteRequiredAttendanceItems(any())).thenReturn(List.of());
+        lenient().when(readyValidator.checkForReviewSubmission(any())).thenReturn(
+                ReadyCheckResponse.of(List.of(), List.of(), List.of()));
         lenient().when(bookingRepository.findAllById(any())).thenReturn(List.of());
         lenient().when(schoolRepository.findAllById(any())).thenReturn(List.of());
         lenient().when(tourPackageRepository.findAllById(any())).thenReturn(List.of());
@@ -459,6 +461,23 @@ class OperationPlanServiceImplTest {
     }
 
     @Test
+    void submitForReview_whenChecklistIsIncomplete_doesNotTransition() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        ReadyCheckResponse incomplete = ReadyCheckResponse.of(List.of(
+                com.ventourkids.management.operationplan.dto.ReadyGateResult.of(
+                        "G-CONSENT", false, "Còn phản hồi đồng thuận khuôn mặt.")), List.of(), List.of());
+        when(readyValidator.checkForReviewSubmission(plan)).thenReturn(incomplete);
+
+        AppException ex = assertThrows(AppException.class, () -> operationPlanService.submitForReview(
+                plan.getId(), UUID.randomUUID(), lead, false));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_REVIEW_PRECONDITION_FAILED");
+        verify(stateMachine, never()).transition(any(), any(), any(), any());
+    }
+
+    @Test
     void submitForReview_whenActorIsManagerOrAdmin_bypassesLeadCheck() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, UUID.randomUUID());
         UUID actorAccountId = UUID.randomUUID();
@@ -468,6 +487,22 @@ class OperationPlanServiceImplTest {
         operationPlanService.submitForReview(plan.getId(), actorAccountId, null, true);
 
         verify(stateMachine).transition(plan, OperationPlanTransitionEvent.SUBMIT, actorAccountId, null);
+    }
+
+    @Test
+    void checkReady_whenPlanIsPlanning_usesReviewSubmissionCriteria() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, UUID.randomUUID());
+        ReadyCheckResponse reviewCheck = ReadyCheckResponse.of(List.of(
+                com.ventourkids.management.operationplan.dto.ReadyGateResult.of(
+                        "G16-insurance", false, "Chưa tải file bảo hiểm.")), List.of(), List.of());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(readyValidator.checkForReviewSubmission(plan)).thenReturn(reviewCheck);
+
+        ReadyCheckResponse result = operationPlanService.checkReady(plan.getId());
+
+        assertThat(result).isSameAs(reviewCheck);
+        verify(readyValidator).checkForReviewSubmission(plan);
+        verify(readyValidator, never()).check(plan);
     }
 
     // OPPLAN-TC-124

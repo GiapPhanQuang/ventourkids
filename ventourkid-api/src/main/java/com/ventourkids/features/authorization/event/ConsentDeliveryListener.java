@@ -54,10 +54,10 @@ public class ConsentDeliveryListener {
                 channels.add("EMAIL");
             } catch (RuntimeException exception) {
                 errors.add("EMAIL: " + safeMessage(exception));
-                sendSmsFallback(event, channels, errors);
+                errors.add("EMAIL: delivery failed; SMS fallback is disabled");
             }
         } else {
-            sendSmsFallback(event, channels, errors);
+            errors.add("EMAIL: parent email is missing");
         }
 
         if (event.accountId() != null) {

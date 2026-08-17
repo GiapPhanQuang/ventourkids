@@ -167,13 +167,6 @@ app:
       meal-allergy-enabled: ${OPPLAN_READY_MEAL_ALLERGY_ENABLED:true}
       # Require lat/lng on every checkpoint before READY
       coordinate-enabled: ${OPPLAN_READY_COORDINATE_ENABLED:true}
-sms:
-  otp-template: ${SMS_OTP_TEMPLATE:VK %s}
-  gateway:
-    url: ${SMS_GATEWAY_URL:}
-    token: ${SMS_GATEWAY_TOKEN:}
-    timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
-
 map4d:
   api-key: ${MAP4D_API_KEY:${WEB_MAP4D_API_KEY:${VITE_MAP4D_API_KEY:}}}
   base-url: ${MAP4D_BASE_URL:https://api.map4d.vn/sdk}

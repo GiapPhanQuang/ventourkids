@@ -36,17 +36,24 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() async {
+    Future.microtask(() {
       if (!mounted) return;
-      await ref.read(notificationRealtimeProvider.notifier).start();
+      // A slow unread-count/SSE connection must not delay the home data.
+      unawaited(
+        ref
+            .read(notificationRealtimeProvider.notifier)
+            .start()
+            .catchError((Object _) {}),
+      );
       final rosterId = widget.initialRosterStudentId?.trim();
       final tourId = widget.initialTourId?.trim();
       if ((rosterId != null && rosterId.isNotEmpty) ||
           (tourId != null && tourId.isNotEmpty)) {
-        if (!mounted) return;
-        await ref
-            .read(parentDashboardViewModelProvider.notifier)
-            .load(selectedRosterStudentId: rosterId, selectedTourId: tourId);
+        unawaited(
+          ref
+              .read(parentDashboardViewModelProvider.notifier)
+              .load(selectedRosterStudentId: rosterId, selectedTourId: tourId),
+        );
       }
     });
   }

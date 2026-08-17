@@ -11,7 +11,7 @@ import com.ventourkids.features.parent.dto.ParentTourPackagePreviewResponse;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.RosterEncryptionException;
 import com.ventourkids.features.roster.service.StudentIdentityService;
-import com.ventourkids.integration.sms.SmsClient;
+import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.map4d.Map4dClient;
 import com.ventourkids.integration.map4d.Map4dRouteResponse;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -45,7 +45,7 @@ public class ParentTripLinkService {
     private final StringRedisTemplate redisTemplate;
     private final AuthProperties authProperties;
     private final StudentIdentityService studentIdentityService;
-    private final SmsClient smsClient;
+    private final EmailClient emailClient;
     private final Map4dClient map4dClient;
     private final TripLinkExpiryPolicy tripLinkExpiryPolicy;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
@@ -56,14 +56,14 @@ public class ParentTripLinkService {
             StringRedisTemplate redisTemplate,
             AuthProperties authProperties,
             StudentIdentityService studentIdentityService,
-            SmsClient smsClient,
+            EmailClient emailClient,
             Map4dClient map4dClient,
             TripLinkExpiryPolicy tripLinkExpiryPolicy) {
         this.jdbcTemplate = jdbcTemplate;
         this.redisTemplate = redisTemplate;
         this.authProperties = authProperties;
         this.studentIdentityService = studentIdentityService;
-        this.smsClient = smsClient;
+        this.emailClient = emailClient;
         this.map4dClient = map4dClient;
         this.tripLinkExpiryPolicy = tripLinkExpiryPolicy;
     }
@@ -112,10 +112,10 @@ public class ParentTripLinkService {
                         rs.getLong("pending_student_count"),
                         rs.getBoolean("link_allowed"),
                         rs.getString("blocking_reason")),
-                parent.profileId(),
-                parent.phoneHash(),
                 java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)),
-                java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)));
+                java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)),
+                parent.profileId(),
+                parent.phoneHash());
     }
 
     @Transactional(readOnly = true)
@@ -185,8 +185,8 @@ public class ParentTripLinkService {
         if (Boolean.TRUE.equals(redisTemplate.hasKey(CONSENT_COOLDOWN_PREFIX + key))) {
             throw new AppException("PAR_CONSENT_OTP_RESEND_TOO_SOON", "OTP resend cooldown is active", HttpStatus.TOO_MANY_REQUESTS);
         }
-        if (!StringUtils.hasText(parent.phoneNumber())) {
-            throw new AppException("PAR_CONSENT_PARENT_PHONE_MISSING", "Parent phone is missing", HttpStatus.BAD_REQUEST);
+        if (!StringUtils.hasText(parent.email())) {
+            throw new AppException("PAR_CONSENT_PARENT_EMAIL_MISSING", "Parent email is missing", HttpStatus.BAD_REQUEST);
         }
         String otp = generateOtp(authProperties.otp().length());
         Duration ttl = Duration.ofSeconds(authProperties.otp().ttlSeconds());
@@ -194,8 +194,8 @@ public class ParentTripLinkService {
         redisTemplate.delete(CONSENT_ATTEMPT_PREFIX + key);
         redisTemplate.opsForValue().set(CONSENT_COOLDOWN_PREFIX + key, "locked",
                 Duration.ofSeconds(authProperties.otp().resendCooldownSeconds()));
-        smsClient.sendOtp(parent.phoneNumber(), otp);
-        return new ParentTripLinkOtpResponse(rosterStudentId, maskPhone(parent.phoneNumber()), ttl.toSeconds());
+        emailClient.sendOtp(parent.email(), otp);
+        return new ParentTripLinkOtpResponse(rosterStudentId, maskEmail(parent.email()), ttl.toSeconds());
     }
 
     @Transactional
@@ -230,9 +230,8 @@ public class ParentTripLinkService {
             throw new AppException("PAR_TRIP_OTP_RESEND_TOO_SOON", "OTP resend cooldown is active", HttpStatus.TOO_MANY_REQUESTS);
         }
 
-        String parentPhone = rosterParentPhoneOrAccountPhone(parent, candidate);
-        if (!StringUtils.hasText(parentPhone)) {
-            throw new AppException("PAR_TRIP_PARENT_PHONE_MISSING", "Roster parent phone is missing", HttpStatus.BAD_REQUEST);
+        if (!StringUtils.hasText(parent.email())) {
+            throw new AppException("PAR_TRIP_PARENT_EMAIL_MISSING", "Parent email is missing", HttpStatus.BAD_REQUEST);
         }
 
         String otp = generateOtp(authProperties.otp().length());
@@ -243,9 +242,9 @@ public class ParentTripLinkService {
                 COOLDOWN_PREFIX + key,
                 "locked",
                 Duration.ofSeconds(authProperties.otp().resendCooldownSeconds()));
-        smsClient.sendOtp(parentPhone, otp);
+        emailClient.sendOtp(parent.email(), otp);
 
-        return new ParentTripLinkOtpResponse(rosterStudentId, candidate.parentPhoneMasked(), ttl.toSeconds());
+        return new ParentTripLinkOtpResponse(rosterStudentId, maskEmail(parent.email()), ttl.toSeconds());
     }
 
     private String rosterParentPhoneOrAccountPhone(ParentContext parent, CandidateRow candidate) {
@@ -542,7 +541,7 @@ public class ParentTripLinkService {
         try {
             ParentContext parent = jdbcTemplate.queryForObject("""
                     SELECT pp.id AS parent_profile_id,
-                           a.phone_number
+                           a.phone_number, a.email
                     FROM user_profiles pp
                     JOIN accounts a ON a.id = pp.account_id
                     WHERE pp.account_id = ? AND pp.role_type = 'PARENT'
@@ -553,6 +552,7 @@ public class ParentTripLinkService {
                                 accountId,
                                 rs.getObject("parent_profile_id", UUID.class),
                                 phoneNumber,
+                                rs.getString("email"),
                                 studentIdentityService.phoneLookupHash(phoneNumber));
                     },
                     accountId);
@@ -629,12 +629,13 @@ public class ParentTripLinkService {
         }
     }
 
-    private String maskPhone(String phone) {
-        String digits = phone.replaceAll("\\D", "");
-        return digits.length() < 4 ? "***" : "***" + digits.substring(digits.length() - 4);
+    private String maskEmail(String email) {
+        if (!StringUtils.hasText(email) || !email.contains("@")) return "***";
+        String[] parts = email.split("@", 2);
+        return parts[0].length() <= 2 ? "***@" + parts[1] : parts[0].substring(0, 2) + "***@" + parts[1];
     }
 
-    private record ParentContext(UUID accountId, UUID profileId, String phoneNumber, String phoneHash) {
+    private record ParentContext(UUID accountId, UUID profileId, String phoneNumber, String email, String phoneHash) {
     }
 
     private record ParentTourPackageRow(UUID tourPackageId, String tourName) {

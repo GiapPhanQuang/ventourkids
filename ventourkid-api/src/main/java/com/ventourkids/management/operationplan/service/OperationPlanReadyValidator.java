@@ -94,6 +94,19 @@ public class OperationPlanReadyValidator {
     }
 
     public ReadyCheckResponse check(OperationPlan plan) {
+        return check(plan, false);
+    }
+
+    /**
+     * Checks the prerequisites before an operator submits a plan to the Tour Manager.
+     * Insurance is intentionally only required to be uploaded at this stage; the manager's
+     * approval is the verification decision and is enforced by the normal READY check later.
+     */
+    public ReadyCheckResponse checkForReviewSubmission(OperationPlan plan) {
+        return check(plan, true);
+    }
+
+    private ReadyCheckResponse check(OperationPlan plan, boolean submittingForReview) {
         List<ReadyGateResult> gates = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
 
@@ -104,7 +117,7 @@ public class OperationPlanReadyValidator {
         gates.add(checkGuideAssignment(plan));
         gates.add(checkTrackerAssignment(plan));
         gates.add(checkCoordinates(plan));
-        gates.add(checkInsurance(plan));
+        gates.add(submittingForReview ? checkInsuranceUploaded(plan) : checkInsurance(plan));
         gates.add(checkMealAllergy(plan));
         gates.add(checkExecutionItems(plan));
         gates.add(checkConsent(plan));
@@ -311,6 +324,13 @@ public class OperationPlanReadyValidator {
         boolean passed = insuranceReadyGate.isSatisfied(plan.getId(), plan.getPlannedDate());
         return ReadyGateResult.of("G16-insurance", passed,
                 passed ? null : "Chưa có file bảo hiểm được TM xác nhận (VERIFIED).");
+    }
+
+    private ReadyGateResult checkInsuranceUploaded(OperationPlan plan) {
+        boolean uploaded = plan.getInsuranceDocuments().stream()
+                .anyMatch(document -> document.getDocumentId() != null);
+        return ReadyGateResult.of("G16-insurance", uploaded,
+                uploaded ? null : "Chưa tải file bảo hiểm lên để Quản lý tour duyệt.");
     }
 
     private ReadyGateResult checkMealAllergy(OperationPlan plan) {

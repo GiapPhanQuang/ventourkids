@@ -171,6 +171,11 @@ function VehicleDetail({
     ),
     [accompanying, vehicle.id],
   )
+  const requiredSeatCount = Math.max(0, Number(vehicle.studentCount ?? 0) + accompanyingOnVehicle.length)
+  const eligibleRegistryVehicles = useMemo(
+    () => registryVehicles.filter((registryVehicle) => Number(registryVehicle.capacity) >= requiredSeatCount),
+    [registryVehicles, requiredSeatCount],
+  )
 
   const loadAuthRecords = useCallback(async () => {
     if (!plan.id) {
@@ -496,12 +501,16 @@ function VehicleDetail({
               className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50 disabled:text-neutral-400"
             >
               <option value="">{linkingVehicle ? 'Đang gán xe…' : 'Gán xe thật từ danh sách...'}</option>
-              {registryVehicles.map((v) => (
+              {eligibleRegistryVehicles.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.plateNumber} — {v.vehicleTypeName} ({v.capacity} chỗ) · {v.providerName}
                 </option>
               ))}
             </select>
+            <span className="mt-1 block text-[11px] text-neutral-500">
+              Chỉ hiển thị xe có ít nhất {requiredSeatCount} chỗ cho {vehicle.studentCount ?? 0} học sinh và {accompanyingOnVehicle.length} người đi kèm.
+              {eligibleRegistryVehicles.length === 0 ? ' Chưa có xe phù hợp trong danh sách.' : ''}
+            </span>
           </label>
         ) : null}
 

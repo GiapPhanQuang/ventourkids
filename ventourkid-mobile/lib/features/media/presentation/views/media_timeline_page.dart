@@ -13,6 +13,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../../shared/widgets/media_poster_image.dart';
+import '../../../../features/newsfeed/presentation/views/newsfeed_page.dart';
 import '../../data/datasources/media_remote_data_source.dart';
 import '../../domain/entities/tour_media_item.dart';
 import 'network_video_player_page.dart';
@@ -1121,6 +1122,16 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Tải về tệp media',
+                  onPressed: () {
+                    final targetUrl = isVideo && _item.fileUrl.isNotEmpty
+                        ? _item.fileUrl
+                        : imageUrl;
+                    downloadMediaToDevice(context, targetUrl);
+                  },
+                  icon: const Icon(Icons.file_download_outlined, color: Colors.white),
+                ),
+                IconButton(
                   tooltip: 'Đóng',
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close_rounded, color: Colors.white),
@@ -1184,6 +1195,17 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: Colors.white.withValues(alpha: 0.86),
                   ),
+                ),
+                const Spacer(),
+                IconButton.filledTonal(
+                  tooltip: 'Tải media về máy',
+                  onPressed: () {
+                    final targetUrl = isVideo && _item.fileUrl.isNotEmpty
+                        ? _item.fileUrl
+                        : imageUrl;
+                    downloadMediaToDevice(context, targetUrl);
+                  },
+                  icon: const Icon(Icons.file_download_outlined),
                 ),
               ],
             ),
