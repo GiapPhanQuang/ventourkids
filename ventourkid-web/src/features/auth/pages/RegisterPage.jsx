@@ -45,15 +45,6 @@ const passwordRules = [
   },
 ]
 
-function normalizePhoneNumber(value) {
-  return value.trim().replace(/[\s().-]/g, '')
-}
-
-function isVietnamPhoneNumber(value) {
-  const normalized = normalizePhoneNumber(value)
-  return /^(0[35789]\d{8}|\+84[35789]\d{8}|84[35789]\d{8}|0084[35789]\d{8})$/.test(normalized)
-}
-
 const termsSections = [
   {
     title: '1. Phạm vi dịch vụ',
@@ -126,7 +117,7 @@ const fieldBase =
 
 function RegisterPage() {
   const [form, setForm] = useState(initialForm)
-  const [registrationChannel, setRegistrationChannel] = useState('phone')
+  const [registrationChannel] = useState('email')
   const [step, setStep] = useState('details')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -138,12 +129,11 @@ function RegisterPage() {
     isMet: rule.test(form.password),
   }))
   const isPasswordValid = evaluatedPasswordRules.every((rule) => rule.isMet)
-  const isPhoneValid = isVietnamPhoneNumber(form.phoneNumber)
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
-  const identifier = registrationChannel === 'phone' ? form.phoneNumber : form.email
-  const isIdentifierValid = registrationChannel === 'phone' ? isPhoneValid : isEmailValid
-  const shouldShowPhoneError = registrationChannel === 'phone' && form.phoneNumber.trim().length > 0 && !isPhoneValid
-  const shouldShowEmailError = registrationChannel === 'email' && form.email.trim().length > 0 && !isEmailValid
+  const identifier = form.email
+  const isIdentifierValid = isEmailValid
+  const shouldShowPhoneError = false
+  const shouldShowEmailError = form.email.trim().length > 0 && !isEmailValid
   const canSubmitDetails = isPasswordValid && form.termsAccepted && isIdentifierValid
 
   const updateField = (field) => (event) => {
@@ -157,7 +147,7 @@ function RegisterPage() {
   const submitDetails = async (event) => {
     event.preventDefault()
     if (!isIdentifierValid) {
-      toast.error(registrationChannel === 'phone' ? VIETNAM_PHONE_MESSAGE : 'Enter a valid email address.')
+      toast.error('Enter a valid email address.')
       return
     }
     if (!isPasswordValid) {
@@ -172,7 +162,7 @@ function RegisterPage() {
     try {
       await sendRegisterOtp({ identifier })
       setStep('otp')
-      toast.success(`Verification code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`)
+      toast.success('Verification code sent to your email.')
     } catch (error) {
       toast.error(error.message || 'Unable to send verification code.')
     } finally {
@@ -308,7 +298,7 @@ function RegisterPage() {
               <div>
                 <label className="mb-2 block text-sm font-semibold text-neutral-800">Contact method</label>
                 <div className="grid grid-cols-2 gap-1 rounded-xl border border-neutral-300 bg-neutral-100 p-1">
-                  {['phone', 'email'].map((channel) => (
+                  {['email'].map((channel) => (
                     <button
                       className={`h-11 cursor-pointer rounded-lg text-base font-semibold transition ${
                         registrationChannel === channel
@@ -316,7 +306,6 @@ function RegisterPage() {
                           : 'text-neutral-500 hover:text-neutral-800'
                       }`}
                       key={channel}
-                      onClick={() => setRegistrationChannel(channel)}
                       type="button"
                     >
                       {channel === 'phone' ? 'Phone / SMS' : 'Email'}

@@ -28,7 +28,7 @@ import com.ventourkids.features.identity.service.SchoolDedupeService.SchoolDupli
 import com.ventourkids.features.schoolregistration.dto.RegistrationRequestResponse;
 import com.ventourkids.features.schoolregistration.dto.RegistrationStatusResponse;
 import com.ventourkids.features.schoolregistration.dto.SubmitSchoolRepresentativeRegistrationRequest;
-import com.ventourkids.integration.sms.SmsClient;
+import com.ventourkids.integration.email.EmailClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -53,7 +53,7 @@ public class SchoolRepresentativeRegistrationService {
     private final RoleRepository roleRepository;
     private final RateLimitService rateLimitService;
     private final OtpService otpService;
-    private final SmsClient smsClient;
+    private final EmailClient emailClient;
     private final PasswordEncoder passwordEncoder;
     private final PhoneNumberValidator phoneNumberValidator;
     private final SchoolDedupeService schoolDedupeService;
@@ -67,7 +67,7 @@ public class SchoolRepresentativeRegistrationService {
             RoleRepository roleRepository,
             RateLimitService rateLimitService,
             OtpService otpService,
-            SmsClient smsClient,
+            EmailClient emailClient,
             PasswordEncoder passwordEncoder,
             PhoneNumberValidator phoneNumberValidator,
             SchoolDedupeService schoolDedupeService) {
@@ -79,7 +79,7 @@ public class SchoolRepresentativeRegistrationService {
         this.roleRepository = roleRepository;
         this.rateLimitService = rateLimitService;
         this.otpService = otpService;
-        this.smsClient = smsClient;
+        this.emailClient = emailClient;
         this.passwordEncoder = passwordEncoder;
         this.phoneNumberValidator = phoneNumberValidator;
         this.schoolDedupeService = schoolDedupeService;
@@ -133,15 +133,16 @@ public class SchoolRepresentativeRegistrationService {
         request.setStatus(RegistrationRequestStatus.PENDING_PHONE_VERIFICATION);
         request = requestRepository.save(request);
 
-        String otp = otpService.createRegisterOtp(normalizedPhone);
+        String email = command.email().trim().toLowerCase(java.util.Locale.ROOT);
+        String otp = otpService.createRegisterOtp(email);
         try {
-            smsClient.sendOtp(normalizedPhone, otp);
+            emailClient.sendOtp(email, otp);
         } catch (RuntimeException e) {
-            otpService.clearPendingAfterDeliveryFailure(normalizedPhone);
+            otpService.clearPendingAfterDeliveryFailure(email);
             throw e;
         }
 
-        return new RegistrationRequestResponse(request.getId(), request.getStatus(), "OTP sent to phone");
+        return new RegistrationRequestResponse(request.getId(), request.getStatus(), "OTP sent to email");
     }
 
     private School resolveSchool(SubmitSchoolRepresentativeRegistrationRequest command) {
@@ -203,8 +204,8 @@ public class SchoolRepresentativeRegistrationService {
     }
 
     @Transactional
-    public RegistrationRequestResponse verifyPhoneOtp(UUID requestId, String phone, String otpCode) {
-        String normalizedPhone = phoneNumberValidator.requireE164(phone);
+    public RegistrationRequestResponse verifyPhoneOtp(UUID requestId, String email, String otpCode) {
+        String normalizedEmail = email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
 
         SchoolRepresentativeRegistrationRequest request = requestRepository.findById(requestId)
                 .orElseThrow(() -> new AppException("REQUEST_NOT_FOUND", "Registration request not found",
@@ -215,11 +216,11 @@ public class SchoolRepresentativeRegistrationService {
                     HttpStatus.BAD_REQUEST);
         }
 
-        if (!request.getAccount().getPhoneNumber().equals(normalizedPhone)) {
-            throw new AppException("PHONE_MISMATCH", "Phone number does not match request", HttpStatus.BAD_REQUEST);
+        if (!request.getAccount().getEmail().equalsIgnoreCase(normalizedEmail)) {
+            throw new AppException("EMAIL_MISMATCH", "Email does not match request", HttpStatus.BAD_REQUEST);
         }
 
-        otpService.verifyRegisterOtp(normalizedPhone, otpCode);
+        otpService.verifyRegisterOtp(normalizedEmail, otpCode);
 
         Account account = request.getAccount();
         account.setStatus(AccountStatus.ACTIVE);
@@ -230,7 +231,7 @@ public class SchoolRepresentativeRegistrationService {
         request.setStatus(RegistrationRequestStatus.APPROVED);
         requestRepository.save(request);
 
-        otpService.clearRegisterOtp(normalizedPhone);
+        otpService.clearRegisterOtp(normalizedEmail);
 
         return new RegistrationRequestResponse(request.getId(), request.getStatus(),
                 "Phone verified — account is ready to sign in");

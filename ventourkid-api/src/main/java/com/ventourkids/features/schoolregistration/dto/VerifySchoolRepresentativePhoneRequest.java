@@ -4,6 +4,6 @@ import java.util.UUID;
 
 public record VerifySchoolRepresentativePhoneRequest(
         UUID requestId,
-        String phone,
+        @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email String email,
         String otpCode
 ) {}

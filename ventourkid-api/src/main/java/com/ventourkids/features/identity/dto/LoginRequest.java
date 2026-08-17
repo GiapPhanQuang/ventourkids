@@ -1,6 +1,7 @@
 package com.ventourkids.features.identity.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Email;
 
 /**
  * Represents a login request containing the user's identifier, password, and
@@ -12,7 +13,7 @@ import jakarta.validation.constraints.NotBlank;
  *                   login
  */
 public record LoginRequest(
-                @NotBlank(message = "{validation.loginIdentifier.required}") String identifier,
+                @NotBlank(message = "{validation.email.required}") @Email(message = "{validation.email.invalid}") String identifier,
 
                 @NotBlank(message = "{validation.password.required}") String password,
 

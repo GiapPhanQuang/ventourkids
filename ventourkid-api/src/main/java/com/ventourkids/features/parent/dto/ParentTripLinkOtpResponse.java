@@ -4,7 +4,7 @@ import java.util.UUID;
 
 public record ParentTripLinkOtpResponse(
         UUID rosterStudentId,
-        String parentPhoneMasked,
+        String emailMasked,
         long ttlSeconds
 ) {
 }

@@ -170,7 +170,7 @@ public class VehicleInspectionService {
             }
         }
 
-        if (hasPhone) {
+        if (false && hasPhone) {
             try {
                 smsClient.sendOtp(teacher.phone(), otp);
                 log.info(

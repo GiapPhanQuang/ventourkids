@@ -340,7 +340,7 @@ public class ParentInvitationService {
                         maskEmail(event.email()), ex.getMessage());
             }
         }
-        if (!emailSent && StringUtils.hasText(event.phoneNumber())) {
+        if (!emailSent && false && StringUtils.hasText(event.phoneNumber())) {
             try {
                 String smsMessage = "GUARDIAN".equalsIgnoreCase(event.inviteKind())
                         ? properties.buildSmsMessage(event.inviteUrl())
@@ -359,11 +359,7 @@ public class ParentInvitationService {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSmsAfterCommit(SmsAfterCommitEvent event) {
-        try {
-            smsClient.sendText(event.phoneNumber(), event.message());
-        } catch (Exception ex) {
-            log.error("Invitation SMS failed for {}: {}", maskPhone(event.phoneNumber()), ex.getMessage());
-        }
+        log.warn("Ignoring deprecated SMS invitation event because SMS delivery is disabled");
     }
 
     // =========================================================================
