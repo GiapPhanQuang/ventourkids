@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, User, Users } from 'lucide-react'
+import { Building2, CalendarDays, User, UserCheck, Users } from 'lucide-react'
 
 import { contactPersonLabel, isOfflineBooking } from '../utils/bookingChannel'
 
@@ -30,10 +30,15 @@ export default function BookingSummaryHeader({ booking }) {
           ? `${repLine || '—'} · Sales quản lý`
           : repLine || '—',
     },
+    {
+      icon: UserCheck,
+      label: 'NV phụ trách',
+      value: booking.salesStaffName || 'Chưa nhận',
+    },
   ]
 
   return (
-    <div className="mb-6 grid grid-cols-2 gap-x-5 gap-y-4 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/80 px-5 py-4 lg:grid-cols-4">
+    <div className="mb-6 grid grid-cols-2 gap-x-5 gap-y-4 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/80 px-5 py-4 lg:grid-cols-5">
       {items.map(({ icon: Icon, label, value }) => (
         <div key={label} className="flex items-start gap-2.5">
           <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700">

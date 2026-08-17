@@ -21,12 +21,14 @@ import EmptyState from '../../../../shared/components/ui/EmptyState'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
+import AssignSalesDialog from '../../components/AssignSalesDialog'
 import ProposalVersionsCard from '../../components/ProposalVersionsCard'
 import SalesBookingTabs from '../../components/SalesBookingTabs'
 import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
 import {
   declineBooking,
+  claimBooking,
   getActiveProposal,
   getBooking,
   getBookingHistory,
@@ -35,6 +37,8 @@ import {
   cancelBooking,
   recordRejection,
 } from '../../api/bookingApi'
+import { getUserRole, USER_ROLES } from '../../../auth/accessControl'
+import { useAuthStore } from '../../../auth/store/authStore'
 import { bookingStatusLabel } from '../../constants'
 
 function InfoRow({ label, children }) {
@@ -60,6 +64,9 @@ function InfoSection({ icon: Icon, title, children }) {
 function BookingDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const isSalesActor = getUserRole(user) === USER_ROLES.SALES_STAFF
+  const canAssignSales = [USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN].includes(getUserRole(user))
   const [booking, setBooking] = useState(null)
   const [proposal, setProposal] = useState(null)
   const [versions, setVersions] = useState([])
@@ -75,6 +82,8 @@ function BookingDetailPage() {
   const [cancellationReason, setCancellationReason] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [claiming, setClaiming] = useState(false)
+  const [assignOpen, setAssignOpen] = useState(false)
 
   const reload = async () => {
     try {
@@ -118,10 +127,18 @@ function BookingDetailPage() {
   if (!booking) return null
 
   const isOffline = booking.channel === 'OFFLINE'
+  const isUnclaimed = !booking.salesStaffProfileId && booking.status === 'PENDING'
   const activeSent = proposal?.status === 'SENT'
-  const canCreateProposal = (booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION') && !activeSent
-  const canDecline = booking.status === 'PENDING' && !isOffline
-  const canCancelOnBehalf = ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
+  const canCreateProposal =
+    isSalesActor &&
+    Boolean(booking.salesStaffProfileId) &&
+    (booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION') &&
+    !activeSent
+  const canDecline = isSalesActor && Boolean(booking.salesStaffProfileId) && booking.status === 'PENDING' && !isOffline
+  const canCancelOnBehalf =
+    isSalesActor &&
+    Boolean(booking.salesStaffProfileId) &&
+    ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
 
   const tabs = [
@@ -131,14 +148,32 @@ function BookingDetailPage() {
     { id: 'Lịch sử', icon: Clock3, badge: history.length || undefined },
   ]
 
+  const handleClaim = async () => {
+    setClaiming(true)
+    try {
+      await claimBooking(id)
+      toast.success('Đã nhận booking.')
+      await reload()
+    } catch (error) {
+      if (error?.code === 'BKG_ALREADY_CLAIMED' || error?.details?.code === 'BKG_ALREADY_CLAIMED') {
+        toast.error('Booking đã có người nhận.')
+        navigate('/sales/bookings')
+      } else {
+        toast.error(error?.message || 'Không nhận được booking.')
+      }
+    } finally {
+      setClaiming(false)
+    }
+  }
+
   const handleDecline = async () => {
-    if (!window.confirm('Từ chối booking này? Booking sẽ được chuyển cho nhân viên kinh doanh kế tiếp.')) return
+    if (!window.confirm('Trả booking này về hàng đợi chung? Nhân viên kinh doanh khác có thể nhận.')) return
     try {
       await declineBooking(id)
-      toast.success('Đã từ chối. Booking được chuyển cho nhân viên kinh doanh khác.')
+      toast.success('Đã trả booking về hàng đợi.')
       navigate('/sales/bookings')
     } catch (error) {
-      toast.error(error?.message || 'Không thể từ chối booking.')
+      toast.error(error?.message || 'Không thể trả booking về hàng đợi.')
     }
   }
 
@@ -203,9 +238,19 @@ function BookingDetailPage() {
               </span>
             ) : null}
             <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} />
+            {isUnclaimed && isSalesActor ? (
+              <Button size="sm" disabled={claiming} onClick={handleClaim}>
+                {claiming ? 'Đang nhận…' : 'Nhận booking'}
+              </Button>
+            ) : null}
+            {isUnclaimed && canAssignSales ? (
+              <Button size="sm" onClick={() => setAssignOpen(true)}>
+                Gán cho sales
+              </Button>
+            ) : null}
             {canDecline ? (
               <Button variant="outline" size="sm" onClick={handleDecline}>
-                Từ chối
+                Trả hàng đợi
               </Button>
             ) : null}
             {canCancelOnBehalf ? (
@@ -385,9 +430,7 @@ function BookingDetailPage() {
                     <p className="mt-1 text-xs leading-relaxed text-slate-500">
                       {versions.length
                         ? 'Điều chỉnh theo phản hồi của nhà trường và gửi lại phiên bản mới.'
-                        : booking.status === 'PENDING'
-                          ? 'Tạo đề xuất đồng nghĩa với việc bạn nhận xử lý booking này.'
-                          : 'Tạo đề xuất/báo giá để gửi cho nhà trường sau khi tư vấn xong.'}
+                        : 'Tạo đề xuất/báo giá để gửi cho nhà trường sau khi tư vấn xong.'}
                     </p>
                   </div>
                   <Button icon={<Plus size={15} />} to={`/sales/bookings/${booking.id}/proposal/new`}>
@@ -402,8 +445,20 @@ function BookingDetailPage() {
             ) : !canCreateProposal ? (
               <EmptyState
                 icon={FileText}
-                title="Chưa có đề xuất nào"
-                description="Đề xuất chỉ tạo được khi booking đang chờ xử lý hoặc đang tư vấn."
+                title={
+                  isUnclaimed
+                    ? isSalesActor
+                      ? 'Nhận booking trước khi tạo đề xuất'
+                      : 'Chưa có sales phụ trách'
+                    : 'Chưa có đề xuất nào'
+                }
+                description={
+                  isUnclaimed
+                    ? isSalesActor
+                      ? 'Bấm “Nhận booking” ở trên. Sale nào nhận trước sẽ phụ trách yêu cầu này.'
+                      : 'Bấm “Gán cho sales” để giao việc, hoặc chờ nhân viên kinh doanh tự nhận từ hàng đợi.'
+                    : 'Đề xuất chỉ tạo được khi booking đang chờ xử lý hoặc đang tư vấn.'
+                }
               />
             ) : null}
           </div>
@@ -518,6 +573,13 @@ function BookingDetailPage() {
           Quay lại danh sách
         </Button>
       </div>
+
+      <AssignSalesDialog
+        open={assignOpen && isUnclaimed}
+        booking={booking}
+        onClose={() => setAssignOpen(false)}
+        onAssigned={reload}
+      />
     </>
   )
 }

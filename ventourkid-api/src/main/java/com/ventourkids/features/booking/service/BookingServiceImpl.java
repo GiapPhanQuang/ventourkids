@@ -4,6 +4,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
+import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
@@ -13,9 +14,10 @@ import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
-import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
@@ -28,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -100,14 +103,10 @@ public class BookingServiceImpl implements BookingService {
 
         if ("SCHOOL_REPRESENTATIVE".equals(actorRole)) {
             booking.setSchoolRepresentativeProfileId(actorProfileId);
-            // TEMPORARY (2026-07-08, user decision): no real assignment/routing rule exists yet, so a
-            // school-rep-created booking is round-robin assigned to a Sales Staff at submission. This
-            // lands the request in exactly one Sales Staff's queue (BookingRepository.findBySalesStaffProfileId)
-            // instead of a shared unclaimed pool, so a Sales Staff never accidentally works a booking that
-            // isn't theirs. May be null if no Sales Staff exists yet — then it stays unassigned.
-            booking.setSalesStaffProfileId(nextSalesStaffRoundRobin());
+            // School submit → shared unclaimed pool. Any Sales Staff may PATCH /claim (operator-style).
+            booking.setSalesStaffProfileId(null);
         } else {
-            // Sale tạo (cả ONLINE tạo hộ lẫn OFFLINE): sale tạo là sale sở hữu — không round-robin.
+            // Sale tạo (ONLINE hộ / OFFLINE): sale tạo là sale sở hữu — không vào hàng đợi chung.
             booking.setSalesStaffProfileId(actorProfileId);
             booking.setSchoolRepresentativeProfileId(req.getSchoolRepresentativeProfileId());
         }
@@ -161,8 +160,11 @@ public class BookingServiceImpl implements BookingService {
             // profileId, so this must not fall through to findById(null) on school-rep profiles.
             bookings = bookingRepository.findAll();
         } else if (actorRoles.contains("SALES_STAFF")) {
-            // Only bookings round-robin assigned to me (no shared unclaimed pool anymore).
-            bookings = bookingRepository.findBySalesStaffProfileId(actorProfileId);
+            List<Booking> queue = bookingRepository.findBySalesStaffProfileIdIsNullAndStatus(BookingStatus.PENDING);
+            List<Booking> mine = bookingRepository.findBySalesStaffProfileId(actorProfileId);
+            bookings = new ArrayList<>(queue.size() + mine.size());
+            bookings.addAll(queue);
+            bookings.addAll(mine);
         } else if (actorRoles.contains("SCHOOL_REPRESENTATIVE") && actorProfileId != null) {
             // Seat+snapshot: danh sách theo TRƯỜNG (mọi booking của trường, kể cả do seat cũ tạo) —
             // fallback theo profileId khi actor chưa resolve được trường hoặc booking cũ chưa backfill.
@@ -182,9 +184,86 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public BookingResponse claim(UUID id, UUID salesProfileId, UUID actorAccountId) {
         Booking booking = getOrThrow(id);
+        if (booking.getSalesStaffProfileId() != null) {
+            throw new AppException("BKG_ALREADY_CLAIMED",
+                    "This booking already has a sales owner", HttpStatus.CONFLICT);
+        }
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new AppException("BKG_INVALID_STATUS_TRANSITION",
+                    "Only a PENDING unclaimed booking can be claimed", HttpStatus.CONFLICT);
+        }
         booking.setSalesStaffProfileId(salesProfileId);
-        bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("SALES_STAFF"), actorAccountId, null);
-        return toResponse(bookingRepository.save(booking));
+        try {
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("SALES_STAFF"), actorAccountId, null);
+            return toResponse(bookingRepository.save(booking));
+        } catch (org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
+            throw new AppException("BKG_ALREADY_CLAIMED",
+                    "This booking already has a sales owner", HttpStatus.CONFLICT);
+        }
+    }
+
+    @Override
+    @Transactional
+    public BookingResponse assign(UUID id, UUID salesStaffProfileId, Set<String> actorRoles, UUID actorAccountId) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may assign a booking to sales staff", HttpStatus.FORBIDDEN);
+        }
+        SalesStaffProfile sales = requireActiveSalesStaff(salesStaffProfileId);
+        Booking booking = getOrThrow(id);
+        if (booking.getSalesStaffProfileId() != null) {
+            throw new AppException("BKG_ALREADY_CLAIMED",
+                    "This booking already has a sales owner", HttpStatus.CONFLICT);
+        }
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new AppException("BKG_INVALID_STATUS_TRANSITION",
+                    "Only a PENDING unclaimed booking can be assigned", HttpStatus.CONFLICT);
+        }
+        booking.setSalesStaffProfileId(sales.getId());
+        try {
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM, actorRoles, actorAccountId, null);
+            return toResponse(bookingRepository.save(booking));
+        } catch (org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
+            throw new AppException("BKG_ALREADY_CLAIMED",
+                    "This booking already has a sales owner", HttpStatus.CONFLICT);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SalesStaffOptionResponse> listAssignableSalesStaff(Set<String> actorRoles) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may list assignable sales staff", HttpStatus.FORBIDDEN);
+        }
+        return salesStaffProfileRepository.findAllByAccountStatusOrderByName(AccountStatus.ACTIVE).stream()
+                .map(sales -> {
+                    String fullName = sales.getAccount() != null ? sales.getAccount().getFullName() : null;
+                    String email = sales.getAccount() != null ? sales.getAccount().getEmail() : null;
+                    return new SalesStaffOptionResponse(sales.getId(),
+                            StringUtils.hasText(fullName) ? fullName : "Sales",
+                            email);
+                })
+                .toList();
+    }
+
+    private static boolean canAssignSales(Set<String> actorRoles) {
+        return actorRoles != null
+                && (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN"));
+    }
+
+    private SalesStaffProfile requireActiveSalesStaff(UUID salesStaffProfileId) {
+        if (salesStaffProfileId == null) {
+            throw new AppException("BKG_SALES_REQUIRED", "A sales staff profile is required", HttpStatus.BAD_REQUEST);
+        }
+        SalesStaffProfile sales = salesStaffProfileRepository.findById(salesStaffProfileId)
+                .orElseThrow(() -> new AppException("BKG_SALES_NOT_FOUND",
+                        "Sales staff not found", HttpStatus.NOT_FOUND));
+        if (sales.getAccount() == null || sales.getAccount().getStatus() != AccountStatus.ACTIVE) {
+            throw new AppException("BKG_SALES_INACTIVE",
+                    "Sales staff account is not active", HttpStatus.CONFLICT);
+        }
+        return sales;
     }
 
     /**
@@ -232,17 +311,12 @@ public class BookingServiceImpl implements BookingService {
         if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
             throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
         }
-        // Chỉ từ chối được booking chưa bắt đầu xử lý (còn PENDING); tạo đề xuất là đã "nhận" booking.
+        // Chỉ trả hàng đợi khi chưa CLAIM (còn PENDING). Sau khi nhận, booking đã IN_CONSULTATION.
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new AppException("BKG_INVALID_STATUS_TRANSITION",
                     "Only a not-yet-handled (PENDING) booking can be declined", HttpStatus.CONFLICT);
         }
-        UUID next = nextSalesStaffAfter(salesProfileId);
-        if (next == null) {
-            throw new AppException("BKG_NO_OTHER_SALES",
-                    "No other sales staff to reassign this booking to", HttpStatus.CONFLICT);
-        }
-        booking.setSalesStaffProfileId(next);
+        booking.setSalesStaffProfileId(null);
         return toResponse(bookingRepository.save(booking));
     }
 
@@ -317,8 +391,7 @@ public class BookingServiceImpl implements BookingService {
 
     /**
      * BR-49 — Sales Staff / School Rep may only access their own bookings; Tour Manager/Admin see all.
-     * Since bookings are round-robin assigned to a single Sales Staff at submission, a Sales Staff owns
-     * a booking only when they are the assigned owner — no shared unclaimed pool is visible anymore.
+     * Sales may also open unclaimed PENDING bookings in the shared request queue in order to claim.
      */
     private void assertOwnership(Booking booking, UUID actorProfileId, Set<String> actorRoles) {
         if (actorRoles.contains("TOUR_MANAGER")
@@ -329,7 +402,10 @@ public class BookingServiceImpl implements BookingService {
         }
         boolean owns;
         if (actorRoles.contains("SALES_STAFF")) {
-            owns = actorProfileId != null && actorProfileId.equals(booking.getSalesStaffProfileId());
+            boolean assignedToMe = actorProfileId != null && actorProfileId.equals(booking.getSalesStaffProfileId());
+            boolean unclaimedQueue = booking.getSalesStaffProfileId() == null
+                    && booking.getStatus() == BookingStatus.PENDING;
+            owns = assignedToMe || unclaimedQueue;
         } else if (actorRoles.contains("SCHOOL_REPRESENTATIVE")) {
             // Seat+snapshot: quyền là CỦA TRƯỜNG, không của cá nhân seat — trường bàn giao người đại
             // diện thì seat mới vẫn phải mở được booking cũ của trường mình. So profileId trước
@@ -354,40 +430,6 @@ public class BookingServiceImpl implements BookingService {
         return schoolRepresentativeProfileRepository.findById(actorProfileId)
                 .map(p -> p.getSchool() != null && bookingSchoolId.equals(p.getSchool().getId()))
                 .orElse(false);
-    }
-
-    /**
-     * Picks the next Sales Staff in a stateless round-robin: the rotation index is the running count of
-     * already-assigned bookings modulo the number of Sales Staff (ordered deterministically by creation).
-     * Returns {@code null} when there is no Sales Staff to assign to — the booking then stays unassigned.
-     */
-    private UUID nextSalesStaffRoundRobin() {
-        List<SalesStaffProfile> staff = salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc();
-        if (staff.isEmpty()) {
-            return null;
-        }
-        long assignedSoFar = bookingRepository.countBySalesStaffProfileIdNotNull();
-        int index = (int) (assignedSoFar % staff.size());
-        return staff.get(index).getId();
-    }
-
-    /**
-     * The Sales Staff immediately after {@code currentSalesId} in the rotation — used when a Sales Staff
-     * declines a booking. Returns {@code null} when there is no one else to hand it to (0 or 1 Sales Staff).
-     */
-    private UUID nextSalesStaffAfter(UUID currentSalesId) {
-        List<SalesStaffProfile> staff = salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc();
-        if (staff.size() <= 1) {
-            return null;
-        }
-        int currentIndex = 0;
-        for (int i = 0; i < staff.size(); i++) {
-            if (staff.get(i).getId().equals(currentSalesId)) {
-                currentIndex = i;
-                break;
-            }
-        }
-        return staff.get((currentIndex + 1) % staff.size()).getId();
     }
 
     private BookingResponse toResponse(Booking booking) {

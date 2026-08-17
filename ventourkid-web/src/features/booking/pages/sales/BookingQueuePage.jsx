@@ -10,6 +10,8 @@ import {
   Plus,
 } from 'lucide-react'
 
+import { getUserRole, ROLE_LABELS, USER_ROLES } from '../../../auth/accessControl'
+import { useAuthStore } from '../../../auth/store/authStore'
 import Button from '../../../../shared/components/ui/Button'
 import DataTable from '../../../../shared/components/ui/DataTable'
 import EmptyState from '../../../../shared/components/ui/EmptyState'
@@ -17,8 +19,9 @@ import FilterBar, { FilterSelect } from '../../../../shared/components/ui/Filter
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import SalesBookingMetricCard from '../../components/SalesBookingMetricCard'
+import AssignSalesDialog from '../../components/AssignSalesDialog'
 import { SalesBookingPageSkeleton, SalesBookingTableSkeleton } from '../../components/SalesBookingSkeleton'
-import { listBookings } from '../../api/bookingApi'
+import { claimBooking, listBookings } from '../../api/bookingApi'
 import { BOOKING_STATUS_LABELS, BOOKING_STATUS_OPTIONS } from '../../constants'
 
 const STATUS_FILTER_OPTIONS = BOOKING_STATUS_OPTIONS.map((status) => ({
@@ -28,19 +31,71 @@ const STATUS_FILTER_OPTIONS = BOOKING_STATUS_OPTIONS.map((status) => ({
 
 const METRIC_FILTERS = {
   all: null,
-  pending: ['PENDING'],
+  queue: null,
   consulting: ['IN_CONSULTATION', 'PROPOSAL_SENT'],
   closing: ['ACCEPTED', 'CONFIRMED'],
 }
 
+function isUnclaimed(booking) {
+  return !booking.salesStaffProfileId && booking.status === 'PENDING'
+}
+
+function matchesSearch(booking, search) {
+  if (!search) return true
+  const term = search.toLowerCase()
+  return (
+    booking.id.toLowerCase().includes(term) ||
+    (booking.displayName || '').toLowerCase().includes(term) ||
+    (booking.schoolName || '').toLowerCase().includes(term) ||
+    (booking.salesStaffName || '').toLowerCase().includes(term)
+  )
+}
+
+function BookingNameCell({ booking }) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-slate-900">{booking.displayName || booking.schoolName || 'Chưa có tên'}</span>
+        {booking.channel === 'OFFLINE' ? (
+          <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+            Offline
+          </span>
+        ) : null}
+      </div>
+      <span className="mt-0.5 block text-xs text-slate-400">
+        {booking.schoolName && booking.displayName ? `${booking.schoolName} · ` : ''}
+        {booking.id.slice(0, 8)}
+      </span>
+      {booking.desiredTourDate ? (
+        <p className="mt-0.5 text-xs text-slate-500 sm:hidden">{booking.desiredTourDate}</p>
+      ) : null}
+    </div>
+  )
+}
+
+function SalesOwnerCell({ booking }) {
+  if (!booking.salesStaffProfileId) {
+    return <span className="text-amber-700">Chưa nhận</span>
+  }
+  return <span className="font-medium text-slate-800">{booking.salesStaffName || 'Sales'}</span>
+}
+
 function BookingQueuePage() {
   const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const isSalesActor = getUserRole(user) === USER_ROLES.SALES_STAFF
+  const canAssignSales = [USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN].includes(getUserRole(user))
+  const roleLabel = ROLE_LABELS[getUserRole(user)] || 'Nhân viên'
+
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [salesFilter, setSalesFilter] = useState('')
   const [metricKey, setMetricKey] = useState('all')
+  const [claimingId, setClaimingId] = useState(null)
+  const [assignTarget, setAssignTarget] = useState(null)
 
   const fetchBookings = () =>
     listBookings()
@@ -60,57 +115,86 @@ function BookingQueuePage() {
     }
   }
 
+  const unclaimed = useMemo(
+    () => bookings.filter(isUnclaimed).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+    [bookings],
+  )
+  const assigned = useMemo(() => bookings.filter((booking) => !isUnclaimed(booking)), [bookings])
+
   const counts = useMemo(() => {
-    const pending = bookings.filter((b) => b.status === 'PENDING').length
-    const consulting = bookings.filter((b) => b.status === 'IN_CONSULTATION' || b.status === 'PROPOSAL_SENT').length
-    const closing = bookings.filter((b) => b.status === 'ACCEPTED' || b.status === 'CONFIRMED').length
-    return { all: bookings.length, pending, consulting, closing }
+    const pool = isSalesActor ? assigned : bookings
+    const consulting = pool.filter((b) => b.status === 'IN_CONSULTATION' || b.status === 'PROPOSAL_SENT').length
+    const closing = pool.filter((b) => b.status === 'ACCEPTED' || b.status === 'CONFIRMED').length
+    return {
+      all: isSalesActor ? assigned.length : bookings.length,
+      queue: unclaimed.length,
+      consulting,
+      closing,
+    }
+  }, [assigned, bookings, isSalesActor, unclaimed])
+
+  const salesFilterOptions = useMemo(() => {
+    const names = new Map()
+    bookings.forEach((booking) => {
+      if (booking.salesStaffProfileId) {
+        names.set(booking.salesStaffProfileId, booking.salesStaffName || 'Sales')
+      }
+    })
+    return [...names.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
   }, [bookings])
 
-  const rows = useMemo(() => {
+  const queueRows = useMemo(
+    () => unclaimed.filter((booking) => matchesSearch(booking, search)),
+    [unclaimed, search],
+  )
+
+  const assignedRows = useMemo(() => {
     const metricStatuses = METRIC_FILTERS[metricKey]
-    return bookings
+    const source = isSalesActor ? assigned : bookings
+    return source
       .filter((b) => {
+        if (metricKey === 'queue' && !isUnclaimed(b)) return false
         const matchesMetric = !metricStatuses || metricStatuses.includes(b.status)
         const matchesStatus = !statusFilter || b.status === statusFilter
-        const matchesSearch =
-          !search ||
-          b.id.toLowerCase().includes(search.toLowerCase()) ||
-          (b.displayName || '').toLowerCase().includes(search.toLowerCase()) ||
-          (b.schoolName || '').toLowerCase().includes(search.toLowerCase())
-        return matchesMetric && matchesStatus && matchesSearch
+        const matchesSales = !salesFilter || b.salesStaffProfileId === salesFilter
+        return matchesMetric && matchesStatus && matchesSales && matchesSearch(b, search)
       })
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-  }, [bookings, statusFilter, search, metricKey])
+  }, [assigned, bookings, isSalesActor, metricKey, salesFilter, search, statusFilter])
 
   const handleMetricClick = (key) => {
     setMetricKey((prev) => (prev === key ? 'all' : key))
-    if (key !== 'all') setStatusFilter('')
+    if (key !== 'all') {
+      setStatusFilter('')
+      if (key === 'queue') setSalesFilter('')
+    }
   }
 
-  const columns = [
+  const handleClaim = async (bookingId) => {
+    setClaimingId(bookingId)
+    try {
+      await claimBooking(bookingId)
+      toast.success('Đã nhận booking.')
+      navigate(`/sales/bookings/${bookingId}`)
+    } catch (error) {
+      if (error?.code === 'BKG_ALREADY_CLAIMED' || error?.details?.code === 'BKG_ALREADY_CLAIMED') {
+        toast.error('Booking đã có người nhận.')
+        await fetchBookings()
+      } else {
+        toast.error(error?.message || 'Không nhận được booking.')
+      }
+    } finally {
+      setClaimingId(null)
+    }
+  }
+
+  const baseColumns = [
     {
       key: 'name',
       header: 'Booking',
-      render: (b) => (
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-slate-900">{b.displayName || b.schoolName || 'Chưa có tên'}</span>
-            {b.channel === 'OFFLINE' ? (
-              <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
-                Offline
-              </span>
-            ) : null}
-          </div>
-          <span className="mt-0.5 block text-xs text-slate-400">
-            {b.schoolName && b.displayName ? `${b.schoolName} · ` : ''}
-            {b.id.slice(0, 8)}
-          </span>
-          {b.desiredTourDate ? (
-            <p className="mt-0.5 text-xs text-slate-500 sm:hidden">{b.desiredTourDate}</p>
-          ) : null}
-        </div>
-      ),
+      render: (b) => <BookingNameCell booking={b} />,
     },
     {
       key: 'students',
@@ -131,41 +215,101 @@ function BookingQueuePage() {
     },
   ]
 
+  const salesOwnerColumn = {
+    key: 'sales',
+    header: 'NV phụ trách',
+    render: (b) => <SalesOwnerCell booking={b} />,
+  }
+
+  const assignColumn = {
+    key: 'action',
+    header: '',
+    render: (b) =>
+      isUnclaimed(b) ? (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={(event) => {
+            event.stopPropagation()
+            setAssignTarget(b)
+          }}
+        >
+          Gán
+        </Button>
+      ) : null,
+  }
+
+  const assignedColumns = isSalesActor
+    ? baseColumns
+    : [...baseColumns.slice(0, 3), salesOwnerColumn, baseColumns[3], ...(canAssignSales ? [assignColumn] : [])]
+
+  const queueColumns = isSalesActor
+    ? [
+        ...baseColumns,
+        {
+          key: 'action',
+          header: '',
+          render: (b) => (
+            <Button
+              size="sm"
+              disabled={claimingId === b.id}
+              onClick={(event) => {
+                event.stopPropagation()
+                handleClaim(b.id)
+              }}
+            >
+              {claimingId === b.id ? 'Đang nhận…' : 'Nhận'}
+            </Button>
+          ),
+        },
+      ]
+    : [...baseColumns.slice(0, 3), salesOwnerColumn, baseColumns[3]]
+
+  const showQueue = isSalesActor && (metricKey === 'all' || metricKey === 'queue')
+  const showAssigned = isSalesActor ? metricKey !== 'queue' : true
+  const showStatusFilter = isSalesActor ? showAssigned : true
+
   if (loading) return <SalesBookingPageSkeleton />
 
   return (
     <>
       <PageHeader
-        eyebrow="Nhân viên kinh doanh"
-        title="Danh sách booking"
-        description="Theo dõi và xử lý các booking được phân cho bạn — từ tiếp nhận đến xác nhận chuyến."
+        eyebrow={isSalesActor ? 'Nhân viên kinh doanh' : roleLabel}
+        title={isSalesActor ? 'Danh sách booking' : 'Theo dõi booking'}
+        description={
+          isSalesActor
+            ? 'Nhận yêu cầu từ trường trên hàng đợi chung, rồi xử lý các booking đã nhận — từ đề xuất đến xác nhận chuyến.'
+            : 'Xem toàn bộ booking, nhân viên đang phụ trách, và gán yêu cầu chưa nhận cho sales.'
+        }
         onRefresh={handleRefresh}
         refreshing={refreshing}
         actions={
-          <Button icon={<Plus size={15} />} onClick={() => navigate('/sales/bookings/new')}>
-            Tạo booking offline
-          </Button>
+          isSalesActor ? (
+            <Button icon={<Plus size={15} />} onClick={() => navigate('/sales/bookings/new')}>
+              Tạo booking offline
+            </Button>
+          ) : null
         }
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SalesBookingMetricCard
+          icon={Inbox}
+          label="Yêu cầu chờ nhận"
+          value={counts.queue}
+          hint={isSalesActor ? 'Trường gửi — sale nào cũng nhận được' : 'Chưa có sales nhận'}
+          tone={counts.queue > 0 ? 'warning' : 'neutral'}
+          active={metricKey === 'queue'}
+          onClick={() => handleMetricClick('queue')}
+        />
+        <SalesBookingMetricCard
           icon={ClipboardList}
-          label="Tất cả"
+          label={isSalesActor ? 'Của tôi' : 'Tất cả'}
           value={counts.all}
-          hint="Booking đang phụ trách"
+          hint={isSalesActor ? 'Booking đã nhận hoặc tự tạo' : 'Mọi booking trên hệ thống'}
           tone="neutral"
           active={metricKey === 'all'}
           onClick={() => handleMetricClick('all')}
-        />
-        <SalesBookingMetricCard
-          icon={Inbox}
-          label="Chờ tiếp nhận"
-          value={counts.pending}
-          hint="Cần nhận xử lý"
-          tone={counts.pending > 0 ? 'warning' : 'neutral'}
-          active={metricKey === 'pending'}
-          onClick={() => handleMetricClick('pending')}
         />
         <SalesBookingMetricCard
           icon={MessageSquare}
@@ -188,43 +332,132 @@ function BookingQueuePage() {
       </div>
 
       <FilterBar
-        placeholder="Tìm theo tên booking, trường hoặc mã..."
+        placeholder={
+          isSalesActor
+            ? 'Tìm theo tên booking, trường hoặc mã...'
+            : 'Tìm theo tên booking, trường, mã hoặc NV phụ trách...'
+        }
         value={search}
         onChange={setSearch}
       >
-        <FilterSelect
-          label="Tất cả trạng thái"
-          options={STATUS_FILTER_OPTIONS}
-          value={statusFilter}
-          onChange={(v) => {
-            setStatusFilter(v)
-            if (v) setMetricKey('all')
-          }}
-        />
+        {showStatusFilter ? (
+          <FilterSelect
+            label="Tất cả trạng thái"
+            options={STATUS_FILTER_OPTIONS}
+            value={statusFilter}
+            onChange={(v) => {
+              setStatusFilter(v)
+              if (v) setMetricKey('all')
+            }}
+          />
+        ) : null}
+        {!isSalesActor ? (
+          <FilterSelect
+            label="Tất cả NV phụ trách"
+            options={salesFilterOptions}
+            value={salesFilter}
+            onChange={(v) => {
+              setSalesFilter(v)
+              if (v && metricKey === 'queue') setMetricKey('all')
+            }}
+          />
+        ) : null}
       </FilterBar>
 
       {refreshing ? (
         <SalesBookingTableSkeleton rows={4} />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={metricKey === 'pending' ? Inbox : FileText}
-          title={search || statusFilter || metricKey !== 'all' ? 'Không tìm thấy booking phù hợp' : 'Chưa có booking nào'}
-          description={
-            search || statusFilter || metricKey !== 'all'
-              ? 'Thử từ khoá khác, đổi bộ lọc hoặc bấm metric “Tất cả”.'
-              : 'Các booking được phân cho bạn sẽ hiện ở đây. Có thể tạo booking offline cho trường chưa dùng hệ thống.'
-          }
-          action={
-            !search && !statusFilter && metricKey === 'all' ? (
-              <Button icon={<Plus size={15} />} onClick={() => navigate('/sales/bookings/new')}>
-                Tạo booking offline
-              </Button>
-            ) : null
-          }
-        />
       ) : (
-        <DataTable columns={columns} rows={rows} onRowClick={(b) => navigate(`/sales/bookings/${b.id}`)} />
+        <div className="space-y-8">
+          {showQueue ? (
+            <section>
+              <div className="mb-3">
+                <h2 className="text-sm font-semibold text-slate-900">Yêu cầu chờ nhận</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Booking trường vừa gửi, chưa có sales phụ trách. Ai nhận trước sẽ xử lý.
+                </p>
+              </div>
+              {queueRows.length === 0 ? (
+                <EmptyState
+                  icon={Inbox}
+                  title={search ? 'Không tìm thấy yêu cầu phù hợp' : 'Không có yêu cầu chờ nhận'}
+                  description={
+                    search
+                      ? 'Thử từ khoá khác hoặc xoá ô tìm kiếm.'
+                      : 'Khi nhà trường gửi booking mới, yêu cầu sẽ hiện ở đây để mọi sales nhận.'
+                  }
+                />
+              ) : (
+                <DataTable
+                  columns={queueColumns}
+                  rows={queueRows}
+                  onRowClick={(b) => navigate(`/sales/bookings/${b.id}`)}
+                />
+              )}
+            </section>
+          ) : null}
+
+          {showAssigned ? (
+            <section>
+              {isSalesActor && showQueue ? (
+                <div className="mb-3">
+                  <h2 className="text-sm font-semibold text-slate-900">Booking của tôi</h2>
+                  <p className="mt-0.5 text-xs text-slate-500">Các booking bạn đã nhận hoặc tự tạo.</p>
+                </div>
+              ) : !isSalesActor ? (
+                <div className="mb-3">
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    {metricKey === 'queue' ? 'Yêu cầu chờ nhận' : 'Danh sách booking'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {metricKey === 'queue'
+                      ? 'Chưa có nhân viên kinh doanh nhận. Bấm Gán để giao cho một sales, hoặc chờ họ tự nhận.'
+                      : 'Cột NV phụ trách cho biết sales nào đang tiếp nhận từng booking.'}
+                  </p>
+                </div>
+              ) : null}
+              {assignedRows.length === 0 ? (
+                <EmptyState
+                  icon={metricKey === 'consulting' || metricKey === 'closing' ? FileText : ClipboardList}
+                  title={
+                    search || statusFilter || salesFilter || metricKey !== 'all'
+                      ? 'Không tìm thấy booking phù hợp'
+                      : isSalesActor
+                        ? 'Chưa có booking nào'
+                        : 'Chưa có booking trên hệ thống'
+                  }
+                  description={
+                    search || statusFilter || salesFilter || metricKey !== 'all'
+                      ? `Thử từ khoá khác, đổi bộ lọc hoặc bấm metric “${isSalesActor ? 'Của tôi' : 'Tất cả'}”.`
+                      : isSalesActor
+                        ? 'Nhận một yêu cầu ở bảng trên, hoặc tạo booking offline cho trường chưa dùng hệ thống.'
+                        : 'Khi nhà trường gửi yêu cầu hoặc sales tạo booking, danh sách sẽ hiện ở đây.'
+                  }
+                  action={
+                    isSalesActor && !search && !statusFilter && metricKey === 'all' ? (
+                      <Button icon={<Plus size={15} />} onClick={() => navigate('/sales/bookings/new')}>
+                        Tạo booking offline
+                      </Button>
+                    ) : null
+                  }
+                />
+              ) : (
+                <DataTable
+                  columns={assignedColumns}
+                  rows={assignedRows}
+                  onRowClick={(b) => navigate(`/sales/bookings/${b.id}`)}
+                />
+              )}
+            </section>
+          ) : null}
+        </div>
       )}
+
+      <AssignSalesDialog
+        open={Boolean(assignTarget)}
+        booking={assignTarget}
+        onClose={() => setAssignTarget(null)}
+        onAssigned={fetchBookings}
+      />
     </>
   )
 }

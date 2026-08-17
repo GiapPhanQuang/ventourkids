@@ -128,7 +128,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
 
-        // Chỉ NV kinh doanh được gán (round-robin) mới tạo được đề xuất cho booking này.
+        // Chỉ NV kinh doanh đã nhận (claim) hoặc tự tạo booking mới được tạo đề xuất.
         if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
             throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
         }

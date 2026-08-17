@@ -13,6 +13,7 @@ function unwrap(response, fallback) {
   if (!body?.success) {
     throw {
       status: body?.status,
+      code: body?.code,
       message: body?.message || 'Yêu cầu không thành công.',
       details: body,
     }
@@ -45,7 +46,17 @@ export async function claimBooking(bookingId) {
   return unwrap(response)
 }
 
-// Sale từ chối booking được phân cho mình → hệ thống chuyển cho sale kế tiếp trong round-robin.
+export async function listAssignableSalesStaff() {
+  const response = await axiosClient.get('/v1/bookings/assignable-sales')
+  return unwrap(response, [])
+}
+
+export async function assignBooking(bookingId, salesStaffProfileId) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/assign`, { salesStaffProfileId })
+  return unwrap(response)
+}
+
+// Sale trả booking PENDING về hàng đợi chung (chưa nhận / chưa CLAIM).
 export async function declineBooking(bookingId) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`)
   return unwrap(response)

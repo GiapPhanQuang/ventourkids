@@ -1,10 +1,12 @@
 package com.ventourkids.features.booking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.booking.dto.AssignBookingRequest;
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingCancellationRequest;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
+import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 import com.ventourkids.features.booking.service.BookingService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -44,6 +46,15 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Bookings retrieved successfully", response));
     }
 
+    @GetMapping("/assignable-sales")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
+    public ResponseEntity<ApiResponse<List<SalesStaffOptionResponse>>> listAssignableSales(
+            Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        List<SalesStaffOptionResponse> response = bookingService.listAssignableSalesStaff(actor.roles());
+        return ResponseEntity.ok(ApiResponse.success("Assignable sales staff retrieved", response));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<BookingResponse>> findById(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -67,12 +78,22 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Booking claimed successfully", response));
     }
 
+    @PatchMapping("/{id}/assign")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
+    public ResponseEntity<ApiResponse<BookingResponse>> assign(@PathVariable UUID id,
+            @Valid @RequestBody AssignBookingRequest req, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        BookingResponse response = bookingService.assign(id, req.getSalesStaffProfileId(), actor.roles(),
+                actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Booking assigned successfully", response));
+    }
+
     @PatchMapping("/{id}/decline")
     @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
         BookingResponse response = bookingService.decline(id, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Booking declined and reassigned", response));
+        return ResponseEntity.ok(ApiResponse.success("Booking returned to the unclaimed queue", response));
     }
 
     /** Kênh OFFLINE — sale ghi nhận hộ việc trường từ chối đề xuất (ADR-ALT-02). */

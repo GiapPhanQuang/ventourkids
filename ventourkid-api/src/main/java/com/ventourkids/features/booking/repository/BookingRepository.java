@@ -24,15 +24,11 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b.status, COUNT(b) FROM Booking b WHERE b.schoolRepresentativeProfileId = :profileId GROUP BY b.status")
     List<Object[]> countByStatusForSchoolRepresentativeProfile(@Param("profileId") UUID profileId);
 
-    /**
-     * Sales Staff "queue" view: only the bookings this Sales Staff is assigned to. Bookings are
-     * routed to a specific Sales Staff via round-robin at submission (see BookingServiceImpl),
-     * so a Sales Staff never sees bookings owned by a colleague or an unassigned pool.
-     */
+    /** Bookings this Sales Staff already owns (claimed or created offline). */
     List<Booking> findBySalesStaffProfileId(UUID salesStaffProfileId);
 
-    List<Booking> findByStatus(BookingStatus status);
+    /** Shared request queue: school-submitted bookings nobody has claimed yet. */
+    List<Booking> findBySalesStaffProfileIdIsNullAndStatus(BookingStatus status);
 
-    /** How many bookings already carry a Sales Staff assignment — the round-robin rotation counter. */
-    long countBySalesStaffProfileIdNotNull();
+    List<Booking> findByStatus(BookingStatus status);
 }
