@@ -456,7 +456,7 @@ function RosterImportModal({
         {result?.softFieldWarnings?.length > 0 && (
           <Alert severity="info" sx={{ borderRadius: 2 }}>
             <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
-              Thiếu cột tùy chọn (vẫn import được)
+              Cảnh báo / Lưu ý khác (vẫn import được)
             </Typography>
             {result.softFieldWarnings.slice(0, 8).map((w) => (
               <Typography key={w} variant="body2">

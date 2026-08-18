@@ -57,7 +57,10 @@ function BookingListPage() {
         </div>
       ),
     },
-    { key: 'students', header: 'Số HS', render: (b) => b.expectedStudentCount },
+    { key: 'students', header: 'HS', render: (b) => b.expectedStudentCount ?? '—' },
+    { key: 'teachers', header: 'GV', render: (b) => b.expectedTeacherCount ?? '—' },
+    { key: 'parents', header: 'PH', render: (b) => b.expectedParentCount ?? '—' },
+    { key: 'tourGuides', header: 'HDV', render: (b) => b.expectedTourGuideCount ?? '—' },
     { key: 'date', header: 'Ngày tham quan', render: (b) => b.desiredTourDate },
     { key: 'status', header: 'Trạng thái', render: (b) => <StatusPill status={b.status} /> },
   ]

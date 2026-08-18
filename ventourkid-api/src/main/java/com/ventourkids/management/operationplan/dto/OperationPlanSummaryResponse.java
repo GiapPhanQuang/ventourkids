@@ -17,5 +17,8 @@ public record OperationPlanSummaryResponse(
         UUID leadOperatorStaffProfileId,
         String schoolName,
         String tourName,
-        Integer expectedStudentCount) {
+        Integer expectedStudentCount,
+        Integer expectedTeacherCount,
+        Integer expectedParentCount,
+        Integer expectedTourGuideCount) {
 }

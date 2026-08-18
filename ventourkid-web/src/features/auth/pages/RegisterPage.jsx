@@ -14,7 +14,6 @@ const TERMS_VERSION = '2026-06-22-v1'
 const VIETNAM_PHONE_MESSAGE = 'Enter a valid Vietnamese phone number, e.g. 0912345678 or +84912345678.'
 
 const initialForm = {
-  phoneNumber: '',
   fullName: '',
   email: '',
   password: '',
@@ -117,7 +116,6 @@ const fieldBase =
 
 function RegisterPage() {
   const [form, setForm] = useState(initialForm)
-  const [registrationChannel] = useState('email')
   const [step, setStep] = useState('details')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -132,7 +130,6 @@ function RegisterPage() {
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
   const identifier = form.email
   const isIdentifierValid = isEmailValid
-  const shouldShowPhoneError = false
   const shouldShowEmailError = form.email.trim().length > 0 && !isEmailValid
   const canSubmitDetails = isPasswordValid && form.termsAccepted && isIdentifierValid
 
@@ -248,8 +245,8 @@ function RegisterPage() {
           <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Create parent account</h1>
           <p className="mt-3 text-base leading-7 text-neutral-600">
             {step === 'details'
-              ? 'Choose email or phone to receive your 6-digit code.'
-              : `Enter the 6-digit code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`}
+              ? 'Enter your email to receive your 6-digit code.'
+              : 'Enter the 6-digit code sent to your email.'}
           </p>
           {step === 'details' && (
             <p className="mt-3 text-sm leading-6 text-neutral-500">
@@ -296,53 +293,9 @@ function RegisterPage() {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-semibold text-neutral-800">Contact method</label>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-neutral-300 bg-neutral-100 p-1">
-                  {['email'].map((channel) => (
-                    <button
-                      className={`h-11 cursor-pointer rounded-lg text-base font-semibold transition ${
-                        registrationChannel === channel
-                          ? 'bg-white text-neutral-900 shadow-sm'
-                          : 'text-neutral-500 hover:text-neutral-800'
-                      }`}
-                      key={channel}
-                      type="button"
-                    >
-                      {channel === 'phone' ? 'Phone / SMS' : 'Email'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {registrationChannel === 'phone' ? (
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-phone">
-                    Phone number
-                  </label>
-                  <input
-                    aria-invalid={shouldShowPhoneError}
-                    autoComplete="tel"
-                    className={`${fieldBase} ${
-                      shouldShowPhoneError
-                        ? 'border-red-400 focus:border-red-500 focus:ring-red-400/30'
-                        : 'border-neutral-300 focus:border-amber-500'
-                    }`}
-                    id="register-phone"
-                    inputMode="tel"
-                    onChange={updateField('phoneNumber')}
-                    placeholder="Phone number"
-                    required
-                    value={form.phoneNumber}
-                  />
-                  {shouldShowPhoneError ? (
-                    <p className="mt-2 text-sm text-red-600">{VIETNAM_PHONE_MESSAGE}</p>
-                  ) : null}
-                </div>
-              ) : (
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-email">
-                    Email
-                  </label>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-email">
+                  Email
+                </label>
                   <input
                     aria-invalid={shouldShowEmailError}
                     className={`${fieldBase} ${
@@ -361,7 +314,6 @@ function RegisterPage() {
                     <p className="mt-2 text-sm text-red-600">Enter a valid email address.</p>
                   ) : null}
                 </div>
-              )}
 
               <div>
                 <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-password">

@@ -168,7 +168,9 @@ function PlanRow({ plan, actions }) {
         </Typography>
       </Box>
       <Chip size="small" color={statusChipColor(plan.status)} label={STATUS_LABELS[plan.status] || plan.status} />
-      <Typography variant="body2">{plan.expectedStudentCount ?? '—'} HS</Typography>
+      <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
+        {plan.expectedStudentCount ?? '—'} HS / {plan.expectedTeacherCount ?? '—'} GV / {plan.expectedParentCount ?? '—'} PH / {plan.expectedTourGuideCount ?? '—'} HDV
+      </Typography>
       <Chip size="small" color={urgency.color} label={urgency.label} variant="outlined" />
       <Stack direction="row" spacing={1} justifyContent={{ xs: 'flex-start', md: 'flex-end' }} flexWrap="wrap">
         {actions}

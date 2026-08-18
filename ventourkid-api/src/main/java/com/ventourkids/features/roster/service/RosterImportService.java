@@ -305,6 +305,29 @@ public class RosterImportService {
         RosterReImportMode mode = request.reImportMode();
         long existingIndexLoadedNanos = System.nanoTime();
 
+        BookingVersion acceptedVersion = bookingVersionRepository.findByBooking_IdAndStatus(work.booking().getId(), BookingVersionStatus.ACCEPTED)
+                .stream().findFirst().orElse(null);
+        if (acceptedVersion != null) {
+            if (!rows.isEmpty() && rows.size() != acceptedVersion.getNumberOfStudents()) {
+                softFieldWarnings.add("Tổng số học sinh trong file (" + rows.size() + ") không khớp với số lượng dự kiến trên hợp đồng (" + acceptedVersion.getNumberOfStudents() + ")");
+            }
+            if (!accompanyingRows.isEmpty()) {
+                long teacherCount = accompanyingRows.stream()
+                        .filter(r -> "TEACHER".equals(r.participantRole()) || "LEAD_TEACHER".equals(r.participantRole()))
+                        .count();
+                if (teacherCount != acceptedVersion.getNumberOfTeachers()) {
+                    softFieldWarnings.add("Tổng số giáo viên trong file (" + teacherCount + ") không khớp với số lượng dự kiến trên hợp đồng (" + acceptedVersion.getNumberOfTeachers() + ")");
+                }
+                long parentCount = accompanyingRows.stream()
+                        .filter(r -> "PARENT".equals(r.participantRole()))
+                        .count();
+                if (parentCount != acceptedVersion.getNumberOfParents()) {
+                    softFieldWarnings.add("Tổng số phụ huynh trong file (" + parentCount + ") không khớp với số lượng dự kiến trên hợp đồng (" + acceptedVersion.getNumberOfParents() + ")");
+                }
+            }
+        }
+        String targetGrade = work.booking().getTargetGrade();
+
         for (RosterRow row : rows) {
             List<RosterRowError> rowErrors = new ArrayList<>(rowValidator.validate(row));
             String rosterIdentityHash = null;
@@ -317,6 +340,13 @@ public class RosterImportService {
                 continue;
             }
             collectSoftFieldWarnings(row, softFieldWarnings);
+
+            if (targetGrade != null && !targetGrade.isBlank() && row.className() != null) {
+                String normalizedRowGrade = classNameNormalizer.extractGrade(row.className());
+                if (normalizedRowGrade != null && !normalizedRowGrade.equals(targetGrade)) {
+                    softFieldWarnings.add("Dòng " + row.rowNumber() + ": Học sinh lớp " + row.className() + " không thuộc khối " + targetGrade + " như hợp đồng");
+                }
+            }
 
             String normalizedClassName = classNameNormalizer.normalize(row.className());
             String studentCodeHash = identityService.studentCodeHash(schoolId, row);

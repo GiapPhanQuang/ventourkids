@@ -29,6 +29,9 @@ function CreateBookingRequestPage() {
     defaultValues: {
       tourPackageId: packageId ?? '',
       expectedStudentCount: '',
+      expectedTeacherCount: 0,
+      expectedParentCount: 0,
+      expectedTourGuideCount: 0,
       targetGrade: '',
       desiredTourDate: '',
       specialRequirements: '',
@@ -107,6 +110,48 @@ function CreateBookingRequestPage() {
               />
               {errors.expectedStudentCount && (
                 <p className="mt-1 text-xs text-red-500">{errors.expectedStudentCount.message}</p>
+              )}
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số giáo viên dự kiến</span>
+              <input
+                type="number"
+                min={0}
+                placeholder="Ví dụ: 2"
+                onWheel={(e) => e.currentTarget.blur()}
+                className={inputClass(errors.expectedTeacherCount)}
+                {...register('expectedTeacherCount')}
+              />
+              {errors.expectedTeacherCount && (
+                <p className="mt-1 text-xs text-red-500">{errors.expectedTeacherCount.message}</p>
+              )}
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số phụ huynh dự kiến</span>
+              <input
+                type="number"
+                min={0}
+                placeholder="Ví dụ: 10"
+                onWheel={(e) => e.currentTarget.blur()}
+                className={inputClass(errors.expectedParentCount)}
+                {...register('expectedParentCount')}
+              />
+              {errors.expectedParentCount && (
+                <p className="mt-1 text-xs text-red-500">{errors.expectedParentCount.message}</p>
+              )}
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số HDV dự kiến</span>
+              <input
+                type="number"
+                min={0}
+                placeholder="Ví dụ: 2"
+                onWheel={(e) => e.currentTarget.blur()}
+                className={inputClass(errors.expectedTourGuideCount)}
+                {...register('expectedTourGuideCount')}
+              />
+              {errors.expectedTourGuideCount && (
+                <p className="mt-1 text-xs text-red-500">{errors.expectedTourGuideCount.message}</p>
               )}
             </label>
             <label className="block">

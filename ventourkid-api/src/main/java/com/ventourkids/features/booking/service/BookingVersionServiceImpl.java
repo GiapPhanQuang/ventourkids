@@ -172,7 +172,9 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                     });
         }
         version.setNumberOfStudents(req.getNumberOfStudents());
-        version.setNumberOfTourGuides(0);
+        version.setNumberOfTeachers(req.getNumberOfTeachers());
+        version.setNumberOfParents(req.getNumberOfParents());
+        version.setNumberOfTourGuides(req.getNumberOfTourGuides());
         version.setNumberOfTrackers(0);
         version.setNumberOfVehicles(0);
         version.setVehicleType(null);
@@ -589,6 +591,8 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 version.getVersionNo(),
                 version.getStatus(),
                 version.getNumberOfStudents(),
+                version.getNumberOfTeachers(),
+                version.getNumberOfParents(),
                 version.getNumberOfTourGuides(),
                 version.getNumberOfTrackers(),
                 version.getNumberOfVehicles(),

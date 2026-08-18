@@ -227,7 +227,7 @@ function BookingDetailPage() {
       <PageHeader
         crumbs={[{ label: 'Danh sách booking', to: '/sales/bookings' }, { label: booking.id.slice(0, 8) }]}
         title={booking.displayName || booking.schoolName || 'Booking chưa có tên'}
-        description={`${booking.schoolName || '—'} · ${booking.expectedStudentCount ?? '—'} HS · Ngày đi ${booking.desiredTourDate || '—'}`}
+        description={`${booking.schoolName || '—'} · ${booking.expectedStudentCount ?? '—'} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH / ${booking.expectedTourGuideCount ?? 0} HDV · Ngày đi ${booking.desiredTourDate || '—'}`}
         onRefresh={handleRefresh}
         refreshing={refreshing}
         actions={
@@ -370,6 +370,9 @@ function BookingDetailPage() {
 
             <InfoSection icon={Users} title="Số lượng & phụ trách">
               <InfoRow label="Số học sinh dự kiến">{booking.expectedStudentCount ?? '—'}</InfoRow>
+              <InfoRow label="Số giáo viên dự kiến">{booking.expectedTeacherCount ?? '—'}</InfoRow>
+              <InfoRow label="Số phụ huynh dự kiến">{booking.expectedParentCount ?? '—'}</InfoRow>
+              <InfoRow label="Số HDV dự kiến">{booking.expectedTourGuideCount ?? '—'}</InfoRow>
               <InfoRow label="NV kinh doanh">{booking.salesStaffName || 'Chưa phân'}</InfoRow>
               <InfoRow label="Kênh">{channelLabel}</InfoRow>
             </InfoSection>

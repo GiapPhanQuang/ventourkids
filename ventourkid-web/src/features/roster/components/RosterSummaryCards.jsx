@@ -55,6 +55,9 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
   const activeTeacherCount = countActiveByRole(adults, 'TEACHER')
   const activeParentCount = countActiveByRole(adults, 'ACCOMPANYING_PARENT')
   const expectedCount = selectedBooking?.expectedStudentCount
+  const expectedTeacherCount = selectedBooking?.expectedTeacherCount
+  const expectedParentCount = selectedBooking?.expectedParentCount
+
   const completionRate =
     expectedCount && expectedCount > 0
       ? Math.min(Math.round((activeStudentsCountResolved / expectedCount) * 100), 100)
@@ -261,8 +264,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                   <Typography variant="h5" fontWeight={800} color="text.primary">
                     {activeTeacherCount}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    giáo viên Active
+                  <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                    / {expectedTeacherCount ?? '—'} dự kiến
                   </Typography>
                 </Stack>
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
@@ -316,8 +319,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                   <Typography variant="h5" fontWeight={800} color="text.primary">
                     {activeParentCount}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    phụ huynh Active
+                  <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                    / {expectedParentCount ?? '—'} dự kiến
                   </Typography>
                 </Stack>
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>

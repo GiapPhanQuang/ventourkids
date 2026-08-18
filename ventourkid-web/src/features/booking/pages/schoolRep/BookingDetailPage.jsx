@@ -184,7 +184,7 @@ function BookingDetailPage() {
       <PageHeader
         crumbs={[{ label: 'Danh sách booking', to: '/school-rep/bookings' }, { label: booking.id }]}
         title={tourPackage?.name || booking.displayName || 'Booking chưa gắn gói chuyến tham quan'}
-        description={`${booking.schoolName || 'Nhà trường'} · ${booking.expectedStudentCount} học sinh · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
+        description={`${booking.schoolName || 'Nhà trường'} · ${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH / ${booking.expectedTourGuideCount ?? 0} HDV · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
         onRefresh={() => reload()}
         actions={
           <>
@@ -309,10 +309,25 @@ function BookingDetailPage() {
               <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
                 <Users size={13} /> Số lượng
               </p>
-              <div className="mt-3 space-y-2 text-sm text-neutral-700">
-                <p>
-                  Số học sinh dự kiến: <span className="font-medium">{booking.expectedStudentCount}</span>
-                </p>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 transition-colors hover:border-neutral-300">
+                  <p className="text-xs font-medium text-neutral-500">Học sinh</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">{booking.expectedStudentCount}</p>
+                </div>
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 transition-colors hover:border-neutral-300">
+                  <p className="text-xs font-medium text-neutral-500">Giáo viên</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">{booking.expectedTeacherCount}</p>
+                </div>
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 transition-colors hover:border-neutral-300">
+                  <p className="text-xs font-medium text-neutral-500">Phụ huynh</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">{booking.expectedParentCount}</p>
+                </div>
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 transition-colors hover:border-neutral-300">
+                  <p className="text-xs font-medium text-neutral-500">Hướng dẫn viên</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">{booking.expectedTourGuideCount}</p>
+                </div>
+              </div>
+              <div className="mt-4 space-y-2 text-sm text-neutral-700">
                 {operationPlan?.schoolRosterConfirmedAt ? (
                   <p className="text-emerald-700">
                     Đã xác nhận sĩ số lúc{' '}

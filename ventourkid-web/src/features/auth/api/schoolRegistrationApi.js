@@ -68,7 +68,7 @@ export function extractSchoolDuplicate(error) {
   return body.details?.existingSchool || null
 }
 
-export async function verifySchoolRegistrationPhone(requestId, email, otpCode) {
+export async function verifySchoolRegistrationEmail(requestId, email, otpCode) {
   const response = await axiosClient.post(
     '/v1/auth/school-representative-requests/email-verification',
     { requestId, email, otpCode },

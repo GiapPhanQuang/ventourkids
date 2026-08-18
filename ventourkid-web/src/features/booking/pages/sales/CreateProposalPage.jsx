@@ -68,6 +68,9 @@ function CreateProposalPage() {
     resolver: zodResolver(createProposalSchema),
     defaultValues: {
       numberOfStudents: '',
+      numberOfTeachers: '',
+      numberOfParents: '',
+      numberOfTourGuides: '',
       pricePerStudent: '',
       depositPercent: 30,
       otherInfo: '',
@@ -127,6 +130,9 @@ function CreateProposalPage() {
           ?.depositPercent
         reset({
           numberOfStudents: b.expectedStudentCount ?? '',
+          numberOfTeachers: b.expectedTeacherCount ?? '',
+          numberOfParents: b.expectedParentCount ?? '',
+          numberOfTourGuides: b.expectedTourGuideCount ?? '',
           pricePerStudent: template?.pricePerStudent ?? '',
           depositPercent: latestDeposit ?? 30,
           otherInfo: '',
@@ -217,6 +223,9 @@ function CreateProposalPage() {
   const applyVersion = (v) => {
     reset({
       numberOfStudents: v.numberOfStudents ?? '',
+      numberOfTeachers: v.numberOfTeachers ?? '',
+      numberOfParents: v.numberOfParents ?? '',
+      numberOfTourGuides: v.numberOfTourGuides ?? '',
       pricePerStudent: v.pricePerStudent ?? '',
       depositPercent: v.depositPercent ?? 30,
       otherInfo: v.otherInfo ?? '',
@@ -510,23 +519,38 @@ function CreateProposalPage() {
 
         {/* Số lượng & giá */}
         <Card>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số học sinh</span>
               <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.numberOfStudents)} {...register('numberOfStudents')} />
               {errors.numberOfStudents && <p className="mt-1 text-xs text-red-500">{errors.numberOfStudents.message}</p>}
             </label>
             <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số giáo viên</span>
+              <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.numberOfTeachers)} {...register('numberOfTeachers')} />
+              {errors.numberOfTeachers && <p className="mt-1 text-xs text-red-500">{errors.numberOfTeachers.message}</p>}
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số phụ huynh</span>
+              <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.numberOfParents)} {...register('numberOfParents')} />
+              {errors.numberOfParents && <p className="mt-1 text-xs text-red-500">{errors.numberOfParents.message}</p>}
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số HDV</span>
+              <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.numberOfTourGuides)} {...register('numberOfTourGuides')} />
+              {errors.numberOfTourGuides && <p className="mt-1 text-xs text-red-500">{errors.numberOfTourGuides.message}</p>}
+            </label>
+            <label className="block sm:col-span-2 lg:col-span-2">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Giá / học sinh (đ)</span>
               <input type="number" onWheel={noWheel} className={inputClass(errors.pricePerStudent)} {...register('pricePerStudent')} />
               {errors.pricePerStudent && <p className="mt-1 text-xs text-red-500">{errors.pricePerStudent.message}</p>}
             </label>
-            <label className="block">
+            <label className="block sm:col-span-2 lg:col-span-2">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Đặt cọc (%)</span>
               <input type="number" min="0.01" max="100" step="0.1" onWheel={noWheel} className={inputClass(errors.depositPercent)} {...register('depositPercent')} />
               {errors.depositPercent && <p className="mt-1 text-xs text-red-500">{errors.depositPercent.message}</p>}
             </label>
-            <div className="sm:col-span-2 rounded-xl bg-neutral-50 px-4 py-3">
+            <div className="sm:col-span-2 lg:col-span-4 rounded-xl bg-neutral-50 px-4 py-3">
               <span className="text-xs text-neutral-500">Tiền đặt cọc (tự tính)</span>
               <p className="mt-0.5 text-lg font-semibold text-neutral-900">
                 {depositAmount.toLocaleString('vi-VN')} đ
@@ -535,7 +559,7 @@ function CreateProposalPage() {
                 = {price > 0 ? `${price.toLocaleString('vi-VN')}đ` : '…'} × {students > 0 ? `${students} HS` : '…'} × {percent > 0 ? `${percent}%` : '…'}
               </p>
             </div>
-            <label className="block sm:col-span-2">
+            <label className="block sm:col-span-2 lg:col-span-4">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Thông tin khác</span>
               <textarea
                 rows={3}

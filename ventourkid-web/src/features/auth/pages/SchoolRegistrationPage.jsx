@@ -22,7 +22,7 @@ import {
   getSchoolPlaceDetail,
   searchActiveSchools,
   submitSchoolRegistration,
-  verifySchoolRegistrationPhone,
+  verifySchoolRegistrationEmail,
 } from '../api/schoolRegistrationApi'
 
 const heroVideo = '/videos/home-banner.mp4'
@@ -368,7 +368,7 @@ function SchoolRegistrationPage() {
 
       const res = await submitSchoolRegistration(payload)
       setRequestId(res.requestId)
-      toast.success('Đã gửi mã OTP tới số điện thoại của bạn.')
+      toast.success('Đã gửi mã OTP tới email của bạn.')
       setStepIndex(2)
     } catch (err) {
       const dup = extractSchoolDuplicate(err)
@@ -414,7 +414,7 @@ function SchoolRegistrationPage() {
     }
     setIsSubmitting(true)
     try {
-      await verifySchoolRegistrationPhone(requestId, form.email.trim().toLowerCase(), form.otpCode)
+      await verifySchoolRegistrationEmail(requestId, form.email.trim().toLowerCase(), form.otpCode)
       toast.success('Đăng ký thành công! Bạn có thể đăng nhập.')
       navigate('/login', { replace: true })
     } catch (err) {
@@ -427,7 +427,7 @@ function SchoolRegistrationPage() {
   const stepSubtitles = [
     'Tạo tài khoản đại diện — bước 1/3.',
     'Chọn trường có sẵn hoặc tìm trên bản đồ — bước 2/3.',
-    `Nhập mã 6 số đã gửi tới ${form.phone || 'số điện thoại'} — bước 3/3.`,
+    `Nhập mã 6 số đã gửi tới ${form.email || 'email'} — bước 3/3.`,
   ]
 
   return (

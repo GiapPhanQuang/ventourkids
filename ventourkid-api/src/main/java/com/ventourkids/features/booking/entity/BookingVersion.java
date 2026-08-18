@@ -54,8 +54,14 @@ public class BookingVersion {
     @Column(name = "number_of_students", nullable = false)
     private int numberOfStudents;
 
-    @Column(name = "number_of_tour_guides")
-    private int numberOfTourGuides;
+    @Column(name = "number_of_teachers", nullable = false)
+    private int numberOfTeachers;
+
+    @Column(name = "number_of_parents", nullable = false)
+    private int numberOfParents;
+
+    @Column(name = "number_of_tour_guides", nullable = false)
+    private int numberOfTourGuides = 0;
 
     @Column(name = "number_of_trackers")
     private int numberOfTrackers;
@@ -218,6 +224,22 @@ public class BookingVersion {
 
     public void setNumberOfStudents(int numberOfStudents) {
         this.numberOfStudents = numberOfStudents;
+    }
+
+    public int getNumberOfTeachers() {
+        return numberOfTeachers;
+    }
+
+    public void setNumberOfTeachers(int numberOfTeachers) {
+        this.numberOfTeachers = numberOfTeachers;
+    }
+
+    public int getNumberOfParents() {
+        return numberOfParents;
+    }
+
+    public void setNumberOfParents(int numberOfParents) {
+        this.numberOfParents = numberOfParents;
     }
 
     public int getNumberOfTourGuides() {

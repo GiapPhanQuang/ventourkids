@@ -198,9 +198,30 @@ function BookingQueuePage() {
     },
     {
       key: 'students',
-      header: 'Số HS',
+      header: 'HS',
       render: (b) => (
         <span className="tabular-nums font-medium text-slate-800">{b.expectedStudentCount ?? '—'}</span>
+      ),
+    },
+    {
+      key: 'teachers',
+      header: 'GV',
+      render: (b) => (
+        <span className="tabular-nums font-medium text-slate-800">{b.expectedTeacherCount ?? '—'}</span>
+      ),
+    },
+    {
+      key: 'parents',
+      header: 'PH',
+      render: (b) => (
+        <span className="tabular-nums font-medium text-slate-800">{b.expectedParentCount ?? '—'}</span>
+      ),
+    },
+    {
+      key: 'tourGuides',
+      header: 'HDV',
+      render: (b) => (
+        <span className="tabular-nums font-medium text-slate-800">{b.expectedTourGuideCount ?? '—'}</span>
       ),
     },
     {
@@ -241,7 +262,7 @@ function BookingQueuePage() {
 
   const assignedColumns = isSalesActor
     ? baseColumns
-    : [...baseColumns.slice(0, 3), salesOwnerColumn, baseColumns[3], ...(canAssignSales ? [assignColumn] : [])]
+    : [...baseColumns, salesOwnerColumn, ...(canAssignSales ? [assignColumn] : [])]
 
   const queueColumns = isSalesActor
     ? [
@@ -263,7 +284,7 @@ function BookingQueuePage() {
           ),
         },
       ]
-    : [...baseColumns.slice(0, 3), salesOwnerColumn, baseColumns[3]]
+    : [...baseColumns, salesOwnerColumn]
 
   const showQueue = isSalesActor && (metricKey === 'all' || metricKey === 'queue')
   const showAssigned = isSalesActor ? metricKey !== 'queue' : true

@@ -22,6 +22,15 @@ public class CreateProposalRequest {
     @Min(0)
     private int numberOfStudents;
 
+    @Min(0)
+    private int numberOfTeachers;
+
+    @Min(0)
+    private int numberOfParents;
+
+    @Min(0)
+    private int numberOfTourGuides;
+
     @NotNull
     @Positive
     private BigDecimal pricePerStudent;
@@ -106,6 +115,30 @@ public class CreateProposalRequest {
 
     public void setNumberOfStudents(int numberOfStudents) {
         this.numberOfStudents = numberOfStudents;
+    }
+
+    public int getNumberOfTeachers() {
+        return numberOfTeachers;
+    }
+
+    public void setNumberOfTeachers(int numberOfTeachers) {
+        this.numberOfTeachers = numberOfTeachers;
+    }
+
+    public int getNumberOfParents() {
+        return numberOfParents;
+    }
+
+    public void setNumberOfParents(int numberOfParents) {
+        this.numberOfParents = numberOfParents;
+    }
+
+    public int getNumberOfTourGuides() {
+        return numberOfTourGuides;
+    }
+
+    public void setNumberOfTourGuides(int numberOfTourGuides) {
+        this.numberOfTourGuides = numberOfTourGuides;
     }
 
     public BigDecimal getPricePerStudent() {

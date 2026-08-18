@@ -43,6 +43,9 @@ public record BookingResponse(
         String dropoffActivityName,
 
         int expectedStudentCount,
+        int expectedTeacherCount,
+        int expectedParentCount,
+        int expectedTourGuideCount,
         String targetGrade,
         LocalDate desiredTourDate,
         String specialRequirements,

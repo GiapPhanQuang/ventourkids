@@ -9,6 +9,9 @@ export const createBookingRequestSchema = z.object({
     .coerce.number({ invalid_type_error: 'Vui lòng nhập số học sinh dự kiến' })
     .int()
     .min(0, 'Số học sinh không được âm'),
+  expectedTeacherCount: z.coerce.number().int().min(0).optional().default(0),
+  expectedParentCount: z.coerce.number().int().min(0).optional().default(0),
+  expectedTourGuideCount: z.coerce.number().int().min(0).optional().default(0),
   targetGrade: z.string().min(1, 'Vui lòng chọn khối lớp mục tiêu'),
   desiredTourDate: z
     .string()
@@ -21,6 +24,9 @@ export const createBookingRequestSchema = z.object({
 // thông tin khác. Xe/HDV/tracker được xử lý về sau ở operation plan / roster import.
 export const createProposalSchema = z.object({
   numberOfStudents: z.coerce.number().int().min(0, 'Số học sinh không được âm'),
+  numberOfTeachers: z.coerce.number().int().min(0).optional().default(0),
+  numberOfParents: z.coerce.number().int().min(0).optional().default(0),
+  numberOfTourGuides: z.coerce.number().int().min(0).optional().default(0),
   pricePerStudent: z.coerce.number().positive('Giá/học sinh phải lớn hơn 0'),
   depositPercent: z.coerce
     .number({ invalid_type_error: 'Vui lòng nhập % đặt cọc' })
