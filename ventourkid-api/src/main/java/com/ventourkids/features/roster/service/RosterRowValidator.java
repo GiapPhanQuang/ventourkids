@@ -14,6 +14,7 @@ import java.util.List;
  */
 @Component
 public class RosterRowValidator {
+    private static final String PARENT_EMAIL_REGEX = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$";
     /**
      * Validates one parsed row.
      *
@@ -36,6 +37,14 @@ public class RosterRowValidator {
         if (!isBlank(row.parentPhone()) && !row.parentPhone().matches("^\\+?[0-9]{9,15}$")) {
             errors.add(error(row, "parentPhone", RosterErrorCode.ROSTER_INVALID_PARENT_PHONE,
                     "Parent phone format is invalid"));
+        }
+        String parentEmail = row.parentEmail() == null ? null : row.parentEmail().trim();
+        if (isBlank(parentEmail)) {
+            errors.add(error(row, "parentEmail", RosterErrorCode.ROSTER_PARENT_EMAIL_REQUIRED,
+                    "Parent email is required"));
+        } else if (!parentEmail.matches(PARENT_EMAIL_REGEX)) {
+            errors.add(error(row, "parentEmail", RosterErrorCode.ROSTER_INVALID_PARENT_EMAIL,
+                    "Parent email format is invalid"));
         }
         if (row.dateOfBirth() != null
                 && (row.dateOfBirth().isAfter(LocalDate.now()) || row.dateOfBirth().isBefore(LocalDate.of(1900, 1, 1)))) {

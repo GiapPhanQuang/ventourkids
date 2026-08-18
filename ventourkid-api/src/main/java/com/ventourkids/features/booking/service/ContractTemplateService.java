@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
 public class ContractTemplateService {
 
     public static final Set<String> PLACEHOLDER_CATALOG = Set.of(
-            "ten_truong", "nguoi_lien_he", "khoi_lop", "so_hoc_sinh", "so_giao_vien", "so_phu_huynh", "so_hdv", "so_tracker",
+            "ten_truong", "nguoi_lien_he", "khoi_lop", "so_hoc_sinh", "so_giao_vien", "so_phu_huynh", "so_tracker",
             "so_xe", "loai_xe", "danh_sach_xe", "ngay_tham_quan", "don_gia", "tong_gia_tri", "phan_tram_coc",
             "tien_coc", "danh_sach_hoat_dong", "thong_tin_khac");
 
@@ -125,7 +125,6 @@ public class ContractTemplateService {
         vars.put("so_hoc_sinh", String.valueOf(version.getNumberOfStudents()));
         vars.put("so_giao_vien", String.valueOf(version.getNumberOfTeachers()));
         vars.put("so_phu_huynh", String.valueOf(version.getNumberOfParents()));
-        vars.put("so_hdv", String.valueOf(version.getNumberOfTourGuides()));
         vars.put("so_tracker", String.valueOf(version.getNumberOfTrackers()));
         vars.put("so_xe", String.valueOf(version.getNumberOfVehicles()));
         putIfNotNull(vars, "loai_xe", version.getVehicleType());

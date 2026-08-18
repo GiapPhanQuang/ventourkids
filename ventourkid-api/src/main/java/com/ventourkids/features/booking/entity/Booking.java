@@ -70,9 +70,6 @@ public class Booking {
     @Column(name = "expected_parent_count", nullable = false)
     private int expectedParentCount;
 
-    @Column(name = "expected_tour_guide_count", nullable = false)
-    private int expectedTourGuideCount;
-
     @Column(name = "target_grade", length = 40)
     private String targetGrade;
 
@@ -230,14 +227,6 @@ public class Booking {
 
     public void setExpectedParentCount(int expectedParentCount) {
         this.expectedParentCount = expectedParentCount;
-    }
-
-    public int getExpectedTourGuideCount() {
-        return expectedTourGuideCount;
-    }
-
-    public void setExpectedTourGuideCount(int expectedTourGuideCount) {
-        this.expectedTourGuideCount = expectedTourGuideCount;
     }
 
     public String getTargetGrade() {

@@ -25,9 +25,6 @@ public class CreateBookingRequest {
     @Min(0)
     private int expectedParentCount;
 
-    @Min(0)
-    private int expectedTourGuideCount;
-
     @NotBlank
     private String targetGrade;
 
@@ -87,14 +84,6 @@ public class CreateBookingRequest {
 
     public void setExpectedParentCount(int expectedParentCount) {
         this.expectedParentCount = expectedParentCount;
-    }
-
-    public int getExpectedTourGuideCount() {
-        return expectedTourGuideCount;
-    }
-
-    public void setExpectedTourGuideCount(int expectedTourGuideCount) {
-        this.expectedTourGuideCount = expectedTourGuideCount;
     }
 
     public String getTargetGrade() {

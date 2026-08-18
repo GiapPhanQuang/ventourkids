@@ -102,6 +102,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         boolean hasActivity = kind == ActivityKind.NORMAL && item.getActivity() != null;
         Instant startDatetime = materializePackageSchedule(desiredTourDate, item.getDayNo(), item.getTimeOfDay());
         return new ProposalTemplateResponse.ItineraryItem(
+                item.getId(),
                 kind,
                 hasActivity ? item.getActivity().getId() : null,
                 hasActivity ? item.getActivity().getName() : null,
@@ -174,7 +175,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         version.setNumberOfStudents(req.getNumberOfStudents());
         version.setNumberOfTeachers(req.getNumberOfTeachers());
         version.setNumberOfParents(req.getNumberOfParents());
-        version.setNumberOfTourGuides(req.getNumberOfTourGuides());
         version.setNumberOfTrackers(0);
         version.setNumberOfVehicles(0);
         version.setVehicleType(null);
@@ -209,54 +209,41 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     }
 
     /**
-     * Client gửi đủ NORMAL (có activityId) → dùng request. Nếu chỉ có đón/trả hoặc rỗng mà booking
-     * gắn tour package → copy lịch trình package (materialize giờ theo desiredTourDate), overlay giờ
-     * đón/trả Sales đã chỉnh trên form.
+     * A proposal inherits its NORMAL itinerary from the booking's tour package. The client can
+     * only overlay the school pickup/dropoff times; it must not add, select, or replace activities.
      */
     private List<BookingItineraryItem> resolveItineraryItems(Booking booking, CreateProposalRequest req) {
         List<CreateProposalRequest.ItineraryItem> requestItems = req.getItineraryItems();
-        if (requestHasNormalActivities(requestItems)) {
-            return buildItineraryFromRequest(requestItems);
-        }
         if (booking.getTourPackageId() != null) {
-            List<BookingItineraryItem> fromPackage = buildItineraryFromTourPackage(booking, requestItems);
-            if (!fromPackage.isEmpty()) {
-                return fromPackage;
-            }
+            return buildItineraryFromTourPackage(booking, requestItems);
         }
-        if (requestItems != null && !requestItems.isEmpty()) {
-            return buildItineraryFromRequest(requestItems);
-        }
-        return new ArrayList<>();
+        rejectManualNormalItems(requestItems);
+        return requestItems == null || requestItems.isEmpty()
+                ? new ArrayList<>()
+                : buildItineraryFromRequest(requestItems);
     }
 
-    private boolean requestHasNormalActivities(List<CreateProposalRequest.ItineraryItem> items) {
-        if (items == null || items.isEmpty()) {
-            return false;
+    private void rejectManualNormalItems(List<CreateProposalRequest.ItineraryItem> requestItems) {
+        if (requestItems == null) {
+            return;
         }
-        return items.stream().anyMatch(item -> {
-            ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
-            return kind == ActivityKind.NORMAL && item.getActivityId() != null;
-        });
+        boolean hasManualNormalItem = requestItems.stream().anyMatch(item ->
+                item.getKind() == null || item.getKind() == ActivityKind.NORMAL);
+        if (hasManualNormalItem) {
+            throw new AppException("BKG_PROPOSAL_MANUAL_ITINERARY_NOT_ALLOWED",
+                    "Proposal itinerary is seeded from the tour package", HttpStatus.BAD_REQUEST);
+        }
     }
 
     private List<BookingItineraryItem> buildItineraryFromRequest(List<CreateProposalRequest.ItineraryItem> requestItems) {
         List<BookingItineraryItem> out = new ArrayList<>();
         for (CreateProposalRequest.ItineraryItem item : requestItems) {
             ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
-            if (kind == ActivityKind.NORMAL && item.getActivityId() == null) {
-                throw new AppException("BKG_PROPOSAL_MISSING_FIELDS",
-                        "Normal itinerary item requires activityId", HttpStatus.BAD_REQUEST);
-            }
             BookingItineraryItem entity = new BookingItineraryItem();
             entity.setKind(kind);
-            Activity activity = null;
-            if (kind == ActivityKind.NORMAL) {
-                activity = validateActivity(item.getActivityId());
-                entity.setActivityId(activity.getId());
-            }
+            entity.setActivityId(null);
             entity.setStartDatetime(item.getStartDatetime());
-            entity.setTitle(resolveItemTitle(item.getTitle(), kind, activity));
+            entity.setTitle(resolveItemTitle(item.getTitle(), kind, null));
             entity.setDescription(item.getDescription());
             out.add(entity);
         }
@@ -276,15 +263,40 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         Instant pickupOverride = overlaySchoolSlotTime(requestOverlay, ActivityKind.PICKUP);
         Instant dropoffOverride = overlaySchoolSlotTime(requestOverlay, ActivityKind.DROPOFF);
 
-        return tourPackageItineraryItemRepository
-                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId)
-                .stream()
-                .map(pkgItem -> mapPackageItineraryItem(booking, pkgItem, pickupOverride, dropoffOverride))
+        List<TourPackageItineraryItem> packageItems = tourPackageItineraryItemRepository
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId);
+        Map<UUID, CreateProposalRequest.ItineraryItem> normalOverlays = indexNormalOverlays(requestOverlay, packageItems);
+        return packageItems.stream()
+                .map(pkgItem -> mapPackageItineraryItem(booking, pkgItem, pickupOverride, dropoffOverride,
+                        normalOverlays.get(pkgItem.getId())))
                 .toList();
     }
 
+    private Map<UUID, CreateProposalRequest.ItineraryItem> indexNormalOverlays(
+            List<CreateProposalRequest.ItineraryItem> requestItems, List<TourPackageItineraryItem> packageItems) {
+        if (requestItems == null) {
+            return Map.of();
+        }
+        Set<UUID> packageNormalIds = packageItems.stream()
+                .filter(item -> (item.getKind() == null ? ActivityKind.NORMAL : item.getKind()) == ActivityKind.NORMAL)
+                .map(TourPackageItineraryItem::getId)
+                .collect(Collectors.toSet());
+        Map<UUID, CreateProposalRequest.ItineraryItem> overlays = new java.util.HashMap<>();
+        for (CreateProposalRequest.ItineraryItem item : requestItems) {
+            if ((item.getKind() == null ? ActivityKind.NORMAL : item.getKind()) != ActivityKind.NORMAL) {
+                continue;
+            }
+            UUID sourceId = item.getPackageItineraryItemId();
+            if (sourceId == null || !packageNormalIds.contains(sourceId) || overlays.putIfAbsent(sourceId, item) != null) {
+                throw new AppException("BKG_PROPOSAL_MANUAL_ITINERARY_NOT_ALLOWED",
+                        "Normal itinerary changes must reference a unique package item", HttpStatus.BAD_REQUEST);
+            }
+        }
+        return overlays;
+    }
+
     private BookingItineraryItem mapPackageItineraryItem(Booking booking, TourPackageItineraryItem pkgItem,
-            Instant pickupOverride, Instant dropoffOverride) {
+            Instant pickupOverride, Instant dropoffOverride, CreateProposalRequest.ItineraryItem normalOverlay) {
         ActivityKind kind = pkgItem.getKind() != null ? pkgItem.getKind() : ActivityKind.NORMAL;
         BookingItineraryItem entity = new BookingItineraryItem();
         entity.setKind(kind);
@@ -297,11 +309,13 @@ public class BookingVersionServiceImpl implements BookingVersionService {
             activity = validateActivity(pkgItem.getActivity().getId());
             entity.setActivityId(activity.getId());
         }
-        entity.setTitle(resolveItemTitle(pkgItem.getTitle(), kind, activity));
-        entity.setDescription(pkgItem.getDescription());
+        entity.setTitle(resolveItemTitle(normalOverlay != null ? normalOverlay.getTitle() : pkgItem.getTitle(), kind, activity));
+        entity.setDescription(normalOverlay != null ? normalOverlay.getDescription() : pkgItem.getDescription());
         Instant start = materializePackageSchedule(booking.getDesiredTourDate(), pkgItem.getDayNo(),
                 pkgItem.getTimeOfDay());
-        if (kind == ActivityKind.PICKUP && pickupOverride != null) {
+        if (kind == ActivityKind.NORMAL && normalOverlay != null && normalOverlay.getStartDatetime() != null) {
+            start = normalOverlay.getStartDatetime();
+        } else if (kind == ActivityKind.PICKUP && pickupOverride != null) {
             start = pickupOverride;
         } else if (kind == ActivityKind.DROPOFF && dropoffOverride != null) {
             start = dropoffOverride;
@@ -593,7 +607,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 version.getNumberOfStudents(),
                 version.getNumberOfTeachers(),
                 version.getNumberOfParents(),
-                version.getNumberOfTourGuides(),
                 version.getNumberOfTrackers(),
                 version.getNumberOfVehicles(),
                 version.getVehicleType(),

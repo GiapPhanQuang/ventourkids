@@ -113,11 +113,18 @@ public class ContractServiceImpl implements ContractService {
             // Legacy: hợp đồng tự soạn chữ — vẫn DRAFT (cần submitReview nếu dùng API cũ).
             contract.setStatus(ContractStatus.DRAFT);
             contract.setContent(content);
-        } else if (contractTemplateId != null) {
-            // Legacy: sinh từ template tường minh (snapshot clause + resolve biến số).
-            ContractTemplate template = contractTemplateRepository.findById(contractTemplateId)
-                    .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND",
-                            "Contract template not found", HttpStatus.NOT_FOUND));
+        } else {
+            // The normal path snapshots the newest ACTIVE template. An explicit ID
+            // remains available when Sales deliberately selects an active version.
+            ContractTemplate template = contractTemplateId != null
+                    ? contractTemplateRepository.findById(contractTemplateId)
+                            .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND",
+                                    "Contract template not found", HttpStatus.NOT_FOUND))
+                    : contractTemplateService.getActiveTemplateOrThrow();
+            if (template.getStatus() != com.ventourkids.features.booking.entity.ContractTemplateStatus.ACTIVE) {
+                throw new AppException("BKG_TEMPLATE_NOT_ACTIVE",
+                        "Only an ACTIVE contract template can be used", HttpStatus.CONFLICT);
+            }
             List<ContractClauseSnapshot> clauses = contractTemplateService.snapshotClauses(template);
             Map<String, String> variables = contractTemplateService.resolveVariables(version);
             contract.setStatus(ContractStatus.DRAFT);
@@ -126,10 +133,6 @@ public class ContractServiceImpl implements ContractService {
             contract.setClauses(clauses);
             contract.setVariables(variables);
             contract.setContent(contractTemplateService.renderPlainText(clauses, variables));
-        } else {
-            // Đường chuẩn: shell sẵn sàng đính bản scan đã ký — không cần template / duyệt TM.
-            contract.setStatus(ContractStatus.APPROVED_FOR_SIGNING);
-            contract.setContent("");
         }
 
         return toResponse(contractRepository.save(contract));

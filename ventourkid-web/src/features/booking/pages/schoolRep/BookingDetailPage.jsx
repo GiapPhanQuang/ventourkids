@@ -185,7 +185,7 @@ function BookingDetailPage() {
       <PageHeader
         crumbs={[{ label: 'Danh sách booking', to: '/school-rep/bookings' }, { label: booking.id }]}
         title={tourPackage?.name || booking.displayName || 'Booking chưa gắn gói chuyến tham quan'}
-        description={`${booking.schoolName || 'Nhà trường'} · ${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH / ${booking.expectedTourGuideCount ?? 0} HDV · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
+        description={`${booking.schoolName || 'Nhà trường'} · ${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
         onRefresh={() => reload()}
         actions={
           <>
@@ -327,7 +327,6 @@ function BookingDetailPage() {
                 </div>
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 transition-colors hover:border-neutral-300">
                   <p className="text-xs font-medium text-neutral-500">Hướng dẫn viên</p>
-                  <p className="mt-1 text-lg font-semibold text-neutral-900">{booking.expectedTourGuideCount}</p>
                 </div>
               </div>
               <div className="mt-4 space-y-2 text-sm text-neutral-700">

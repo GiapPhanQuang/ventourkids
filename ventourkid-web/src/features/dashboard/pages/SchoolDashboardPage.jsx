@@ -51,7 +51,7 @@ function buildActionItems(bookings) {
       items.push({
         key: `${booking.id}-proposal`,
         title: `Phản hồi đề xuất: ${booking.displayName || booking.id.slice(0, 8)}`,
-        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH / ${booking.expectedTourGuideCount ?? 0} HDV · Ngày tour ${booking.desiredTourDate}`,
+        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · Ngày tour ${booking.desiredTourDate}`,
         status: 'Cần phản hồi',
         tone: 'warning',
         actionLabel: 'Xem đề xuất',
@@ -63,7 +63,7 @@ function buildActionItems(bookings) {
       items.push({
         key: `${booking.id}-roster`,
         title: `Xác nhận sĩ số: ${booking.displayName || booking.id.slice(0, 8)}`,
-        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH / ${booking.expectedTourGuideCount ?? 0} HDV dự kiến · BR-55`,
+        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · BR-55`,
         status: 'Chờ xác nhận',
         tone: 'info',
         actionLabel: 'Mở booking',
@@ -266,7 +266,7 @@ function SchoolDashboardPage() {
                       {booking.displayName || 'Chưa có tên'}
                     </p>
                     <p className="mt-0.5 text-xs text-neutral-400">
-                      {booking.id.slice(0, 8)} · {booking.expectedStudentCount} HS / {booking.expectedTeacherCount ?? 0} GV / {booking.expectedParentCount ?? 0} PH / {booking.expectedTourGuideCount ?? 0} HDV · Ngày tour {booking.desiredTourDate}
+                      {booking.id.slice(0, 8)} · {booking.expectedStudentCount} HS / {booking.expectedTeacherCount ?? 0} GV / {booking.expectedParentCount ?? 0} PH · Ngày tour {booking.desiredTourDate}
                     </p>
                   </div>
                   <StatusPill status={booking.status} />

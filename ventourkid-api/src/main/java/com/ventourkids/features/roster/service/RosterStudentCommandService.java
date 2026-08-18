@@ -39,6 +39,7 @@ import java.util.UUID;
  */
 @Service
 public class RosterStudentCommandService {
+    private static final String PARENT_EMAIL_REGEX = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$";
     private static final String MANUAL_FILE_NAME = "manual-entry.xlsx";
     private static final String MANUAL_FILE_HASH = "MANUAL_ENTRY";
     private static final List<DateTimeFormatter> DOB_FORMATS = List.of(
@@ -237,6 +238,7 @@ public class RosterStudentCommandService {
     }
 
     private RosterRow toRosterRow(int rowNumber, UpsertRosterStudentRequest request) {
+        String parentEmail = normalizeParentEmail(request.getParentEmail());
         return new RosterRow(
                 rowNumber,
                 blankToNull(request.getFullName()),
@@ -246,7 +248,7 @@ public class RosterStudentCommandService {
                 blankToNull(request.getGender()),
                 blankToNull(request.getParentName()),
                 blankToNull(request.getParentPhone()),
-                blankToNull(request.getParentEmail()),
+                parentEmail,
                 blankToNull(request.getClassName()),
                 blankToNull(request.getNotes()),
                 null,
@@ -254,6 +256,19 @@ public class RosterStudentCommandService {
                 null,
                 null,
                 null);
+    }
+
+    private String normalizeParentEmail(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            throw new AppException(RosterErrorCode.ROSTER_PARENT_EMAIL_REQUIRED.name(),
+                    "Parent email is required", HttpStatus.BAD_REQUEST);
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        if (!normalized.matches(PARENT_EMAIL_REGEX)) {
+            throw new AppException(RosterErrorCode.ROSTER_INVALID_PARENT_EMAIL.name(),
+                    "Parent email format is invalid", HttpStatus.BAD_REQUEST);
+        }
+        return normalized;
     }
 
     private LocalDate parseDateOfBirth(String raw) {

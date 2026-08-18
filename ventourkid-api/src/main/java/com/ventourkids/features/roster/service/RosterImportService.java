@@ -21,6 +21,7 @@ import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
@@ -307,26 +308,14 @@ public class RosterImportService {
 
         BookingVersion acceptedVersion = bookingVersionRepository.findByBooking_IdAndStatus(work.booking().getId(), BookingVersionStatus.ACCEPTED)
                 .stream().findFirst().orElse(null);
+        String targetGrade = work.booking().getTargetGrade();
         if (acceptedVersion != null) {
-            if (!rows.isEmpty() && rows.size() != acceptedVersion.getNumberOfStudents()) {
-                softFieldWarnings.add("Tổng số học sinh trong file (" + rows.size() + ") không khớp với số lượng dự kiến trên hợp đồng (" + acceptedVersion.getNumberOfStudents() + ")");
-            }
-            if (!accompanyingRows.isEmpty()) {
-                long teacherCount = accompanyingRows.stream()
-                        .filter(r -> "TEACHER".equals(r.participantRole()) || "LEAD_TEACHER".equals(r.participantRole()))
-                        .count();
-                if (teacherCount != acceptedVersion.getNumberOfTeachers()) {
-                    softFieldWarnings.add("Tổng số giáo viên trong file (" + teacherCount + ") không khớp với số lượng dự kiến trên hợp đồng (" + acceptedVersion.getNumberOfTeachers() + ")");
-                }
-                long parentCount = accompanyingRows.stream()
-                        .filter(r -> "PARENT".equals(r.participantRole()))
-                        .count();
-                if (parentCount != acceptedVersion.getNumberOfParents()) {
-                    softFieldWarnings.add("Tổng số phụ huynh trong file (" + parentCount + ") không khớp với số lượng dự kiến trên hợp đồng (" + acceptedVersion.getNumberOfParents() + ")");
-                }
+            List<RosterRowError> contractErrors = validateAcceptedContract(
+                    rows, accompanyingRows, acceptedVersion, targetGrade);
+            if (!contractErrors.isEmpty()) {
+                throwContractValidationFailure(work, rows.size(), accompanyingRows.size(), contractErrors);
             }
         }
-        String targetGrade = work.booking().getTargetGrade();
 
         for (RosterRow row : rows) {
             List<RosterRowError> rowErrors = new ArrayList<>(rowValidator.validate(row));
@@ -340,13 +329,6 @@ public class RosterImportService {
                 continue;
             }
             collectSoftFieldWarnings(row, softFieldWarnings);
-
-            if (targetGrade != null && !targetGrade.isBlank() && row.className() != null) {
-                String normalizedRowGrade = classNameNormalizer.extractGrade(row.className());
-                if (normalizedRowGrade != null && !normalizedRowGrade.equals(targetGrade)) {
-                    softFieldWarnings.add("Dòng " + row.rowNumber() + ": Học sinh lớp " + row.className() + " không thuộc khối " + targetGrade + " như hợp đồng");
-                }
-            }
 
             String normalizedClassName = classNameNormalizer.normalize(row.className());
             String studentCodeHash = identityService.studentCodeHash(schoolId, row);
@@ -547,6 +529,66 @@ public class RosterImportService {
             classSummary.compute(normalizedClassName, (key, existing) -> existing == null
                     ? new ClassImportSummary(row.className().trim(), normalizedClassName, 1)
                     : existing.incrementStudentCount());
+    }
+
+    private List<RosterRowError> validateAcceptedContract(List<RosterRow> rows,
+                                                            List<AccompanyingRow> accompanyingRows,
+                                                            BookingVersion acceptedVersion,
+                                                            String targetGrade) {
+        List<RosterRowError> errors = new ArrayList<>();
+        if (rows.size() > acceptedVersion.getNumberOfStudents()) {
+            errors.add(new RosterRowError(0, "students", RosterErrorCode.ROSTER_CONTRACT_STUDENT_COUNT_MISMATCH,
+                    "Student count in file exceeds the accepted contract"));
+        }
+        long teacherCount = accompanyingRows.stream()
+                .filter(row -> row.participantRole() == AccompanyingParticipantRole.TEACHER
+                        || row.participantRole() == AccompanyingParticipantRole.HOMEROOM_TEACHER)
+                .count();
+        if (teacherCount > acceptedVersion.getNumberOfTeachers()) {
+            errors.add(new RosterRowError(0, "teachers", RosterErrorCode.ROSTER_CONTRACT_TEACHER_COUNT_MISMATCH,
+                    "Teacher count in file exceeds the accepted contract"));
+        }
+        long parentCount = accompanyingRows.stream()
+                .filter(row -> row.participantRole() == AccompanyingParticipantRole.ACCOMPANYING_PARENT)
+                .count();
+        if (parentCount > acceptedVersion.getNumberOfParents()) {
+            errors.add(new RosterRowError(0, "parents", RosterErrorCode.ROSTER_CONTRACT_PARENT_COUNT_MISMATCH,
+                    "Accompanying parent count in file exceeds the accepted contract"));
+        }
+        if (targetGrade != null && !targetGrade.isBlank()) {
+            rows.stream()
+                    .filter(row -> !belongsToTargetGrade(row.className(), targetGrade))
+                    .forEach(row -> errors.add(new RosterRowError(row.rowNumber(), "className",
+                            RosterErrorCode.ROSTER_CONTRACT_GRADE_MISMATCH,
+                            "Class does not belong to the grade registered for this booking")));
+        }
+        return errors;
+    }
+
+    private boolean belongsToTargetGrade(String className, String targetGrade) {
+        String rowGrade = classNameNormalizer.extractGrade(className);
+        if (rowGrade == null) {
+            return false;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\d+").matcher(targetGrade);
+        while (matcher.find()) {
+            if (rowGrade.equals(matcher.group())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void throwContractValidationFailure(RosterImportWork work, int studentRows, int accompanyingRows,
+                                                List<RosterRowError> errors) {
+        RosterImportBatch completed = batchService.complete(work.batch(), RosterImportStatus.FAILED,
+                studentRows, 0, studentRows, errors.get(0).code().name());
+        RosterImportResponse response = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
+                studentRows, 0, studentRows, 0, 0, 0,
+                accompanyingRows, 0, accompanyingRows, 0, 0, 0,
+                List.of(), List.of(), errors, List.of());
+        auditService.record(completed, response);
+        throw new RosterImportException("Roster does not match the accepted contract", HttpStatus.CONFLICT, response);
     }
 
     private void incrementRoleSummary(Map<String, RoleImportSummary> roleSummary, AccompanyingRow row) {

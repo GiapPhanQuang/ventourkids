@@ -218,13 +218,6 @@ function BookingQueuePage() {
       ),
     },
     {
-      key: 'tourGuides',
-      header: 'HDV',
-      render: (b) => (
-        <span className="tabular-nums font-medium text-slate-800">{b.expectedTourGuideCount ?? '—'}</span>
-      ),
-    },
-    {
       key: 'date',
       header: 'Ngày tham quan',
       render: (b) => <span className="text-slate-700">{b.desiredTourDate || '—'}</span>,

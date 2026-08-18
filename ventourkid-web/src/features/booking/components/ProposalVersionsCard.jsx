@@ -66,7 +66,7 @@ function VersionRow({ version, defaultOpen }) {
             <div>
               <dt className="text-xs font-medium text-slate-500">Hướng dẫn viên / tracker</dt>
               <dd className="mt-1 font-medium text-slate-900">
-                {version.numberOfTourGuides ?? 0} HDV · {version.numberOfTrackers ?? 0} tracker
+                {version.numberOfTrackers ?? 0} tracker
               </dd>
             </div>
             <div className="sm:col-span-2">

@@ -19,6 +19,5 @@ public record OperationPlanSummaryResponse(
         String tourName,
         Integer expectedStudentCount,
         Integer expectedTeacherCount,
-        Integer expectedParentCount,
-        Integer expectedTourGuideCount) {
+        Integer expectedParentCount) {
 }

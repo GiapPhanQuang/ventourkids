@@ -33,7 +33,6 @@ function CompletedTourReportsPage() {
     { key: 'expectedStudentCount', header: 'HS', render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedStudentCount ?? '—'}</span> },
     { key: 'expectedTeacherCount', header: 'GV', render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedTeacherCount ?? '—'}</span> },
     { key: 'expectedParentCount', header: 'PH', render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedParentCount ?? '—'}</span> },
-    { key: 'expectedTourGuideCount', header: 'HDV', render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedTourGuideCount ?? '—'}</span> },
     {
       key: 'status',
       header: 'Trạng thái',

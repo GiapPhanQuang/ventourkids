@@ -2,6 +2,7 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
@@ -12,6 +13,8 @@ import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.dto.RosterReImportMode;
 import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
+import com.ventourkids.features.roster.dto.AccompanyingRow;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -160,6 +163,82 @@ class RosterImportServiceTest {
     }
 
     @Test
+    void rejectsWholeImportWhenAcceptedContractCountIsExceeded() {
+        BookingVersion accepted = acceptedVersion(0, 0, 0);
+        when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
+                com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "6A1")), List.of(new AccompanyingRow(3, "Adults", "Teacher",
+                AccompanyingParticipantRole.HOMEROOM_TEACHER, "0901234568", "6A1"),
+                new AccompanyingRow(4, "Adults", "Parent", AccompanyingParticipantRole.ACCOMPANYING_PARENT,
+                        "0901234569", "6A1"))));
+
+        assertThatThrownBy(() -> service.importRoster(request()))
+                .isInstanceOfSatisfying(RosterImportException.class, exception -> {
+                    assertThat(exception.getResponse().status()).isEqualTo(RosterImportStatus.FAILED);
+                    assertThat(exception.getResponse().errors()).extracting(RosterRowError::code).contains(
+                            RosterErrorCode.ROSTER_CONTRACT_STUDENT_COUNT_MISMATCH,
+                            RosterErrorCode.ROSTER_CONTRACT_TEACHER_COUNT_MISMATCH,
+                            RosterErrorCode.ROSTER_CONTRACT_PARENT_COUNT_MISMATCH);
+                });
+        verify(bookingRosterService, never()).createRows(any());
+        verify(accompanyingService, never()).createRows(any());
+    }
+
+    @Test
+    void acceptsHomeroomTeacherAndAccompanyingParentInContractCounts() {
+        BookingVersion accepted = acceptedVersion(1, 1, 1);
+        when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
+                com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "6A1")), List.of(
+                new AccompanyingRow(3, "Adults", "Teacher", AccompanyingParticipantRole.HOMEROOM_TEACHER,
+                        "0901234568", "6A1"),
+                new AccompanyingRow(4, "Adults", "Parent", AccompanyingParticipantRole.ACCOMPANYING_PARENT,
+                        "0901234569", "6A1"))));
+        when(rowValidator.validate(any())).thenReturn(List.of());
+        when(accompanyingRowValidator.validate(any())).thenReturn(List.of());
+        when(accompanyingService.createRows(any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
+
+        assertThat(service.importRoster(request()).status()).isEqualTo(RosterImportStatus.SUCCESS);
+        verify(bookingRosterService).createRows(any());
+        verify(accompanyingService).createRows(any());
+    }
+
+    @Test
+    void acceptsImportWhenCountsAreBelowAcceptedContract() {
+        BookingVersion accepted = acceptedVersion(2, 2, 2);
+        when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
+                com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "6A1")), List.of()));
+        when(rowValidator.validate(any())).thenReturn(List.of());
+
+        assertThat(service.importRoster(request()).status()).isEqualTo(RosterImportStatus.SUCCESS);
+        verify(bookingRosterService).createRows(any());
+    }
+
+    @Test
+    void rejectsWholeImportWhenStudentClassIsOutsideBookedGrade() {
+        booking.setTargetGrade("Khối 6");
+        BookingVersion accepted = acceptedVersion(1, 0, 0);
+        when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
+                com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "7A1")), List.of()));
+
+        assertThatThrownBy(() -> service.importRoster(request()))
+                .isInstanceOfSatisfying(RosterImportException.class, exception ->
+                        assertThat(exception.getResponse().errors()).extracting(RosterRowError::code)
+                                .contains(RosterErrorCode.ROSTER_CONTRACT_GRADE_MISMATCH));
+        verify(bookingRosterService, never()).createRows(any());
+    }
+
+    @Test
     void rejectsImportWhenBookingIsNotConfirmed() {
         booking.setStatus(BookingStatus.ACCEPTED);
 
@@ -204,5 +283,13 @@ class RosterImportServiceTest {
     private RosterRow row(int rowNumber, String studentCode, String className) {
         return new RosterRow(rowNumber, "Student " + rowNumber, studentCode, "", LocalDate.of(2015, 1, 1),
                 "Nam", "Parent", "0901234567", className, "");
+    }
+
+    private BookingVersion acceptedVersion(int students, int teachers, int parents) {
+        BookingVersion version = new BookingVersion();
+        version.setNumberOfStudents(students);
+        version.setNumberOfTeachers(teachers);
+        version.setNumberOfParents(parents);
+        return version;
     }
 }

@@ -134,11 +134,6 @@ function OperationPlanQueuePage() {
       render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedParentCount ?? '—'}</span>,
     },
     {
-      key: 'expectedTourGuideCount',
-      header: 'HDV',
-      render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedTourGuideCount ?? '—'}</span>,
-    },
-    {
       key: 'status',
       header: 'Trạng thái',
       render: (p) => <StatusPill status={p.status} label={STATUS_LABELS[p.status]} />,

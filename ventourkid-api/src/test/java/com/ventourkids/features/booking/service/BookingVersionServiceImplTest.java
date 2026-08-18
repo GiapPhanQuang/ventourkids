@@ -282,12 +282,10 @@ class BookingVersionServiceImplTest {
                 SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
         BookingVersion saved = captor.getValue();
-        assertThat(saved.getNumberOfTourGuides()).isZero();
         assertThat(saved.getNumberOfTrackers()).isZero();
         assertThat(saved.getNumberOfVehicles()).isZero();
         assertThat(saved.getVehicleType()).isNull();
         assertThat(saved.getVehicles()).isEmpty();
-        assertThat(response.numberOfTourGuides()).isZero();
         assertThat(response.numberOfTrackers()).isZero();
         assertThat(response.numberOfVehicles()).isZero();
         assertThat(response.vehicles()).isEmpty();
@@ -301,12 +299,11 @@ class BookingVersionServiceImplTest {
         when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
                 .thenReturn(Optional.empty());
         when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
-        when(activityRepository.findById(ACTIVITY_ID)).thenReturn(Optional.empty());
 
         AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
                 BOOKING_ID, requestWithNormalActivity(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
-        assertThat(ex.getCode()).isEqualTo("PKG_ACTIVITY_NOT_FOUND");
+        assertThat(ex.getCode()).isEqualTo("BKG_PROPOSAL_MANUAL_ITINERARY_NOT_ALLOWED");
         verify(bookingVersionRepository, never()).save(any());
     }
 
@@ -317,13 +314,11 @@ class BookingVersionServiceImplTest {
         when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
                 .thenReturn(Optional.empty());
         when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
-        when(activityRepository.findById(ACTIVITY_ID))
-                .thenReturn(Optional.of(activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.INACTIVE)));
 
         AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
                 BOOKING_ID, requestWithNormalActivity(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
-        assertThat(ex.getCode()).isEqualTo("PKG_ACTIVITY_NOT_USABLE");
+        assertThat(ex.getCode()).isEqualTo("BKG_PROPOSAL_MANUAL_ITINERARY_NOT_ALLOWED");
         verify(bookingVersionRepository, never()).save(any());
     }
 
@@ -334,32 +329,32 @@ class BookingVersionServiceImplTest {
         when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
                 .thenReturn(Optional.empty());
         when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
-        when(activityRepository.findById(ACTIVITY_ID))
-                .thenReturn(Optional.of(activityWithStatuses(ActivityStatus.INACTIVE, DestinationStatus.ACTIVE)));
 
         AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
                 BOOKING_ID, requestWithNormalActivity(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
-        assertThat(ex.getCode()).isEqualTo("PKG_ACTIVITY_NOT_USABLE");
+        assertThat(ex.getCode()).isEqualTo("BKG_PROPOSAL_MANUAL_ITINERARY_NOT_ALLOWED");
         verify(bookingVersionRepository, never()).save(any());
     }
 
     @Test
-    void createProposal_whenActivityIsUsable_shouldStoreActivityId() {
+    void createProposal_withManualItineraryStep_shouldRejectIt() {
         Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
         when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
                 .thenReturn(Optional.empty());
         when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
-        when(activityRepository.findById(ACTIVITY_ID))
-                .thenReturn(Optional.of(activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE)));
-        org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
-        when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+        CreateProposalRequest request = validRequest();
+        CreateProposalRequest.ItineraryItem step = new CreateProposalRequest.ItineraryItem();
+        step.setKind(ActivityKind.NORMAL);
+        step.setTitle("Tham quan khu trải nghiệm");
+        step.setStartDatetime(java.time.Instant.parse("2026-07-30T01:00:00Z"));
+        request.setItineraryItems(List.of(step));
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
+                BOOKING_ID, request, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
-        bookingVersionService.createProposal(BOOKING_ID, requestWithNormalActivity(),
-                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
-
-        assertThat(captor.getValue().getItineraryItems()).anyMatch(item -> ACTIVITY_ID.equals(item.getActivityId()));
+        assertThat(ex.getCode()).isEqualTo("BKG_PROPOSAL_MANUAL_ITINERARY_NOT_ALLOWED");
+        verify(bookingVersionRepository, never()).save(any());
     }
 
     @Test
@@ -383,6 +378,9 @@ class BookingVersionServiceImplTest {
                 java.time.LocalTime.of(8, 30));
         TourPackageItineraryItem dropoff = packageStop(ActivityKind.DROPOFF, null, "Trả về trường", 2,
                 java.time.LocalTime.of(16, 30));
+        pickup.setId(UUID.randomUUID());
+        normal.setId(UUID.randomUUID());
+        dropoff.setId(UUID.randomUUID());
 
         CreateProposalRequest req = validRequest();
         CreateProposalRequest.ItineraryItem pickupReq = new CreateProposalRequest.ItineraryItem();
@@ -391,7 +389,13 @@ class BookingVersionServiceImplTest {
         CreateProposalRequest.ItineraryItem dropoffReq = new CreateProposalRequest.ItineraryItem();
         dropoffReq.setKind(ActivityKind.DROPOFF);
         dropoffReq.setStartDatetime(java.time.Instant.parse("2026-07-30T09:30:00Z"));
-        req.setItineraryItems(List.of(pickupReq, dropoffReq));
+        CreateProposalRequest.ItineraryItem normalReq = new CreateProposalRequest.ItineraryItem();
+        normalReq.setKind(ActivityKind.NORMAL);
+        normalReq.setPackageItineraryItemId(normal.getId());
+        normalReq.setStartDatetime(java.time.Instant.parse("2026-07-30T02:15:00Z"));
+        normalReq.setTitle("Bảo tàng - lịch riêng");
+        normalReq.setDescription("Tham quan theo lịch của trường");
+        req.setItineraryItems(List.of(pickupReq, normalReq, dropoffReq));
 
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
         when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
@@ -414,7 +418,9 @@ class BookingVersionServiceImplTest {
         assertThat(saved.get(0).getStartDatetime()).isEqualTo(pickupReq.getStartDatetime());
         assertThat(saved.get(1).getKind()).isEqualTo(ActivityKind.NORMAL);
         assertThat(saved.get(1).getActivityId()).isEqualTo(museumActivityId);
-        assertThat(saved.get(1).getTitle()).isEqualTo("Bảo tàng");
+        assertThat(saved.get(1).getTitle()).isEqualTo("Bảo tàng - lịch riêng");
+        assertThat(saved.get(1).getDescription()).isEqualTo("Tham quan theo lịch của trường");
+        assertThat(saved.get(1).getStartDatetime()).isEqualTo(normalReq.getStartDatetime());
         assertThat(saved.get(2).getKind()).isEqualTo(ActivityKind.DROPOFF);
         assertThat(saved.get(2).getStartDatetime()).isEqualTo(dropoffReq.getStartDatetime());
         assertThat(saved).extracting(BookingItineraryItem::getSortOrder).containsExactly(0, 1, 2);

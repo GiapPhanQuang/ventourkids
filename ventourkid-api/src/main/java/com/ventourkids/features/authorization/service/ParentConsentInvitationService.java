@@ -32,11 +32,13 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class ParentConsentInvitationService {
+    private static final String PARENT_EMAIL_REGEX = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$";
     private static final String OTP_PREFIX = "public-consent:otp:";
     private static final String ATTEMPT_PREFIX = "public-consent:attempt:";
     /** Only face is parental opt-in; GPS/media/livestream are mandatory tour terms. */
@@ -91,6 +93,25 @@ public class ParentConsentInvitationService {
                 ? request.deadlineAt()
                 : consentDeadlinePolicy.defaultDeadline(plan.getPlannedDate(), faceEnrollmentReminders, true);
         consentDeadlinePolicy.validateDeadline(plan.getPlannedDate(), deadlineAt, faceEnrollmentReminderDays);
+        List<BookingRosterStudent> activeStudents = studentRepository.findByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE);
+        Set<UUID> requestedIds = request.rosterStudentIds();
+        List<BookingRosterStudent> students = activeStudents.stream()
+                .filter(student -> requestedIds.contains(student.getId()))
+                .toList();
+        if (students.size() != requestedIds.size()) {
+            throw new AppException("CONSENT_RECIPIENTS_INVALID",
+                    "One or more selected students are not active members of this roster", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        List<UUID> missingEmailIds = students.stream()
+                .filter(student -> normalizeParentEmail(student.getParentEmail()) == null)
+                .map(BookingRosterStudent::getId)
+                .toList();
+        if (!missingEmailIds.isEmpty()) {
+            throw new AppException("CONSENT_PARENT_EMAIL_REQUIRED",
+                    "Please add a valid parent email to the roster before dispatching consent",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    Map.of("rosterStudentIds", missingEmailIds));
+        }
         String mandatoryTerms = StringUtils.hasText(request.mandatoryTourTerms())
                 ? request.mandatoryTourTerms().trim()
                 : DEFAULT_MANDATORY_TOUR_TERMS;
@@ -108,15 +129,6 @@ public class ParentConsentInvitationService {
         planRepository.save(plan);
 
         String publicBaseUrl = consentConfigurationService.publicBaseUrl();
-        List<BookingRosterStudent> activeStudents = studentRepository.findByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE);
-        Set<UUID> requestedIds = request.rosterStudentIds();
-        List<BookingRosterStudent> students = activeStudents.stream()
-                .filter(student -> requestedIds.contains(student.getId()))
-                .toList();
-        if (students.size() != requestedIds.size()) {
-            throw new AppException("CONSENT_RECIPIENTS_INVALID",
-                    "One or more selected students are not active members of this roster", HttpStatus.UNPROCESSABLE_ENTITY);
-        }
         int linksCreated = 0;
         int queued = 0;
         int skippedAlreadyConfirmed = 0;
@@ -138,7 +150,7 @@ public class ParentConsentInvitationService {
             patch.put("consentStatus", "PENDING"); patch.put("consentRespondedAt", null);
             updateAttrs(link.id(), patch);
             eventPublisher.publishEvent(new ConsentDeliveryRequestedEvent(link.id(), link.accountId(), student.getId(),
-                    planId, student.getParentEmail(), student.getParentPhone(), student.getFullName(), tourName, url));
+                    planId, normalizeParentEmail(student.getParentEmail()), student.getParentPhone(), student.getFullName(), tourName, url));
             queued++;
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -322,6 +334,11 @@ public class ParentConsentInvitationService {
     private Map<String,Object> readMap(String json) { try { return objectMapper.readValue(json,new TypeReference<>(){}); } catch(Exception e){ return new LinkedHashMap<>(); } }
     @SuppressWarnings("unchecked") private Map<String,Object> map(Object value){ return value instanceof Map<?,?> m ? (Map<String,Object>)m : Map.of(); }
     private String decrypt(String value){ if(!StringUtils.hasText(value)) return null; try{return new com.ventourkids.features.roster.service.AesStringConverter().convertToEntityAttribute(value);}catch(Exception e){return null;} }
+    private String normalizeParentEmail(String value) {
+        if (!StringUtils.hasText(value)) return null;
+        String normalized = value.trim().toLowerCase(Locale.ROOT);
+        return normalized.matches(PARENT_EMAIL_REGEX) ? normalized : null;
+    }
     private void validateOptInScopes(Set<String> keys) {
         if (!OPT_IN_SCOPES.equals(keys)) {
             throw new AppException("CONSENT_SCOPES_INVALID",

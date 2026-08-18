@@ -75,7 +75,6 @@ function CreateOfflineBookingPage() {
     expectedStudentCount: '',
     expectedTeacherCount: 0,
     expectedParentCount: 0,
-    expectedTourGuideCount: 0,
     targetGrade: '',
     desiredTourDate: '',
     specialRequirements: '',
@@ -347,7 +346,6 @@ function CreateOfflineBookingPage() {
         expectedStudentCount: Number(form.expectedStudentCount),
         expectedTeacherCount: Number(form.expectedTeacherCount) || 0,
         expectedParentCount: Number(form.expectedParentCount) || 0,
-        expectedTourGuideCount: Number(form.expectedTourGuideCount) || 0,
         targetGrade: form.targetGrade.trim(),
         desiredTourDate: form.desiredTourDate,
         specialRequirements: form.specialRequirements.trim() || undefined,
@@ -786,21 +784,6 @@ function CreateOfflineBookingPage() {
                 onWheel={(e) => e.currentTarget.blur()}
                 value={form.expectedParentCount}
                 onChange={(e) => setForm((p) => ({ ...p, expectedParentCount: e.target.value }))}
-                className={fieldClass}
-              />
-            </div>
-
-            <div>
-              <label className={labelClass} htmlFor="expected-tour-guides">
-                Số HDV dự kiến
-              </label>
-              <input
-                id="expected-tour-guides"
-                type="number"
-                min={0}
-                onWheel={(e) => e.currentTarget.blur()}
-                value={form.expectedTourGuideCount}
-                onChange={(e) => setForm((p) => ({ ...p, expectedTourGuideCount: e.target.value }))}
                 className={fieldClass}
               />
             </div>

@@ -170,7 +170,7 @@ SET status = EXCLUDED.status,
     version = EXCLUDED.version;
 
 INSERT INTO booking_versions (
-  id, created_at, deposit_amount, number_of_students, number_of_tour_guides,
+  id, created_at, deposit_amount, number_of_students,
   number_of_trackers, position_title, price_per_student, representative_full_name,
   representative_gender, status, updated_at, version_no, booking_id,
   deposit_percent, number_of_vehicles, other_info, vehicle_type
@@ -180,7 +180,6 @@ VALUES (
   NOW(),
   1000000.00,
   90,
-  3,
   4,
   'Teacher',
   350000.00,
@@ -198,7 +197,6 @@ VALUES (
 ON CONFLICT (id) DO UPDATE
 SET deposit_amount = EXCLUDED.deposit_amount,
     number_of_students = EXCLUDED.number_of_students,
-    number_of_tour_guides = EXCLUDED.number_of_tour_guides,
     number_of_trackers = EXCLUDED.number_of_trackers,
     price_per_student = EXCLUDED.price_per_student,
     representative_full_name = EXCLUDED.representative_full_name,

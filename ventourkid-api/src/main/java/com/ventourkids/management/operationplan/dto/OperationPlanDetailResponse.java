@@ -26,7 +26,6 @@ public record OperationPlanDetailResponse(
         Integer expectedStudentCount,
         Integer expectedTeacherCount,
         Integer expectedParentCount,
-        Integer expectedTourGuideCount,
         List<OperationCheckpointResponse> checkpoints,
         List<OperationVehicleResponse> vehicles,
         List<OperationPrepTaskResponse> prepTasks,

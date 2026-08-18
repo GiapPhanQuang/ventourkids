@@ -503,7 +503,7 @@ public class RosterFileParser {
                 values.getOrDefault("gender", ""),
                 values.getOrDefault("parentName", ""),
                 values.getOrDefault("parentPhone", ""),
-                values.getOrDefault("parentEmail", ""),
+                normalizeParentEmail(values.get("parentEmail")),
                 values.getOrDefault("className", ""),
                 values.getOrDefault("notes", ""),
                 values.getOrDefault("foodAllergies", ""),
@@ -536,6 +536,13 @@ public class RosterFileParser {
             }
         }
         return LocalDate.MAX;
+    }
+
+    private String normalizeParentEmail(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String blankToNull(String value) {

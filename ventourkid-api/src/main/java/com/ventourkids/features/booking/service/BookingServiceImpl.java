@@ -99,7 +99,6 @@ public class BookingServiceImpl implements BookingService {
         booking.setExpectedStudentCount(req.getExpectedStudentCount());
         booking.setExpectedTeacherCount(req.getExpectedTeacherCount());
         booking.setExpectedParentCount(req.getExpectedParentCount());
-        booking.setExpectedTourGuideCount(req.getExpectedTourGuideCount());
         booking.setTargetGrade(req.getTargetGrade());
         booking.setDesiredTourDate(req.getDesiredTourDate());
         booking.setSpecialRequirements(req.getSpecialRequirements());
@@ -474,7 +473,6 @@ public class BookingServiceImpl implements BookingService {
                 booking.getExpectedStudentCount(),
                 booking.getExpectedTeacherCount(),
                 booking.getExpectedParentCount(),
-                booking.getExpectedTourGuideCount(),
                 booking.getTargetGrade(),
                 booking.getDesiredTourDate(),
                 booking.getSpecialRequirements(),

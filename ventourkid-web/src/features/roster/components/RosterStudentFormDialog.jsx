@@ -31,6 +31,8 @@ const EMPTY_FORM = {
   notes: '',
 }
 
+const PARENT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 function toInputDate(value) {
   if (!value) return ''
   // Accept ISO or already yyyy-MM-dd
@@ -99,6 +101,12 @@ export default function RosterStudentFormDialog({
   }, [open, isEdit, bookingId, studentId, onClose])
 
   const setField = (key, value) => setForm((current) => ({ ...current, [key]: value }))
+  const normalizedParentEmail = form.parentEmail.trim().toLowerCase()
+  const parentEmailError = !normalizedParentEmail
+    ? 'Email phụ huynh là bắt buộc.'
+    : !PARENT_EMAIL_REGEX.test(normalizedParentEmail)
+      ? 'Email phụ huynh không hợp lệ.'
+      : ''
 
   const handleSave = async () => {
     if (!bookingId) return
@@ -110,8 +118,12 @@ export default function RosterStudentFormDialog({
       toast.error('Thêm mới cần Mã định danh hoặc Mã học sinh.')
       return
     }
-    if (form.parentEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.parentEmail.trim())) {
-      toast.error('Email liên hệ không hợp lệ.')
+    if (!normalizedParentEmail) {
+      toast.error('Email phụ huynh là bắt buộc.')
+      return
+    }
+    if (!PARENT_EMAIL_REGEX.test(normalizedParentEmail)) {
+      toast.error('Email phụ huynh không hợp lệ.')
       return
     }
 
@@ -124,7 +136,7 @@ export default function RosterStudentFormDialog({
         dateOfBirth: form.dateOfBirth,
         gender: form.gender.trim() || null,
         parentName: form.parentName.trim() || null,
-        parentEmail: form.parentEmail.trim() || null,
+        parentEmail: normalizedParentEmail,
         studentCode: form.studentCode.trim() || null,
         identityNumber: form.identityNumber.trim() || null,
         notes: form.notes.trim() || null,
@@ -239,7 +251,7 @@ export default function RosterStudentFormDialog({
                 disabled={saving}
               />
               <TextField
-                label="Email liên hệ"
+                label="Email phụ huynh *"
                 type="email"
                 value={form.parentEmail}
                 onChange={(e) => setField('parentEmail', e.target.value)}
@@ -247,6 +259,9 @@ export default function RosterStudentFormDialog({
                 size="small"
                 disabled={saving}
                 autoComplete="email"
+                required
+                error={Boolean(parentEmailError)}
+                helperText={parentEmailError}
               />
             </Stack>
             <TextField
@@ -271,7 +286,7 @@ export default function RosterStudentFormDialog({
         <Button onClick={onClose} disabled={saving}>
           Huỷ
         </Button>
-        <Button variant="contained" onClick={handleSave} disabled={saving || loadingDetail}>
+        <Button variant="contained" onClick={handleSave} disabled={saving || loadingDetail || Boolean(parentEmailError)}>
           {saving ? 'Đang lưu…' : 'Lưu'}
         </Button>
       </DialogActions>

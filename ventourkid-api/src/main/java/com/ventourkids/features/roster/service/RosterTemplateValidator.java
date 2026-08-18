@@ -88,6 +88,7 @@ public class RosterTemplateValidator {
             "dateOfBirth",
             "className",
             "parentPhone",
+            "parentEmail",
             "identityNumber");
     private static final Set<String> REQUIRED = new LinkedHashSet<>(REQUIRED_HEADERS);
 

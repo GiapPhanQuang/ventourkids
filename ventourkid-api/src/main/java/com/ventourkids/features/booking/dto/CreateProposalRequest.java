@@ -28,9 +28,6 @@ public class CreateProposalRequest {
     @Min(0)
     private int numberOfParents;
 
-    @Min(0)
-    private int numberOfTourGuides;
-
     @NotNull
     @Positive
     private BigDecimal pricePerStudent;
@@ -43,14 +40,18 @@ public class CreateProposalRequest {
 
     private String otherInfo;
 
-    /** Itinerary activities selected for this proposal (may be empty). */
+    /** Pickup/dropoff time overlays for the package-seeded proposal itinerary. */
     @Valid
     private List<ItineraryItem> itineraryItems;
 
-    /** One itinerary slot. NORMAL references catalog activity; PICKUP/DROPOFF are school slots. */
+    /** One itinerary slot. NORMAL overlays may edit only a matching tour-package itinerary item. */
     public static class ItineraryItem {
         private ActivityKind kind = ActivityKind.NORMAL;
 
+        /** Required for a NORMAL overlay and must identify an item in this booking's tour package. */
+        private UUID packageItineraryItemId;
+
+        /** Not used to select activities; activities are seeded from the tour package. */
         private UUID activityId;
 
         /**
@@ -70,6 +71,14 @@ public class CreateProposalRequest {
 
         public ActivityKind getKind() {
             return kind;
+        }
+
+        public UUID getPackageItineraryItemId() {
+            return packageItineraryItemId;
+        }
+
+        public void setPackageItineraryItemId(UUID packageItineraryItemId) {
+            this.packageItineraryItemId = packageItineraryItemId;
         }
 
         public void setKind(ActivityKind kind) {
@@ -131,14 +140,6 @@ public class CreateProposalRequest {
 
     public void setNumberOfParents(int numberOfParents) {
         this.numberOfParents = numberOfParents;
-    }
-
-    public int getNumberOfTourGuides() {
-        return numberOfTourGuides;
-    }
-
-    public void setNumberOfTourGuides(int numberOfTourGuides) {
-        this.numberOfTourGuides = numberOfTourGuides;
     }
 
     public BigDecimal getPricePerStudent() {

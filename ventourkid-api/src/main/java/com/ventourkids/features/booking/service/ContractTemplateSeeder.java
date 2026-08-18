@@ -44,7 +44,6 @@ public class ContractTemplateSeeder implements ApplicationRunner {
         addClause(template, order++, "NỘI DUNG CHUYẾN THAM QUAN", """
                 - Khối lớp tham gia: {{khoi_lop}}
                 - Số học sinh dự kiến: {{so_hoc_sinh}}
-                - Số hướng dẫn viên: {{so_hdv}}
                 - Số thiết bị theo dõi (tracker): {{so_tracker}}
                 - Phương tiện: {{danh_sach_xe}}
                 - Ngày dự kiến: {{ngay_tham_quan}}

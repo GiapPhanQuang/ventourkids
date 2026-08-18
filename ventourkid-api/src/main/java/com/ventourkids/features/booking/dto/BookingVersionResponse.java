@@ -16,7 +16,6 @@ public record BookingVersionResponse(
         int numberOfStudents,
         int numberOfTeachers,
         int numberOfParents,
-        int numberOfTourGuides,
         int numberOfTrackers,
         /** Tổng hợp từ {@code vehicles} cho tương thích hiển thị cũ (nhiều loại xe: xem {@code vehicles}). */
         int numberOfVehicles,

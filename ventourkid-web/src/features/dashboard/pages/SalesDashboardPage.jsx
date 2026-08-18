@@ -569,7 +569,7 @@ function SalesDashboardPage() {
                             {' · '}
                             {formatDate(booking.desiredTourDate)}
                             {days != null && days <= 7 ? ` · còn ${days} ngày` : ''}
-                            {booking.expectedStudentCount ? ` · ${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH / ${booking.expectedTourGuideCount ?? 0} HDV` : ''}
+                            {booking.expectedStudentCount ? ` · ${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH` : ''}
                           </Typography>
                         </Box>
                         <Button
@@ -672,7 +672,7 @@ function SalesDashboardPage() {
                   </Box>
                   <Chip size="small" label={bookingStatusLabel(booking.status)} />
                   <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
-                    {booking.expectedStudentCount ?? '—'} HS / {booking.expectedTeacherCount ?? '—'} GV / {booking.expectedParentCount ?? '—'} PH / {booking.expectedTourGuideCount ?? '—'} HDV
+                    {booking.expectedStudentCount ?? '—'} HS / {booking.expectedTeacherCount ?? '—'} GV / {booking.expectedParentCount ?? '—'} PH
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     {formatDate(booking.desiredTourDate)}

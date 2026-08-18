@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, FileUp } from 'lucide-react'
+import { CheckCircle2, Download, FileUp } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -12,6 +12,7 @@ import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleto
 import {
   attachSignedFile,
   createContractDraft,
+  exportContractDoc,
   getActiveProposal,
   getBooking,
   getContractForVersion,
@@ -88,6 +89,20 @@ function UploadContractPage() {
     }
   }
 
+  const handleCreateDraft = async () => {
+    if (!bookingVersionId) return
+    setBusy(true)
+    try {
+      const created = await createContractDraft(bookingVersionId)
+      setContract(created)
+      toast.success('Đã tạo bản nháp hợp đồng từ template đang áp dụng.')
+    } catch (err) {
+      toast.error(err?.message || 'Không thể tạo bản nháp hợp đồng.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (loading && !booking) return <SalesBookingDetailSkeleton />
 
   const status = contract?.status
@@ -101,8 +116,8 @@ function UploadContractPage() {
           { label: bookingId.slice(0, 8), to: `/sales/bookings/${bookingId}` },
           { label: 'Hợp đồng' },
         ]}
-        title="Upload hợp đồng đã ký"
-        description="Đính kèm bản scan PDF đã ký với trường, rồi hoàn tất để xác nhận chuyến."
+        title="Tạo và ký hợp đồng"
+        description="Hợp đồng được tạo từ mẫu đang áp dụng với dữ liệu của đề xuất đã được trường chấp nhận."
         onRefresh={() => {
           setLoading(true)
           reload().finally(() => setLoading(false))
@@ -114,6 +129,15 @@ function UploadContractPage() {
       <BookingSummaryHeader booking={booking} />
 
       <Card className="max-w-2xl">
+        {contract && contract.status !== 'SIGNED' ? (
+          <div className="mb-5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+            <p className="font-semibold">Bản nháp hợp đồng đã sẵn sàng để nhà trường ký.</p>
+            <p className="mt-1 text-xs leading-relaxed">Tải file Word, gửi cho nhà trường ký, rồi đính kèm bản scan PDF đã ký bên dưới.</p>
+            <Button className="mt-3" size="sm" variant="outline" onClick={() => exportContractDoc(contract.id)}>
+              <Download size={15} aria-hidden /> Tải hợp đồng Word
+            </Button>
+          </div>
+        ) : null}
         {status === 'SIGNED' ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
             <p className="flex items-center gap-2 text-sm font-medium text-emerald-800">
@@ -125,9 +149,18 @@ function UploadContractPage() {
           </div>
         ) : canUpload ? (
           <>
+            {!contract ? (
+              <div className="mb-5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+                <p className="font-semibold">Tạo hợp đồng trước khi gửi trường ký</p>
+                <p className="mt-1 text-xs leading-relaxed">Hệ thống lấy template ACTIVE và điền dữ liệu của đề xuất đã chấp nhận.</p>
+                <Button className="mt-3" size="sm" disabled={busy || !bookingVersionId} onClick={handleCreateDraft}>
+                  {busy ? 'Đang tạo…' : 'Tạo bản nháp từ template'}
+                </Button>
+              </div>
+            ) : null}
             <p className="text-sm font-semibold text-slate-900">Đính kèm hợp đồng đã ký (PDF)</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              In và ký ngoài hệ thống với nhà trường, sau đó upload bản scan tại đây.
+              Nếu chưa có bản nháp, hệ thống sẽ tạo từ template ACTIVE khi bạn đính kèm lần đầu.
             </p>
             <label
               className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors duration-200 ${
