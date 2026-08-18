@@ -27,6 +27,7 @@ import { bookingStatusLabel } from '../../constants'
 import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatusPanel'
 import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
+import BookingProgressStepper from '../../components/BookingProgressStepper'
 
 function buildTabs(hasOperationPlan) {
   const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
@@ -207,6 +208,8 @@ function BookingDetailPage() {
           </>
         }
       />
+
+      <BookingProgressStepper status={booking.status} isSchoolView isOffline={isOffline} />
 
       {operationPlan?.rosterLockedAt ? (
         <ConsentStatusPanel plan={operationPlan} schoolView />

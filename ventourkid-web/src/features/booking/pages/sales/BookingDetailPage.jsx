@@ -24,6 +24,7 @@ import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import AssignSalesDialog from '../../components/AssignSalesDialog'
 import ProposalVersionsCard from '../../components/ProposalVersionsCard'
 import SalesBookingTabs from '../../components/SalesBookingTabs'
+import BookingProgressStepper from '../../components/BookingProgressStepper'
 import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
 import {
@@ -326,6 +327,8 @@ function BookingDetailPage() {
       ) : null}
 
       <BookingSummaryHeader booking={booking} />
+
+      <BookingProgressStepper status={booking.status} isSchoolView={false} isOffline={isOffline} />
 
       <SalesBookingTabs tabs={tabs} active={tab} onChange={setTab} />
 
