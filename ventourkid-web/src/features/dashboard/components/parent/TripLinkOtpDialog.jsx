@@ -34,7 +34,7 @@ function TripLinkOtpDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <Typography variant="body2" color="text.secondary">
-            Nhập mã OTP đã gửi tới {candidate?.parentPhoneMasked || 'số điện thoại phụ huynh trong roster'} để liên kết chuyến đi của học sinh {candidate?.studentDisplayName || ''}.
+            Nhập mã OTP đã gửi tới email đã đăng ký để liên kết chuyến đi của học sinh {candidate?.studentDisplayName || ''}.
           </Typography>
           {error && <Alert severity="warning">{error}</Alert>}
           <TextField

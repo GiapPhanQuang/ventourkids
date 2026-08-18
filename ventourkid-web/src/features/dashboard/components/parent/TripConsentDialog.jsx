@@ -37,7 +37,7 @@ export default function TripConsentDialog({ open, child, tour, onClose, onSaved 
     setSendingOtp(true); setError('')
     try {
       const result = await sendTripConsentOtp(child.rosterStudentId, tour.tour_id)
-      setOtpSentTo(result?.maskedPhone || result?.parentPhoneMasked || 'số điện thoại đã đăng ký')
+      setOtpSentTo(result?.emailMasked || 'email đã đăng ký')
     } catch (e) { setError(e?.message || 'Không thể gửi mã OTP.') } finally { setSendingOtp(false) }
   }
 
@@ -66,7 +66,7 @@ export default function TripConsentDialog({ open, child, tour, onClose, onSaved 
           value={otpCode}
           onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
           inputProps={{ inputMode: 'numeric', maxLength: 6 }}
-          helperText={otpSentTo ? `Mã đã gửi tới ${otpSentTo}.` : 'Gửi mã OTP tới số điện thoại đã đăng ký trước khi xác nhận.'}
+          helperText={otpSentTo ? `Mã đã gửi tới ${otpSentTo}.` : 'Gửi mã OTP tới email đã đăng ký trước khi xác nhận.'}
         />
         <Button sx={{ minWidth: 112, mt: .5 }} onClick={sendOtp} disabled={sendingOtp}>
           {sendingOtp ? 'Đang gửi…' : otpSentTo ? 'Gửi lại' : 'Gửi OTP'}

@@ -67,7 +67,7 @@ const termsSections = [
   },
   {
     title: '6. Thông báo và liên lạc',
-    body: 'Bạn đồng ý nhận OTP, thông báo tài khoản, tài liệu, đồng ý, lịch trình, điểm danh, sự cố, cảnh báo và các thông tin vận hành cần thiết qua kênh ứng dụng, email, SMS hoặc kênh thông báo được cấu hình.',
+    body: 'Bạn đồng ý nhận OTP, thông báo tài khoản, tài liệu, đồng ý, lịch trình, điểm danh, sự cố, cảnh báo và các thông tin vận hành cần thiết qua kênh ứng dụng, email hoặc kênh thông báo được cấu hình.',
   },
   {
     title: '7. An toàn và giới hạn dịch vụ',

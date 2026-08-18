@@ -59,7 +59,7 @@ public class SmtpEmailClient implements EmailClient {
                 + "và lựa chọn đồng ý <strong>điểm danh khuôn mặt</strong> cho <strong>" + escapeHtml(studentName)
                 + "</strong> trong chuyến <strong>" + escapeHtml(tourName) + "</strong>.</p>"
                 + "<p><a href=\"" + escapeHtml(consentUrl) + "\" style=\"display:inline-block;background:#0c5757;color:white;padding:12px 20px;border-radius:8px;text-decoration:none\">Mở trang đồng thuận</a></p>"
-                + "<p style=\"font-size:12px;color:#64748b\">Link chỉ có hiệu lực cho chuyến đi này và vẫn yêu cầu OTP gửi tới số điện thoại trong roster.</p></div>";
+                + "<p style=\"font-size:12px;color:#64748b\">Link chỉ có hiệu lực cho chuyến đi này và yêu cầu OTP gửi tới email đã đăng ký.</p></div>";
         send(email, subject, plain, html, "consent invitation");
     }
 

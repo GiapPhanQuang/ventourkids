@@ -130,7 +130,7 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
         otpCandidate: result,
         otpCode: '',
         infoMessage:
-            'Đã gửi OTP tới ${result.parentPhoneMasked ?? activity.parentPhoneMasked ?? 'số điện thoại trong roster'}.',
+            'Đã gửi OTP tới ${result.emailMasked ?? 'email đã đăng ký'}.',
       );
     } on AppFailure catch (error) {
       state = state.copyWith(isSubmitting: false, errorMessage: error.message);

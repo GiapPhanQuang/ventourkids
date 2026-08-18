@@ -27,7 +27,6 @@ import com.ventourkids.features.identity.repository.AccountRoleAssignmentReposit
 import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.features.identity.repository.UserProfileRepository;
 import com.ventourkids.integration.email.EmailClient;
-import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
 import com.ventourkids.security.jwt.JwtTokenProvider;
 import com.ventourkids.security.jwt.GoogleTokenProvider;
@@ -62,7 +61,6 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
     private final EmailClient emailClient;
-    private final SmsClient smsClient;
     private final RateLimitService rateLimitService;
     private final AuthProperties authProperties;
     private final JwtTokenProvider jwtTokenProvider;
@@ -81,7 +79,6 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             OtpService otpService,
             EmailClient emailClient,
-            SmsClient smsClient,
             RateLimitService rateLimitService,
             AuthProperties authProperties,
             JwtTokenProvider jwtTokenProvider,
@@ -98,7 +95,6 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.otpService = otpService;
         this.emailClient = emailClient;
-        this.smsClient = smsClient;
         this.rateLimitService = rateLimitService;
         this.authProperties = authProperties;
         this.jwtTokenProvider = jwtTokenProvider;

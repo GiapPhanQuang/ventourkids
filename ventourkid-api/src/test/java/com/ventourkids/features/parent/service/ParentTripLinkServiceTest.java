@@ -3,7 +3,7 @@ package com.ventourkids.features.parent.service;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.integration.map4d.Map4dClient;
-import com.ventourkids.integration.sms.SmsClient;
+import com.ventourkids.integration.email.EmailClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
@@ -35,7 +35,7 @@ class ParentTripLinkServiceTest {
             new AuthProperties.Otp(300, 30, 5, 6),
             new AuthProperties.RateLimit(60, 10, 10, 10));
     @Mock private StudentIdentityService studentIdentityService;
-    @Mock private SmsClient smsClient;
+    @Mock private EmailClient emailClient;
     @Mock private Map4dClient map4dClient;
     @Mock private TripLinkExpiryPolicy tripLinkExpiryPolicy;
 

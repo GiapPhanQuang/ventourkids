@@ -67,21 +67,24 @@ class TripLinkActivityModel {
 class TripLinkOtpResultModel {
   const TripLinkOtpResultModel({
     required this.rosterStudentId,
-    this.parentPhoneMasked,
+    this.emailMasked,
     this.ttlSeconds = 0,
   });
 
   factory TripLinkOtpResultModel.fromJson(Map<String, dynamic> json) {
     return TripLinkOtpResultModel(
       rosterStudentId: json['rosterStudentId']?.toString() ?? '',
-      parentPhoneMasked: json['parentPhoneMasked'] as String?,
+      emailMasked: json['emailMasked'] as String?,
       ttlSeconds: json['ttlSeconds'] as int? ?? 0,
     );
   }
 
   final String rosterStudentId;
-  final String? parentPhoneMasked;
+  final String? emailMasked;
   final int ttlSeconds;
+
+  @Deprecated('Use emailMasked for email-only OTP delivery.')
+  String? get parentPhoneMasked => emailMasked;
 }
 
 class TripLinkStudentMatchRequest {

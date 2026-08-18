@@ -22,7 +22,6 @@ import com.ventourkids.features.parent.entity.ParentInvitation;
 import com.ventourkids.features.parent.repository.ParentInvitationRepository;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.RosterEncryptionException;
-import com.ventourkids.integration.sms.SmsClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -78,7 +77,6 @@ public class ParentInvitationService {
     private final RoleRepository roleRepository;
     private final UserProfileRepository userProfileRepository;
     private final ParentInvitationRepository invitationRepository;
-    private final SmsClient smsClient;
     private final com.ventourkids.integration.email.EmailClient emailClient;
     private final ParentInvitationProperties properties;
     private final PhoneNumberValidator phoneNumberValidator;
@@ -95,7 +93,6 @@ public class ParentInvitationService {
             RoleRepository roleRepository,
             UserProfileRepository userProfileRepository,
             ParentInvitationRepository invitationRepository,
-            SmsClient smsClient,
             com.ventourkids.integration.email.EmailClient emailClient,
             ParentInvitationProperties properties,
             PhoneNumberValidator phoneNumberValidator,
@@ -108,7 +105,6 @@ public class ParentInvitationService {
         this.roleRepository = roleRepository;
         this.userProfileRepository = userProfileRepository;
         this.invitationRepository = invitationRepository;
-        this.smsClient = smsClient;
         this.emailClient = emailClient;
         this.properties = properties;
         this.phoneNumberValidator = phoneNumberValidator;
@@ -324,9 +320,6 @@ public class ParentInvitationService {
     public record InviteDeliveryAfterCommitEvent(
             String email, String phoneNumber, String inviteUrl, String inviteKind) {}
 
-    /** @deprecated use {@link InviteDeliveryAfterCommitEvent} */
-    public record SmsAfterCommitEvent(String phoneNumber, String message) {}
-
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onInviteDeliveryAfterCommit(InviteDeliveryAfterCommitEvent event) {
         boolean emailSent = false;
@@ -340,26 +333,10 @@ public class ParentInvitationService {
                         maskEmail(event.email()), ex.getMessage());
             }
         }
-        if (!emailSent && false && StringUtils.hasText(event.phoneNumber())) {
-            try {
-                String smsMessage = "GUARDIAN".equalsIgnoreCase(event.inviteKind())
-                        ? properties.buildSmsMessage(event.inviteUrl())
-                        : properties.buildFieldSmsMessage(event.inviteUrl());
-                smsClient.sendText(event.phoneNumber(), smsMessage);
-                log.info("Invitation SMS fallback sent ({}) to {}", event.inviteKind(),
-                        maskPhone(event.phoneNumber()));
-            } catch (Exception ex) {
-                log.error("Invitation SMS failed for {}: {}", maskPhone(event.phoneNumber()), ex.getMessage());
-            }
-        } else if (!emailSent) {
-            log.error("Invitation has no delivery channel (email/SMS both unavailable) kind={}",
+        if (!emailSent) {
+            log.error("Invitation email was not sent because email is missing or delivery failed. kind={}",
                     event.inviteKind());
         }
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onSmsAfterCommit(SmsAfterCommitEvent event) {
-        log.warn("Ignoring deprecated SMS invitation event because SMS delivery is disabled");
     }
 
     // =========================================================================
