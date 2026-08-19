@@ -181,13 +181,14 @@ export default function RosterStudentFormDialog({
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField
                 label="Ngày sinh *"
-                type="date"
+                type={form.dateOfBirth ? 'date' : 'text'}
+                onFocus={(e) => { e.target.type = 'date' }}
+                onBlur={(e) => { if (!form.dateOfBirth) e.target.type = 'text' }}
                 value={form.dateOfBirth}
                 onChange={(e) => setField('dateOfBirth', e.target.value)}
                 fullWidth
                 size="small"
                 disabled={saving}
-                InputLabelProps={{ shrink: true }}
               />
               <TextField
                 label="Lớp *"
@@ -259,7 +260,6 @@ export default function RosterStudentFormDialog({
                 size="small"
                 disabled={saving}
                 autoComplete="email"
-                required
                 error={Boolean(parentEmailError)}
                 helperText={parentEmailError}
               />

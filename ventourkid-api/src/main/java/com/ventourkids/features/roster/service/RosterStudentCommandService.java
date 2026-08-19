@@ -3,7 +3,10 @@ package com.ventourkids.features.roster.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
 import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.RosterRow;
@@ -50,6 +53,7 @@ public class RosterStudentCommandService {
             DateTimeFormatter.ofPattern("dd-MM-uuuu"));
 
     private final BookingRepository bookingRepository;
+    private final BookingVersionRepository bookingVersionRepository;
     private final OperationPlanRepository operationPlanRepository;
     private final BookingRosterStudentRepository studentRepository;
     private final RosterImportBatchRepository batchRepository;
@@ -61,6 +65,7 @@ public class RosterStudentCommandService {
 
     public RosterStudentCommandService(
             BookingRepository bookingRepository,
+            BookingVersionRepository bookingVersionRepository,
             OperationPlanRepository operationPlanRepository,
             BookingRosterStudentRepository studentRepository,
             RosterImportBatchRepository batchRepository,
@@ -70,6 +75,7 @@ public class RosterStudentCommandService {
             RosterRetentionProperties retentionProperties,
             RosterStudentQueryService queryService) {
         this.bookingRepository = bookingRepository;
+        this.bookingVersionRepository = bookingVersionRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.studentRepository = studentRepository;
         this.batchRepository = batchRepository;
@@ -85,6 +91,16 @@ public class RosterStudentCommandService {
         Context ctx = loadEditableContext(bookingId);
         RosterRow row = toRosterRow(nextRowNumber(ctx.plan().getId()), request);
         validateRowOrThrow(row);
+
+        BookingVersion acceptedVersion = bookingVersionRepository.findByBooking_IdAndStatus(ctx.booking().getId(), BookingVersionStatus.ACCEPTED)
+                .orElse(null);
+        if (acceptedVersion != null) {
+            long currentStudents = studentRepository.countByOperationPlan_IdAndRosterStatus(ctx.plan().getId(), RosterStatus.ACTIVE);
+            if (currentStudents >= acceptedVersion.getNumberOfStudents()) {
+                throw new AppException(RosterErrorCode.ROSTER_CONTRACT_STUDENT_COUNT_MISMATCH.name(),
+                        "Số lượng học sinh vượt quá giới hạn trên hợp đồng", HttpStatus.CONFLICT);
+            }
+        }
 
         String identityHash = identityService.rosterIdentityHash(ctx.plan().getId(), ctx.schoolId(), row);
         assertNoDuplicate(ctx.plan().getId(), identityHash, null);
@@ -123,7 +139,7 @@ public class RosterStudentCommandService {
                         "Roster student not found", HttpStatus.NOT_FOUND));
         if (existing.getRosterStatus() != RosterStatus.ACTIVE) {
             throw new AppException("ROSTER_STUDENT_NOT_ACTIVE",
-                    "Only ACTIVE students can be updated", HttpStatus.CONFLICT);
+                    "Chỉ có thể cập nhật học sinh đang hoạt động", HttpStatus.CONFLICT);
         }
 
         RosterRow row = toRosterRow(existing.getRowNumber(), request);
@@ -226,7 +242,7 @@ public class RosterStudentCommandService {
                         planId, identityHash, RosterStatus.ACTIVE);
         if (conflict.isPresent() && (excludeId == null || !excludeId.equals(conflict.get().getId()))) {
             throw new AppException(RosterErrorCode.ROSTER_DUPLICATE_STUDENT.name(),
-                    "A student with the same identity already exists in this roster", HttpStatus.CONFLICT);
+                    "Đã tồn tại học sinh với mã định danh này trong danh sách", HttpStatus.CONFLICT);
         }
     }
 
@@ -261,12 +277,12 @@ public class RosterStudentCommandService {
     private String normalizeParentEmail(String raw) {
         if (raw == null || raw.trim().isEmpty()) {
             throw new AppException(RosterErrorCode.ROSTER_PARENT_EMAIL_REQUIRED.name(),
-                    "Parent email is required", HttpStatus.BAD_REQUEST);
+                    "Bắt buộc nhập email phụ huynh", HttpStatus.BAD_REQUEST);
         }
         String normalized = raw.trim().toLowerCase(Locale.ROOT);
         if (!normalized.matches(PARENT_EMAIL_REGEX)) {
             throw new AppException(RosterErrorCode.ROSTER_INVALID_PARENT_EMAIL.name(),
-                    "Parent email format is invalid", HttpStatus.BAD_REQUEST);
+                    "Email phụ huynh không hợp lệ", HttpStatus.BAD_REQUEST);
         }
         return normalized;
     }
@@ -274,7 +290,7 @@ public class RosterStudentCommandService {
     private LocalDate parseDateOfBirth(String raw) {
         if (!StringUtils.hasText(raw)) {
             throw new AppException(RosterErrorCode.ROSTER_INVALID_DATE_OF_BIRTH.name(),
-                    "Date of birth is required", HttpStatus.BAD_REQUEST);
+                    "Bắt buộc nhập ngày sinh", HttpStatus.BAD_REQUEST);
         }
         String value = raw.trim();
         for (DateTimeFormatter formatter : DOB_FORMATS) {
@@ -285,7 +301,7 @@ public class RosterStudentCommandService {
             }
         }
         throw new AppException(RosterErrorCode.ROSTER_INVALID_DATE_OF_BIRTH.name(),
-                "Date of birth format is invalid (use yyyy-MM-dd or dd/MM/yyyy)", HttpStatus.BAD_REQUEST);
+                "Ngày sinh không hợp lệ (sử dụng định dạng dd/MM/yyyy)", HttpStatus.BAD_REQUEST);
     }
 
     private Context loadEditableContext(UUID bookingId) {
@@ -294,14 +310,14 @@ public class RosterStudentCommandService {
                         "Booking is not available", HttpStatus.NOT_FOUND));
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new AppException(RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED.name(),
-                    "Roster changes are only allowed after booking confirmation", HttpStatus.CONFLICT);
+                    "Chỉ được thay đổi danh sách sau khi booking đã được xác nhận", HttpStatus.CONFLICT);
         }
         OperationPlan plan = operationPlanRepository.findByBookingId(bookingId)
                 .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
                         "Operation plan not found for booking", HttpStatus.NOT_FOUND));
         if (plan.getRosterLockedAt() != null) {
             throw new AppException(RosterErrorCode.ROSTER_LOCKED.name(),
-                    "Roster has been locked and can no longer be changed", HttpStatus.CONFLICT);
+                    "Danh sách đã chốt và không thể thay đổi", HttpStatus.CONFLICT);
         }
         return new Context(booking, plan, booking.getSchoolId());
     }

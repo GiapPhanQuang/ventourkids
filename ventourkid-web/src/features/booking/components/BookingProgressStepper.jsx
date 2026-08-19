@@ -1,4 +1,3 @@
-import React from 'react'
 import {
   AlertCircle,
   Bus,
@@ -158,7 +157,6 @@ export default function BookingProgressStepper({ status, isSchoolView = false, i
           const Icon = step.icon
           const isCompleted = !isCancelled && index < activeIndex
           const isActive = !isCancelled && index === activeIndex
-          const isFuture = isCancelled || index > activeIndex
 
           return (
             <div key={step.id} className="relative flex flex-1 flex-col items-center group">

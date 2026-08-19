@@ -158,7 +158,7 @@ class RosterImportServiceTest {
 
         assertThatThrownBy(() -> service.importRoster(request()))
                 .isInstanceOf(RosterImportException.class)
-                .hasMessageContaining("All roster rows are invalid");
+                .hasMessageContaining("Tất cả các dòng dữ liệu đều không hợp lệ");
         verify(bookingRosterService).createRows(List.of());
     }
 
@@ -244,7 +244,7 @@ class RosterImportServiceTest {
 
         assertThatThrownBy(() -> service.importRoster(request()))
                 .isInstanceOfSatisfying(RosterImportException.class, exception -> {
-                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
                     assertThat(exception.getResponse().errors()).singleElement()
                             .satisfies(error -> assertThat(error.code())
                                     .isEqualTo(RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED));
@@ -261,7 +261,7 @@ class RosterImportServiceTest {
 
         assertThatThrownBy(() -> service.importRoster(request()))
                 .isInstanceOfSatisfying(RosterImportException.class, exception -> {
-                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
                     assertThat(exception.getResponse().errors()).singleElement()
                             .satisfies(error -> assertThat(error.code())
                                     .isEqualTo(RosterErrorCode.ROSTER_LOCKED));

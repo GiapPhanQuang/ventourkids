@@ -151,7 +151,7 @@ function PlanRow({ plan, actions }) {
         display: 'grid',
         gridTemplateColumns: {
           xs: '1fr',
-          md: 'minmax(180px,1.4fr) 110px minmax(150px, auto) minmax(120px,0.9fr) auto',
+          md: 'minmax(200px,2fr) 120px minmax(160px, 1fr) 120px auto',
         },
         alignItems: 'center',
         gap: { xs: 1.25, md: 2 },
@@ -168,7 +168,7 @@ function PlanRow({ plan, actions }) {
         </Typography>
       </Box>
       <Chip size="small" color={statusChipColor(plan.status)} label={STATUS_LABELS[plan.status] || plan.status} />
-      <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>
         {plan.expectedStudentCount ?? '—'} HS / {plan.expectedTeacherCount ?? '—'} GV / {plan.expectedParentCount ?? '—'} PH
       </Typography>
       <Chip size="small" color={urgency.color} label={urgency.label} variant="outlined" />

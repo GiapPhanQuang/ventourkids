@@ -142,7 +142,7 @@ public class RosterImportService {
         RosterImportBatch batch = batchService.findById(batchId);
         if (!batch.getBookingId().equals(bookingId)) {
             throw new AppException(RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS.name(),
-                    "Roster import batch is not available for this booking", HttpStatus.FORBIDDEN);
+                    "Bạn không có quyền thao tác trên booking này", HttpStatus.FORBIDDEN);
         }
         RosterImportResponse cached = asyncResults.get(batchId);
         if (cached != null && cached.status() == RosterImportStatus.STARTED) {
@@ -173,7 +173,7 @@ public class RosterImportService {
             RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
                     0, 0, 0, List.of(), List.of(new RosterRowError(
                     0, "bookingId", RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS,
-                    "Booking is not available for roster import")));
+                    "Bạn không có quyền import danh sách cho booking này")));
             throw new RosterImportException("Booking chưa sẵn sàng để nhận danh sách", HttpStatus.FORBIDDEN, response);
         }
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
@@ -181,7 +181,7 @@ public class RosterImportService {
             RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
                     0, 0, 0, List.of(), List.of(new RosterRowError(
                     0, "bookingId", RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED,
-                    "Roster import is only allowed after booking confirmation")));
+                    "Chỉ được phép import danh sách sau khi booking đã được xác nhận")));
             throw new RosterImportException("Chỉ cho phép import danh sách sau khi booking đã được xác nhận",
                     HttpStatus.FORBIDDEN, response);
         }
@@ -192,7 +192,7 @@ public class RosterImportService {
             RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
                     0, 0, 0, List.of(), List.of(new RosterRowError(
                     0, "bookingId", RosterErrorCode.ROSTER_LOCKED,
-                    "Roster has been locked (chốt danh sách) and can no longer be re-imported")));
+                    "Danh sách đã chốt và không thể import lại")));
             throw new RosterImportException("Danh sách đã chốt và không thể import lại",
                     HttpStatus.FORBIDDEN, response);
         }
@@ -247,7 +247,7 @@ public class RosterImportService {
                 RosterImportResponse failed = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
                         0, 0, 0, 0, 0, 0, List.of(), List.of(new RosterRowError(
                         0, "file", RosterErrorCode.ROSTER_TEMPLATE_MISMATCH,
-                        "Roster import failed while processing in background")));
+                        "Quá trình import danh sách thất bại")));
                 auditService.record(completed, failed);
                 return failed;
             });

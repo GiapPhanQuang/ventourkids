@@ -11,7 +11,6 @@ const heroVideo = '/videos/home-banner.mp4'
 
 const SPECIAL_CHARACTERS = '-!@#$%^&*()+?'
 const TERMS_VERSION = '2026-06-22-v1'
-const VIETNAM_PHONE_MESSAGE = 'Enter a valid Vietnamese phone number, e.g. 0912345678 or +84912345678.'
 
 const initialForm = {
   fullName: '',

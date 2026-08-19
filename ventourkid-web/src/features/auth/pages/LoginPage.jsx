@@ -14,7 +14,6 @@ import { env } from '../../../core/config/env'
 import { useAuthStore } from '../store/authStore'
 
 const heroVideo = '/videos/home-banner.mp4'
-const vietnamPhonePattern = /^(0[35789]\d{8}|\+84[35789]\d{8}|84[35789]\d{8}|0084[35789]\d{8})$/
 
 const loginSchema = z.object({
   identifier: z.string().trim().email('Email không đúng định dạng.'),

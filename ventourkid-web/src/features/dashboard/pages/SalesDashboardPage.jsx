@@ -103,6 +103,10 @@ const KPI_DEFS = [
 
 function formatDate(value) {
   if (!value) return 'Chưa xếp ngày'
+  if (typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/)) {
+    const [y, m, d] = value.split('-')
+    return `${d}/${m}/${y}`
+  }
   try {
     const d = new Date(value)
     if (Number.isNaN(d.getTime())) return value

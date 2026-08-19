@@ -1,12 +1,16 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
 import com.ventourkids.features.roster.dto.AccompanyingRow;
+import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.AddPlanGuideRequest;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.AccompanyingProvisionStatus;
@@ -65,6 +69,7 @@ public class BookingRosterAccompanyingService {
             """;
 
     private final BookingRosterAccompanyingRepository accompanyingRepository;
+    private final BookingVersionRepository bookingVersionRepository;
     private final JdbcTemplate jdbcTemplate;
     private final StudentIdentityService identityService;
     private final RosterRetentionProperties retentionProperties;
@@ -75,6 +80,7 @@ public class BookingRosterAccompanyingService {
     private final AesStringConverter stringConverter = new AesStringConverter();
 
     public BookingRosterAccompanyingService(BookingRosterAccompanyingRepository accompanyingRepository,
+                                            BookingVersionRepository bookingVersionRepository,
                                             JdbcTemplate jdbcTemplate,
                                             StudentIdentityService identityService,
                                             RosterRetentionProperties retentionProperties,
@@ -83,6 +89,7 @@ public class BookingRosterAccompanyingService {
                                             TourGuideService tourGuideService,
                                             OperationVehicleRepository operationVehicleRepository) {
         this.accompanyingRepository = accompanyingRepository;
+        this.bookingVersionRepository = bookingVersionRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.identityService = identityService;
         this.retentionProperties = retentionProperties;
@@ -99,6 +106,28 @@ public class BookingRosterAccompanyingService {
     public BookingRosterAccompanying createManual(OperationPlan operationPlan, UUID schoolId,
             LocalDate desiredTourDate, AccompanyingParticipantRole participantRole, String fullName, String phone,
             String email, String assignedClassName, UUID operationVehicleId) {
+        BookingVersion acceptedVersion = bookingVersionRepository.findByBooking_IdAndStatus(operationPlan.getBookingId(), BookingVersionStatus.ACCEPTED)
+                .orElse(null);
+        if (acceptedVersion != null) {
+            if (participantRole == AccompanyingParticipantRole.TEACHER || participantRole == AccompanyingParticipantRole.HOMEROOM_TEACHER) {
+                long currentTeachers = accompanyingRepository.countByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                        operationPlan.getId(), AccompanyingParticipantRole.TEACHER, AccompanyingRosterStatus.ACTIVE)
+                        + accompanyingRepository.countByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                        operationPlan.getId(), AccompanyingParticipantRole.HOMEROOM_TEACHER, AccompanyingRosterStatus.ACTIVE);
+                if (currentTeachers >= acceptedVersion.getNumberOfTeachers()) {
+                    throw new AppException(RosterErrorCode.ROSTER_CONTRACT_TEACHER_COUNT_MISMATCH.name(),
+                            "Số lượng giáo viên vượt quá giới hạn trên hợp đồng", HttpStatus.CONFLICT);
+                }
+            } else if (participantRole == AccompanyingParticipantRole.ACCOMPANYING_PARENT) {
+                long currentParents = accompanyingRepository.countByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                        operationPlan.getId(), AccompanyingParticipantRole.ACCOMPANYING_PARENT, AccompanyingRosterStatus.ACTIVE);
+                if (currentParents >= acceptedVersion.getNumberOfParents()) {
+                    throw new AppException(RosterErrorCode.ROSTER_CONTRACT_PARENT_COUNT_MISMATCH.name(),
+                            "Số lượng phụ huynh đi cùng vượt quá giới hạn trên hợp đồng", HttpStatus.CONFLICT);
+                }
+            }
+        }
+
         fullName = fullName.trim();
         phone = blankToNull(phone);
         email = blankToNull(email);
@@ -125,7 +154,7 @@ public class BookingRosterAccompanyingService {
                         "Accompanying adult not found", HttpStatus.NOT_FOUND));
         if (adult.getRosterStatus() != AccompanyingRosterStatus.ACTIVE) {
             throw new AppException("ACCOMPANYING_NOT_ACTIVE",
-                    "Only active accompanying adults can be updated", HttpStatus.CONFLICT);
+                    "Chỉ có thể cập nhật người đi cùng đang hoạt động", HttpStatus.CONFLICT);
         }
 
         fullName = fullName.trim();
@@ -207,7 +236,7 @@ public class BookingRosterAccompanyingService {
                 .anyMatch(row -> profile.getId().equals(row.getUserProfileId()));
         if (alreadyAdded) {
             throw new AppException("ACCOMPANYING_GUIDE_ALREADY_ADDED",
-                    "This tour guide is already added to this plan", HttpStatus.CONFLICT);
+                    "Hướng dẫn viên này đã được thêm vào danh sách", HttpStatus.CONFLICT);
         }
 
         Account account = profile.getAccount();
@@ -238,7 +267,7 @@ public class BookingRosterAccompanyingService {
                         operationPlanId, identityHash, AccompanyingRosterStatus.ACTIVE);
         if (conflict.isPresent() && (excludeId == null || !excludeId.equals(conflict.get().getId()))) {
             throw new AppException("ACCOMPANYING_DUPLICATE",
-                    "This accompanying adult already exists in the roster", HttpStatus.CONFLICT);
+                    "Người đi cùng này đã tồn tại trong danh sách", HttpStatus.CONFLICT);
         }
     }
 
