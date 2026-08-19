@@ -9,7 +9,7 @@ import com.ventourkids.features.identity.service.RateLimitService;
 import com.ventourkids.features.identity.service.SchoolDedupeService;
 import com.ventourkids.features.schoolregistration.dto.RegistrationRequestResponse;
 import com.ventourkids.features.schoolregistration.dto.SubmitSchoolRepresentativeRegistrationRequest;
-import com.ventourkids.integration.sms.SmsClient;
+import com.ventourkids.integration.email.EmailClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,7 +50,7 @@ class SchoolRepresentativeRegistrationServiceTest {
     @Mock
     private OtpService otpService;
     @Mock
-    private SmsClient smsClient;
+    private EmailClient emailClient;
     @Mock
     private PasswordEncoder passwordEncoder;
     @Mock
@@ -120,7 +120,7 @@ class SchoolRepresentativeRegistrationServiceTest {
             return request;
         });
         when(otpService.createRegisterOtp(anyString())).thenReturn("123456");
-        doNothing().when(smsClient).sendOtp(anyString(), anyString());
+        doNothing().when(emailClient).sendOtp(anyString(), anyString());
     }
 
     private void stubNoDuplicates() {
@@ -243,7 +243,7 @@ class SchoolRepresentativeRegistrationServiceTest {
             s.setId(UUID.randomUUID());
             return s;
         });
-        doThrow(new RuntimeException("SMS down")).when(smsClient).sendOtp(anyString(), anyString());
+        doThrow(new RuntimeException("Email down")).when(emailClient).sendOtp(anyString(), anyString());
 
         assertThatThrownBy(() -> service.submitRequest(newSchoolCommand(), "127.0.0.1"))
                 .isInstanceOf(RuntimeException.class);
@@ -251,12 +251,12 @@ class SchoolRepresentativeRegistrationServiceTest {
     }
 
     @Test
-    void verifyPhoneOtp_activatesAccountAndAssignsRole() {
+    void verifyEmailOtp_activatesAccountAndAssignsRole() {
         UUID requestId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         Account account = new Account();
         account.setId(accountId);
-        account.setPhoneNumber("+84987654321");
+        account.setEmail("representative@example.com");
         account.setStatus(AccountStatus.PHONE_VERIFICATION_PENDING);
 
         SchoolRepresentativeRegistrationRequest request = new SchoolRepresentativeRegistrationRequest();
@@ -269,7 +269,7 @@ class SchoolRepresentativeRegistrationServiceTest {
         role.setCode(AccountRole.SCHOOL_REPRESENTATIVE.name());
 
         when(requestRepository.findById(requestId)).thenReturn(Optional.of(request));
-        doNothing().when(otpService).verifyRegisterOtp("+84987654321", "123456");
+        doNothing().when(otpService).verifyRegisterOtp("representative@example.com", "123456");
         when(accountRoleAssignmentRepository.existsByAccount_IdAndRole_Code(accountId, AccountRole.SCHOOL_REPRESENTATIVE.name()))
                 .thenReturn(false);
         when(roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(Optional.of(role));
@@ -277,12 +277,12 @@ class SchoolRepresentativeRegistrationServiceTest {
         when(requestRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(accountRoleAssignmentRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        RegistrationRequestResponse response = service.verifyPhoneOtp(requestId, "0987654321", "123456");
+        RegistrationRequestResponse response = service.verifyPhoneOtp(requestId, "representative@example.com", "123456");
 
         assertThat(response.status()).isEqualTo(RegistrationRequestStatus.APPROVED);
         assertThat(account.getStatus()).isEqualTo(AccountStatus.ACTIVE);
         verify(accountRoleAssignmentRepository).save(any(AccountRoleAssignment.class));
-        verify(otpService).clearRegisterOtp("+84987654321");
+        verify(otpService).clearRegisterOtp("representative@example.com");
     }
 
     @Test

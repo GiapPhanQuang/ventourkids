@@ -232,7 +232,7 @@ class VehicleInspectionOtpResult {
   final String maskedDestination;
   final int cooldownSeconds;
 
-  /// EMAIL or SMS — channel that actually delivered the OTP.
+  /// EMAIL — the only channel that delivers the OTP.
   final String deliveryChannel;
 
   bool get deliveredByEmail => deliveryChannel.toUpperCase() == 'EMAIL';

@@ -17,6 +17,15 @@ import Card from '../../../shared/components/ui/Card'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 
+function formatDate(value) {
+  if (!value) return 'Chưa xếp ngày'
+  if (typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/)) {
+    const [y, m, d] = value.split('-')
+    return `${d}/${m}/${y}`
+  }
+  return value
+}
+
 function StatCard({ icon: Icon, label, value, hint, tone = 'neutral' }) {
   const toneClass =
     tone === 'warning'
@@ -51,7 +60,7 @@ function buildActionItems(bookings) {
       items.push({
         key: `${booking.id}-proposal`,
         title: `Phản hồi đề xuất: ${booking.displayName || booking.id.slice(0, 8)}`,
-        meta: `${booking.expectedStudentCount} HS · Ngày tour ${booking.desiredTourDate}`,
+        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · Ngày tour ${formatDate(booking.desiredTourDate)}`,
         status: 'Cần phản hồi',
         tone: 'warning',
         actionLabel: 'Xem đề xuất',
@@ -63,7 +72,7 @@ function buildActionItems(bookings) {
       items.push({
         key: `${booking.id}-roster`,
         title: `Xác nhận sĩ số: ${booking.displayName || booking.id.slice(0, 8)}`,
-        meta: `${booking.expectedStudentCount} HS dự kiến · BR-55`,
+        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · BR-55`,
         status: 'Chờ xác nhận',
         tone: 'info',
         actionLabel: 'Mở booking',
@@ -75,7 +84,7 @@ function buildActionItems(bookings) {
       items.push({
         key: `${booking.id}-feedback`,
         title: `Đánh giá sau tour: ${booking.displayName || booking.id.slice(0, 8)}`,
-        meta: `Ngày tour ${booking.desiredTourDate}`,
+        meta: `Ngày tour ${formatDate(booking.desiredTourDate)}`,
         status: 'Có thể gửi',
         tone: 'success',
         actionLabel: 'Gửi đánh giá',
@@ -266,7 +275,7 @@ function SchoolDashboardPage() {
                       {booking.displayName || 'Chưa có tên'}
                     </p>
                     <p className="mt-0.5 text-xs text-neutral-400">
-                      {booking.id.slice(0, 8)} · {booking.expectedStudentCount} HS · Ngày tour {booking.desiredTourDate}
+                      {booking.id.slice(0, 8)} · {booking.expectedStudentCount} HS / {booking.expectedTeacherCount ?? 0} GV / {booking.expectedParentCount ?? 0} PH · Ngày tour {formatDate(booking.desiredTourDate)}
                     </p>
                   </div>
                   <StatusPill status={booking.status} />

@@ -33,7 +33,7 @@ public class BookingStateMachineImpl implements BookingStateMachine {
             new TransitionRule(BookingStatus.DRAFT, BookingTransitionEvent.SUBMIT, BookingStatus.PENDING,
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF")),
             new TransitionRule(BookingStatus.PENDING, BookingTransitionEvent.CLAIM, BookingStatus.IN_CONSULTATION,
-                    Set.of("SALES_STAFF")),
+                    Set.of("SALES_STAFF", "TOUR_MANAGER", "ADMIN")),
             new TransitionRule(BookingStatus.IN_CONSULTATION, BookingTransitionEvent.PROPOSAL_CREATED,
                     BookingStatus.PROPOSAL_SENT, Set.of("SALES_STAFF")),
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_ACCEPTED,

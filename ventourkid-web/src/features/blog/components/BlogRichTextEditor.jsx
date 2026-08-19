@@ -35,8 +35,10 @@ function BlogRichTextEditor({ value, onChange, disabled = false }) {
       content_css: false,
       plugins: 'lists link image media table code autoresize autolink advlist',
       toolbar:
-        'undo redo | blocks | bold italic underline | bullist numlist | link image media table | removeformat code',
+        'undo redo | blocks fontfamily fontsize | bold italic underline | bullist numlist | link image media table | removeformat code',
       block_formats: 'Paragraph=p; Heading 2=h2; Heading 3=h3; Quote=blockquote',
+      font_family_formats: 'Inter=Inter, system-ui, sans-serif; Arial=arial,helvetica,sans-serif; Times New Roman=times new roman,times,serif; Courier New=courier new,courier,monospace',
+      font_size_formats: '12px 14px 16px 18px 20px 24px 28px 32px 36px',
       automatic_uploads: true,
       paste_data_images: false,
       convert_urls: false,

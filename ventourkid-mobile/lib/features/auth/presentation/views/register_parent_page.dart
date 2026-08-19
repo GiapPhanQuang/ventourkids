@@ -30,7 +30,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _submitted = false;
-  _RegistrationChannel _channel = _RegistrationChannel.phone;
+  _RegistrationChannel _channel = _RegistrationChannel.email;
   final Set<String> _touchedFields = {};
 
   @override
@@ -132,9 +132,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
 
   bool get _isFormValid =>
       _nameError() == null &&
-      (_channel == _RegistrationChannel.phone
-          ? _phoneError() == null
-          : _emailError() == null) &&
+      _emailError() == null &&
       _passwordError() == null &&
       _confirmPasswordError() == null &&
       _acceptTerms;
@@ -151,9 +149,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
       return;
     }
 
-    final identifier = _channel == _RegistrationChannel.phone
-        ? _phoneController.text.trim()
-        : _emailController.text.trim();
+    final identifier = _emailController.text.trim();
     final draft = RegisterDraft(
       identifier: identifier,
       fullName: _nameController.text.trim(),
@@ -217,7 +213,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                       selected: {_channel},
                       onSelectionChanged: (selection) {
                         setState(() {
-                          _channel = selection.first;
+                          _channel = _RegistrationChannel.email;
                           _submitted = false;
                         });
                         ref.read(authViewModelProvider.notifier).clearError();

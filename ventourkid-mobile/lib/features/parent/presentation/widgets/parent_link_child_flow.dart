@@ -555,9 +555,7 @@ class _OtpVerifyPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final otpCode = otpController.text;
-    final maskedPhone = otpCandidate?.parentPhoneMasked ??
-        activity?.parentPhoneMasked ??
-        'số điện thoại phụ huynh trong roster';
+    final maskedPhone = otpCandidate?.emailMasked ?? 'email đã đăng ký';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

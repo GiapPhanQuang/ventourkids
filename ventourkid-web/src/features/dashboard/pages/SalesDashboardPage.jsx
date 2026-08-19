@@ -103,6 +103,10 @@ const KPI_DEFS = [
 
 function formatDate(value) {
   if (!value) return 'Chưa xếp ngày'
+  if (typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/)) {
+    const [y, m, d] = value.split('-')
+    return `${d}/${m}/${y}`
+  }
   try {
     const d = new Date(value)
     if (Number.isNaN(d.getTime())) return value
@@ -569,7 +573,7 @@ function SalesDashboardPage() {
                             {' · '}
                             {formatDate(booking.desiredTourDate)}
                             {days != null && days <= 7 ? ` · còn ${days} ngày` : ''}
-                            {booking.expectedStudentCount ? ` · ${booking.expectedStudentCount} HS` : ''}
+                            {booking.expectedStudentCount ? ` · ${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH` : ''}
                           </Typography>
                         </Box>
                         <Button
@@ -645,7 +649,7 @@ function SalesDashboardPage() {
                     display: 'grid',
                     gridTemplateColumns: {
                       xs: '1fr',
-                      md: 'minmax(180px,1.5fr) 140px 100px 120px auto',
+                      md: 'minmax(180px,1.5fr) 140px minmax(150px, auto) 120px auto',
                     },
                     alignItems: 'center',
                     gap: { xs: 1, md: 2 },
@@ -671,7 +675,9 @@ function SalesDashboardPage() {
                     </Typography>
                   </Box>
                   <Chip size="small" label={bookingStatusLabel(booking.status)} />
-                  <Typography variant="body2">{booking.expectedStudentCount ?? '—'} HS</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>
+                    {booking.expectedStudentCount ?? '—'} HS / {booking.expectedTeacherCount ?? '—'} GV / {booking.expectedParentCount ?? '—'} PH
+                  </Typography>
                   <Typography variant="body2" color="text.secondary">
                     {formatDate(booking.desiredTourDate)}
                   </Typography>

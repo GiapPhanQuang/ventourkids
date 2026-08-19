@@ -57,12 +57,12 @@ public class SchoolRepresentativeRegistrationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    @PostMapping("/phone-verification")
+    @PostMapping("/email-verification")
     @Operation(summary = "Verify phone OTP — activates account immediately")
     public ResponseEntity<RegistrationRequestResponse> verifyPhoneOtp(
             @Valid @RequestBody VerifySchoolRepresentativePhoneRequest payload) {
         return ResponseEntity.ok(registrationService.verifyPhoneOtp(
-                payload.requestId(), payload.phone(), payload.otpCode()));
+                payload.requestId(), payload.email(), payload.otpCode()));
     }
 
     @GetMapping("/{requestId}/status")

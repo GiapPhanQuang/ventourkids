@@ -36,7 +36,7 @@ let refreshRequest = null
 function shouldTryFallback(error) {
   if (!error.config || error.config._baseUrlFallbackIndex >= apiBaseUrls.length - 1) return false
   if (!error.response) return true
-  return [502, 503, 504].includes(error.response.status)
+  return [404, 405, 502, 503, 504].includes(error.response.status)
 }
 
 async function retryWithNextBaseUrl(error, client = axiosClient) {

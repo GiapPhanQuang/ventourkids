@@ -67,7 +67,6 @@ import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
 import { BRAND_MARK_SRC } from '../../shared/branding/brandAssets'
-import LanguageSwitcher from '../../shared/i18n/LanguageSwitcher'
 
 const drawerWidth = 260
 
@@ -139,6 +138,7 @@ const adminNavSections = [
     items: [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
+      { label: 'Soạn mẫu hợp đồng', path: '/tour-manager/contract-templates', icon: ArticleOutlinedIcon, permission: PERMISSIONS.CONTRACT_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
@@ -184,10 +184,12 @@ const staffNavSections = [
     label: 'Không gian làm việc',
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
-      { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW },
+      { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.SALES_STAFF] },
+      { label: 'Theo dõi booking', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.TOUR_MANAGER, USER_ROLES.TOUR_OPERATOR_STAFF] },
       { label: 'Phân tích', path: '/sales/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.SALES_STAFF] },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
+      { label: 'Soạn mẫu hợp đồng', path: '/tour-manager/contract-templates', icon: ArticleOutlinedIcon, permission: PERMISSIONS.CONTRACT_APPROVE, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
       { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
@@ -551,9 +553,6 @@ function DashboardLayout() {
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography noWrap variant="subtitle1" sx={{ fontWeight: 700 }}>{contextTitle}</Typography>
             <Typography color="text.secondary" noWrap variant="caption">{presentation.contextSubtitle}</Typography>
-          </Box>
-          <Box sx={{ display: { xs: 'none', sm: 'block' }, mr: 1 }}>
-            <LanguageSwitcher variant="dashboard" />
           </Box>
           <Tooltip title="Thông báo">
             <IconButton

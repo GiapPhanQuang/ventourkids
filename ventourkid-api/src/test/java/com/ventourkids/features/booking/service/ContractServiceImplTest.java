@@ -187,17 +187,26 @@ class ContractServiceImplTest {
     void createDraft_withoutContent_shouldCreateUploadReadyShell() {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = versionOf(booking);
+        ContractTemplate template = templateV1();
+        List<ContractClauseSnapshot> snapshot = List.of(new ContractClauseSnapshot(0, "NỘI DUNG CHUYẾN THAM QUAN",
+                "Số học sinh: {{so_hoc_sinh}}", false, true));
         when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
         when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
+        when(contractTemplateService.getActiveTemplateOrThrow()).thenReturn(template);
+        when(contractTemplateService.snapshotClauses(template)).thenReturn(snapshot);
+        when(contractTemplateService.resolveVariables(version)).thenReturn(Map.of("so_hoc_sinh", "80"));
+        when(contractTemplateService.renderPlainText(snapshot, Map.of("so_hoc_sinh", "80")))
+                .thenReturn("Số học sinh: 80");
+        when(contractTemplateService.getClauses(TEMPLATE_ID)).thenReturn(List.of(templateClause(template)));
         when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, null, null,
                 SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
-        assertThat(response.status()).isEqualTo(ContractStatus.APPROVED_FOR_SIGNING);
-        assertThat(response.clauses()).isNull();
-        assertThat(response.templateVersion()).isNull();
-        verify(contractTemplateService, never()).getActiveTemplateOrThrow();
+        assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
+        assertThat(response.clauses()).hasSize(1);
+        assertThat(response.templateVersion()).isEqualTo(1);
+        verify(contractTemplateService).getActiveTemplateOrThrow();
     }
 
     /** Legacy — sinh từ template khi truyền contractTemplateId tường minh. */

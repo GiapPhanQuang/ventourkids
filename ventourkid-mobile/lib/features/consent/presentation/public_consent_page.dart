@@ -292,7 +292,7 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
             const SizedBox(height: 10),
             ParentBanner(
               text:
-                  'OTP đã gửi tới ${data!['phoneMasked'] ?? 'số điện thoại roster'}',
+                  'OTP đã gửi tới ${data!['emailMasked'] ?? 'email phụ huynh'}',
               tone: ParentBannerTone.success,
               icon: Icons.check_circle_outline,
             ),

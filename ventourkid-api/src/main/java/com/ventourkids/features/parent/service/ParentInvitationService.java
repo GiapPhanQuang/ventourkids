@@ -2,7 +2,6 @@ package com.ventourkids.features.parent.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.util.HashUtils;
-import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountRoleAssignment;
@@ -22,7 +21,6 @@ import com.ventourkids.features.parent.entity.ParentInvitation;
 import com.ventourkids.features.parent.repository.ParentInvitationRepository;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.RosterEncryptionException;
-import com.ventourkids.integration.sms.SmsClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,21 +42,23 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * Handles Track A (Guardian) parent invitations.
  *
- * <p>Delivery: prefer email when roster has parent_email; fallback SMS when email missing or send fails.
- * Account identity still prefers phone when present.</p>
+ * <p>Email is the account identity and the only delivery channel. A phone number
+ * may remain on roster data as contact information, but is never used to group
+ * recipients, resolve an account, or deliver an invitation.</p>
  */
 @Service
 public class ParentInvitationService {
 
     private static final Logger log = LoggerFactory.getLogger(ParentInvitationService.class);
 
-    /** Staff roles that must NOT be invited as parents (phone conflict). */
+    /** Staff roles that must NOT be invited as parents. */
     private static final Set<String> STAFF_ROLES = Set.of(
             "ADMIN", "SALES_STAFF", "TOUR_MANAGER", "TOUR_OPERATOR_STAFF", "SCHOOL_REPRESENTATIVE", "TOUR_GUIDE"
     );
@@ -68,8 +68,8 @@ public class ParentInvitationService {
     private static final String OUTCOME_INVITED              = "INVITED";
     private static final String OUTCOME_RESENT               = "RESENT";
     private static final String OUTCOME_LINKED_EXISTING      = "LINKED_EXISTING_ACTIVE";
-    private static final String OUTCOME_SKIPPED_NO_PHONE     = "SKIPPED_NO_PHONE";
     private static final String OUTCOME_SKIPPED_NO_CONTACT   = "SKIPPED_NO_CONTACT";
+    private static final String PARENT_EMAIL_REGEX = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$";
     private static final String OUTCOME_FAILED               = "FAILED";
 
     private final InvitationAuthorizationService authorizationService;
@@ -78,10 +78,8 @@ public class ParentInvitationService {
     private final RoleRepository roleRepository;
     private final UserProfileRepository userProfileRepository;
     private final ParentInvitationRepository invitationRepository;
-    private final SmsClient smsClient;
     private final com.ventourkids.integration.email.EmailClient emailClient;
     private final ParentInvitationProperties properties;
-    private final PhoneNumberValidator phoneNumberValidator;
     private final JdbcTemplate jdbcTemplate;
     private final ApplicationEventPublisher eventPublisher;
     private final TripLinkExpiryPolicy tripLinkExpiryPolicy;
@@ -95,10 +93,8 @@ public class ParentInvitationService {
             RoleRepository roleRepository,
             UserProfileRepository userProfileRepository,
             ParentInvitationRepository invitationRepository,
-            SmsClient smsClient,
             com.ventourkids.integration.email.EmailClient emailClient,
             ParentInvitationProperties properties,
-            PhoneNumberValidator phoneNumberValidator,
             JdbcTemplate jdbcTemplate,
             ApplicationEventPublisher eventPublisher,
             TripLinkExpiryPolicy tripLinkExpiryPolicy) {
@@ -108,10 +104,8 @@ public class ParentInvitationService {
         this.roleRepository = roleRepository;
         this.userProfileRepository = userProfileRepository;
         this.invitationRepository = invitationRepository;
-        this.smsClient = smsClient;
         this.emailClient = emailClient;
         this.properties = properties;
-        this.phoneNumberValidator = phoneNumberValidator;
         this.jdbcTemplate = jdbcTemplate;
         this.eventPublisher = eventPublisher;
         this.tripLinkExpiryPolicy = tripLinkExpiryPolicy;
@@ -163,7 +157,8 @@ public class ParentInvitationService {
     }
 
     /**
-     * Process invite/resend grouped by phone (preferred) or email so one delivery covers many children.
+     * Process invite/resend grouped by normalized parent email so one delivery covers
+     * children belonging to the same email recipient only.
      */
     private ParentInvitationBatchResponse processBatch(
             UUID actorAccountId,
@@ -173,41 +168,44 @@ public class ParentInvitationService {
 
         List<ParentInvitationItemResult> results = new ArrayList<>();
         Map<String, ContactGroup> byContact = new LinkedHashMap<>();
+        Map<UUID, RosterStudent> selectedStudents = new LinkedHashMap<>();
+        List<UUID> invalidEmailIds = new ArrayList<>();
 
         for (UUID rosterStudentId : rosterStudentIds) {
             RosterStudent student = loadRosterStudent(rosterStudentId, operationPlanId);
+            if (student == null) {
+                continue;
+            }
+            selectedStudents.put(rosterStudentId, student);
+            if (!isValidParentEmail(decryptEmail(student.emailEncrypted()))) {
+                invalidEmailIds.add(rosterStudentId);
+            }
+        }
+        if (!invalidEmailIds.isEmpty()) {
+            throw new AppException("PARENT_INVITATION_EMAIL_REQUIRED",
+                    "Please add a valid parent email to the roster before sending invitations",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    Map.of("rosterStudentIds", invalidEmailIds));
+        }
+
+        for (UUID rosterStudentId : rosterStudentIds) {
+            RosterStudent student = selectedStudents.get(rosterStudentId);
             if (student == null) {
                 results.add(failed(rosterStudentId, null, null,
                         "PAR_INVITE_ROSTER_NOT_IN_PLAN", "Roster student not found in this plan"));
                 continue;
             }
 
-            String rawPhone = decryptPhone(student.phoneEncrypted());
-            String phone = null;
-            if (StringUtils.hasText(rawPhone)) {
-                try {
-                    phone = phoneNumberValidator.requireE164(rawPhone);
-                } catch (AppException ex) {
-                    phone = null;
-                }
-            }
             String email = normalizeEmail(decryptEmail(student.emailEncrypted()));
-            if (!StringUtils.hasText(phone) && !StringUtils.hasText(email)) {
+            if (!StringUtils.hasText(email)) {
                 results.add(skippedNoContact(rosterStudentId, student.studentName(), student.phoneMasked()));
                 continue;
             }
 
-            String groupKey = StringUtils.hasText(phone) ? "P:" + phone : "E:" + email;
-            final String resolvedPhone = phone;
+            String groupKey = recipientGroupKey(email);
             final String resolvedEmail = email;
             ContactGroup group = byContact.computeIfAbsent(groupKey,
-                    key -> new ContactGroup(resolvedPhone, resolvedEmail));
-            if (!StringUtils.hasText(group.email) && StringUtils.hasText(resolvedEmail)) {
-                group.email = resolvedEmail;
-            }
-            if (!StringUtils.hasText(group.phone) && StringUtils.hasText(resolvedPhone)) {
-                group.phone = resolvedPhone;
-            }
+                    key -> new ContactGroup(resolvedEmail));
             group.students.add(student);
         }
 
@@ -225,11 +223,9 @@ public class ParentInvitationService {
             boolean forceResend) {
 
         try {
-            Account byPhone = StringUtils.hasText(group.phone)
-                    ? accountRepository.findByPhoneNumber(group.phone).orElse(null) : null;
             Account byEmail = StringUtils.hasText(group.email)
                     ? accountRepository.findByEmailIgnoreCase(group.email).orElse(null) : null;
-            Account account = resolveExistingAccount(byPhone, byEmail);
+            Account account = byEmail;
             if (account != null) {
                 return handleExistingAccountGroup(
                         account, actorAccountId, operationPlanId, group, forceResend);
@@ -317,15 +313,12 @@ public class ParentInvitationService {
     }
 
     // =========================================================================
-    // Invite delivery (email first, SMS fallback) — AFTER_COMMIT
+    // Invite delivery (email only) — AFTER_COMMIT
     // =========================================================================
 
-    /** Shared with field-adult invites. Prefer email; fallback SMS. */
+    /** Shared with field-adult invites. Email is the only delivery channel. */
     public record InviteDeliveryAfterCommitEvent(
             String email, String phoneNumber, String inviteUrl, String inviteKind) {}
-
-    /** @deprecated use {@link InviteDeliveryAfterCommitEvent} */
-    public record SmsAfterCommitEvent(String phoneNumber, String message) {}
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onInviteDeliveryAfterCommit(InviteDeliveryAfterCommitEvent event) {
@@ -336,33 +329,13 @@ public class ParentInvitationService {
                 emailSent = true;
                 log.info("Invitation email sent ({}) to {}", event.inviteKind(), maskEmail(event.email()));
             } catch (Exception ex) {
-                log.warn("Invitation email failed for {}: {}; trying SMS fallback",
+                log.warn("Invitation email failed for {}: {}",
                         maskEmail(event.email()), ex.getMessage());
             }
         }
-        if (!emailSent && StringUtils.hasText(event.phoneNumber())) {
-            try {
-                String smsMessage = "GUARDIAN".equalsIgnoreCase(event.inviteKind())
-                        ? properties.buildSmsMessage(event.inviteUrl())
-                        : properties.buildFieldSmsMessage(event.inviteUrl());
-                smsClient.sendText(event.phoneNumber(), smsMessage);
-                log.info("Invitation SMS fallback sent ({}) to {}", event.inviteKind(),
-                        maskPhone(event.phoneNumber()));
-            } catch (Exception ex) {
-                log.error("Invitation SMS failed for {}: {}", maskPhone(event.phoneNumber()), ex.getMessage());
-            }
-        } else if (!emailSent) {
-            log.error("Invitation has no delivery channel (email/SMS both unavailable) kind={}",
+        if (!emailSent) {
+            log.error("Invitation email was not sent because email is missing or delivery failed. kind={}",
                     event.inviteKind());
-        }
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onSmsAfterCommit(SmsAfterCommitEvent event) {
-        try {
-            smsClient.sendText(event.phoneNumber(), event.message());
-        } catch (Exception ex) {
-            log.error("Invitation SMS failed for {}: {}", maskPhone(event.phoneNumber()), ex.getMessage());
         }
     }
 
@@ -383,15 +356,15 @@ public class ParentInvitationService {
         boolean isStaff  = roleCodes.stream().anyMatch(STAFF_ROLES::contains);
 
         if (isStaff && !isParent) {
-            throw new AppException("PAR_INVITE_PHONE_CONFLICT",
-                    "Phone/email belongs to a staff account; cannot invite as parent",
+            throw new AppException("PAR_INVITE_EMAIL_CONFLICT",
+                    "Email belongs to a staff account; cannot invite as parent",
                     HttpStatus.CONFLICT);
         }
 
         if (!isParent) {
             assignRole(account, AccountRole.PARENT);
         }
-        attachMissingContactsIfFree(account, group.phone, group.email);
+        attachMissingEmailIfFree(account, group.email);
         UserProfile profile = ensureParentProfile(account);
         applyRosterDisplayName(account, profile, resolveParentDisplayName(group));
 
@@ -436,7 +409,6 @@ public class ParentInvitationService {
         }
 
         Account account = new Account();
-        account.setPhoneNumber(group.phone);
         account.setEmail(group.email);
         account.setFullName(resolveParentDisplayName(group));
         account.setPasswordHash(null);
@@ -505,11 +477,10 @@ public class ParentInvitationService {
 
         String url = properties.buildInvitationUrl(rawToken);
         eventPublisher.publishEvent(new InviteDeliveryAfterCommitEvent(
-                group.email, group.phone, url, "GUARDIAN"));
+                group.email, null, url, "GUARDIAN"));
 
-        log.info("Invitation {} ({}) created for contact phone={} email={} plan {} by {}",
+        log.info("Invitation {} ({}) created for email={} plan {} by {}",
                 invitation.getId(), outcome,
-                group.phone != null ? maskPhone(group.phone) : "-",
                 group.email != null ? maskEmail(group.email) : "-",
                 operationPlanId, actorAccountId);
 
@@ -549,24 +520,7 @@ public class ParentInvitationService {
     // Account helpers
     // =========================================================================
 
-    private static Account resolveExistingAccount(Account byPhone, Account byEmail) {
-        if (byPhone == null) {
-            return byEmail;
-        }
-        if (byEmail == null || byPhone.getId().equals(byEmail.getId())) {
-            return byPhone;
-        }
-        // Same person split across two accounts — prefer activated.
-        if (!byEmail.isMustChangePassword() && byPhone.isMustChangePassword()) {
-            return byEmail;
-        }
-        if (!byPhone.isMustChangePassword() && byEmail.isMustChangePassword()) {
-            return byPhone;
-        }
-        return byPhone;
-    }
-
-    private void attachMissingContactsIfFree(Account account, String phone, String email) {
+    private void attachMissingEmailIfFree(Account account, String email) {
         boolean dirty = false;
         if (StringUtils.hasText(email) && !StringUtils.hasText(account.getEmail())) {
             Account owner = accountRepository.findByEmailIgnoreCase(email).orElse(null);
@@ -575,16 +529,6 @@ public class ParentInvitationService {
                 dirty = true;
             } else {
                 log.warn("Skip attaching email to account {} — already on account {}",
-                        account.getId(), owner.getId());
-            }
-        }
-        if (StringUtils.hasText(phone) && !StringUtils.hasText(account.getPhoneNumber())) {
-            Account owner = accountRepository.findByPhoneNumber(phone).orElse(null);
-            if (owner == null || owner.getId().equals(account.getId())) {
-                account.setPhoneNumber(phone);
-                dirty = true;
-            } else {
-                log.warn("Skip attaching phone to account {} — already on account {}",
                         account.getId(), owner.getId());
             }
         }
@@ -736,8 +680,16 @@ public class ParentInvitationService {
         if (!StringUtils.hasText(email)) {
             return null;
         }
-        String trimmed = email.trim().toLowerCase();
-        return trimmed.contains("@") ? trimmed : null;
+        String trimmed = email.trim().toLowerCase(Locale.ROOT);
+        return trimmed.matches(PARENT_EMAIL_REGEX) ? trimmed : null;
+    }
+
+    static String recipientGroupKey(String normalizedEmail) {
+        return "E:" + normalizedEmail;
+    }
+
+    private static boolean isValidParentEmail(String email) {
+        return normalizeEmail(email) != null;
     }
 
     private void checkParentCap(UUID rosterStudentId, UUID excludingParentProfileId) {
@@ -802,7 +754,7 @@ public class ParentInvitationService {
                 case "INVITED"              -> invited++;
                 case "RESENT"               -> resent++;
                 case "LINKED_EXISTING_ACTIVE" -> linked++;
-                case "SKIPPED_NO_PHONE", "SKIPPED_NO_CONTACT" -> skipped++;
+                case "SKIPPED_NO_CONTACT" -> skipped++;
                 case "FAILED"               -> failed++;
                 default -> {}
             }
@@ -856,12 +808,10 @@ public class ParentInvitationService {
     // =========================================================================
 
     private static final class ContactGroup {
-        String phone;
-        String email;
+        final String email;
         final List<RosterStudent> students = new ArrayList<>();
 
-        ContactGroup(String phone, String email) {
-            this.phone = phone;
+        ContactGroup(String email) {
             this.email = email;
         }
     }

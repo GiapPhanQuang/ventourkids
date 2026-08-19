@@ -27,7 +27,6 @@ import com.ventourkids.features.identity.repository.AccountRoleAssignmentReposit
 import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.features.identity.repository.UserProfileRepository;
 import com.ventourkids.integration.email.EmailClient;
-import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
 import com.ventourkids.security.jwt.JwtTokenProvider;
 import com.ventourkids.security.jwt.GoogleTokenProvider;
@@ -62,7 +61,6 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
     private final EmailClient emailClient;
-    private final SmsClient smsClient;
     private final RateLimitService rateLimitService;
     private final AuthProperties authProperties;
     private final JwtTokenProvider jwtTokenProvider;
@@ -81,7 +79,6 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             OtpService otpService,
             EmailClient emailClient,
-            SmsClient smsClient,
             RateLimitService rateLimitService,
             AuthProperties authProperties,
             JwtTokenProvider jwtTokenProvider,
@@ -98,7 +95,6 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.otpService = otpService;
         this.emailClient = emailClient;
-        this.smsClient = smsClient;
         this.rateLimitService = rateLimitService;
         this.authProperties = authProperties;
         this.jwtTokenProvider = jwtTokenProvider;
@@ -115,23 +111,19 @@ public class AuthService {
      */
     public void sendRegisterOtp(RegisterOtpSendRequest request, AuthRequestContext context) {
         rejectRole(request.role());
-        RegistrationIdentifier identifier = normalizeRegistrationIdentifier(request.identifier());
-        ensureIdentifierAvailable(identifier);
+        String email = normalizeRequiredEmail(request.identifier());
+        ensureEmailAvailable(email);
 
         rateLimitService.check(
-                "rate:auth:register:" + context.ipAddress() + ":" + identifier.value(),
+                "rate:auth:register:" + context.ipAddress() + ":" + email,
                 authProperties.rateLimit().register(),
                 authProperties.rateLimit().windowSeconds());
 
-        String otp = otpService.createRegisterOtp(identifier.value());
+        String otp = otpService.createRegisterOtp(email);
         try {
-            if (identifier.type() == LoginIdentifierType.EMAIL) {
-                emailClient.sendOtp(identifier.value(), otp);
-            } else {
-                smsClient.sendOtp(identifier.value(), otp);
-            }
+            emailClient.sendOtp(email, otp);
         } catch (RuntimeException exception) {
-            otpService.clearPendingAfterDeliveryFailure(identifier.value());
+            otpService.clearPendingAfterDeliveryFailure(email);
             throw exception;
         }
     }
@@ -169,23 +161,19 @@ public class AuthService {
     @Transactional
     public AccountResponse register(RegisterRequest request) {
         rejectRole(request.role());
-        RegistrationIdentifier identifier = normalizeRegistrationIdentifier(request.identifier());
+        String email = normalizeRequiredEmail(request.identifier());
         String fullName = normalizeFullName(request.fullName());
         passwordValidator.validate(request.password());
         validateTermsAccepted(request.termsAccepted());
-        ensureIdentifierAvailable(identifier);
+        ensureEmailAvailable(email);
 
-        if (!otpService.hasPendingRegistration(identifier.value())) {
+        if (!otpService.hasPendingRegistration(email)) {
             throw new AppException("AUTH_OTP_EXPIRED", "OTP expired", HttpStatus.BAD_REQUEST);
         }
-        otpService.verifyRegisterOtp(identifier.value(), request.otpCode());
+        otpService.verifyRegisterOtp(email, request.otpCode());
 
         Account account = new Account();
-        if (identifier.type() == LoginIdentifierType.EMAIL) {
-            account.setEmail(identifier.value());
-        } else {
-            account.setPhoneNumber(identifier.value());
-        }
+        account.setEmail(email);
         account.setFullName(fullName);
         account.setPasswordHash(passwordEncoder.encode(request.password()));
         account.setAuthProvider(AuthProvider.LOCAL);
@@ -195,7 +183,7 @@ public class AuthService {
         Account saved = accountRepository.save(account);
         assignSystemRole(saved, AccountRole.PARENT);
         ensureParentProfile(saved);
-        otpService.clearRegisterOtp(identifier.value());
+        otpService.clearRegisterOtp(email);
         return toAccountResponse(saved);
     }
 
@@ -239,13 +227,13 @@ public class AuthService {
      */
     @Transactional
     public AuthTokensResponse login(LoginRequest request, AuthRequestContext context) {
-        LoginIdentifier loginIdentifier = normalizeLoginIdentifier(request.identifier());
+        String email = normalizeRequiredEmail(request.identifier());
         rateLimitService.check(
-                "rate:auth:login:" + context.ipAddress() + ":" + loginIdentifier.value(),
+                "rate:auth:login:" + context.ipAddress() + ":" + email,
                 authProperties.rateLimit().login(),
                 authProperties.rateLimit().windowSeconds());
 
-        Account account = findByLoginIdentifier(loginIdentifier)
+        Account account = accountRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(this::badCredentials);
         if (!StringUtils.hasText(account.getPasswordHash())) {
             throw badCredentials();

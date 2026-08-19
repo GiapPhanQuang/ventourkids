@@ -57,12 +57,16 @@ public interface ContractService {
     ContractResponse updateClauses(UUID contractId, UpdateContractClausesRequest request, UUID salesProfileId,
             UUID actorAccountId);
 
+    /** Chỉ DRAFT: thay snapshot legacy bằng HTML của template ACTIVE và dữ liệu booking hiện tại. */
+    ContractResponse regenerateFromActiveTemplate(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,
+            UUID actorAccountId);
+
     ContractResponse findById(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles);
 
     /** Contract đang sống (không REJECTED) của một booking version — null nếu chưa có. */
     ContractResponse findActiveByBookingVersion(UUID bookingVersionId, UUID actorProfileId,
             java.util.Set<String> actorRoles);
 
-    /** File Word .doc render server-side (ADR-ALT-03) — sale in/chỉnh rồi ký với trường. */
-    byte[] exportDoc(UUID contractId);
+    /** File Word .docx render server-side từ snapshot hợp đồng — sale in/ký với trường. */
+    byte[] exportDocx(UUID contractId);
 }

@@ -1,6 +1,7 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
@@ -47,6 +48,8 @@ class BookingRosterAccompanyingServiceTest {
     @Mock
     private BookingRosterAccompanyingRepository accompanyingRepository;
     @Mock
+    private BookingVersionRepository bookingVersionRepository;
+    @Mock
     private JdbcTemplate jdbcTemplate;
     @Mock
     private RosterRetentionProperties retentionProperties;
@@ -65,7 +68,7 @@ class BookingRosterAccompanyingServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new BookingRosterAccompanyingService(accompanyingRepository, jdbcTemplate,
+        service = new BookingRosterAccompanyingService(accompanyingRepository, bookingVersionRepository, jdbcTemplate,
                 new StudentIdentityService(), retentionProperties, accountRepository, tourGuideProfileRepository,
                 tourGuideService, operationVehicleRepository);
         plan = new OperationPlan();

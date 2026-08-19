@@ -120,10 +120,18 @@ function OperationPlanQueuePage() {
     { key: 'plannedDate', header: 'Ngày đi', render: (p) => p.plannedDate || '—' },
     {
       key: 'expectedStudentCount',
-      header: 'Sĩ số',
-      render: (p) => (
-        <span className="tabular-nums font-medium text-slate-800">{p.expectedStudentCount ?? '—'}</span>
-      ),
+      header: 'HS',
+      render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedStudentCount ?? '—'}</span>,
+    },
+    {
+      key: 'expectedTeacherCount',
+      header: 'GV',
+      render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedTeacherCount ?? '—'}</span>,
+    },
+    {
+      key: 'expectedParentCount',
+      header: 'PH',
+      render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedParentCount ?? '—'}</span>,
     },
     {
       key: 'status',

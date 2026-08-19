@@ -73,6 +73,8 @@ function CreateOfflineBookingPage() {
 
   const [form, setForm] = useState({
     expectedStudentCount: '',
+    expectedTeacherCount: 0,
+    expectedParentCount: 0,
     targetGrade: '',
     desiredTourDate: '',
     specialRequirements: '',
@@ -342,6 +344,8 @@ function CreateOfflineBookingPage() {
         channel: 'OFFLINE',
         schoolRepresentativeProfileId: selected.profileId,
         expectedStudentCount: Number(form.expectedStudentCount),
+        expectedTeacherCount: Number(form.expectedTeacherCount) || 0,
+        expectedParentCount: Number(form.expectedParentCount) || 0,
         targetGrade: form.targetGrade.trim(),
         desiredTourDate: form.desiredTourDate,
         specialRequirements: form.specialRequirements.trim() || undefined,
@@ -752,6 +756,36 @@ function CreateOfflineBookingPage() {
               {fieldErrors.expectedStudentCount ? (
                 <p className="mt-1.5 text-sm text-red-600">{fieldErrors.expectedStudentCount}</p>
               ) : null}
+            </div>
+
+            <div>
+              <label className={labelClass} htmlFor="expected-teachers">
+                Số giáo viên dự kiến
+              </label>
+              <input
+                id="expected-teachers"
+                type="number"
+                min={0}
+                onWheel={(e) => e.currentTarget.blur()}
+                value={form.expectedTeacherCount}
+                onChange={(e) => setForm((p) => ({ ...p, expectedTeacherCount: e.target.value }))}
+                className={fieldClass}
+              />
+            </div>
+
+            <div>
+              <label className={labelClass} htmlFor="expected-parents">
+                Số phụ huynh dự kiến
+              </label>
+              <input
+                id="expected-parents"
+                type="number"
+                min={0}
+                onWheel={(e) => e.currentTarget.blur()}
+                value={form.expectedParentCount}
+                onChange={(e) => setForm((p) => ({ ...p, expectedParentCount: e.target.value }))}
+                className={fieldClass}
+              />
             </div>
 
             <div>

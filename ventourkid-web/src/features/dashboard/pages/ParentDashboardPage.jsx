@@ -455,12 +455,12 @@ function ParentDashboardPage() {
       setOtpCandidate({
         ...linkActivity,
         rosterStudentId: response.rosterStudentId,
-        parentPhoneMasked: response.parentPhoneMasked || linkActivity.parentPhoneMasked,
+        emailMasked: response.emailMasked,
         studentDisplayName: 'học sinh đã xác minh',
       })
       setOtpCode('')
       setLinkActivity(null)
-      setToastMessage(`${TEXT.sentOtpTo}${response.parentPhoneMasked || linkActivity.parentPhoneMasked || TEXT.rosterPhone}`)
+      setToastMessage(`${TEXT.sentOtpTo}${response.emailMasked || 'email đã đăng ký'}`)
     } catch (error) {
       setLinkError(error.message || TEXT.sendOtpFailed)
     } finally {

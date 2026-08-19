@@ -468,8 +468,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                             ? tourNamesById.get(booking.getTourPackageId())
                             : null;
                     Integer studentCount = booking != null ? booking.getExpectedStudentCount() : null;
+                    Integer teacherCount = booking != null ? booking.getExpectedTeacherCount() : null;
+                    Integer parentCount = booking != null ? booking.getExpectedParentCount() : null;
                     return new OperationPlanSummaryResponse(p.getId(), p.getBookingId(), p.getStatus().name(),
-                            p.getPlannedDate(), p.getLeadOperatorStaffProfileId(), schoolName, tourName, studentCount);
+                            p.getPlannedDate(), p.getLeadOperatorStaffProfileId(), schoolName, tourName, studentCount,
+                            teacherCount, parentCount);
                 })
                 .toList();
     }
@@ -1186,6 +1189,17 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .stream()
                 .map(this::toPlanItemResponse)
                 .toList();
+        Booking booking = bookingRepository.findById(plan.getBookingId()).orElse(null);
+        String schoolName = booking != null && booking.getSchoolId() != null
+                ? schoolRepository.findById(booking.getSchoolId()).map(School::getName).orElse(null)
+                : null;
+        String tourName = booking != null && booking.getTourPackageId() != null
+                ? tourPackageRepository.findById(booking.getTourPackageId()).map(TourPackage::getName).orElse(null)
+                : null;
+        Integer expectedStudentCount = booking != null ? booking.getExpectedStudentCount() : null;
+        Integer expectedTeacherCount = booking != null ? booking.getExpectedTeacherCount() : null;
+        Integer expectedParentCount = booking != null ? booking.getExpectedParentCount() : null;
+
         return new OperationPlanDetailResponse(
                 plan.getId(), plan.getBookingId(), plan.getBookingVersionId(),
                 plan.getStatus().name(), plan.getPlannedDate(),
@@ -1193,6 +1207,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 plan.getSchoolRosterConfirmedAt(),
                 plan.getSchoolRosterConfirmationChannel(),
                 plan.getSchoolRosterConfirmationNote(),
+                schoolName, tourName, expectedStudentCount, expectedTeacherCount, expectedParentCount,
                 checkpoints, vehicles, prepTasks, planItems);
     }
 

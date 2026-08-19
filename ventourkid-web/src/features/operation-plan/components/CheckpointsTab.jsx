@@ -14,16 +14,23 @@ import {
 import { CHECKPOINT_KIND_LABELS, PLAN_ITEM_KIND_LABELS } from '../constants'
 import Map4dCoordinatePicker from './Map4dCoordinatePicker'
 
-const pad = (n) => String(n).padStart(2, '0')
-const toLocalInput = (isoString) => {
-  if (!isoString) return ''
-  const d = new Date(isoString)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh'
+
+const toVietnamInput = (value) => {
+  if (!value) return ''
+  const date = value instanceof Date ? value : new Date(value)
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: VN_TIME_ZONE,
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date).filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
 }
+
+const vietnamInputToIso = (value) => value ? new Date(`${value}:00+07:00`).toISOString() : undefined
 
 const formatTime = (iso) => {
   if (!iso) return '—'
-  return new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+  return new Date(iso).toLocaleTimeString('vi-VN', { timeZone: VN_TIME_ZONE, hour: '2-digit', minute: '2-digit' })
 }
 
 /** Prefer kind-specific JSON maps from API; fall back to legacy `config`. */
@@ -89,7 +96,7 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
   const [draft, setDraft] = useState({
     name: checkpoint.name,
     description: checkpoint.description || '',
-    plannedStart: toLocalInput(checkpoint.plannedStart),
+    plannedStart: toVietnamInput(checkpoint.plannedStart),
     latitude: checkpoint.latitude ?? '',
     longitude: checkpoint.longitude ?? '',
   })
@@ -99,7 +106,7 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
   const dirty =
     draft.name !== checkpoint.name ||
     draft.description !== (checkpoint.description || '') ||
-    draft.plannedStart !== toLocalInput(checkpoint.plannedStart) ||
+    draft.plannedStart !== toVietnamInput(checkpoint.plannedStart) ||
     Number(draft.latitude) !== (checkpoint.latitude ?? '') ||
     Number(draft.longitude) !== (checkpoint.longitude ?? '')
 
@@ -109,7 +116,7 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
       await updateOperationCheckpoint(planId, checkpoint.id, {
         name: draft.name,
         description: draft.description || null,
-        plannedStart: draft.plannedStart ? new Date(draft.plannedStart).toISOString() : null,
+        plannedStart: vietnamInputToIso(draft.plannedStart) || null,
         latitude: draft.latitude === '' ? null : Number(draft.latitude),
         longitude: draft.longitude === '' ? null : Number(draft.longitude),
       })
@@ -296,8 +303,8 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   })
   const [draft, setDraft] = useState({
     title: item.title || '',
-    plannedStart: toLocalInput(item.plannedStart),
-    plannedEnd: toLocalInput(item.plannedEnd),
+    plannedStart: toVietnamInput(item.plannedStart),
+    plannedEnd: toVietnamInput(item.plannedEnd),
     operationVehicleId: item.operationVehicleId || '',
     audienceScope: itemConfig.audienceScope || 'VEHICLE',
     audienceVehicleIds: itemConfig.audienceVehicleIds || [],
@@ -327,8 +334,8 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
       }
       const updatedItem = await updateOperationPlanItem(plan.id, item.id, {
         title: draft.title || null,
-        plannedStart: draft.plannedStart ? new Date(draft.plannedStart).toISOString() : null,
-        plannedEnd: draft.plannedEnd ? new Date(draft.plannedEnd).toISOString() : null,
+        plannedStart: vietnamInputToIso(draft.plannedStart) || null,
+        plannedEnd: vietnamInputToIso(draft.plannedEnd) || null,
         operationVehicleId: isAttendance ? null : draft.operationVehicleId || null,
         config,
       })

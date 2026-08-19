@@ -19,6 +19,12 @@ public class CreateBookingRequest {
     @Min(0)
     private int expectedStudentCount;
 
+    @Min(0)
+    private int expectedTeacherCount;
+
+    @Min(0)
+    private int expectedParentCount;
+
     @NotBlank
     private String targetGrade;
 
@@ -62,6 +68,22 @@ public class CreateBookingRequest {
 
     public void setExpectedStudentCount(int expectedStudentCount) {
         this.expectedStudentCount = expectedStudentCount;
+    }
+
+    public int getExpectedTeacherCount() {
+        return expectedTeacherCount;
+    }
+
+    public void setExpectedTeacherCount(int expectedTeacherCount) {
+        this.expectedTeacherCount = expectedTeacherCount;
+    }
+
+    public int getExpectedParentCount() {
+        return expectedParentCount;
+    }
+
+    public void setExpectedParentCount(int expectedParentCount) {
+        this.expectedParentCount = expectedParentCount;
     }
 
     public String getTargetGrade() {

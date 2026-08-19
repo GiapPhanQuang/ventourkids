@@ -88,6 +88,7 @@ public class RosterTemplateValidator {
             "dateOfBirth",
             "className",
             "parentPhone",
+            "parentEmail",
             "identityNumber");
     private static final Set<String> REQUIRED = new LinkedHashSet<>(REQUIRED_HEADERS);
 
@@ -99,7 +100,7 @@ public class RosterTemplateValidator {
      */
     public Map<Integer, String> validateAndMap(List<String> headers) {
         if (headers == null || headers.isEmpty() || headers.stream().allMatch(String::isBlank)) {
-            throw mismatch("Roster template header is empty");
+            throw mismatch("Tiêu đề của file danh sách học sinh bị trống");
         }
         Map<Integer, String> mapped = new java.util.HashMap<>();
         for (int i = 0; i < headers.size(); i++) {
@@ -116,7 +117,7 @@ public class RosterTemplateValidator {
                     missingHeaders.add(requiredHeader);
                 }
             }
-            throw mismatch("Roster template is missing required columns: " + String.join(", ", missingHeaders),
+            throw mismatch("File danh sách học sinh thiếu các cột bắt buộc: " + String.join(", ", missingHeaders),
                     missingHeaders);
         }
         return mapped;

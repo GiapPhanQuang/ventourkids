@@ -14,17 +14,9 @@ import { env } from '../../../core/config/env'
 import { useAuthStore } from '../store/authStore'
 
 const heroVideo = '/videos/home-banner.mp4'
-const vietnamPhonePattern = /^(0[35789]\d{8}|\+84[35789]\d{8}|84[35789]\d{8}|0084[35789]\d{8})$/
 
 const loginSchema = z.object({
-  identifier: z.string().trim().min(1, 'Vui lòng nhập email hoặc số điện thoại.').superRefine((value, context) => {
-    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-    const normalized = value.replace(/[\s().-]/g, '')
-    const validPhone = vietnamPhonePattern.test(normalized)
-    if (!validEmail && !validPhone) {
-      context.addIssue({ code: 'custom', message: 'Nhập email hợp lệ hoặc số điện thoại như 0912345678 hoặc +84912345678.' })
-    }
-  }),
+  identifier: z.string().trim().email('Email không đúng định dạng.'),
   password: z.string().min(1, 'Vui lòng nhập mật khẩu.'),
   rememberMe: z.boolean(),
 })
@@ -144,7 +136,7 @@ function LoginPage() {
           ? 'Tài khoản không hoạt động. Vui lòng liên hệ quản trị viên.'
           : code === 'AUTH_RATE_LIMITED'
             ? 'Có quá nhiều lần đăng nhập. Vui lòng thử lại sau.'
-            : 'Email/số điện thoại hoặc mật khẩu không đúng.'
+            : 'Email hoặc mật khẩu không đúng.'
       setServerError(error?.message || fallback)
     }
   }
@@ -204,7 +196,7 @@ function LoginPage() {
 
           <div>
             <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="login-identifier">
-              Email hoặc số điện thoại
+              Email
             </label>
             <div className="relative">
               <User
@@ -220,7 +212,7 @@ function LoginPage() {
                     : 'border-neutral-300 focus:border-amber-500'
                 }`}
                 id="login-identifier"
-                placeholder="name@school.edu.vn hoặc 0912345678"
+                placeholder="name@school.edu.vn"
                 {...register('identifier')}
               />
             </div>

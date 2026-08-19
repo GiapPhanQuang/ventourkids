@@ -11,10 +11,8 @@ const heroVideo = '/videos/home-banner.mp4'
 
 const SPECIAL_CHARACTERS = '-!@#$%^&*()+?'
 const TERMS_VERSION = '2026-06-22-v1'
-const VIETNAM_PHONE_MESSAGE = 'Enter a valid Vietnamese phone number, e.g. 0912345678 or +84912345678.'
 
 const initialForm = {
-  phoneNumber: '',
   fullName: '',
   email: '',
   password: '',
@@ -45,15 +43,6 @@ const passwordRules = [
   },
 ]
 
-function normalizePhoneNumber(value) {
-  return value.trim().replace(/[\s().-]/g, '')
-}
-
-function isVietnamPhoneNumber(value) {
-  const normalized = normalizePhoneNumber(value)
-  return /^(0[35789]\d{8}|\+84[35789]\d{8}|84[35789]\d{8}|0084[35789]\d{8})$/.test(normalized)
-}
-
 const termsSections = [
   {
     title: '1. Phạm vi dịch vụ',
@@ -77,7 +66,7 @@ const termsSections = [
   },
   {
     title: '6. Thông báo và liên lạc',
-    body: 'Bạn đồng ý nhận OTP, thông báo tài khoản, tài liệu, đồng ý, lịch trình, điểm danh, sự cố, cảnh báo và các thông tin vận hành cần thiết qua kênh ứng dụng, email, SMS hoặc kênh thông báo được cấu hình.',
+    body: 'Bạn đồng ý nhận OTP, thông báo tài khoản, tài liệu, đồng ý, lịch trình, điểm danh, sự cố, cảnh báo và các thông tin vận hành cần thiết qua kênh ứng dụng, email hoặc kênh thông báo được cấu hình.',
   },
   {
     title: '7. An toàn và giới hạn dịch vụ',
@@ -126,7 +115,6 @@ const fieldBase =
 
 function RegisterPage() {
   const [form, setForm] = useState(initialForm)
-  const [registrationChannel, setRegistrationChannel] = useState('phone')
   const [step, setStep] = useState('details')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -138,12 +126,10 @@ function RegisterPage() {
     isMet: rule.test(form.password),
   }))
   const isPasswordValid = evaluatedPasswordRules.every((rule) => rule.isMet)
-  const isPhoneValid = isVietnamPhoneNumber(form.phoneNumber)
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
-  const identifier = registrationChannel === 'phone' ? form.phoneNumber : form.email
-  const isIdentifierValid = registrationChannel === 'phone' ? isPhoneValid : isEmailValid
-  const shouldShowPhoneError = registrationChannel === 'phone' && form.phoneNumber.trim().length > 0 && !isPhoneValid
-  const shouldShowEmailError = registrationChannel === 'email' && form.email.trim().length > 0 && !isEmailValid
+  const identifier = form.email
+  const isIdentifierValid = isEmailValid
+  const shouldShowEmailError = form.email.trim().length > 0 && !isEmailValid
   const canSubmitDetails = isPasswordValid && form.termsAccepted && isIdentifierValid
 
   const updateField = (field) => (event) => {
@@ -157,7 +143,7 @@ function RegisterPage() {
   const submitDetails = async (event) => {
     event.preventDefault()
     if (!isIdentifierValid) {
-      toast.error(registrationChannel === 'phone' ? VIETNAM_PHONE_MESSAGE : 'Enter a valid email address.')
+      toast.error('Enter a valid email address.')
       return
     }
     if (!isPasswordValid) {
@@ -172,7 +158,7 @@ function RegisterPage() {
     try {
       await sendRegisterOtp({ identifier })
       setStep('otp')
-      toast.success(`Verification code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`)
+      toast.success('Verification code sent to your email.')
     } catch (error) {
       toast.error(error.message || 'Unable to send verification code.')
     } finally {
@@ -258,8 +244,8 @@ function RegisterPage() {
           <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Create parent account</h1>
           <p className="mt-3 text-base leading-7 text-neutral-600">
             {step === 'details'
-              ? 'Choose email or phone to receive your 6-digit code.'
-              : `Enter the 6-digit code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`}
+              ? 'Enter your email to receive your 6-digit code.'
+              : 'Enter the 6-digit code sent to your email.'}
           </p>
           {step === 'details' && (
             <p className="mt-3 text-sm leading-6 text-neutral-500">
@@ -306,54 +292,9 @@ function RegisterPage() {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-semibold text-neutral-800">Contact method</label>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-neutral-300 bg-neutral-100 p-1">
-                  {['phone', 'email'].map((channel) => (
-                    <button
-                      className={`h-11 cursor-pointer rounded-lg text-base font-semibold transition ${
-                        registrationChannel === channel
-                          ? 'bg-white text-neutral-900 shadow-sm'
-                          : 'text-neutral-500 hover:text-neutral-800'
-                      }`}
-                      key={channel}
-                      onClick={() => setRegistrationChannel(channel)}
-                      type="button"
-                    >
-                      {channel === 'phone' ? 'Phone / SMS' : 'Email'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {registrationChannel === 'phone' ? (
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-phone">
-                    Phone number
-                  </label>
-                  <input
-                    aria-invalid={shouldShowPhoneError}
-                    autoComplete="tel"
-                    className={`${fieldBase} ${
-                      shouldShowPhoneError
-                        ? 'border-red-400 focus:border-red-500 focus:ring-red-400/30'
-                        : 'border-neutral-300 focus:border-amber-500'
-                    }`}
-                    id="register-phone"
-                    inputMode="tel"
-                    onChange={updateField('phoneNumber')}
-                    placeholder="Phone number"
-                    required
-                    value={form.phoneNumber}
-                  />
-                  {shouldShowPhoneError ? (
-                    <p className="mt-2 text-sm text-red-600">{VIETNAM_PHONE_MESSAGE}</p>
-                  ) : null}
-                </div>
-              ) : (
-                <div>
-                  <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-email">
-                    Email
-                  </label>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-email">
+                  Email
+                </label>
                   <input
                     aria-invalid={shouldShowEmailError}
                     className={`${fieldBase} ${
@@ -372,7 +313,6 @@ function RegisterPage() {
                     <p className="mt-2 text-sm text-red-600">Enter a valid email address.</p>
                   ) : null}
                 </div>
-              )}
 
               <div>
                 <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-password">

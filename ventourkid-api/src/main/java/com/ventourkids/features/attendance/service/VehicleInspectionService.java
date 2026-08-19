@@ -9,7 +9,6 @@ import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
 import com.ventourkids.features.attendance.dto.VehicleInspectionOtpResponse;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.integration.email.EmailClient;
-import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import org.slf4j.Logger;
@@ -46,7 +45,6 @@ public class VehicleInspectionService {
     private final OperationPlanItemRepository planItemRepository;
     private final StringRedisTemplate redis;
     private final EmailClient emailClient;
-    private final SmsClient smsClient;
     private final AuthProperties authProperties;
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -56,14 +54,12 @@ public class VehicleInspectionService {
             OperationPlanItemRepository planItemRepository,
             StringRedisTemplate redis,
             EmailClient emailClient,
-            SmsClient smsClient,
             AuthProperties authProperties) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.planItemRepository = planItemRepository;
         this.redis = redis;
         this.emailClient = emailClient;
-        this.smsClient = smsClient;
         this.authProperties = authProperties;
     }
 
@@ -155,46 +151,22 @@ public class VehicleInspectionService {
      */
     private DeliveryResult deliverOtp(TeacherContact teacher, String otp) {
         boolean hasEmail = StringUtils.hasText(teacher.email());
-        boolean hasPhone = StringUtils.hasText(teacher.phone());
-
         if (hasEmail) {
             try {
                 emailClient.sendOtp(teacher.email(), otp);
                 log.info("Vehicle inspection OTP emailed to {}", maskEmail(teacher.email()));
                 return new DeliveryResult(CHANNEL_EMAIL, maskEmail(teacher.email()));
             } catch (Exception ex) {
-                log.warn(
-                        "Vehicle inspection OTP email failed for {}: {}; trying SMS fallback",
-                        maskEmail(teacher.email()),
-                        ex.getMessage());
-            }
-        }
-
-        if (hasPhone) {
-            try {
-                smsClient.sendOtp(teacher.phone(), otp);
-                log.info(
-                        "Vehicle inspection OTP SMS{} sent to {}",
-                        hasEmail ? " fallback" : "",
-                        maskPhone(teacher.phone()));
-                return new DeliveryResult(CHANNEL_SMS, maskPhone(teacher.phone()));
-            } catch (Exception ex) {
-                log.error(
-                        "Vehicle inspection OTP SMS failed for {}: {}",
-                        maskPhone(teacher.phone()),
-                        ex.getMessage());
                 throw new AppException(
-                        "VEHICLE_INSPECTION_OTP_DELIVERY_FAILED",
-                        "Không gửi được mã OTP. Vui lòng thử lại.",
+                        "VEHICLE_INSPECTION_EMAIL_DELIVERY_FAILED",
+                        "Unable to send OTP email. Please try again.",
                         HttpStatus.BAD_GATEWAY);
             }
         }
 
         throw new AppException(
-                "VEHICLE_INSPECTION_CONTACT_MISSING",
-                hasEmail
-                        ? "Không gửi được email OTP và tài khoản chưa có số điện thoại dự phòng."
-                        : "Tài khoản giáo viên chưa có email hoặc số điện thoại để nhận OTP.",
+                "VEHICLE_INSPECTION_EMAIL_MISSING",
+                "Teacher account must have an email address to receive OTP.",
                 HttpStatus.BAD_REQUEST);
     }
 

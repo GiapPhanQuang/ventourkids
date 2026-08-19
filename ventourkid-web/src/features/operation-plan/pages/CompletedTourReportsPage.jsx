@@ -30,7 +30,9 @@ function CompletedTourReportsPage() {
       render: (p) => <span className="font-medium text-neutral-900">{p.schoolName || '—'}</span>,
     },
     { key: 'plannedDate', header: 'Ngày đi', render: (p) => p.plannedDate || '—' },
-    { key: 'expectedStudentCount', header: 'Sĩ số', render: (p) => p.expectedStudentCount ?? '—' },
+    { key: 'expectedStudentCount', header: 'HS', render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedStudentCount ?? '—'}</span> },
+    { key: 'expectedTeacherCount', header: 'GV', render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedTeacherCount ?? '—'}</span> },
+    { key: 'expectedParentCount', header: 'PH', render: (p) => <span className="tabular-nums font-medium text-slate-800">{p.expectedParentCount ?? '—'}</span> },
     {
       key: 'status',
       header: 'Trạng thái',

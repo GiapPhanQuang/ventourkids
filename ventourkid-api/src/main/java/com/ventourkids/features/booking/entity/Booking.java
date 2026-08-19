@@ -64,6 +64,12 @@ public class Booking {
     @Column(name = "expected_student_count", nullable = false)
     private int expectedStudentCount;
 
+    @Column(name = "expected_teacher_count", nullable = false)
+    private int expectedTeacherCount;
+
+    @Column(name = "expected_parent_count", nullable = false)
+    private int expectedParentCount;
+
     @Column(name = "target_grade", length = 40)
     private String targetGrade;
 
@@ -205,6 +211,22 @@ public class Booking {
 
     public void setExpectedStudentCount(int expectedStudentCount) {
         this.expectedStudentCount = expectedStudentCount;
+    }
+
+    public int getExpectedTeacherCount() {
+        return expectedTeacherCount;
+    }
+
+    public void setExpectedTeacherCount(int expectedTeacherCount) {
+        this.expectedTeacherCount = expectedTeacherCount;
+    }
+
+    public int getExpectedParentCount() {
+        return expectedParentCount;
+    }
+
+    public void setExpectedParentCount(int expectedParentCount) {
+        this.expectedParentCount = expectedParentCount;
     }
 
     public String getTargetGrade() {

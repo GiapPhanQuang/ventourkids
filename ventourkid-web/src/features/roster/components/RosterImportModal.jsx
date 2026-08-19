@@ -74,6 +74,12 @@ function formatFileSize(bytes) {
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`
 }
 
+function importErrorMessage(error) {
+  if (error?.code === 'ROSTER_PARENT_EMAIL_REQUIRED') return 'Email phụ huynh là bắt buộc cho dòng này.'
+  if (error?.code === 'ROSTER_INVALID_PARENT_EMAIL') return 'Email phụ huynh không hợp lệ.'
+  return error?.message || 'Dữ liệu không hợp lệ'
+}
+
 function RosterImportModal({
   open,
   onClose,
@@ -207,6 +213,9 @@ function RosterImportModal({
           Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh,{' '}
           <b>Email liên hệ</b>, Lưu ý đặc biệt, <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe
           và gán từng học sinh. Dòng PH/GVCN/GV (ô Ngày sinh = PH/GVCN/GV): SĐT + Email liên hệ ghi thẳng cho người đi kèm.
+        </Typography>
+        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
+          Cột <b>parentEmail (Email phụ huynh)</b> là bắt buộc cho từng học sinh. Email thiếu hoặc sai định dạng sẽ bị từ chối theo số dòng để sửa lại.
         </Typography>
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
           &quot;Lưu ý đặc biệt&quot; lưu vào ghi chú học sinh. Chi tiết y tế cấu trúc (dị ứng / mức độ) quản lý ở tab
@@ -456,7 +465,7 @@ function RosterImportModal({
         {result?.softFieldWarnings?.length > 0 && (
           <Alert severity="info" sx={{ borderRadius: 2 }}>
             <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
-              Thiếu cột tùy chọn (vẫn import được)
+              Cảnh báo / Lưu ý khác (vẫn import được)
             </Typography>
             {result.softFieldWarnings.slice(0, 8).map((w) => (
               <Typography key={w} variant="body2">
@@ -541,7 +550,7 @@ function RosterImportModal({
                 {result.errors.map((error, index) => (
                   <ListItem key={`${error.rowNumber || 'row'}-${index}`} divider={index < result.errors.length - 1}>
                     <ListItemText
-                      primary={`Dòng ${error.rowNumber || 'N/A'}: ${error.message || 'Dữ liệu không hợp lệ'}`}
+                      primary={`Dòng ${error.rowNumber || 'N/A'}: ${importErrorMessage(error)}`}
                       secondary={error.field ? `Cột: ${error.field}` : error.code}
                       primaryTypographyProps={{ color: 'error.main', variant: 'body2', fontWeight: 600 }}
                       secondaryTypographyProps={{ variant: 'caption' }}

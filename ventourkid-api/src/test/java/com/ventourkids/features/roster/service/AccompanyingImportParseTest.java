@@ -24,7 +24,7 @@ class AccompanyingImportParseTest {
             Sheet students = workbook.createSheet("Students");
             Row studentHeader = students.createRow(0);
             String[] studentHeaders = {
-                    "fullName", "className", "dateOfBirth", "parentPhone", "identityNumber", "studentCode", "gender"
+                    "fullName", "className", "dateOfBirth", "parentPhone", "identityNumber", "studentCode", "gender", "parentEmail"
             };
             for (int i = 0; i < studentHeaders.length; i++) {
                 studentHeader.createCell(i).setCellValue(studentHeaders[i]);
@@ -37,6 +37,7 @@ class AccompanyingImportParseTest {
             studentRow.createCell(4).setCellValue("");
             studentRow.createCell(5).setCellValue("S001");
             studentRow.createCell(6).setCellValue("Nam");
+            studentRow.createCell(7).setCellValue("parent.a@example.com");
 
             Sheet adults = workbook.createSheet("Accompanying");
             Row adultHeader = adults.createRow(0);

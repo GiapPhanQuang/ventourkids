@@ -46,6 +46,11 @@ public interface BookingRosterAccompanyingRepository extends JpaRepository<Booki
             AccompanyingParticipantRole participantRole,
             AccompanyingRosterStatus rosterStatus);
 
+    long countByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+            UUID operationPlanId,
+            AccompanyingParticipantRole participantRole,
+            AccompanyingRosterStatus rosterStatus);
+
     /**
      * Soft-deletes active accompanying rows for REPLACE import, keeping Ops-assigned tour guides.
      * School file re-import must not wipe {@code TOUR_GUIDE} rows (gán HDV vào xe).

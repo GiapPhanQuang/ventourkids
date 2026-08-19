@@ -84,7 +84,7 @@ function CompletedTourReportDetailPage() {
           { label: plan.schoolName || plan.id },
         ]}
         title={plan.schoolName || 'Báo cáo sau tour'}
-        description={`Ngày vận hành: ${plan.plannedDate || '—'} · ${plan.expectedStudentCount ?? 0} học sinh`}
+        description={`Ngày vận hành: ${plan.plannedDate || '—'} · ${plan.expectedStudentCount ?? 0} HS / ${plan.expectedTeacherCount ?? 0} GV / ${plan.expectedParentCount ?? 0} PH`}
         onRefresh={load}
         actions={
           <>

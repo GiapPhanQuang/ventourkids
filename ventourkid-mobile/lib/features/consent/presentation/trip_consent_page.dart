@@ -75,7 +75,7 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
             operationPlanId: widget.operationPlanId,
           );
       if (mounted) {
-        setState(() => _otpDestination = result.maskedPhone);
+        setState(() => _otpDestination = result.emailMasked);
       }
     } catch (_) {
       if (mounted) {

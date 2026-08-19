@@ -105,14 +105,25 @@ public class ContractController {
         return ResponseEntity.ok(ApiResponse.success("Contract clauses updated", response));
     }
 
-    /** File Word .doc render server-side — trả file thô, KHÔNG bọc ApiResponse envelope. */
+    /** Sales tự nguyện tái tạo DRAFT legacy để dùng template ACTIVE; không cho phép khi đã ký/gửi duyệt. */
+    @PostMapping("/api/v1/contracts/{id}/regenerate-from-active-template")
+    @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
+    public ResponseEntity<ApiResponse<ContractResponse>> regenerateFromActiveTemplate(@PathVariable UUID id,
+            Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ContractResponse response = contractService.regenerateFromActiveTemplate(id, actor.profileId(), actor.roles(),
+                actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Contract regenerated from active template", response));
+    }
+
+    /** DOCX render server-side từ HTML snapshot TinyMCE — trả file thô, KHÔNG bọc ApiResponse envelope. */
     @GetMapping("/api/v1/contracts/{id}/export")
     public ResponseEntity<byte[]> export(@PathVariable UUID id) {
-        byte[] doc = contractService.exportDoc(id);
+        byte[] docx = contractService.exportDocx(id);
         return ResponseEntity.ok()
-                .header("Content-Type", "application/msword; charset=utf-8")
-                .header("Content-Disposition", "attachment; filename=\"hop-dong-" + id.toString().substring(0, 8) + ".doc\"")
-                .body(doc);
+                .header("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                .header("Content-Disposition", "attachment; filename=\"hop-dong-" + id.toString().substring(0, 8) + ".docx\"")
+                .body(docx);
     }
 
     @GetMapping("/api/v1/contracts/{id}")

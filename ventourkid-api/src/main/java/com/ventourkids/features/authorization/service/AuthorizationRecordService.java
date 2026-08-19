@@ -126,7 +126,7 @@ public class AuthorizationRecordService {
         Instant confirmedAt = Instant.now();
         Map<String, Object> proof = new LinkedHashMap<>(proofExtra);
         proof.put("noticeVersion", noticeVersion);
-        proof.put("verificationMethod", "SMS_OTP");
+        proof.put("verificationMethod", "EMAIL_OTP");
         proof.put("verifiedAt", confirmedAt.toString());
         AuthorizationScope scope = AuthorizationScope.FACE_ATTENDANCE;
         boolean authorized = Boolean.TRUE.equals(scopes.get(scope.name()));

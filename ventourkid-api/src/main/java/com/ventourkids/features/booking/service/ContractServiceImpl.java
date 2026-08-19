@@ -113,11 +113,18 @@ public class ContractServiceImpl implements ContractService {
             // Legacy: hợp đồng tự soạn chữ — vẫn DRAFT (cần submitReview nếu dùng API cũ).
             contract.setStatus(ContractStatus.DRAFT);
             contract.setContent(content);
-        } else if (contractTemplateId != null) {
-            // Legacy: sinh từ template tường minh (snapshot clause + resolve biến số).
-            ContractTemplate template = contractTemplateRepository.findById(contractTemplateId)
-                    .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND",
-                            "Contract template not found", HttpStatus.NOT_FOUND));
+        } else {
+            // The normal path snapshots the newest ACTIVE template. An explicit ID
+            // remains available when Sales deliberately selects an active version.
+            ContractTemplate template = contractTemplateId != null
+                    ? contractTemplateRepository.findById(contractTemplateId)
+                            .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND",
+                                    "Contract template not found", HttpStatus.NOT_FOUND))
+                    : contractTemplateService.getActiveTemplateOrThrow();
+            if (template.getStatus() != com.ventourkids.features.booking.entity.ContractTemplateStatus.ACTIVE) {
+                throw new AppException("BKG_TEMPLATE_NOT_ACTIVE",
+                        "Only an ACTIVE contract template can be used", HttpStatus.CONFLICT);
+            }
             List<ContractClauseSnapshot> clauses = contractTemplateService.snapshotClauses(template);
             Map<String, String> variables = contractTemplateService.resolveVariables(version);
             contract.setStatus(ContractStatus.DRAFT);
@@ -125,11 +132,9 @@ public class ContractServiceImpl implements ContractService {
             contract.setTemplateVersion(template.getVersion());
             contract.setClauses(clauses);
             contract.setVariables(variables);
-            contract.setContent(contractTemplateService.renderPlainText(clauses, variables));
-        } else {
-            // Đường chuẩn: shell sẵn sàng đính bản scan đã ký — không cần template / duyệt TM.
-            contract.setStatus(ContractStatus.APPROVED_FOR_SIGNING);
-            contract.setContent("");
+            contract.setContent(template.getContent() != null && !template.getContent().isBlank()
+                    ? contractTemplateService.renderHtml(template.getContent(), variables)
+                    : contractTemplateService.renderPlainText(clauses, variables));
         }
 
         return toResponse(contractRepository.save(contract));
@@ -365,6 +370,33 @@ public class ContractServiceImpl implements ContractService {
         return toResponse(contractRepository.save(contract));
     }
 
+    @Override
+    @Transactional
+    public ContractResponse regenerateFromActiveTemplate(UUID contractId, UUID actorProfileId, Set<String> actorRoles,
+            UUID actorAccountId) {
+        Contract contract = getOrThrow(contractId);
+        assertCanAccessContract(contract, actorProfileId, actorRoles);
+        if (contract.getStatus() != ContractStatus.DRAFT) {
+            throw new AppException("BKG_CONTRACT_TEMPLATE_REGENERATE_NOT_DRAFT",
+                    "Only a DRAFT contract can be regenerated from the active template", HttpStatus.CONFLICT);
+        }
+        if (contract.getSignedDocumentId() != null) {
+            throw new AppException("BKG_CONTRACT_TEMPLATE_REGENERATE_SIGNED_FILE_EXISTS",
+                    "A contract with an attached signed file cannot be regenerated", HttpStatus.CONFLICT);
+        }
+
+        ContractTemplate template = contractTemplateService.getActiveTemplateOrThrow();
+        Map<String, String> variables = contractTemplateService.resolveVariables(contract.getBookingVersion());
+        contract.setContractTemplate(template);
+        contract.setTemplateVersion(template.getVersion());
+        contract.setClauses(contractTemplateService.snapshotClauses(template));
+        contract.setVariables(variables);
+        contract.setContent(template.getContent() != null && !template.getContent().isBlank()
+                ? contractTemplateService.renderHtml(template.getContent(), variables)
+                : contractTemplateService.renderPlainText(contract.getClauses(), variables));
+        return toResponse(contractRepository.save(contract));
+    }
+
     /**
      * @Transactional required: toResponse() traverses contract.getBookingVersion().getBooking() —
      * a lazy proxy two levels deep — which needs an open Hibernate session (Mockito unit tests
@@ -394,8 +426,8 @@ public class ContractServiceImpl implements ContractService {
 
     @Override
     @Transactional(readOnly = true)
-    public byte[] exportDoc(UUID contractId) {
-        return contractExportService.renderDoc(getOrThrow(contractId));
+    public byte[] exportDocx(UUID contractId) {
+        return contractExportService.renderDocx(getOrThrow(contractId));
     }
 
     private Contract getOrThrow(UUID contractId) {

@@ -142,11 +142,6 @@ app:
     max-roster-ids-per-request: ${PARENT_INVITE_MAX_ROSTER_IDS:100}
     resend-cooldown-seconds: ${PARENT_INVITE_RESEND_COOLDOWN_SECONDS:60}
     public-base-url: ${PARENT_INVITE_PUBLIC_BASE_URL:https://app.ventourkids.local}
-    # Space host dots in SMS so SIM gateways are less likely to block links (user deletes spaces).
-    sms-obfuscate-url: ${PARENT_INVITE_SMS_OBFUSCATE_URL:true}
-    # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
-    sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
-    field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
   face-enrollment:
     # Daily at 08:00 — per-package consent schedules take precedence; this is only the legacy fallback.
     # Runs each minute; each consent package selects the exact Vietnam-time reminder minute.
@@ -167,13 +162,6 @@ app:
       meal-allergy-enabled: ${OPPLAN_READY_MEAL_ALLERGY_ENABLED:true}
       # Require lat/lng on every checkpoint before READY
       coordinate-enabled: ${OPPLAN_READY_COORDINATE_ENABLED:true}
-sms:
-  otp-template: ${SMS_OTP_TEMPLATE:VK %s}
-  gateway:
-    url: ${SMS_GATEWAY_URL:}
-    token: ${SMS_GATEWAY_TOKEN:}
-    timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
-
 map4d:
   api-key: ${MAP4D_API_KEY:${WEB_MAP4D_API_KEY:${VITE_MAP4D_API_KEY:}}}
   base-url: ${MAP4D_BASE_URL:https://api.map4d.vn/sdk}

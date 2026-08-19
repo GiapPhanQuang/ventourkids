@@ -8,7 +8,8 @@ import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import com.ventourkids.features.booking.entity.ContractTemplate;
 import com.ventourkids.features.booking.entity.ContractTemplateClause;
 import com.ventourkids.features.booking.entity.ContractTemplateStatus;
-import com.ventourkids.features.booking.entity.BookingVersionVehicle;
+import com.ventourkids.features.booking.dto.ContractTemplateResponse;
+import com.ventourkids.features.booking.dto.PublishContractTemplateRequest;
 import com.ventourkids.features.booking.repository.ContractTemplateRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
@@ -16,6 +17,7 @@ import com.ventourkids.management.activity.repository.ActivityRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.text.NumberFormat;
@@ -35,12 +37,13 @@ import java.util.stream.Collectors;
 public class ContractTemplateService {
 
     public static final Set<String> PLACEHOLDER_CATALOG = Set.of(
-            "ten_truong", "nguoi_lien_he", "khoi_lop", "so_hoc_sinh", "so_hdv", "so_tracker",
-            "so_xe", "loai_xe", "danh_sach_xe", "ngay_tham_quan", "don_gia", "tong_gia_tri", "phan_tram_coc",
+            "ten_truong", "nguoi_lien_he", "chuc_vu_a", "dien_thoai_a",
+            "ten_cong_ty", "dai_dien_b", "chuc_vu_b", "dien_thoai_b", "mst_b", "dia_chi_b",
+            "khoi_lop", "so_hoc_sinh", "so_giao_vien", "so_phu_huynh",
+            "ngay_tham_quan", "don_gia", "tong_gia_tri", "phan_tram_coc",
             "tien_coc", "danh_sach_hoat_dong", "thong_tin_khac");
 
-    /** Chỉ dùng trong khung "hai bên" cố định (renderPlainText/ContractExportService), KHÔNG thuộc
-     * PLACEHOLDER_CATALOG vì không xuất hiện trong body clause soạn qua template. */
+    /** Tên pháp nhân mặc định cho {{ten_cong_ty}}. */
     static final String COMPANY_NAME = "CÔNG TY VENTOURKIDS";
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-z_]+)}}");
@@ -83,6 +86,46 @@ public class ContractTemplateService {
                         "No ACTIVE contract template exists — seed data missing", HttpStatus.CONFLICT));
     }
 
+    @Transactional(readOnly = true)
+    public List<ContractTemplateResponse> listTemplates() {
+        return contractTemplateRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ContractTemplateResponse activeTemplate() {
+        return toResponse(getActiveTemplateOrThrow());
+    }
+
+    /** Tour Manager publishes a new version; existing contracts retain their own snapshot. */
+    @Transactional
+    public ContractTemplateResponse publishTemplate(PublishContractTemplateRequest request) {
+        String name = request.getName().trim();
+        String content = request.getContent().trim();
+        assertPlaceholdersKnown(content);
+
+        contractTemplateRepository.findFirstByStatusOrderByVersionDescCreatedAtDesc(ContractTemplateStatus.ACTIVE)
+                .ifPresent(active -> {
+                    active.setStatus(ContractTemplateStatus.RETIRED);
+                    contractTemplateRepository.save(active);
+                });
+
+        int nextVersion = contractTemplateRepository.findFirstByNameOrderByVersionDesc(name)
+                .map(template -> template.getVersion() + 1)
+                .orElse(1);
+        ContractTemplate template = new ContractTemplate();
+        template.setName(name);
+        template.setVersion(nextVersion);
+        template.setStatus(ContractTemplateStatus.ACTIVE);
+        template.setContent(content);
+        return toResponse(contractTemplateRepository.save(template));
+    }
+
+    public String renderHtml(String content, Map<String, String> variables) {
+        return resolvePlaceholders(content, variables);
+    }
+
     public List<ContractTemplateClause> getClauses(UUID templateId) {
         ContractTemplate template = contractTemplateRepository.findById(templateId)
                 .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND", "Template not found", HttpStatus.NOT_FOUND));
@@ -123,11 +166,8 @@ public class ContractTemplateService {
 
         putIfNotNull(vars, "khoi_lop", booking.getTargetGrade());
         vars.put("so_hoc_sinh", String.valueOf(version.getNumberOfStudents()));
-        vars.put("so_hdv", String.valueOf(version.getNumberOfTourGuides()));
-        vars.put("so_tracker", String.valueOf(version.getNumberOfTrackers()));
-        vars.put("so_xe", String.valueOf(version.getNumberOfVehicles()));
-        putIfNotNull(vars, "loai_xe", version.getVehicleType());
-        putIfNotNull(vars, "danh_sach_xe", vehicleSummary(version));
+        vars.put("so_giao_vien", String.valueOf(version.getNumberOfTeachers()));
+        vars.put("so_phu_huynh", String.valueOf(version.getNumberOfParents()));
         if (booking.getDesiredTourDate() != null) {
             vars.put("ngay_tham_quan", booking.getDesiredTourDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
         }
@@ -148,18 +188,6 @@ public class ContractTemplateService {
         }
         putIfNotNull(vars, "thong_tin_khac", version.getOtherInfo());
         return vars;
-    }
-
-    private String vehicleSummary(BookingVersion version) {
-        List<BookingVersionVehicle> vehicles = version.getVehicles() != null ? version.getVehicles() : List.of();
-        if (vehicles.isEmpty()) {
-            return null;
-        }
-        return vehicles.stream()
-                .sorted(Comparator.comparingInt(BookingVersionVehicle::getSortOrder))
-                .map(v -> v.getQuantity() + " " + v.getVehicleType()
-                        + (v.getNote() != null && !v.getNote().isBlank() ? " (" + v.getNote() + ")" : ""))
-                .collect(Collectors.joining("; "));
     }
 
     private String itinerarySummary(BookingVersion version) {
@@ -213,6 +241,22 @@ public class ContractTemplateService {
                 }
             }
         }
+    }
+
+    public void assertPlaceholdersKnown(String content) {
+        Matcher matcher = PLACEHOLDER.matcher(content == null ? "" : content);
+        while (matcher.find()) {
+            if (!PLACEHOLDER_CATALOG.contains(matcher.group(1))) {
+                throw new AppException("BKG_PLACEHOLDER_UNKNOWN",
+                        "Unknown placeholder {{" + matcher.group(1) + "}} in contract template",
+                        HttpStatus.BAD_REQUEST);
+            }
+        }
+    }
+
+    private ContractTemplateResponse toResponse(ContractTemplate template) {
+        return new ContractTemplateResponse(template.getId(), template.getName(), template.getVersion(),
+                template.getStatus(), template.getContent(), template.getCreatedAt(), template.getUpdatedAt());
     }
 
     public String renderPlainText(List<ContractClauseSnapshot> clauses, Map<String, String> variables) {

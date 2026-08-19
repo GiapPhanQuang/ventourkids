@@ -21,6 +21,7 @@ import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
@@ -141,7 +142,7 @@ public class RosterImportService {
         RosterImportBatch batch = batchService.findById(batchId);
         if (!batch.getBookingId().equals(bookingId)) {
             throw new AppException(RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS.name(),
-                    "Roster import batch is not available for this booking", HttpStatus.FORBIDDEN);
+                    "Bạn không có quyền thao tác trên booking này", HttpStatus.FORBIDDEN);
         }
         RosterImportResponse cached = asyncResults.get(batchId);
         if (cached != null && cached.status() == RosterImportStatus.STARTED) {
@@ -172,17 +173,17 @@ public class RosterImportService {
             RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
                     0, 0, 0, List.of(), List.of(new RosterRowError(
                     0, "bookingId", RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS,
-                    "Booking is not available for roster import")));
-            throw new RosterImportException("Booking is not available for roster import", HttpStatus.FORBIDDEN, response);
+                    "Bạn không có quyền import danh sách cho booking này")));
+            throw new RosterImportException("Booking chưa sẵn sàng để nhận danh sách", HttpStatus.FORBIDDEN, response);
         }
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             auditService.recordDenied(booking, request.uploadedByUserId());
             RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
                     0, 0, 0, List.of(), List.of(new RosterRowError(
                     0, "bookingId", RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED,
-                    "Roster import is only allowed after booking confirmation")));
-            throw new RosterImportException("Roster import is only allowed after booking confirmation",
-                    HttpStatus.CONFLICT, response);
+                    "Chỉ được phép import danh sách sau khi booking đã được xác nhận")));
+            throw new RosterImportException("Chỉ cho phép import danh sách sau khi booking đã được xác nhận",
+                    HttpStatus.FORBIDDEN, response);
         }
 
         OperationPlan operationPlan = ensureOperationPlan(booking);
@@ -191,9 +192,9 @@ public class RosterImportService {
             RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
                     0, 0, 0, List.of(), List.of(new RosterRowError(
                     0, "bookingId", RosterErrorCode.ROSTER_LOCKED,
-                    "Roster has been locked (chốt danh sách) and can no longer be re-imported")));
-            throw new RosterImportException("Roster has been locked and can no longer be re-imported",
-                    HttpStatus.CONFLICT, response);
+                    "Danh sách đã chốt và không thể import lại")));
+            throw new RosterImportException("Danh sách đã chốt và không thể import lại",
+                    HttpStatus.FORBIDDEN, response);
         }
         UUID schoolId = booking.getSchoolId();
         Instant retentionExpiresAt = retentionDeadline(booking);
@@ -246,7 +247,7 @@ public class RosterImportService {
                 RosterImportResponse failed = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
                         0, 0, 0, 0, 0, 0, List.of(), List.of(new RosterRowError(
                         0, "file", RosterErrorCode.ROSTER_TEMPLATE_MISMATCH,
-                        "Roster import failed while processing in background")));
+                        "Quá trình import danh sách thất bại")));
                 auditService.record(completed, failed);
                 return failed;
             });
@@ -304,6 +305,17 @@ public class RosterImportService {
         int accompanyingSkippedRows = 0;
         RosterReImportMode mode = request.reImportMode();
         long existingIndexLoadedNanos = System.nanoTime();
+
+        BookingVersion acceptedVersion = bookingVersionRepository.findByBooking_IdAndStatus(work.booking().getId(), BookingVersionStatus.ACCEPTED)
+                .stream().findFirst().orElse(null);
+        String targetGrade = work.booking().getTargetGrade();
+        if (acceptedVersion != null) {
+            List<RosterRowError> contractErrors = validateAcceptedContract(
+                    rows, accompanyingRows, acceptedVersion, targetGrade);
+            if (!contractErrors.isEmpty()) {
+                throwContractValidationFailure(work, rows.size(), accompanyingRows.size(), contractErrors);
+            }
+        }
 
         for (RosterRow row : rows) {
             List<RosterRowError> rowErrors = new ArrayList<>(rowValidator.validate(row));
@@ -489,7 +501,7 @@ public class RosterImportService {
                 elapsedMillis(rowsPreparedNanos, rowsPersistedNanos),
                 elapsedMillis(importStartedNanos, System.nanoTime()));
         if (status == RosterImportStatus.FAILED) {
-            throw new RosterImportException("All roster rows are invalid", HttpStatus.BAD_REQUEST, response);
+            throw new RosterImportException("Tất cả các dòng dữ liệu đều không hợp lệ", HttpStatus.BAD_REQUEST, response);
         }
         return response;
     }
@@ -517,6 +529,66 @@ public class RosterImportService {
             classSummary.compute(normalizedClassName, (key, existing) -> existing == null
                     ? new ClassImportSummary(row.className().trim(), normalizedClassName, 1)
                     : existing.incrementStudentCount());
+    }
+
+    private List<RosterRowError> validateAcceptedContract(List<RosterRow> rows,
+                                                            List<AccompanyingRow> accompanyingRows,
+                                                            BookingVersion acceptedVersion,
+                                                            String targetGrade) {
+        List<RosterRowError> errors = new ArrayList<>();
+        if (rows.size() > acceptedVersion.getNumberOfStudents()) {
+            errors.add(new RosterRowError(0, "students", RosterErrorCode.ROSTER_CONTRACT_STUDENT_COUNT_MISMATCH,
+                    "Số lượng học sinh trong file vượt quá số lượng trên hợp đồng"));
+        }
+        long teacherCount = accompanyingRows.stream()
+                .filter(row -> row.participantRole() == AccompanyingParticipantRole.TEACHER
+                        || row.participantRole() == AccompanyingParticipantRole.HOMEROOM_TEACHER)
+                .count();
+        if (teacherCount > acceptedVersion.getNumberOfTeachers()) {
+            errors.add(new RosterRowError(0, "teachers", RosterErrorCode.ROSTER_CONTRACT_TEACHER_COUNT_MISMATCH,
+                    "Số lượng giáo viên trong file vượt quá số lượng trên hợp đồng"));
+        }
+        long parentCount = accompanyingRows.stream()
+                .filter(row -> row.participantRole() == AccompanyingParticipantRole.ACCOMPANYING_PARENT)
+                .count();
+        if (parentCount > acceptedVersion.getNumberOfParents()) {
+            errors.add(new RosterRowError(0, "parents", RosterErrorCode.ROSTER_CONTRACT_PARENT_COUNT_MISMATCH,
+                    "Số lượng phụ huynh trong file vượt quá số lượng trên hợp đồng"));
+        }
+        if (targetGrade != null && !targetGrade.isBlank()) {
+            rows.stream()
+                    .filter(row -> !belongsToTargetGrade(row.className(), targetGrade))
+                    .forEach(row -> errors.add(new RosterRowError(row.rowNumber(), "className",
+                            RosterErrorCode.ROSTER_CONTRACT_GRADE_MISMATCH,
+                            "Lớp không thuộc khối đã đăng ký cho booking này")));
+        }
+        return errors;
+    }
+
+    private boolean belongsToTargetGrade(String className, String targetGrade) {
+        String rowGrade = classNameNormalizer.extractGrade(className);
+        if (rowGrade == null) {
+            return false;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\d+").matcher(targetGrade);
+        while (matcher.find()) {
+            if (rowGrade.equals(matcher.group())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void throwContractValidationFailure(RosterImportWork work, int studentRows, int accompanyingRows,
+                                                List<RosterRowError> errors) {
+        RosterImportBatch completed = batchService.complete(work.batch(), RosterImportStatus.FAILED,
+                studentRows, 0, studentRows, errors.get(0).code().name());
+        RosterImportResponse response = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
+                studentRows, 0, studentRows, 0, 0, 0,
+                accompanyingRows, 0, accompanyingRows, 0, 0, 0,
+                List.of(), List.of(), errors, List.of());
+        auditService.record(completed, response);
+        throw new RosterImportException("Danh sách học sinh không khớp với số lượng trên hợp đồng", HttpStatus.CONFLICT, response);
     }
 
     private void incrementRoleSummary(Map<String, RoleImportSummary> roleSummary, AccompanyingRow row) {
@@ -584,7 +656,7 @@ public class RosterImportService {
             return request.file().getBytes();
         } catch (Exception exception) {
             throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                    "Roster file could not be read", HttpStatus.BAD_REQUEST);
+                    "Không thể đọc dữ liệu file", HttpStatus.BAD_REQUEST);
         }
     }
 

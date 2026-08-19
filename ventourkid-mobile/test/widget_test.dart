@@ -155,7 +155,7 @@ void main() {
     );
 
     expect(
-      find.text('Email hoặc số điện thoại', findRichText: true),
+      find.text('Email', findRichText: true),
       findsOneWidget,
     );
     expect(find.text('Chưa có tài khoản? Đăng ký'), findsOneWidget);
@@ -164,6 +164,11 @@ void main() {
   testWidgets('blocks the full login screen while credentials are submitted', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     final repository = _PendingLoginRepository();
     await tester.pumpWidget(
       ProviderScope(
@@ -179,7 +184,12 @@ void main() {
     await tester.tap(find.byType(FilledButton));
     await tester.pump();
 
-    expect(find.byType(AbsorbPointer), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is AbsorbPointer && widget.absorbing,
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('shows parent dashboard when repository session exists', (

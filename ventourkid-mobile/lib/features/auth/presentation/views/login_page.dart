@@ -34,18 +34,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String? _accountError() {
     final value = _accountController.text.trim();
     if (value.isEmpty) {
-      return 'Vui lòng nhập email hoặc số điện thoại.';
+      return 'Vui lòng nhập email.';
     }
 
-    final phone = value.replaceAll(RegExp(r'[\s.-]'), '');
-    final isPhone = RegExp(r'^(0|\+84)[0-9]{9,10}$').hasMatch(phone);
     final isEmail = RegExp(
       r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
       caseSensitive: false,
     ).hasMatch(value);
 
-    if (!isPhone && !isEmail) {
-      return 'Email hoặc số điện thoại chưa đúng định dạng.';
+    if (!isEmail) {
+      return 'Email chưa đúng định dạng.';
     }
 
     return null;
@@ -179,9 +177,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     const SizedBox(height: 20),
                     AuthField(
-                      label: 'Email hoặc số điện thoại',
+                      label: 'Email',
                       controller: _accountController,
-                      placeholder: 'Nhập email hoặc số điện thoại',
+                      placeholder: 'Nhập email',
                       icon: Icons.person,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,

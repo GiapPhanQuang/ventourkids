@@ -100,19 +100,16 @@ class ParentCurrentTourModel {
 
 class ParentConsentOtpModel {
   const ParentConsentOtpModel({
-    required this.maskedPhone,
+    required this.emailMasked,
     required this.expiresInSeconds,
   });
 
   factory ParentConsentOtpModel.fromJson(Map<String, dynamic> json) =>
       ParentConsentOtpModel(
-        maskedPhone:
-            json['parentPhoneMasked']?.toString() ??
-            json['maskedPhone']?.toString() ??
-            'số điện thoại đã đăng ký',
+        emailMasked: json['emailMasked']?.toString() ?? 'email đã đăng ký',
         expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 0,
       );
 
-  final String maskedPhone;
+  final String emailMasked;
   final int expiresInSeconds;
 }

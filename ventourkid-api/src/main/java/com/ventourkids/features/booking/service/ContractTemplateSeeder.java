@@ -20,6 +20,16 @@ import java.util.UUID;
 public class ContractTemplateSeeder implements ApplicationRunner {
 
     static final String DEFAULT_TEMPLATE_NAME = "Hợp đồng dịch vụ tổ chức chuyến tham quan — Mặc định";
+    static final String DEFAULT_RICH_CONTENT = """
+            <h1>HỢP ĐỒNG DỊCH VỤ TỔ CHỨC CHUYẾN THAM QUAN</h1>
+            <p style="text-align:center"><em>Số: ……/HĐDV-VTK</em></p>
+            <p>Hôm nay, ngày …… tháng …… năm ……, hai bên gồm:</p>
+            <table><tbody><tr><td><strong>BÊN A — NHÀ TRƯỜNG</strong><br>Đơn vị: {{ten_truong}}<br>Đại diện: {{nguoi_lien_he}}</td><td><strong>BÊN B — VENTOURKIDS</strong><br>Đại diện: {{dai_dien_b}}<br>Điện thoại: {{dien_thoai_b}}</td></tr></tbody></table>
+            <h2>ĐIỀU 1. NỘI DUNG CHUYẾN ĐI</h2><p>Khối lớp: {{khoi_lop}}; số học sinh: {{so_hoc_sinh}}; giáo viên đi cùng: {{so_giao_vien}}; phụ huynh đi cùng: {{so_phu_huynh}}; ngày tham quan: {{ngay_tham_quan}}.</p><p>Hoạt động: {{danh_sach_hoat_dong}}</p>
+            <h2>ĐIỀU 2. GIÁ TRỊ VÀ THANH TOÁN</h2><p>Đơn giá: {{don_gia}}. Tổng giá trị dự kiến: {{tong_gia_tri}}. Đặt cọc: {{tien_coc}}.</p>
+            <h2>ĐIỀU 3. HIỆU LỰC</h2><p>Hợp đồng được lập thành 02 bản có giá trị pháp lý như nhau, mỗi bên giữ 01 bản.</p>
+            <table><tbody><tr><td style="text-align:center"><strong>ĐẠI DIỆN BÊN A</strong><br><em>(Ký, ghi rõ họ tên)</em></td><td style="text-align:center"><strong>ĐẠI DIỆN BÊN B</strong><br><em>(Ký, ghi rõ họ tên)</em></td></tr></tbody></table>
+            """;
 
     private final ContractTemplateRepository templateRepository;
 
@@ -38,15 +48,14 @@ public class ContractTemplateSeeder implements ApplicationRunner {
         template.setName(DEFAULT_TEMPLATE_NAME);
         template.setVersion(1);
         template.setStatus(ContractTemplateStatus.ACTIVE);
-        template.setContent(null);
+        template.setContent(DEFAULT_RICH_CONTENT);
 
         int order = 0;
         addClause(template, order++, "NỘI DUNG CHUYẾN THAM QUAN", """
                 - Khối lớp tham gia: {{khoi_lop}}
                 - Số học sinh dự kiến: {{so_hoc_sinh}}
-                - Số hướng dẫn viên: {{so_hdv}}
-                - Số thiết bị theo dõi (tracker): {{so_tracker}}
-                - Phương tiện: {{danh_sach_xe}}
+                - Số giáo viên đi cùng: {{so_giao_vien}}
+                - Số phụ huynh đi cùng: {{so_phu_huynh}}
                 - Ngày dự kiến: {{ngay_tham_quan}}
                 - Hoạt động trong chuyến đi: {{danh_sach_hoat_dong}}""", false, true);
         addClause(template, order++, "GIÁ TRỊ HỢP ĐỒNG VÀ PHƯƠNG THỨC THANH TOÁN", """
@@ -56,7 +65,7 @@ public class ContractTemplateSeeder implements ApplicationRunner {
                 - Phần còn lại thanh toán trước ngày khởi hành theo thỏa thuận bằng văn bản giữa hai bên.""", false, true);
         addClause(template, order++, "TRÁCH NHIỆM CỦA BÊN B", """
                 - Tổ chức chuyến tham quan an toàn, đúng lịch trình đã thống nhất tại Điều 1.
-                - Bố trí đầy đủ hướng dẫn viên, phương tiện và thiết bị theo dõi như cam kết.
+                - Bố trí nhân sự và phương tiện phù hợp để tổ chức chuyến đi an toàn.
                 - Mua bảo hiểm cho học sinh trong suốt hành trình.""", false, true);
         addClause(template, order++, "TRÁCH NHIỆM CỦA BÊN A", """
                 - Cung cấp danh sách học sinh và thông tin cần thiết đúng thời hạn.

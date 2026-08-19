@@ -2,18 +2,30 @@ package com.ventourkids.features.booking.service;
 
 import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
+import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFParagraph;
+import org.apache.poi.xwpf.usermodel.XWPFRun;
+import org.apache.poi.xwpf.usermodel.XWPFTable;
+import org.apache.poi.xwpf.usermodel.XWPFTableCell;
+import org.apache.poi.xwpf.usermodel.XWPFTableRow;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Render hợp đồng ra file Word `.doc` (ADR-ALT-03, Phase 1 — kỹ thuật HTML-in-.doc, 0 dependency:
- * Word/Google Docs/LibreOffice mở được HTML có namespace mso). Khác bản FE cũ (bọc <pre> thô):
- * render HTML NGỮ NGHĨA — quốc hiệu căn giữa + đậm, heading điều khoản đậm, bảng 2 cột thông tin
- * hai bên + khối chữ ký, Times New Roman 13pt giãn dòng 1.5 — để sale không phải "trang điểm" tay.
- * Phase 3 sẽ thay bằng poi-tl .docx skeleton (logo/header/footer chuẩn brand).
+ * Render snapshot hợp đồng thành HTML hoặc DOCX. DOCX giữ các thành phần TinyMCE được hệ thống hỗ trợ:
+ * heading, đoạn, định dạng chữ và bảng; dùng Times New Roman 13pt để Sales có thể in/ký ngay.
  */
 @Service
 public class ContractExportService {
@@ -31,9 +43,130 @@ public class ContractExportService {
         return out;
     }
 
+    /**
+     * DOCX thực: cùng HTML snapshot TinyMCE đang xem ở Sales, không phải HTML đổi đuôi .doc.
+     * Chuyển các thành phần mẫu được hỗ trợ (heading, đoạn, chữ đậm/nghiêng/gạch chân, bảng) sang OOXML.
+     */
+    public byte[] renderDocx(Contract contract) {
+        try (XWPFDocument document = new XWPFDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            org.jsoup.nodes.Document html = Jsoup.parse(renderHtml(contract));
+            for (Element element : html.body().children()) {
+                appendBlock(document, element);
+            }
+            document.write(output);
+            return output.toByteArray();
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Không thể tạo tệp DOCX hợp đồng", exception);
+        }
+    }
+
+    private void appendBlock(XWPFDocument document, Element element) {
+        switch (element.tagName().toLowerCase()) {
+            case "h1", "h2", "h3", "p", "li", "div" -> {
+                XWPFParagraph paragraph = document.createParagraph();
+                if (element.tagName().equalsIgnoreCase("h1") || element.attr("style").replace(" ", "").contains("text-align:center")) {
+                    paragraph.setAlignment(ParagraphAlignment.CENTER);
+                }
+                if (element.tagName().equalsIgnoreCase("h1")) paragraph.setSpacingAfter(180);
+                if (element.tagName().matches("h[1-3]")) paragraph.setSpacingBefore(180);
+                
+                if (element.tagName().equalsIgnoreCase("li")) {
+                    Element parent = element.parent();
+                    XWPFRun run = paragraph.createRun();
+                    if (parent != null && parent.tagName().equalsIgnoreCase("ol")) {
+                        run.setText((element.elementSiblingIndex() + 1) + ". ");
+                    } else {
+                        run.setText("• ");
+                    }
+                }
+                
+                appendInline(paragraph, element, false, false, false);
+            }
+            case "table" -> appendTable(document, element);
+            default -> {
+                for (Element child : element.children()) appendBlock(document, child);
+            }
+        }
+    }
+
+    private void appendTable(XWPFDocument document, Element source) {
+        List<Element> rows = new ArrayList<>();
+        for (Element child : source.children()) {
+            if ("tr".equalsIgnoreCase(child.tagName())) rows.add(child);
+            if ("tbody".equalsIgnoreCase(child.tagName())) {
+                for (Element row : child.children()) if ("tr".equalsIgnoreCase(row.tagName())) rows.add(row);
+            }
+        }
+        if (rows.isEmpty()) return;
+        int columns = rows.stream().mapToInt(row -> (int) row.children().stream()
+                .filter(cell -> "th".equalsIgnoreCase(cell.tagName()) || "td".equalsIgnoreCase(cell.tagName())).count())
+                .max().orElse(1);
+        XWPFTable table = document.createTable(rows.size(), columns);
+        table.setWidth("100%");
+        table.setCellMargins(50, 100, 50, 100);
+        for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
+            Element sourceRow = rows.get(rowIndex);
+            XWPFTableRow row = table.getRow(rowIndex);
+            List<Element> cells = new ArrayList<>();
+            for (Element child : sourceRow.children()) {
+                if ("th".equalsIgnoreCase(child.tagName()) || "td".equalsIgnoreCase(child.tagName())) cells.add(child);
+            }
+            for (int index = 0; index < cells.size(); index++) {
+                XWPFTableCell cell = row.getCell(index);
+                if (cells.get(index).hasAttr("width")) {
+                    cell.setWidth(cells.get(index).attr("width"));
+                }
+                cell.removeParagraph(0);
+                XWPFParagraph paragraph = cell.addParagraph();
+                if (cells.get(index).attr("style").replace(" ", "").contains("text-align:center")) {
+                    paragraph.setAlignment(ParagraphAlignment.CENTER);
+                }
+                appendInline(paragraph, cells.get(index), false, false, false);
+            }
+        }
+    }
+
+    private void appendInline(XWPFParagraph paragraph, Node node, boolean bold, boolean italic, boolean underline) {
+        if (node instanceof TextNode textNode) {
+            if (!textNode.text().isEmpty()) {
+                XWPFRun run = paragraph.createRun();
+                run.setFontFamily("Times New Roman");
+                run.setFontSize(13);
+                run.setBold(bold);
+                run.setItalic(italic);
+                run.setUnderline(underline ? org.apache.poi.xwpf.usermodel.UnderlinePatterns.SINGLE
+                        : org.apache.poi.xwpf.usermodel.UnderlinePatterns.NONE);
+                run.setText(textNode.text());
+            }
+            return;
+        }
+        if (!(node instanceof Element element)) return;
+        if ("br".equalsIgnoreCase(element.tagName())) {
+            paragraph.createRun().addBreak();
+            return;
+        }
+        
+        String style = element.attr("style").replace(" ", "").toLowerCase();
+        boolean nextBold = bold || element.tagName().matches("(?i)strong|b");
+        boolean nextItalic = italic || element.tagName().matches("(?i)em|i");
+        boolean nextUnderline = underline || element.tagName().equalsIgnoreCase("u") || style.contains("text-decoration:underline");
+        
+        for (Node child : element.childNodes()) appendInline(paragraph, child, nextBold, nextItalic, nextUnderline);
+    }
+
     String renderHtml(Contract contract) {
         Map<String, String> vars = contract.getVariables();
         List<ContractClauseSnapshot> clauses = contract.getClauses();
+
+        // Rich templates are authored by Tour Manager in TinyMCE and snapshotted on the contract.
+        // They already contain the full document layout, including signature blocks when desired.
+        if (contract.getContent() != null && contract.getContent().trim().startsWith("<")) {
+            return "<html xmlns=\"http://www.w3.org/TR/REC-html40\"><head><meta charset=\"utf-8\">"
+                    + "<style>@page{size:21cm 29.7cm;margin:2cm 2cm 2cm 3cm;}"
+                    + "body{font-family:'Times New Roman',serif;font-size:13pt;line-height:1.5;}</style>"
+                    + "</head><body>" + ContractTemplateService.resolvePlaceholders(contract.getContent(), vars)
+                    + "</body></html>";
+        }
 
         StringBuilder sb = new StringBuilder();
         sb.append("<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" ")

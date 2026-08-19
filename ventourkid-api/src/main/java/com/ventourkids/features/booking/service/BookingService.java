@@ -3,6 +3,7 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
+import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 
 import java.util.List;
 import java.util.Set;
@@ -20,12 +21,26 @@ public interface BookingService {
 
     List<BookingResponse> findAll(UUID actorProfileId, Set<String> actorRoles);
 
+    /**
+     * Sales Staff takes an unclaimed PENDING booking from the shared request queue.
+     * First claim wins ({@code BKG_ALREADY_CLAIMED} if another sales already owns it).
+     */
     BookingResponse claim(UUID id, UUID salesProfileId, UUID actorAccountId);
 
     /**
-     * Sales Staff declines a booking round-robin assigned to them (only while still PENDING, i.e. before
-     * they start working it) — it is reassigned to the next Sales Staff in the rotation. Creating a
-     * proposal instead is what implicitly "accepts" the assignment, so there is no separate claim step.
+     * Tour Manager (or Admin) assigns an unclaimed PENDING booking to a specific Sales Staff.
+     * Same CLAIM transition as self-claim; first assignment wins.
+     */
+    BookingResponse assign(UUID id, UUID salesStaffProfileId, Set<String> actorRoles, UUID actorAccountId);
+
+    /** Active Sales Staff options for Tour Manager assignment picker. */
+    List<SalesStaffOptionResponse> listAssignableSalesStaff(Set<String> actorRoles);
+
+    List<SalesStaffOptionResponse> listAssignableOperators(Set<String> actorRoles);
+
+    /**
+     * Owner returns a still-PENDING booking to the shared unclaimed queue.
+     * After CLAIM the status is {@code IN_CONSULTATION} and decline is no longer allowed.
      */
     BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId);
 

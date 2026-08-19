@@ -7,6 +7,7 @@ import com.ventourkids.features.booking.event.BookingStatusChangedEvent;
 import com.ventourkids.features.booking.event.TransactionCreatedEvent;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.booking.service.BookingTransitionEvent;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
@@ -65,10 +66,23 @@ public class BookingNotificationListener {
         }
 
         String tourName = resolveTourName(booking);
+        if (event.transitionEvent() == BookingTransitionEvent.SUBMIT
+                && event.toStatus() == BookingStatus.PENDING
+                && booking.getSalesStaffProfileId() == null) {
+            notifySalesUnclaimedRequest(booking, tourName, event);
+            return;
+        }
+        if (event.transitionEvent() == BookingTransitionEvent.CLAIM
+                && event.toStatus() == BookingStatus.IN_CONSULTATION) {
+            notifySchoolBookingClaimed(booking, tourName, event);
+            notifyAssignedSales(booking, tourName, event);
+            return;
+        }
+
         Set<UUID> stakeholders = new LinkedHashSet<>(
                 recipientResolver.findBookingStakeholderAccountIds(booking.getId(), true, true));
         if (!stakeholders.isEmpty()) {
-            Map<String, Object> payload = baseBookingPayload(booking);
+            Map<String, Object> payload = baseBookingPayload(booking, "/sales/bookings/" + booking.getId());
             payload.put("fromStatus", event.fromStatus().name());
             payload.put("toStatus", event.toStatus().name());
             payload.put("transitionEvent", event.transitionEvent().name());
@@ -96,6 +110,95 @@ public class BookingNotificationListener {
         if (event.toStatus() == BookingStatus.CONFIRMED) {
             notifyOperatorsTourConfirmed(booking, tourName);
         }
+    }
+
+    /** Trường gửi booking chưa gán sales → toàn bộ Sales thấy hàng đợi nhận việc. */
+    private void notifySalesUnclaimedRequest(Booking booking, String tourName, BookingStatusChangedEvent event) {
+        Set<UUID> sales = new LinkedHashSet<>(
+                recipientResolver.findActiveAccountIdsByRoleTypes(Set.of("SALES_STAFF")));
+        if (event.actorAccountId() != null) {
+            sales.remove(event.actorAccountId());
+        }
+        if (sales.isEmpty()) {
+            log.info("[BookingNotification] No sales staff to notify for new booking {}", booking.getId());
+            return;
+        }
+        Map<String, Object> payload = baseBookingPayload(booking, "/sales/bookings");
+        payload.put("fromStatus", event.fromStatus().name());
+        payload.put("toStatus", event.toStatus().name());
+        payload.put("transitionEvent", event.transitionEvent().name());
+        String dateHint = booking.getDesiredTourDate() != null
+                ? " (ngày đi " + booking.getDesiredTourDate() + ")"
+                : "";
+        notificationService.createInApp(
+                NotificationType.BOOKING_UPDATE,
+                NotificationPriority.HIGH,
+                NotificationCategory.ACTIVITY,
+                "Yêu cầu booking mới cần nhận",
+                "Nhà trường vừa gửi yêu cầu booking " + tourName + dateHint
+                        + ". Vào hàng đợi để nhận và xử lý.",
+                booking.getId(),
+                "BOOKING",
+                payload,
+                "booking.submitted_unclaimed",
+                sales);
+    }
+
+    /** Sales nhận booking → báo trường đã có người tiếp nhận. */
+    private void notifySchoolBookingClaimed(Booking booking, String tourName, BookingStatusChangedEvent event) {
+        Set<UUID> school = new LinkedHashSet<>(
+                recipientResolver.findBookingStakeholderAccountIds(booking.getId(), true, false));
+        if (event.actorAccountId() != null) {
+            school.remove(event.actorAccountId());
+        }
+        if (school.isEmpty()) {
+            log.debug("[BookingNotification] No school account to notify after claim {}", booking.getId());
+            return;
+        }
+        Map<String, Object> payload = baseBookingPayload(booking, "/school-rep/bookings/" + booking.getId());
+        payload.put("fromStatus", event.fromStatus().name());
+        payload.put("toStatus", event.toStatus().name());
+        payload.put("transitionEvent", event.transitionEvent().name());
+        notificationService.createInApp(
+                NotificationType.BOOKING_UPDATE,
+                NotificationPriority.NORMAL,
+                NotificationCategory.ACTIVITY,
+                "Booking đã được tiếp nhận",
+                "Nhân viên kinh doanh đã tiếp nhận yêu cầu booking " + tourName
+                        + " và sẽ liên hệ tư vấn.",
+                booking.getId(),
+                "BOOKING",
+                payload,
+                "booking.claimed_by_sales",
+                school);
+    }
+
+    /** TM gán (hoặc sales tự nhận) → báo sales được giao nếu không phải chính họ vừa nhận. */
+    private void notifyAssignedSales(Booking booking, String tourName, BookingStatusChangedEvent event) {
+        Set<UUID> sales = new LinkedHashSet<>(
+                recipientResolver.findBookingStakeholderAccountIds(booking.getId(), false, true));
+        if (event.actorAccountId() != null) {
+            sales.remove(event.actorAccountId());
+        }
+        if (sales.isEmpty()) {
+            return;
+        }
+        Map<String, Object> payload = baseBookingPayload(booking, "/sales/bookings/" + booking.getId());
+        payload.put("fromStatus", event.fromStatus().name());
+        payload.put("toStatus", event.toStatus().name());
+        payload.put("transitionEvent", event.transitionEvent().name());
+        notificationService.createInApp(
+                NotificationType.BOOKING_UPDATE,
+                NotificationPriority.HIGH,
+                NotificationCategory.ACTIVITY,
+                "Bạn được giao phụ trách booking",
+                "Quản lý đã gán yêu cầu booking " + tourName
+                        + " cho bạn. Vào danh sách booking để tư vấn và tạo đề xuất.",
+                booking.getId(),
+                "BOOKING",
+                payload,
+                "booking.assigned_to_sales",
+                sales);
     }
 
     /**
@@ -161,7 +264,7 @@ public class BookingNotificationListener {
             return;
         }
 
-        Map<String, Object> payload = baseBookingPayload(booking);
+        Map<String, Object> payload = baseBookingPayload(booking, "/sales/bookings/" + booking.getId());
         payload.put("contractId", event.contractId().toString());
         payload.put("transactionId", event.transactionId().toString());
         payload.put("transactionType", event.type().name());
@@ -183,10 +286,10 @@ public class BookingNotificationListener {
                 recipients);
     }
 
-    private Map<String, Object> baseBookingPayload(Booking booking) {
+    private Map<String, Object> baseBookingPayload(Booking booking, String actionPath) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("bookingId", booking.getId().toString());
-        payload.put("actionPath", "/sales/bookings/" + booking.getId());
+        payload.put("actionPath", actionPath);
         payload.put("mobileActionPath", "/notifications");
         if (booking.getTourPackageId() != null) {
             payload.put("tourPackageId", booking.getTourPackageId().toString());

@@ -634,7 +634,7 @@ class _OtpSignatureSection extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         unlocked
-                            ? 'Mã OTP ưu tiên gửi email; nếu lỗi sẽ gửi SMS dự phòng.'
+                            ? 'Mã OTP được gửi qua email.'
                             : 'Hoàn tất checklist để mở bước ký OTP.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: AppTheme.onSurfaceVariant,
@@ -698,7 +698,7 @@ class _OtpSignatureSection extends StatelessWidget {
                     Icon(
                       _viaEmail
                           ? Icons.mark_email_read_outlined
-                          : Icons.sms_outlined,
+                          : Icons.mark_email_read_outlined,
                       color: AppTheme.accentGreen,
                       size: 18,
                     ),
@@ -707,7 +707,7 @@ class _OtpSignatureSection extends StatelessWidget {
                       child: Text(
                         _viaEmail
                             ? 'Đã gửi mã OTP qua email tới $maskedDestination'
-                            : 'Đã gửi mã OTP qua SMS tới $maskedDestination',
+                            : 'Đã gửi mã OTP qua email tới $maskedDestination',
                         style: const TextStyle(
                           color: AppTheme.ink,
                           fontWeight: FontWeight.w600,

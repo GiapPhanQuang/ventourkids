@@ -131,7 +131,7 @@ function ParentConnectedChildrenCard({ childrenList = [], loading = false }) {
                 Học sinh đã liên kết ({childrenList.length})
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Các chuyến đã xác thực OTP theo số điện thoại phụ huynh trong roster.
+                Các chuyến đã xác thực OTP qua email phụ huynh đã đăng ký.
               </Typography>
             </Box>
           </Stack>

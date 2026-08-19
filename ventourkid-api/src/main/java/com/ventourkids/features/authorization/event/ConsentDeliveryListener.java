@@ -6,7 +6,6 @@ import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.integration.email.EmailClient;
-import com.ventourkids.integration.sms.SmsClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,15 +27,13 @@ public class ConsentDeliveryListener {
     private static final Logger log = LoggerFactory.getLogger(ConsentDeliveryListener.class);
 
     private final EmailClient emailClient;
-    private final SmsClient smsClient;
     private final NotificationService notificationService;
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
-    public ConsentDeliveryListener(EmailClient emailClient, SmsClient smsClient,
+    public ConsentDeliveryListener(EmailClient emailClient,
             NotificationService notificationService, JdbcTemplate jdbc, ObjectMapper objectMapper) {
         this.emailClient = emailClient;
-        this.smsClient = smsClient;
         this.notificationService = notificationService;
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
@@ -54,10 +51,10 @@ public class ConsentDeliveryListener {
                 channels.add("EMAIL");
             } catch (RuntimeException exception) {
                 errors.add("EMAIL: " + safeMessage(exception));
-                sendSmsFallback(event, channels, errors);
+                errors.add("EMAIL: delivery failed; SMS fallback is disabled");
             }
         } else {
-            sendSmsFallback(event, channels, errors);
+            errors.add("EMAIL: parent email is missing");
         }
 
         if (event.accountId() != null) {
@@ -81,17 +78,6 @@ public class ConsentDeliveryListener {
         patch.put("consentDeliveryCompletedAt", Instant.now().toString());
         updateAttrs(event.linkId(), patch);
         log.info("Consent delivery {} for roster student {} through {}", status, event.rosterStudentId(), channels);
-    }
-
-    private void sendSmsFallback(ConsentDeliveryRequestedEvent event, List<String> channels, List<String> errors) {
-        if (!StringUtils.hasText(event.parentPhone())) return;
-        try {
-            smsClient.sendText(event.parentPhone(), "VentourKids: Xác nhận đồng thuận cho "
-                    + event.studentName() + ": " + event.consentUrl());
-            channels.add("SMS_FALLBACK");
-        } catch (RuntimeException exception) {
-            errors.add("SMS_FALLBACK: " + safeMessage(exception));
-        }
     }
 
     private void updateAttrs(java.util.UUID linkId, Map<String, Object> patch) {

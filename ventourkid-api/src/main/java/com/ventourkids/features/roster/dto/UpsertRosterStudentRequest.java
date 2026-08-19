@@ -22,6 +22,7 @@ public class UpsertRosterStudentRequest {
 
     private String gender;
     private String parentName;
+    @NotBlank
     @Email
     private String parentEmail;
     private String studentCode;

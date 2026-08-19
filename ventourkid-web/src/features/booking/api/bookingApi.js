@@ -13,6 +13,7 @@ function unwrap(response, fallback) {
   if (!body?.success) {
     throw {
       status: body?.status,
+      code: body?.code,
       message: body?.message || 'Yêu cầu không thành công.',
       details: body,
     }
@@ -45,7 +46,22 @@ export async function claimBooking(bookingId) {
   return unwrap(response)
 }
 
-// Sale từ chối booking được phân cho mình → hệ thống chuyển cho sale kế tiếp trong round-robin.
+export async function listAssignableSalesStaff() {
+  const response = await axiosClient.get('/v1/bookings/assignable-sales')
+  return unwrap(response, [])
+}
+
+export async function listAssignableOperators() {
+  const response = await axiosClient.get('/v1/bookings/assignable-operators')
+  return unwrap(response, [])
+}
+
+export async function assignBooking(bookingId, salesStaffProfileId) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/assign`, { salesStaffProfileId })
+  return unwrap(response)
+}
+
+// Sale trả booking PENDING về hàng đợi chung (chưa nhận / chưa CLAIM).
 export async function declineBooking(bookingId) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`)
   return unwrap(response)
@@ -102,6 +118,26 @@ export async function createContractDraft(bookingVersionId, { contractTemplateId
     contractTemplateId: contractTemplateId || undefined,
     content: content || undefined,
   })
+  return unwrap(response)
+}
+
+export async function getActiveContractTemplate() {
+  const response = await axiosClient.get('/v1/contract-templates/active')
+  return unwrap(response)
+}
+
+export async function regenerateContractFromActiveTemplate(contractId) {
+  const response = await axiosClient.post(`/v1/contracts/${contractId}/regenerate-from-active-template`)
+  return unwrap(response)
+}
+
+export async function listContractTemplates() {
+  const response = await axiosClient.get('/v1/contract-templates')
+  return unwrap(response, [])
+}
+
+export async function publishContractTemplate(payload) {
+  const response = await axiosClient.post('/v1/contract-templates', payload)
   return unwrap(response)
 }
 
@@ -163,13 +199,13 @@ export async function listContractRevenue() {
   return unwrap(response, [])
 }
 
-// Tải file Word (.doc) render server-side — trả blob, tự kích hoạt download.
+// Tải file Word (.docx) render server-side từ chính snapshot TinyMCE — trả blob, tự kích hoạt download.
 export async function exportContractDoc(contractId) {
   const response = await axiosClient.get(`/v1/contracts/${contractId}/export`, { responseType: 'blob' })
   const url = URL.createObjectURL(response.data)
   const link = document.createElement('a')
   link.href = url
-  link.download = `hop-dong-${contractId.slice(0, 8)}.doc`
+  link.download = `hop-dong-${contractId.slice(0, 8)}.docx`
   link.click()
   URL.revokeObjectURL(url)
 }
