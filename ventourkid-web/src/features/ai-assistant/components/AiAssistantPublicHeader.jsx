@@ -5,7 +5,6 @@ import { Link as RouterLink } from 'react-router-dom'
 
 import { useAuthStore } from '../../auth/store/authStore'
 import { BRAND_MARK_SRC } from '../../../shared/branding/brandAssets'
-import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
 
 function AiAssistantPublicHeader() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
@@ -44,7 +43,6 @@ function AiAssistantPublicHeader() {
             </Typography>
           </Stack>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <LanguageSwitcher />
             <MuiLink component={RouterLink} to={actionHref} underline="hover" variant="body2">{actionLabel}</MuiLink>
             <Button
               component={RouterLink}

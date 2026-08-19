@@ -1,15 +1,3 @@
-export const BOOKING_STATUS_OPTIONS = [
-  'DRAFT',
-  'PENDING',
-  'IN_CONSULTATION',
-  'PROPOSAL_SENT',
-  'ACCEPTED',
-  'CONFIRMED',
-  'ONGOING',
-  'CANCELLED',
-  'COMPLETED',
-]
-
 // Nhãn tiếng Việt thân thiện cho từng trạng thái — dùng cho tab Lịch sử và hiển thị cho người dùng.
 // CONTRACT_* giữ label cho audit/history cũ; không còn là trạng thái booking active.
 export const BOOKING_STATUS_LABELS = {
@@ -27,3 +15,17 @@ export const BOOKING_STATUS_LABELS = {
 }
 
 export const bookingStatusLabel = (status) => BOOKING_STATUS_LABELS[status] || status
+
+// Dùng cho FilterSelect — dạng { value, label } để hiển thị tiếng Việt trong dropdown lọc.
+export const BOOKING_STATUS_OPTIONS = [
+  'DRAFT',
+  'PENDING',
+  'IN_CONSULTATION',
+  'PROPOSAL_SENT',
+  'ACCEPTED',
+  'CONFIRMED',
+  'ONGOING',
+  'CANCELLED',
+  'COMPLETED',
+].map((status) => ({ value: status, label: BOOKING_STATUS_LABELS[status] ?? status }))
+

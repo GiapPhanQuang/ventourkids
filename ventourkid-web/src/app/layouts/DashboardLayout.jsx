@@ -67,7 +67,6 @@ import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
 import { BRAND_MARK_SRC } from '../../shared/branding/brandAssets'
-import LanguageSwitcher from '../../shared/i18n/LanguageSwitcher'
 
 const drawerWidth = 260
 
@@ -554,9 +553,6 @@ function DashboardLayout() {
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography noWrap variant="subtitle1" sx={{ fontWeight: 700 }}>{contextTitle}</Typography>
             <Typography color="text.secondary" noWrap variant="caption">{presentation.contextSubtitle}</Typography>
-          </Box>
-          <Box sx={{ display: { xs: 'none', sm: 'block' }, mr: 1 }}>
-            <LanguageSwitcher variant="dashboard" />
           </Box>
           <Tooltip title="Thông báo">
             <IconButton

@@ -24,10 +24,7 @@ import { SalesBookingPageSkeleton, SalesBookingTableSkeleton } from '../../compo
 import { claimBooking, listBookings } from '../../api/bookingApi'
 import { BOOKING_STATUS_LABELS, BOOKING_STATUS_OPTIONS } from '../../constants'
 
-const STATUS_FILTER_OPTIONS = BOOKING_STATUS_OPTIONS.map((status) => ({
-  value: status,
-  label: BOOKING_STATUS_LABELS[status] || status,
-}))
+const STATUS_FILTER_OPTIONS = BOOKING_STATUS_OPTIONS
 
 const METRIC_FILTERS = {
   all: null,
