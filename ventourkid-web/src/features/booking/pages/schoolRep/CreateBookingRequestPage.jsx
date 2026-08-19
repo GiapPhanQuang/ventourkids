@@ -8,17 +8,26 @@ import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
-import { listPublicTourPackages } from '../../../tourpackage/api/publicTourPackageApi'
+import { getPublicTourPackage, listPublicTourPackages } from '../../../tourpackage/api/publicTourPackageApi'
 import { createBooking } from '../../api/bookingApi'
 import { createBookingRequestSchema } from '../../schemas/bookingSchemas'
 
 const inputClass = (hasError) =>
   `w-full rounded-xl border px-4 py-2.5 text-sm outline-none ${hasError ? 'border-red-400' : 'border-neutral-200'}`
 
+function formatPackageLabel(tourPackage) {
+  if (!tourPackage?.name) return ''
+  return tourPackage.basePrice != null
+    ? `${tourPackage.name} · giá: ${Number(tourPackage.basePrice).toLocaleString('vi-VN')} đ`
+    : tourPackage.name
+}
+
 function CreateBookingRequestPage() {
   const { packageId } = useParams()
+  const lockedPackageId = packageId || ''
   const navigate = useNavigate()
   const [packages, setPackages] = useState([])
+  const [lockedPackage, setLockedPackage] = useState(null)
   const [loadingPackages, setLoadingPackages] = useState(true)
   const {
     register,
@@ -27,7 +36,7 @@ function CreateBookingRequestPage() {
   } = useForm({
     resolver: zodResolver(createBookingRequestSchema),
     defaultValues: {
-      tourPackageId: packageId ?? '',
+      tourPackageId: lockedPackageId,
       expectedStudentCount: '',
       expectedTeacherCount: 0,
       expectedParentCount: 0,
@@ -38,11 +47,27 @@ function CreateBookingRequestPage() {
   })
 
   useEffect(() => {
-    listPublicTourPackages()
-      .then(setPackages)
+    let cancelled = false
+    setLoadingPackages(true)
+
+    const request = lockedPackageId
+      ? getPublicTourPackage(lockedPackageId).then((tourPackage) => {
+          if (!cancelled) setLockedPackage(tourPackage)
+        })
+      : listPublicTourPackages().then((data) => {
+          if (!cancelled) setPackages(Array.isArray(data) ? data : [])
+        })
+
+    request
       .catch((error) => toast.error(error?.message || 'Không tải được danh sách gói chuyến tham quan.'))
-      .finally(() => setLoadingPackages(false))
-  }, [])
+      .finally(() => {
+        if (!cancelled) setLoadingPackages(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [lockedPackageId])
 
   const onSubmit = async (values) => {
     const tourPackageId = values.tourPackageId || packageId || undefined
@@ -62,36 +87,47 @@ function CreateBookingRequestPage() {
       <PageHeader
         crumbs={[{ label: 'Danh sách booking', to: '/school-rep/bookings' }, { label: 'Tạo yêu cầu' }]}
         title="Tạo yêu cầu đặt chuyến tham quan"
-        description={packageId ? 'Gửi yêu cầu đặt chuyến tham quan cho gói đã chọn.' : 'Gửi yêu cầu đặt chuyến tham quan mới.'}
+        description={
+          lockedPackageId
+            ? lockedPackage?.name
+              ? `Gửi yêu cầu đặt chuyến tham quan cho ${lockedPackage.name}.`
+              : 'Gửi yêu cầu đặt chuyến tham quan cho gói đã chọn.'
+            : 'Gửi yêu cầu đặt chuyến tham quan mới.'
+        }
       />
       <Card className="max-w-2xl">
         <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Gói chuyến tham quan</span>
-              <select
-                disabled={!!packageId}
-                className={`${inputClass(errors.tourPackageId)} ${packageId ? 'bg-neutral-50 text-neutral-500' : ''}`}
-                {...register('tourPackageId')}
-              >
-                <option value="">
-                  {loadingPackages ? 'Đang tải gói chuyến tham quan...' : 'Chọn gói chuyến tham quan hoặc để trống'}
-                </option>
-                {packageId && !packages.some((tourPackage) => tourPackage.id === packageId) ? (
-                  <option value={packageId}>Gói chuyến tham quan đã chọn</option>
-                ) : null}
-                {packages.map((tourPackage) => (
-                  <option key={tourPackage.id} value={tourPackage.id}>
-                    {tourPackage.name}
-                    {tourPackage.basePrice != null
-                      ? ` · từ ${Number(tourPackage.basePrice).toLocaleString('vi-VN')} đ/HS`
-                      : ''}
+              {lockedPackageId ? (
+                <>
+                  <input type="hidden" {...register('tourPackageId')} />
+                  <input
+                    disabled
+                    value={
+                      loadingPackages
+                        ? 'Đang tải gói chuyến tham quan...'
+                        : formatPackageLabel(lockedPackage) || 'Gói chuyến tham quan đã chọn'
+                    }
+                    className={`${inputClass(false)} cursor-not-allowed bg-neutral-50 text-neutral-800`}
+                  />
+                </>
+              ) : (
+                <select className={inputClass(errors.tourPackageId)} {...register('tourPackageId')}>
+                  <option value="">
+                    {loadingPackages ? 'Đang tải gói chuyến tham quan...' : 'Chọn gói chuyến tham quan hoặc để trống'}
                   </option>
-                ))}
-              </select>
+                  {packages.map((tourPackage) => (
+                    <option key={tourPackage.id} value={tourPackage.id}>
+                      {formatPackageLabel(tourPackage)}
+                    </option>
+                  ))}
+                </select>
+              )}
               {errors.tourPackageId ? (
                 <p className="mt-1 text-xs text-red-500">{errors.tourPackageId.message}</p>
-              ) : !packageId ? (
+              ) : !lockedPackageId ? (
                 <p className="mt-1 text-xs text-neutral-400">
                   Có thể để trống nếu trường muốn được tư vấn gói phù hợp.
                 </p>
