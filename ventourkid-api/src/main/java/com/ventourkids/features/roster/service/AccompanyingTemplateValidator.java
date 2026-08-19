@@ -68,7 +68,7 @@ public class AccompanyingTemplateValidator {
 
     public Map<Integer, String> validateAndMap(List<String> headers) {
         if (headers == null || headers.isEmpty() || headers.stream().allMatch(String::isBlank)) {
-            throw mismatch("Accompanying template header is empty");
+            throw mismatch("Tiêu đề của file danh sách người đi kèm bị trống");
         }
         Map<Integer, String> mapped = new java.util.HashMap<>();
         for (int i = 0; i < headers.size(); i++) {
@@ -85,7 +85,7 @@ public class AccompanyingTemplateValidator {
                     missingHeaders.add(requiredHeader);
                 }
             }
-            throw mismatch("Accompanying template is missing required columns: " + String.join(", ", missingHeaders),
+            throw mismatch("File danh sách người đi kèm thiếu các cột bắt buộc: " + String.join(", ", missingHeaders),
                     missingHeaders);
         }
         return mapped;

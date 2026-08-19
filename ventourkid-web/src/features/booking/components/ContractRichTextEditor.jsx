@@ -28,9 +28,10 @@ export default function ContractRichTextEditor({ value, onChange, readOnly = fal
     plugins: 'lists link table code autoresize autolink advlist',
     toolbar: readOnly
       ? false
-      : 'undo redo | blocks fontsize | bold italic underline | alignleft aligncenter alignright | bullist numlist | link table | removeformat code',
+      : 'undo redo | blocks fontfamily fontsize | bold italic underline | alignleft aligncenter alignright | bullist numlist | link table | removeformat code',
     readonly: readOnly,
     block_formats: 'Paragraph=p; Heading 1=h1; Heading 2=h2; Heading 3=h3; Quote=blockquote',
+    font_family_formats: 'Times New Roman=times new roman,times,serif; Arial=arial,helvetica,sans-serif; Tahoma=tahoma,arial,helvetica,sans-serif; Courier New=courier new,courier,monospace',
     font_size_formats: '10px 11px 12px 13px 14px 15px 16px 18px 20px 24px 28px 32px',
     font_size_input_default_unit: 'px',
     content_style: `body { font-family: 'Times New Roman', serif; font-size: 15px; line-height: 1.65; color: #172033; padding: 22px; min-height: ${Math.max(420, height - 88)}px; } h1 { text-align: center; font-size: 20px; } h2 { font-size: 17px; margin-top: 24px; } table { width: 100%; border-collapse: collapse; } td, th { border: 1px solid #cbd5e1; padding: 7px; }`,
