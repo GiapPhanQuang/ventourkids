@@ -184,7 +184,12 @@ void main() {
     await tester.tap(find.byType(FilledButton));
     await tester.pump();
 
-    expect(find.byType(AbsorbPointer), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is AbsorbPointer && widget.absorbing,
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('shows parent dashboard when repository session exists', (
