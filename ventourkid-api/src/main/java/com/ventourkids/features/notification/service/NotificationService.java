@@ -216,25 +216,33 @@ public class NotificationService {
             UUID accountId = recipient.getAccountId();
             long unread = notificationRecipientRepository.countByAccountIdAndReadAtIsNull(accountId);
             NotificationResponse response = toResponse(recipient);
-            // Publish after commit so clients that immediately REST-refresh do not race an open TX.
-            runAfterCommit(() -> {
-                realtimePublisher.publishCreated(accountId, response, unread);
-                fcmPushService.pushToAccounts(Set.of(accountId), response);
-            });
+            // Push SSE/FCM after the *current* TX commits (either the REQUIRES_NEW TX from
+            // createInApp, or the outer TX if called directly).  We must NOT use a nested
+            // runAfterCommit here — when createInApp is invoked from a
+            // @TransactionalEventListener(AFTER_COMMIT) the synchronization manager is still
+            // active for the outer TX's afterCompletion phase, so registering another hook
+            // would attach it to the *outer* TX cleanup instead of the REQUIRES_NEW TX,
+            // causing the SSE push to fire only after the full listener chain finishes (late
+            // or missed entirely).  Capturing unread count before commit is fine: data was
+            // written with saveAllAndFlush so the count is accurate in this TX.
+            scheduleRealtimePush(accountId, response, unread);
         }
     }
 
-    private void runAfterCommit(Runnable action) {
+    private void scheduleRealtimePush(UUID accountId, NotificationResponse response, long unread) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    action.run();
+                    realtimePublisher.publishCreated(accountId, response, unread);
+                    fcmPushService.pushToAccounts(Set.of(accountId), response);
                 }
             });
-            return;
+        } else {
+            // No active transaction — push immediately (e.g. called outside TX scope in tests).
+            realtimePublisher.publishCreated(accountId, response, unread);
+            fcmPushService.pushToAccounts(Set.of(accountId), response);
         }
-        action.run();
     }
 
     private boolean isAdmin(Authentication authentication) {

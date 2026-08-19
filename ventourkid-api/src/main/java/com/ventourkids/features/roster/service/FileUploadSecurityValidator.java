@@ -30,23 +30,23 @@ public class FileUploadSecurityValidator {
      */
     public void validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw badRequest(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH, "Roster file must not be empty");
+            throw badRequest(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH, "File danh sách không được để trống");
         }
         String filename = safeFilename(file.getOriginalFilename()).toLowerCase(Locale.ROOT);
         if (file.getSize() > MAX_BYTES) {
             throw new AppException(RosterErrorCode.ROSTER_FILE_SIZE_EXCEEDED.name(),
-                    "Roster file size exceeds the 50MB limit", HttpStatus.PAYLOAD_TOO_LARGE);
+                    "Kích thước file vượt quá giới hạn 50MB", HttpStatus.PAYLOAD_TOO_LARGE);
         }
         if (filename.endsWith(".xlsm")) {
-            throw badRequest(RosterErrorCode.ROSTER_UPLOAD_SECURITY_REJECTED, "Roster file is not allowed");
+            throw badRequest(RosterErrorCode.ROSTER_UPLOAD_SECURITY_REJECTED, "Định dạng file không được hỗ trợ");
         }
         boolean allowed = ALLOWED_EXTENSIONS.stream().anyMatch(filename::endsWith);
         if (!allowed) {
-            throw badRequest(RosterErrorCode.ROSTER_INVALID_FILE_FORMAT, "Roster file type is not allowed");
+            throw badRequest(RosterErrorCode.ROSTER_INVALID_FILE_FORMAT, "Định dạng file không được hỗ trợ");
         }
         String contentType = file.getContentType();
         if (contentType != null && !contentType.isBlank() && !ALLOWED_CONTENT_TYPES.contains(contentType)) {
-            throw badRequest(RosterErrorCode.ROSTER_INVALID_FILE_FORMAT, "Roster file MIME type is not allowed");
+            throw badRequest(RosterErrorCode.ROSTER_INVALID_FILE_FORMAT, "Định dạng file không được hỗ trợ");
         }
     }
 

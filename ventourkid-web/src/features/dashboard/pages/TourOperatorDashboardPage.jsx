@@ -151,7 +151,7 @@ function PlanRow({ plan, actions }) {
         display: 'grid',
         gridTemplateColumns: {
           xs: '1fr',
-          md: 'minmax(180px,1.4fr) 110px 70px minmax(120px,0.9fr) auto',
+          md: 'minmax(180px,1.4fr) 110px minmax(150px, auto) minmax(120px,0.9fr) auto',
         },
         alignItems: 'center',
         gap: { xs: 1.25, md: 2 },

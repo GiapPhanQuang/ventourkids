@@ -9,7 +9,7 @@ import FilterBar, { FilterSelect } from '../../../../shared/components/ui/Filter
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import { listBookings } from '../../api/bookingApi'
-import { BOOKING_STATUS_OPTIONS } from '../../constants'
+import { BOOKING_STATUS_OPTIONS, bookingStatusLabel } from '../../constants'
 
 function BookingListPage() {
   const navigate = useNavigate()
@@ -61,7 +61,7 @@ function BookingListPage() {
     { key: 'teachers', header: 'GV', render: (b) => b.expectedTeacherCount ?? '—' },
     { key: 'parents', header: 'PH', render: (b) => b.expectedParentCount ?? '—' },
     { key: 'date', header: 'Ngày tham quan', render: (b) => b.desiredTourDate },
-    { key: 'status', header: 'Trạng thái', render: (b) => <StatusPill status={b.status} /> },
+    { key: 'status', header: 'Trạng thái', render: (b) => <StatusPill status={b.status} label={bookingStatusLabel(b.status)} /> },
   ]
 
   if (loading) return null

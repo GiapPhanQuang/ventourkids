@@ -25,36 +25,36 @@ public class RosterRowValidator {
         List<RosterRowError> errors = new ArrayList<>();
         if (isBlank(row.fullName())) {
             errors.add(error(row, "fullName", RosterErrorCode.ROSTER_REQUIRED_FIELD_MISSING,
-                    "Required field is missing"));
+                    "Thiếu thông tin bắt buộc"));
         }
         if (isBlank(row.className())) {
             errors.add(error(row, "className", RosterErrorCode.ROSTER_CLASS_NAME_REQUIRED,
-                    "Class name is required"));
+                    "Bắt buộc nhập tên lớp"));
         } else if (!row.className().matches("^[\\p{L}0-9 ._-]{1,80}$")) {
             errors.add(error(row, "className", RosterErrorCode.ROSTER_INVALID_CLASS_NAME,
-                    "Class name is invalid"));
+                    "Tên lớp không hợp lệ"));
         }
         if (!isBlank(row.parentPhone()) && !row.parentPhone().matches("^\\+?[0-9]{9,15}$")) {
             errors.add(error(row, "parentPhone", RosterErrorCode.ROSTER_INVALID_PARENT_PHONE,
-                    "Parent phone format is invalid"));
+                    "Số điện thoại phụ huynh không hợp lệ"));
         }
         String parentEmail = row.parentEmail() == null ? null : row.parentEmail().trim();
         if (isBlank(parentEmail)) {
             errors.add(error(row, "parentEmail", RosterErrorCode.ROSTER_PARENT_EMAIL_REQUIRED,
-                    "Parent email is required"));
+                    "Bắt buộc nhập email phụ huynh"));
         } else if (!parentEmail.matches(PARENT_EMAIL_REGEX)) {
             errors.add(error(row, "parentEmail", RosterErrorCode.ROSTER_INVALID_PARENT_EMAIL,
-                    "Parent email format is invalid"));
+                    "Email phụ huynh không hợp lệ"));
         }
         if (row.dateOfBirth() != null
                 && (row.dateOfBirth().isAfter(LocalDate.now()) || row.dateOfBirth().isBefore(LocalDate.of(1900, 1, 1)))) {
             errors.add(error(row, "dateOfBirth", RosterErrorCode.ROSTER_INVALID_DATE_OF_BIRTH,
-                    "Date of birth is invalid"));
+                    "Ngày sinh không hợp lệ"));
         }
         if (isBlank(row.studentCode()) && isBlank(row.identityNumber())
                 && (row.dateOfBirth() == null || isBlank(row.parentPhone()))) {
             errors.add(error(row, "identity", RosterErrorCode.ROSTER_MISSING_IDENTITY_FALLBACK,
-                    "Fallback identity fields are missing"));
+                    "Thiếu thông tin định danh (mã HS, CMND, hoặc SĐT)"));
         }
         return errors;
     }

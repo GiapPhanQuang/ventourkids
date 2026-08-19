@@ -645,7 +645,7 @@ function SalesDashboardPage() {
                     display: 'grid',
                     gridTemplateColumns: {
                       xs: '1fr',
-                      md: 'minmax(180px,1.5fr) 140px 100px 120px auto',
+                      md: 'minmax(180px,1.5fr) 140px minmax(150px, auto) 120px auto',
                     },
                     alignItems: 'center',
                     gap: { xs: 1, md: 2 },

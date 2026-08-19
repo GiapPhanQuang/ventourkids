@@ -75,7 +75,7 @@ public class RosterFileParser {
             throw exception;
         } catch (Exception exception) {
             throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                    "Roster file could not be parsed", HttpStatus.BAD_REQUEST);
+                    "Không thể đọc dữ liệu file", HttpStatus.BAD_REQUEST);
         }
     }
 
@@ -91,7 +91,7 @@ public class RosterFileParser {
         try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
             if (workbook.getNumberOfSheets() < 1) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster template has no sheets", HttpStatus.BAD_REQUEST);
+                        "File danh sách học sinh không có dữ liệu (không có sheet)", HttpStatus.BAD_REQUEST);
             }
 
             List<RosterRow> students = new ArrayList<>();
@@ -139,7 +139,7 @@ public class RosterFileParser {
             if (!foundSheet) {
                 if (scope == RosterImportScope.VEHICLE_ASSIGNMENT) {
                     throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                            "Vehicle assignment template not found (need sheet Lớp / Số xe)", HttpStatus.BAD_REQUEST);
+                            "Không tìm thấy mẫu phân xe (cần có sheet chứa cột Lớp và Số xe)", HttpStatus.BAD_REQUEST);
                 }
                 // Sheet đơn không đặt tên/không rõ kiểu — thử coi như sheet học sinh.
                 parseStudentSheetMixed(workbook.getSheetAt(0), students, accompanying);
@@ -148,18 +148,18 @@ public class RosterFileParser {
             if (scope == RosterImportScope.VEHICLE_ASSIGNMENT) {
                 if (classMaps.isEmpty()) {
                     throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                            "Vehicle assignment template has no data rows", HttpStatus.BAD_REQUEST);
+                            "File phân xe không có dữ liệu", HttpStatus.BAD_REQUEST);
                 }
                 return new ParsedRosterWorkbook(List.of(), List.of(), classMaps);
             }
 
             if (students.isEmpty() && accompanying.isEmpty()) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster template has no data rows", HttpStatus.BAD_REQUEST);
+                        "File danh sách học sinh không có dữ liệu", HttpStatus.BAD_REQUEST);
             }
             if (students.size() + accompanying.size() > MAX_ROWS) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster row limit exceeded", HttpStatus.BAD_REQUEST);
+                        "File danh sách vượt quá giới hạn số lượng dữ liệu", HttpStatus.BAD_REQUEST);
             }
             return new ParsedRosterWorkbook(students, accompanying, List.of());
         }
@@ -257,7 +257,7 @@ public class RosterFileParser {
     private void parseStudentSheetMixed(Sheet sheet, List<RosterRow> students, List<AccompanyingRow> accompanying) {
         if (sheet == null || sheet.getLastRowNum() < 1) {
             throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                    "Roster template has no data rows", HttpStatus.BAD_REQUEST);
+                    "File danh sách học sinh không có dữ liệu", HttpStatus.BAD_REQUEST);
         }
         Row header = sheet.getRow(0);
         Map<Integer, String> columns = templateValidator.validateAndMap(readHeader(header));
@@ -273,7 +273,7 @@ public class RosterFileParser {
             }
             if (students.size() + accompanying.size() >= MAX_ROWS) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster row limit exceeded", HttpStatus.BAD_REQUEST);
+                        "File danh sách vượt quá giới hạn số lượng dữ liệu", HttpStatus.BAD_REQUEST);
             }
             classifyStudentRow(values, rowIndex + 1, sheetName, students, accompanying);
         }
@@ -320,7 +320,7 @@ public class RosterFileParser {
             }
             if (rows.size() >= MAX_ROWS) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster row limit exceeded", HttpStatus.BAD_REQUEST);
+                        "File danh sách vượt quá giới hạn số lượng dữ liệu", HttpStatus.BAD_REQUEST);
             }
             AccompanyingParticipantRole role = accompanyingTemplateValidator.parseRole(values.get("participantRole"));
             rows.add(new AccompanyingRow(
@@ -341,7 +341,7 @@ public class RosterFileParser {
             String headerLine = reader.readLine();
             if (headerLine == null) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster template header is empty", HttpStatus.BAD_REQUEST);
+                        "Tiêu đề của file danh sách học sinh bị trống", HttpStatus.BAD_REQUEST);
             }
             List<String> header = splitCsvLine(headerLine);
             if (isClassVehicleMapSheet("", header)) {
@@ -353,13 +353,13 @@ public class RosterFileParser {
                 List<ParsedRosterWorkbook.ClassVehicleMapRow> classMaps = parseClassVehicleMapCsv(reader, header);
                 if (classMaps.isEmpty()) {
                     throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                            "Vehicle assignment template has no data rows", HttpStatus.BAD_REQUEST);
+                            "File phân xe không có dữ liệu", HttpStatus.BAD_REQUEST);
                 }
                 return new ParsedRosterWorkbook(List.of(), List.of(), classMaps);
             }
             if (scope == RosterImportScope.VEHICLE_ASSIGNMENT) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Vehicle assignment template not found (need columns Lớp / Số xe)", HttpStatus.BAD_REQUEST);
+                        "Không tìm thấy mẫu phân xe (cần cột Lớp, Số xe)", HttpStatus.BAD_REQUEST);
             }
             if (accompanyingTemplateValidator.looksLikeAccompanyingHeaders(header)) {
                 return new ParsedRosterWorkbook(List.of(), parseAccompanyingCsv(reader, header));
@@ -369,7 +369,7 @@ public class RosterFileParser {
             parseStudentCsvMixed(reader, header, students, accompanying);
             if (students.isEmpty() && accompanying.isEmpty()) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster template has no data rows", HttpStatus.BAD_REQUEST);
+                        "File danh sách học sinh không có dữ liệu", HttpStatus.BAD_REQUEST);
             }
             return new ParsedRosterWorkbook(students, accompanying);
         }
@@ -415,7 +415,7 @@ public class RosterFileParser {
             }
             if (students.size() + accompanying.size() >= MAX_ROWS) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster row limit exceeded", HttpStatus.BAD_REQUEST);
+                        "File danh sách vượt quá giới hạn số lượng dữ liệu", HttpStatus.BAD_REQUEST);
             }
             classifyStudentRow(values, rowNumber, "CSV", students, accompanying);
         }
@@ -438,7 +438,7 @@ public class RosterFileParser {
             }
             if (rows.size() >= MAX_ROWS) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Roster row limit exceeded", HttpStatus.BAD_REQUEST);
+                        "File danh sách vượt quá giới hạn số lượng dữ liệu", HttpStatus.BAD_REQUEST);
             }
             AccompanyingParticipantRole role = accompanyingTemplateValidator.parseRole(values.get("participantRole"));
             rows.add(new AccompanyingRow(
@@ -453,7 +453,7 @@ public class RosterFileParser {
         }
         if (rows.isEmpty()) {
             throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                    "Accompanying roster template has no data rows", HttpStatus.BAD_REQUEST);
+                    "Danh sách người đi kèm không có dữ liệu", HttpStatus.BAD_REQUEST);
         }
         return rows;
     }
@@ -483,7 +483,7 @@ public class RosterFileParser {
         }
         if (cell.getCellType() == CellType.FORMULA) {
             throw new AppException(RosterErrorCode.ROSTER_UPLOAD_SECURITY_REJECTED.name(),
-                    "Roster cell formulas are not allowed", HttpStatus.BAD_REQUEST);
+                    "Không hỗ trợ ô chứa công thức", HttpStatus.BAD_REQUEST);
         }
         if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
             LocalDate date = cell.getDateCellValue().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
@@ -553,7 +553,7 @@ public class RosterFileParser {
         String sanitized = value == null ? "" : value.trim();
         if (!sanitized.isEmpty() && "=+-@".indexOf(sanitized.charAt(0)) >= 0) {
             throw new AppException(RosterErrorCode.ROSTER_UPLOAD_SECURITY_REJECTED.name(),
-                    "Roster formula-like values are not allowed", HttpStatus.BAD_REQUEST);
+                    "Không hỗ trợ dữ liệu bắt đầu bằng dấu =, +, -, @", HttpStatus.BAD_REQUEST);
         }
         return sanitized;
     }

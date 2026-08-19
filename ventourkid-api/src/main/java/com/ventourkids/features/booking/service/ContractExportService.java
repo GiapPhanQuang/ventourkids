@@ -62,13 +62,24 @@ public class ContractExportService {
 
     private void appendBlock(XWPFDocument document, Element element) {
         switch (element.tagName().toLowerCase()) {
-            case "h1", "h2", "h3", "p" -> {
+            case "h1", "h2", "h3", "p", "li", "div" -> {
                 XWPFParagraph paragraph = document.createParagraph();
-                if (element.tagName().equalsIgnoreCase("h1") || element.attr("style").contains("text-align:center")) {
+                if (element.tagName().equalsIgnoreCase("h1") || element.attr("style").replace(" ", "").contains("text-align:center")) {
                     paragraph.setAlignment(ParagraphAlignment.CENTER);
                 }
                 if (element.tagName().equalsIgnoreCase("h1")) paragraph.setSpacingAfter(180);
                 if (element.tagName().matches("h[1-3]")) paragraph.setSpacingBefore(180);
+                
+                if (element.tagName().equalsIgnoreCase("li")) {
+                    Element parent = element.parent();
+                    XWPFRun run = paragraph.createRun();
+                    if (parent != null && parent.tagName().equalsIgnoreCase("ol")) {
+                        run.setText((element.elementSiblingIndex() + 1) + ". ");
+                    } else {
+                        run.setText("• ");
+                    }
+                }
+                
                 appendInline(paragraph, element, false, false, false);
             }
             case "table" -> appendTable(document, element);
@@ -91,6 +102,8 @@ public class ContractExportService {
                 .filter(cell -> "th".equalsIgnoreCase(cell.tagName()) || "td".equalsIgnoreCase(cell.tagName())).count())
                 .max().orElse(1);
         XWPFTable table = document.createTable(rows.size(), columns);
+        table.setWidth("100%");
+        table.setCellMargins(50, 100, 50, 100);
         for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
             Element sourceRow = rows.get(rowIndex);
             XWPFTableRow row = table.getRow(rowIndex);
@@ -100,9 +113,12 @@ public class ContractExportService {
             }
             for (int index = 0; index < cells.size(); index++) {
                 XWPFTableCell cell = row.getCell(index);
+                if (cells.get(index).hasAttr("width")) {
+                    cell.setWidth(cells.get(index).attr("width"));
+                }
                 cell.removeParagraph(0);
                 XWPFParagraph paragraph = cell.addParagraph();
-                if (cells.get(index).attr("style").contains("text-align:center")) {
+                if (cells.get(index).attr("style").replace(" ", "").contains("text-align:center")) {
                     paragraph.setAlignment(ParagraphAlignment.CENTER);
                 }
                 appendInline(paragraph, cells.get(index), false, false, false);
@@ -129,9 +145,12 @@ public class ContractExportService {
             paragraph.createRun().addBreak();
             return;
         }
+        
+        String style = element.attr("style").replace(" ", "").toLowerCase();
         boolean nextBold = bold || element.tagName().matches("(?i)strong|b");
         boolean nextItalic = italic || element.tagName().matches("(?i)em|i");
-        boolean nextUnderline = underline || element.tagName().equalsIgnoreCase("u");
+        boolean nextUnderline = underline || element.tagName().equalsIgnoreCase("u") || style.contains("text-decoration:underline");
+        
         for (Node child : element.childNodes()) appendInline(paragraph, child, nextBold, nextItalic, nextUnderline);
     }
 
