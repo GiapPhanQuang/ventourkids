@@ -36,6 +36,8 @@ const METRIC_FILTERS = {
   closing: ['ACCEPTED', 'CONFIRMED'],
 }
 
+const UNASSIGNED_OPERATOR = '__unassigned__'
+
 function isUnclaimed(booking) {
   return !booking.salesStaffProfileId && booking.status === 'PENDING'
 }
@@ -47,7 +49,8 @@ function matchesSearch(booking, search) {
     booking.id.toLowerCase().includes(term) ||
     (booking.displayName || '').toLowerCase().includes(term) ||
     (booking.schoolName || '').toLowerCase().includes(term) ||
-    (booking.salesStaffName || '').toLowerCase().includes(term)
+    (booking.salesStaffName || '').toLowerCase().includes(term) ||
+    (booking.operatorStaffName || '').toLowerCase().includes(term)
   )
 }
 
@@ -80,6 +83,26 @@ function SalesOwnerCell({ booking }) {
   return <span className="font-medium text-slate-800">{booking.salesStaffName || 'Sales'}</span>
 }
 
+const OPERATOR_ASSIGNABLE_STATUSES = ['CONFIRMED', 'ONGOING', 'COMPLETED']
+
+function canAssignOperatorToBooking(booking) {
+  return OPERATOR_ASSIGNABLE_STATUSES.includes(booking.status) && !booking.operatorStaffProfileId
+}
+
+function OperatorOwnerCell({ booking }) {
+  if (booking.operatorStaffProfileId) {
+    return <span className="font-medium text-slate-800">{booking.operatorStaffName || 'Operator'}</span>
+  }
+  if (!booking.operationPlanId) {
+    return <span className="text-slate-400">Chưa có kế hoạch</span>
+  }
+  return <span className="text-slate-400">Chưa nhận</span>
+}
+
+function needsAssign(booking) {
+  return isUnclaimed(booking) || canAssignOperatorToBooking(booking)
+}
+
 function BookingQueuePage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
@@ -93,6 +116,7 @@ function BookingQueuePage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [salesFilter, setSalesFilter] = useState('')
+  const [operatorFilter, setOperatorFilter] = useState('')
   const [metricKey, setMetricKey] = useState('all')
   const [claimingId, setClaimingId] = useState(null)
   const [assignTarget, setAssignTarget] = useState(null)
@@ -145,6 +169,25 @@ function BookingQueuePage() {
       .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
   }, [bookings])
 
+  const operatorFilterOptions = useMemo(() => {
+    const names = new Map()
+    let hasUnassigned = false
+    bookings.forEach((booking) => {
+      if (booking.operatorStaffProfileId) {
+        names.set(booking.operatorStaffProfileId, booking.operatorStaffName || 'Operator')
+      } else {
+        hasUnassigned = true
+      }
+    })
+    const options = [...names.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
+    if (hasUnassigned) {
+      options.unshift({ value: UNASSIGNED_OPERATOR, label: 'Chưa nhận' })
+    }
+    return options
+  }, [bookings])
+
   const queueRows = useMemo(
     () => unclaimed.filter((booking) => matchesSearch(booking, search)),
     [unclaimed, search],
@@ -159,10 +202,15 @@ function BookingQueuePage() {
         const matchesMetric = !metricStatuses || metricStatuses.includes(b.status)
         const matchesStatus = !statusFilter || b.status === statusFilter
         const matchesSales = !salesFilter || b.salesStaffProfileId === salesFilter
-        return matchesMetric && matchesStatus && matchesSales && matchesSearch(b, search)
+        const matchesOperator =
+          !operatorFilter ||
+          (operatorFilter === UNASSIGNED_OPERATOR
+            ? !b.operatorStaffProfileId
+            : b.operatorStaffProfileId === operatorFilter)
+        return matchesMetric && matchesStatus && matchesSales && matchesOperator && matchesSearch(b, search)
       })
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-  }, [assigned, bookings, isSalesActor, metricKey, salesFilter, search, statusFilter])
+  }, [assigned, bookings, isSalesActor, metricKey, operatorFilter, salesFilter, search, statusFilter])
 
   const handleMetricClick = (key) => {
     setMetricKey((prev) => (prev === key ? 'all' : key))
@@ -231,15 +279,21 @@ function BookingQueuePage() {
 
   const salesOwnerColumn = {
     key: 'sales',
-    header: 'NV phụ trách',
+    header: 'Nhân viên sale',
     render: (b) => <SalesOwnerCell booking={b} />,
+  }
+
+  const operatorOwnerColumn = {
+    key: 'operator',
+    header: 'Nhân viên vận hành',
+    render: (b) => <OperatorOwnerCell booking={b} />,
   }
 
   const assignColumn = {
     key: 'action',
-    header: '',
+    header: 'Gán',
     render: (b) =>
-      isUnclaimed(b) ? (
+      needsAssign(b) ? (
         <Button
           size="sm"
           variant="outline"
@@ -255,7 +309,7 @@ function BookingQueuePage() {
 
   const assignedColumns = isSalesActor
     ? baseColumns
-    : [...baseColumns, salesOwnerColumn, ...(canAssignSales ? [assignColumn] : [])]
+    : [...baseColumns, salesOwnerColumn, operatorOwnerColumn, ...(canAssignSales ? [assignColumn] : [])]
 
   const queueColumns = isSalesActor
     ? [
@@ -277,7 +331,7 @@ function BookingQueuePage() {
           ),
         },
       ]
-    : [...baseColumns, salesOwnerColumn]
+    : [...baseColumns, salesOwnerColumn, operatorOwnerColumn, ...(canAssignSales ? [assignColumn] : [])]
 
   const showQueue = isSalesActor && (metricKey === 'all' || metricKey === 'queue')
   const showAssigned = isSalesActor ? metricKey !== 'queue' : true
@@ -293,7 +347,7 @@ function BookingQueuePage() {
         description={
           isSalesActor
             ? 'Nhận yêu cầu từ trường trên hàng đợi chung, rồi xử lý các booking đã nhận — từ đề xuất đến xác nhận chuyến.'
-            : 'Xem toàn bộ booking, nhân viên đang phụ trách, và gán yêu cầu chưa nhận cho sales.'
+            : 'Xem toàn bộ booking, gán nhân viên sale/vận hành, và theo dõi ai đang phụ trách từng booking.'
         }
         onRefresh={handleRefresh}
         refreshing={refreshing}
@@ -349,7 +403,7 @@ function BookingQueuePage() {
         placeholder={
           isSalesActor
             ? 'Tìm theo tên booking, trường hoặc mã...'
-            : 'Tìm theo tên booking, trường, mã hoặc NV phụ trách...'
+            : 'Tìm theo tên booking, trường, mã, nhân viên sale hoặc vận hành...'
         }
         value={search}
         onChange={setSearch}
@@ -366,15 +420,26 @@ function BookingQueuePage() {
           />
         ) : null}
         {!isSalesActor ? (
-          <FilterSelect
-            label="Tất cả NV phụ trách"
-            options={salesFilterOptions}
-            value={salesFilter}
-            onChange={(v) => {
-              setSalesFilter(v)
-              if (v && metricKey === 'queue') setMetricKey('all')
-            }}
-          />
+          <>
+            <FilterSelect
+              label="Tất cả nhân viên sale"
+              options={salesFilterOptions}
+              value={salesFilter}
+              onChange={(v) => {
+                setSalesFilter(v)
+                if (v && metricKey === 'queue') setMetricKey('all')
+              }}
+            />
+            <FilterSelect
+              label="Tất cả nhân viên vận hành"
+              options={operatorFilterOptions}
+              value={operatorFilter}
+              onChange={(v) => {
+                setOperatorFilter(v)
+                if (v && metricKey === 'queue') setMetricKey('all')
+              }}
+            />
+          </>
         ) : null}
       </FilterBar>
 
@@ -425,7 +490,7 @@ function BookingQueuePage() {
                   <p className="mt-0.5 text-xs text-slate-500">
                     {metricKey === 'queue'
                       ? 'Chưa có nhân viên kinh doanh nhận. Bấm Gán để giao cho một sales, hoặc chờ họ tự nhận.'
-                      : 'Cột NV phụ trách cho biết sales nào đang tiếp nhận từng booking.'}
+                      : 'Cột Nhân viên sale và Nhân viên vận hành cho biết ai đang phụ trách từng booking.'}
                   </p>
                 </div>
               ) : null}
@@ -433,14 +498,14 @@ function BookingQueuePage() {
                 <EmptyState
                   icon={metricKey === 'consulting' || metricKey === 'closing' ? FileText : ClipboardList}
                   title={
-                    search || statusFilter || salesFilter || metricKey !== 'all'
+                    search || statusFilter || salesFilter || operatorFilter || metricKey !== 'all'
                       ? 'Không tìm thấy booking phù hợp'
                       : isSalesActor
                         ? 'Chưa có booking nào'
                         : 'Chưa có booking trên hệ thống'
                   }
                   description={
-                    search || statusFilter || salesFilter || metricKey !== 'all'
+                    search || statusFilter || salesFilter || operatorFilter || metricKey !== 'all'
                       ? `Thử từ khoá khác, đổi bộ lọc hoặc bấm metric “${isSalesActor ? 'Của tôi' : 'Tất cả'}”.`
                       : isSalesActor
                         ? 'Nhận một yêu cầu ở bảng trên, hoặc tạo booking offline cho trường chưa dùng hệ thống.'

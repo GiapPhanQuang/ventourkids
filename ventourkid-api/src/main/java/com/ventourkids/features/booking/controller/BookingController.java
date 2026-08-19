@@ -55,6 +55,15 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Assignable sales staff retrieved", response));
     }
 
+    @GetMapping("/assignable-operators")
+    @PreAuthorize("hasAuthority('OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<List<SalesStaffOptionResponse>>> listAssignableOperators(
+            Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        List<SalesStaffOptionResponse> response = bookingService.listAssignableOperators(actor.roles());
+        return ResponseEntity.ok(ApiResponse.success("Assignable operators retrieved", response));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<BookingResponse>> findById(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);

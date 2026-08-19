@@ -17,9 +17,13 @@ import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
+import com.ventourkids.features.identity.entity.TourOperatorStaffProfile;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.features.identity.repository.TourOperatorStaffProfileRepository;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
@@ -66,6 +70,10 @@ class BookingServiceImplTest {
     @Mock
     private SalesStaffProfileRepository salesStaffProfileRepository;
     @Mock
+    private TourOperatorStaffProfileRepository tourOperatorStaffProfileRepository;
+    @Mock
+    private OperationPlanRepository operationPlanRepository;
+    @Mock
     private ActivityRepository activityRepository;
     @Mock
     private TourPackageRepository tourPackageRepository;
@@ -76,7 +84,8 @@ class BookingServiceImplTest {
     void setUp() {
         bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
                 bookingStateMachine, auditLogRepository, schoolRepresentativeProfileRepository,
-                salesStaffProfileRepository, activityRepository, tourPackageRepository);
+                salesStaffProfileRepository, tourOperatorStaffProfileRepository, operationPlanRepository,
+                activityRepository, tourPackageRepository);
 
         TourPackage publishedPackage = packageWithCapacity(40, 120);
         org.mockito.Mockito.lenient()
@@ -399,6 +408,51 @@ class BookingServiceImplTest {
         BookingResponse response = bookingService.findById(BOOKING_ID, null, Set.of("TOUR_OPERATOR_STAFF"));
 
         assertThat(response.id()).isEqualTo(BOOKING_ID);
+    }
+
+    @Test
+    void findById_shouldExposeLeadOperatorOnBookingResponse() {
+        UUID operatorProfileId = UUID.randomUUID();
+        OperationPlan plan = new OperationPlan();
+        plan.setId(UUID.randomUUID());
+        plan.setBookingId(BOOKING_ID);
+        plan.setLeadOperatorStaffProfileId(operatorProfileId);
+
+        Account account = new Account();
+        account.setFullName("Nguyen Van Operator");
+        TourOperatorStaffProfile operator = new TourOperatorStaffProfile();
+        operator.setId(operatorProfileId);
+        operator.setAccount(account);
+
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(bookingWithStatus(BookingStatus.CONFIRMED)));
+        when(operationPlanRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.of(plan));
+        when(tourOperatorStaffProfileRepository.findById(operatorProfileId)).thenReturn(Optional.of(operator));
+
+        BookingResponse response = bookingService.findById(BOOKING_ID, TOUR_MANAGER_PROFILE_ID, Set.of("TOUR_MANAGER"));
+
+        assertThat(response.operatorStaffProfileId()).isEqualTo(operatorProfileId);
+        assertThat(response.operatorStaffName()).isEqualTo("Nguyen Van Operator");
+        assertThat(response.operationPlanId()).isEqualTo(plan.getId());
+    }
+
+    @Test
+    void listAssignableOperators_asTourManager_shouldReturnActiveOperators() {
+        UUID operatorProfileId = UUID.randomUUID();
+        Account account = new Account();
+        account.setFullName("Operator One");
+        account.setEmail("op@test.vn");
+        account.setStatus(AccountStatus.ACTIVE);
+        TourOperatorStaffProfile operator = new TourOperatorStaffProfile();
+        operator.setId(operatorProfileId);
+        operator.setAccount(account);
+        when(tourOperatorStaffProfileRepository.findAllByAccountStatusOrderByName(AccountStatus.ACTIVE))
+                .thenReturn(List.of(operator));
+
+        var options = bookingService.listAssignableOperators(Set.of("TOUR_MANAGER"));
+
+        assertThat(options).hasSize(1);
+        assertThat(options.get(0).profileId()).isEqualTo(operatorProfileId);
+        assertThat(options.get(0).fullName()).isEqualTo("Operator One");
     }
 
     // === findAll() — Sales Staff sees unclaimed queue + own bookings ===

@@ -36,6 +36,8 @@ public interface BookingService {
     /** Active Sales Staff options for Tour Manager assignment picker. */
     List<SalesStaffOptionResponse> listAssignableSalesStaff(Set<String> actorRoles);
 
+    List<SalesStaffOptionResponse> listAssignableOperators(Set<String> actorRoles);
+
     /**
      * Owner returns a still-PENDING booking to the shared unclaimed queue.
      * After CLAIM the status is {@code IN_CONSULTATION} and decline is no longer allowed.

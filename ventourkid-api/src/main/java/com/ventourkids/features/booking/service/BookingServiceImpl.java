@@ -20,8 +20,11 @@ import com.ventourkids.features.identity.entity.SalesStaffProfile;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.features.identity.repository.TourOperatorStaffProfileRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
@@ -47,6 +50,8 @@ public class BookingServiceImpl implements BookingService {
     private final AuditLogRepository auditLogRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final SalesStaffProfileRepository salesStaffProfileRepository;
+    private final TourOperatorStaffProfileRepository tourOperatorStaffProfileRepository;
+    private final OperationPlanRepository operationPlanRepository;
     private final ActivityRepository activityRepository;
     private final TourPackageRepository tourPackageRepository;
 
@@ -56,6 +61,8 @@ public class BookingServiceImpl implements BookingService {
             AuditLogRepository auditLogRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             SalesStaffProfileRepository salesStaffProfileRepository,
+            TourOperatorStaffProfileRepository tourOperatorStaffProfileRepository,
+            OperationPlanRepository operationPlanRepository,
             ActivityRepository activityRepository,
             TourPackageRepository tourPackageRepository) {
         this.bookingRepository = bookingRepository;
@@ -64,6 +71,8 @@ public class BookingServiceImpl implements BookingService {
         this.auditLogRepository = auditLogRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.salesStaffProfileRepository = salesStaffProfileRepository;
+        this.tourOperatorStaffProfileRepository = tourOperatorStaffProfileRepository;
+        this.operationPlanRepository = operationPlanRepository;
         this.activityRepository = activityRepository;
         this.tourPackageRepository = tourPackageRepository;
     }
@@ -244,6 +253,24 @@ public class BookingServiceImpl implements BookingService {
                     String email = sales.getAccount() != null ? sales.getAccount().getEmail() : null;
                     return new SalesStaffOptionResponse(sales.getId(),
                             StringUtils.hasText(fullName) ? fullName : "Sales",
+                            email);
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SalesStaffOptionResponse> listAssignableOperators(Set<String> actorRoles) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may list assignable operators", HttpStatus.FORBIDDEN);
+        }
+        return tourOperatorStaffProfileRepository.findAllByAccountStatusOrderByName(AccountStatus.ACTIVE).stream()
+                .map(operator -> {
+                    String fullName = operator.getAccount() != null ? operator.getAccount().getFullName() : null;
+                    String email = operator.getAccount() != null ? operator.getAccount().getEmail() : null;
+                    return new SalesStaffOptionResponse(operator.getId(),
+                            StringUtils.hasText(fullName) ? fullName : "Operator",
                             email);
                 })
                 .toList();
@@ -447,6 +474,14 @@ public class BookingServiceImpl implements BookingService {
                         .map(s -> s.getAccount() != null ? s.getAccount().getFullName() : null)
                         .orElse(null);
 
+        var operationPlan = operationPlanRepository.findByBookingId(booking.getId()).orElse(null);
+        UUID operationPlanId = operationPlan != null ? operationPlan.getId() : null;
+        UUID operatorStaffProfileId = operationPlan != null ? operationPlan.getLeadOperatorStaffProfileId() : null;
+        String operatorStaffName = operatorStaffProfileId == null ? null
+                : tourOperatorStaffProfileRepository.findById(operatorStaffProfileId)
+                        .map(operator -> operator.getAccount() != null ? operator.getAccount().getFullName() : null)
+                        .orElse(null);
+
         return new BookingResponse(
                 booking.getId(),
                 computeDisplayName(booking),
@@ -466,6 +501,9 @@ public class BookingServiceImpl implements BookingService {
                 profile != null ? profile.getContactEmail() : null,
                 profile != null && profile.getAccount() != null,
                 salesStaffName,
+                operationPlanId,
+                operatorStaffProfileId,
+                operatorStaffName,
                 null,
                 school != null ? "Đón học sinh tại " + school.getName() : "Đón học sinh tại trường",
                 null,

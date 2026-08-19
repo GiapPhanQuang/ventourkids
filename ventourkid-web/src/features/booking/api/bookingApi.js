@@ -51,6 +51,11 @@ export async function listAssignableSalesStaff() {
   return unwrap(response, [])
 }
 
+export async function listAssignableOperators() {
+  const response = await axiosClient.get('/v1/bookings/assignable-operators')
+  return unwrap(response, [])
+}
+
 export async function assignBooking(bookingId, salesStaffProfileId) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/assign`, { salesStaffProfileId })
   return unwrap(response)
