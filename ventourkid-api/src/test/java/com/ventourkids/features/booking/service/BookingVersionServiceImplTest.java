@@ -282,12 +282,7 @@ class BookingVersionServiceImplTest {
                 SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
         BookingVersion saved = captor.getValue();
-        assertThat(saved.getNumberOfTrackers()).isZero();
-        assertThat(saved.getNumberOfVehicles()).isZero();
-        assertThat(saved.getVehicleType()).isNull();
         assertThat(saved.getVehicles()).isEmpty();
-        assertThat(response.numberOfTrackers()).isZero();
-        assertThat(response.numberOfVehicles()).isZero();
         assertThat(response.vehicles()).isEmpty();
     }
 

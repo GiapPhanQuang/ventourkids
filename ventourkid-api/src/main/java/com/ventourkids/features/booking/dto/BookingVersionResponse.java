@@ -16,11 +16,6 @@ public record BookingVersionResponse(
         int numberOfStudents,
         int numberOfTeachers,
         int numberOfParents,
-        int numberOfTrackers,
-        /** Tổng hợp từ {@code vehicles} cho tương thích hiển thị cũ (nhiều loại xe: xem {@code vehicles}). */
-        int numberOfVehicles,
-        /** Tóm tắt loại xe cho tương thích cũ (nhiều loại xe: xem {@code vehicles}). */
-        String vehicleType,
         BigDecimal pricePerStudent,
         BigDecimal depositPercent,
         BigDecimal depositAmount,

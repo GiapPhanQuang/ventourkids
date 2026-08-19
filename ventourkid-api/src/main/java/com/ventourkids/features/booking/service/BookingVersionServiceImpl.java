@@ -175,9 +175,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         version.setNumberOfStudents(req.getNumberOfStudents());
         version.setNumberOfTeachers(req.getNumberOfTeachers());
         version.setNumberOfParents(req.getNumberOfParents());
-        version.setNumberOfTrackers(0);
-        version.setNumberOfVehicles(0);
-        version.setVehicleType(null);
         version.setPricePerStudent(req.getPricePerStudent());
         version.setDepositPercent(req.getDepositPercent());
         version.setDepositAmount(computeDepositAmount(req));
@@ -607,9 +604,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 version.getNumberOfStudents(),
                 version.getNumberOfTeachers(),
                 version.getNumberOfParents(),
-                version.getNumberOfTrackers(),
-                version.getNumberOfVehicles(),
-                version.getVehicleType(),
                 version.getPricePerStudent(),
                 version.getDepositPercent(),
                 version.getDepositAmount(),

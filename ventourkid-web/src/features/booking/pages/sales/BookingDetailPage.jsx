@@ -482,11 +482,6 @@ function BookingDetailPage() {
                   </div>
                   <StatusPill status={contract.status} />
                 </div>
-                {contract.content ? (
-                  <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-sm text-slate-700">
-                    {contract.content}
-                  </pre>
-                ) : null}
                 {contract.signedFileUrl ? (
                   <a
                     href={contract.signedFileUrl}

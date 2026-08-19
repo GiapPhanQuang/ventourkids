@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Download, FileUp } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Download, FileText, FileUp, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
+import ConfirmDialog from '../../../../shared/components/ConfirmDialog'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
+import ContractRichTextEditor from '../../components/ContractRichTextEditor'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import {
@@ -16,6 +18,7 @@ import {
   getActiveProposal,
   getBooking,
   getContractForVersion,
+  regenerateContractFromActiveTemplate,
 } from '../../api/bookingApi'
 
 const MAX_SIZE_BYTES = 10 * 1024 * 1024
@@ -35,6 +38,7 @@ function UploadContractPage() {
   const [fileError, setFileError] = useState('')
   const [loading, setLoading] = useState(true)
   const [dragOver, setDragOver] = useState(false)
+  const [regenerateConfirmOpen, setRegenerateConfirmOpen] = useState(false)
 
   const reload = async () => {
     try {
@@ -103,6 +107,21 @@ function UploadContractPage() {
     }
   }
 
+  const handleRegenerateFromActiveTemplate = async () => {
+    if (!contract || contract.status !== 'DRAFT') return
+    setRegenerateConfirmOpen(false)
+    setBusy(true)
+    try {
+      const regenerated = await regenerateContractFromActiveTemplate(contract.id)
+      setContract(regenerated)
+      toast.success('Đã áp dụng mẫu hợp đồng đang áp dụng cho bản nháp.')
+    } catch (err) {
+      toast.error(err?.message || 'Không thể áp dụng lại mẫu hợp đồng.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (loading && !booking) return <SalesBookingDetailSkeleton />
 
   const status = contract?.status
@@ -128,86 +147,89 @@ function UploadContractPage() {
 
       <BookingSummaryHeader booking={booking} />
 
-      <Card className="max-w-2xl">
-        {contract && contract.status !== 'SIGNED' ? (
-          <div className="mb-5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
-            <p className="font-semibold">Bản nháp hợp đồng đã sẵn sàng để nhà trường ký.</p>
-            <p className="mt-1 text-xs leading-relaxed">Tải file Word, gửi cho nhà trường ký, rồi đính kèm bản scan PDF đã ký bên dưới.</p>
-            <Button className="mt-3" size="sm" variant="outline" onClick={() => exportContractDoc(contract.id)}>
-              <Download size={15} aria-hidden /> Tải hợp đồng Word
-            </Button>
-          </div>
-        ) : null}
-        {status === 'SIGNED' ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-            <p className="flex items-center gap-2 text-sm font-medium text-emerald-800">
-              <CheckCircle2 size={15} aria-hidden /> Bản ký đã đính kèm — sang bước hoàn tất.
-            </p>
-            <Button to={`/sales/contracts/${contract.id}/submit`} size="sm">
-              Hoàn tất & xác nhận
-            </Button>
-          </div>
-        ) : canUpload ? (
-          <>
-            {!contract ? (
-              <div className="mb-5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
-                <p className="font-semibold">Tạo hợp đồng trước khi gửi trường ký</p>
-                <p className="mt-1 text-xs leading-relaxed">Hệ thống lấy template ACTIVE và điền dữ liệu của đề xuất đã chấp nhận.</p>
-                <Button className="mt-3" size="sm" disabled={busy || !bookingVersionId} onClick={handleCreateDraft}>
-                  {busy ? 'Đang tạo…' : 'Tạo bản nháp từ template'}
-                </Button>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card padded={false} className="overflow-hidden shadow-sm">
+          <div className="flex flex-col gap-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-sky-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-sky-700 shadow-sm ring-1 ring-sky-100"><FileText size={20} aria-hidden /></span>
+              <div>
+                <p className="text-sm font-semibold text-slate-950">Bản nháp hợp đồng</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">Kiểm tra nội dung trước khi gửi trường ký và tải bản DOCX.</p>
               </div>
-            ) : null}
-            <p className="text-sm font-semibold text-slate-900">Đính kèm hợp đồng đã ký (PDF)</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Nếu chưa có bản nháp, hệ thống sẽ tạo từ template ACTIVE khi bạn đính kèm lần đầu.
-            </p>
-            <label
-              className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors duration-200 ${
-                dragOver
-                  ? 'border-sky-600 bg-sky-50'
-                  : file
-                    ? 'border-sky-300 bg-sky-50/40'
-                    : 'border-slate-200 hover:border-sky-300 hover:bg-slate-50/60'
-              }`}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragOver(true)
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragOver(false)
-                acceptFile(e.dataTransfer.files?.[0])
-              }}
-            >
-              <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-sky-50 text-sky-700">
-                <FileUp size={20} aria-hidden />
-              </span>
-              <p className="text-sm font-medium text-slate-800">
-                {file ? file.name : 'Kéo thả hoặc bấm để chọn bản scan PDF đã ký'}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">tối đa 10MB · PDF only</p>
-              <input hidden type="file" accept="application/pdf" onChange={handleFileChange} />
-            </label>
-            {fileError ? (
-              <p className="mt-2 text-xs text-red-600" role="alert">
-                {fileError}
-              </p>
-            ) : null}
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Button disabled={!file || !bookingVersionId || busy} onClick={handleAttach}>
-                {busy ? 'Đang đính kèm…' : 'Đính kèm & tiếp tục'}
+            </div>
+            {contract?.content ? <div className="flex shrink-0 flex-wrap gap-2">
+              {contract.status === 'DRAFT' ? <Button size="sm" variant="outline" disabled={busy} onClick={() => setRegenerateConfirmOpen(true)}>
+                <RefreshCw size={15} aria-hidden /> Áp dụng mẫu hiện hành
+              </Button> : null}
+              <Button size="sm" variant="outline" onClick={() => exportContractDoc(contract.id)}>
+                <Download size={15} aria-hidden /> Tải DOCX
               </Button>
-              <Button to={`/sales/bookings/${bookingId}`} variant="ghost">
-                Quay lại
+            </div> : null}
+          </div>
+          {contract?.content ? (
+            <div className="bg-slate-100/60 p-3 sm:p-5"><ContractRichTextEditor value={contract.content} readOnly height={690} /></div>
+          ) : (
+            <div className="flex min-h-[520px] flex-col items-center justify-center px-6 text-center">
+              <span className="flex size-14 items-center justify-center rounded-2xl bg-sky-50 text-sky-700"><FileText size={26} aria-hidden /></span>
+              <p className="mt-4 text-base font-semibold text-slate-900">Chưa có bản nháp để xem trước</p>
+              <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-500">Tạo bản nháp từ template đang áp dụng. Thông tin trường, lịch đi và số lượng người đi cùng sẽ được ghép tự động.</p>
+              <Button className="mt-5" disabled={busy || !bookingVersionId} onClick={handleCreateDraft}>
+                <FileText size={16} aria-hidden /> {busy ? 'Đang tạo…' : 'Tạo bản nháp hợp đồng'}
               </Button>
             </div>
-          </>
-        ) : (
-          <p className="text-sm text-slate-600">Trạng thái hợp đồng hiện tại không cho phép upload thêm.</p>
-        )}
-      </Card>
+          )}
+        </Card>
+
+        <aside className="space-y-5">
+          <Card className="border-sky-100 bg-gradient-to-br from-white to-sky-50/50 shadow-sm">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900"><ShieldCheck size={18} className="text-sky-700" aria-hidden /> Quy trình ký hợp đồng</div>
+            <ol className="mt-4 space-y-4 text-sm">
+              <li className="flex gap-3"><span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">1</span><span className="leading-relaxed text-slate-700">Tạo và kiểm tra bản nháp từ mẫu hợp đồng.</span></li>
+              <li className="flex gap-3"><span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${contract ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500'}`}>2</span><span className="leading-relaxed text-slate-700">Tải DOCX, gửi nhà trường ký.</span></li>
+              <li className="flex gap-3"><span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${file || status === 'SIGNED' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>3</span><span className="leading-relaxed text-slate-700">Đính kèm bản scan PDF đã ký để hoàn tất.</span></li>
+            </ol>
+          </Card>
+
+          {status === 'SIGNED' ? (
+            <Card className="border-emerald-200 bg-emerald-50 shadow-sm">
+              <CheckCircle2 size={23} className="text-emerald-700" aria-hidden />
+              <p className="mt-3 text-sm font-semibold text-emerald-950">Bản ký đã được đính kèm</p>
+              <p className="mt-1 text-xs leading-relaxed text-emerald-800">Bạn có thể hoàn tất để xác nhận chuyến tham quan.</p>
+              <Button className="mt-4 w-full" to={`/sales/contracts/${contract.id}/submit`} size="sm"><ArrowRight size={15} aria-hidden /> Hoàn tất & xác nhận</Button>
+            </Card>
+          ) : canUpload ? (
+            <Card className="border-slate-200 shadow-sm">
+              <p className="text-sm font-semibold text-slate-900">Bản scan đã ký</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">Tải lên PDF có chữ ký, tối đa 10MB.</p>
+              <label
+                className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors duration-200 ${dragOver ? 'border-sky-600 bg-sky-50' : file ? 'border-sky-300 bg-sky-50/40' : 'border-slate-200 hover:border-sky-300 hover:bg-slate-50/60'}`}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => { e.preventDefault(); setDragOver(false); acceptFile(e.dataTransfer.files?.[0]) }}
+              >
+                <span className="mb-3 flex size-11 items-center justify-center rounded-full bg-sky-50 text-sky-700"><FileUp size={19} aria-hidden /></span>
+                <p className="text-sm font-medium text-slate-800">{file ? file.name : 'Chọn hoặc kéo thả PDF'}</p>
+                <p className="mt-1 text-xs text-slate-500">Chỉ nhận tệp PDF</p>
+                <input hidden type="file" accept="application/pdf" onChange={handleFileChange} />
+              </label>
+              {fileError ? <p className="mt-2 text-xs text-red-600" role="alert">{fileError}</p> : null}
+              <Button className="mt-4 w-full" disabled={!file || !bookingVersionId || busy} onClick={handleAttach}>
+                {busy ? 'Đang đính kèm…' : 'Đính kèm & tiếp tục'} <ArrowRight size={15} aria-hidden />
+              </Button>
+              <Button className="mt-2 w-full" to={`/sales/bookings/${bookingId}`} variant="ghost" size="sm">Quay lại booking</Button>
+            </Card>
+          ) : <Card className="text-sm leading-relaxed text-slate-600">Trạng thái hợp đồng hiện tại không cho phép upload thêm.</Card>}
+        </aside>
+      </div>
+      <ConfirmDialog
+        open={regenerateConfirmOpen}
+        title="Áp dụng mẫu hợp đồng hiện hành?"
+        description="Nội dung bản nháp hiện tại sẽ được thay bằng mẫu đang áp dụng. Thao tác này chỉ thực hiện khi hợp đồng còn ở trạng thái Nháp."
+        confirmText="Áp dụng mẫu"
+        cancelText="Giữ bản nháp"
+        onClose={() => setRegenerateConfirmOpen(false)}
+        onConfirm={handleRegenerateFromActiveTemplate}
+      />
     </>
   )
 }

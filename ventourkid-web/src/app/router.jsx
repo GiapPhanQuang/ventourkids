@@ -54,6 +54,7 @@ import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPa
 import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
 import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPage'
 import ContractRevenuePage from '../features/booking/pages/sales/ContractRevenuePage'
+import ContractTemplatePage from '../features/booking/pages/manager/ContractTemplatePage'
 import SalesAnalyticsPage from '../features/analytics/pages/SalesAnalyticsPage'
 import TourManagerAnalyticsPage from '../features/analytics/pages/TourManagerAnalyticsPage'
 import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
@@ -270,6 +271,7 @@ export const router = createBrowserRouter([
                   </AccessRoute>
                 ),
               },
+              { path: '/tour-manager/contract-templates', element: requirePerm(<ContractTemplatePage />, PERMISSIONS.CONTRACT_APPROVE) },
               // === Incident Management (Epic 17) ===
               { path: '/tour-manager/incidents', element: requirePerm(<IncidentManagementPage />, PERMISSIONS.INCIDENT_MANAGE) },
               { path: '/tour-manager/incidents/statistics', element: requirePerm(<IncidentStatisticsPage />, PERMISSIONS.INCIDENT_MANAGE) },

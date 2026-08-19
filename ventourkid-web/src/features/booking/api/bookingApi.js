@@ -116,6 +116,26 @@ export async function createContractDraft(bookingVersionId, { contractTemplateId
   return unwrap(response)
 }
 
+export async function getActiveContractTemplate() {
+  const response = await axiosClient.get('/v1/contract-templates/active')
+  return unwrap(response)
+}
+
+export async function regenerateContractFromActiveTemplate(contractId) {
+  const response = await axiosClient.post(`/v1/contracts/${contractId}/regenerate-from-active-template`)
+  return unwrap(response)
+}
+
+export async function listContractTemplates() {
+  const response = await axiosClient.get('/v1/contract-templates')
+  return unwrap(response, [])
+}
+
+export async function publishContractTemplate(payload) {
+  const response = await axiosClient.post('/v1/contract-templates', payload)
+  return unwrap(response)
+}
+
 export async function attachSignedFile(contractId, file) {
   const formData = new FormData()
   formData.append('file', file)
@@ -174,13 +194,13 @@ export async function listContractRevenue() {
   return unwrap(response, [])
 }
 
-// Tải file Word (.doc) render server-side — trả blob, tự kích hoạt download.
+// Tải file Word (.docx) render server-side từ chính snapshot TinyMCE — trả blob, tự kích hoạt download.
 export async function exportContractDoc(contractId) {
   const response = await axiosClient.get(`/v1/contracts/${contractId}/export`, { responseType: 'blob' })
   const url = URL.createObjectURL(response.data)
   const link = document.createElement('a')
   link.href = url
-  link.download = `hop-dong-${contractId.slice(0, 8)}.doc`
+  link.download = `hop-dong-${contractId.slice(0, 8)}.docx`
   link.click()
   URL.revokeObjectURL(url)
 }

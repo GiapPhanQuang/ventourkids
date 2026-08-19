@@ -15,15 +15,12 @@ function formatMoney(value) {
   return value != null ? `${Number(value).toLocaleString('vi-VN')} đ` : '—'
 }
 
-// Nhiều loại xe: "2 Xe 45 chỗ (HS), 1 Xe 16 chỗ (GV)"; fallback dữ liệu cũ chỉ có vehicleType/numberOfVehicles.
+// Dữ liệu xe (nếu có) là chi tiết lịch sử; không dùng số lượng xe ở cấp booking.
 function formatVehicles(version) {
   if (Array.isArray(version.vehicles) && version.vehicles.length) {
     return version.vehicles
       .map((v) => `${v.quantity} ${v.vehicleType}${v.note ? ` (${v.note})` : ''}`)
       .join(', ')
-  }
-  if (version.numberOfVehicles || version.vehicleType) {
-    return `${version.numberOfVehicles || ''} ${version.vehicleType || 'xe'}`.trim()
   }
   return '—'
 }
@@ -62,12 +59,6 @@ function VersionRow({ version, defaultOpen }) {
             <div>
               <dt className="text-xs font-medium text-slate-500">Số học sinh</dt>
               <dd className="mt-1 font-medium tabular-nums text-slate-900">{version.numberOfStudents ?? '—'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">Hướng dẫn viên / tracker</dt>
-              <dd className="mt-1 font-medium text-slate-900">
-                {version.numberOfTrackers ?? 0} tracker
-              </dd>
             </div>
             <div className="sm:col-span-2">
               <dt className="text-xs font-medium text-slate-500">Phương tiện</dt>

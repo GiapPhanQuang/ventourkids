@@ -60,24 +60,6 @@ public class BookingVersion {
     @Column(name = "number_of_parents", nullable = false)
     private int numberOfParents;
 
-    @Column(name = "number_of_trackers")
-    private int numberOfTrackers;
-
-    /**
-     * @deprecated Từ ADR-BOOKING-multiple-vehicle-types-in-proposal: một chuyến có thể có nhiều loại xe —
-     *     dùng {@link #vehicles}. Cột này giữ lại để đọc dữ liệu cũ và cho template còn dùng
-     *     {{so_xe}}; khi tạo đề xuất mới nó = tổng số lượng các dòng xe (back-compat hiển thị).
-     */
-    @Deprecated
-    @Column(name = "number_of_vehicles", nullable = false)
-    @org.hibernate.annotations.ColumnDefault("0")
-    private int numberOfVehicles;
-
-    /** @deprecated xem {@link #vehicles}; = tóm tắt các loại xe cho template còn dùng {{loai_xe}}. */
-    @Deprecated
-    @Column(name = "vehicle_type", length = 100)
-    private String vehicleType;
-
     @Column(name = "price_per_student", nullable = false, precision = 14, scale = 2)
     private BigDecimal pricePerStudent;
 
@@ -237,30 +219,6 @@ public class BookingVersion {
 
     public void setNumberOfParents(int numberOfParents) {
         this.numberOfParents = numberOfParents;
-    }
-
-    public int getNumberOfTrackers() {
-        return numberOfTrackers;
-    }
-
-    public void setNumberOfTrackers(int numberOfTrackers) {
-        this.numberOfTrackers = numberOfTrackers;
-    }
-
-    public int getNumberOfVehicles() {
-        return numberOfVehicles;
-    }
-
-    public void setNumberOfVehicles(int numberOfVehicles) {
-        this.numberOfVehicles = numberOfVehicles;
-    }
-
-    public String getVehicleType() {
-        return vehicleType;
-    }
-
-    public void setVehicleType(String vehicleType) {
-        this.vehicleType = vehicleType;
     }
 
     public BigDecimal getPricePerStudent() {

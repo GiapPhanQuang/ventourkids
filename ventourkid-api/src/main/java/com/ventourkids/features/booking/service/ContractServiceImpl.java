@@ -132,7 +132,9 @@ public class ContractServiceImpl implements ContractService {
             contract.setTemplateVersion(template.getVersion());
             contract.setClauses(clauses);
             contract.setVariables(variables);
-            contract.setContent(contractTemplateService.renderPlainText(clauses, variables));
+            contract.setContent(template.getContent() != null && !template.getContent().isBlank()
+                    ? contractTemplateService.renderHtml(template.getContent(), variables)
+                    : contractTemplateService.renderPlainText(clauses, variables));
         }
 
         return toResponse(contractRepository.save(contract));
@@ -368,6 +370,33 @@ public class ContractServiceImpl implements ContractService {
         return toResponse(contractRepository.save(contract));
     }
 
+    @Override
+    @Transactional
+    public ContractResponse regenerateFromActiveTemplate(UUID contractId, UUID actorProfileId, Set<String> actorRoles,
+            UUID actorAccountId) {
+        Contract contract = getOrThrow(contractId);
+        assertCanAccessContract(contract, actorProfileId, actorRoles);
+        if (contract.getStatus() != ContractStatus.DRAFT) {
+            throw new AppException("BKG_CONTRACT_TEMPLATE_REGENERATE_NOT_DRAFT",
+                    "Only a DRAFT contract can be regenerated from the active template", HttpStatus.CONFLICT);
+        }
+        if (contract.getSignedDocumentId() != null) {
+            throw new AppException("BKG_CONTRACT_TEMPLATE_REGENERATE_SIGNED_FILE_EXISTS",
+                    "A contract with an attached signed file cannot be regenerated", HttpStatus.CONFLICT);
+        }
+
+        ContractTemplate template = contractTemplateService.getActiveTemplateOrThrow();
+        Map<String, String> variables = contractTemplateService.resolveVariables(contract.getBookingVersion());
+        contract.setContractTemplate(template);
+        contract.setTemplateVersion(template.getVersion());
+        contract.setClauses(contractTemplateService.snapshotClauses(template));
+        contract.setVariables(variables);
+        contract.setContent(template.getContent() != null && !template.getContent().isBlank()
+                ? contractTemplateService.renderHtml(template.getContent(), variables)
+                : contractTemplateService.renderPlainText(contract.getClauses(), variables));
+        return toResponse(contractRepository.save(contract));
+    }
+
     /**
      * @Transactional required: toResponse() traverses contract.getBookingVersion().getBooking() —
      * a lazy proxy two levels deep — which needs an open Hibernate session (Mockito unit tests
@@ -397,8 +426,8 @@ public class ContractServiceImpl implements ContractService {
 
     @Override
     @Transactional(readOnly = true)
-    public byte[] exportDoc(UUID contractId) {
-        return contractExportService.renderDoc(getOrThrow(contractId));
+    public byte[] exportDocx(UUID contractId) {
+        return contractExportService.renderDocx(getOrThrow(contractId));
     }
 
     private Contract getOrThrow(UUID contractId) {

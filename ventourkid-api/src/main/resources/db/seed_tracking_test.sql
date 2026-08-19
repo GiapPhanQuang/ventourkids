@@ -170,17 +170,18 @@ SET status = EXCLUDED.status,
     version = EXCLUDED.version;
 
 INSERT INTO booking_versions (
-  id, created_at, deposit_amount, number_of_students,
-  number_of_trackers, position_title, price_per_student, representative_full_name,
+  id, created_at, deposit_amount, number_of_students, number_of_teachers, number_of_parents,
+  position_title, price_per_student, representative_full_name,
   representative_gender, status, updated_at, version_no, booking_id,
-  deposit_percent, number_of_vehicles, other_info, vehicle_type
+  deposit_percent, other_info
 )
 VALUES (
   'aaaaaaaa-0000-4000-8000-000000000102',
   NOW(),
   1000000.00,
   90,
-  4,
+  0,
+  0,
   'Teacher',
   350000.00,
   'Tracking Test School Representative',
@@ -190,14 +191,11 @@ VALUES (
   1,
   'aaaaaaaa-0000-4000-8000-000000000101',
   10.00,
-  3,
-  'Tracking mock booking version',
-  '45-seat coach'
+  'Tracking mock booking version'
 )
 ON CONFLICT (id) DO UPDATE
 SET deposit_amount = EXCLUDED.deposit_amount,
     number_of_students = EXCLUDED.number_of_students,
-    number_of_trackers = EXCLUDED.number_of_trackers,
     price_per_student = EXCLUDED.price_per_student,
     representative_full_name = EXCLUDED.representative_full_name,
     representative_gender = EXCLUDED.representative_gender,
@@ -205,9 +203,7 @@ SET deposit_amount = EXCLUDED.deposit_amount,
     updated_at = NOW(),
     booking_id = EXCLUDED.booking_id,
     deposit_percent = EXCLUDED.deposit_percent,
-    number_of_vehicles = EXCLUDED.number_of_vehicles,
-    other_info = EXCLUDED.other_info,
-    vehicle_type = EXCLUDED.vehicle_type;
+    other_info = EXCLUDED.other_info;
 
 INSERT INTO operation_plans (
   id, booking_id, booking_version_id, created_at, status, updated_at

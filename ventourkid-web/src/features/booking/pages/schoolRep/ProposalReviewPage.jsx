@@ -123,9 +123,7 @@ function ProposalReviewPage() {
             <dd className="mt-1 font-medium text-neutral-900">
               {Array.isArray(proposal.vehicles) && proposal.vehicles.length
                 ? proposal.vehicles.map((v) => `${v.quantity} ${v.vehicleType}${v.note ? ` (${v.note})` : ''}`).join(', ')
-                : proposal.numberOfVehicles || proposal.vehicleType
-                  ? `${proposal.numberOfVehicles || ''} ${proposal.vehicleType || 'xe'}`.trim()
-                  : '—'}
+                : '—'}
             </dd>
           </div>
           <div>

@@ -477,6 +477,7 @@ export default function AnalyticsDashboard({
               <Button to="/tour-manager/operation-plans" size="sm" variant="outline">Hàng đợi duyệt kế hoạch</Button>
               <Button to="/tour-manager/incidents" size="sm" variant="outline">Quản lý sự cố</Button>
               <Button to="/tour-manager/post-tour-reports" size="sm" variant="outline">Báo cáo sau tour</Button>
+              <Button to="/tour-manager/contract-templates" size="sm" variant="outline">Mẫu hợp đồng</Button>
               <Button to="/tour-manager/analytics" size="sm" variant="outline">Trang phân tích chi tiết</Button>
             </div>
           </ChartPanel>
