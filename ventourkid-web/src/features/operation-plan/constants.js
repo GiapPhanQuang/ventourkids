@@ -22,7 +22,6 @@ export const CHECKPOINT_KIND_LABELS = {
 export const PLAN_ITEM_KIND_LABELS = {
   ATTENDANCE: 'Điểm danh',
   VEHICLE_INSPECTION: 'Kiểm tra xe',
-  LIVESTREAM: 'Livestream',
 }
 
 export const PREP_TASK_STATUS_LABELS = {
@@ -52,6 +51,6 @@ export const READY_GATE_LABELS = {
   'G16-insurance': 'Bảo hiểm (đã tải lên; Quản lý tour sẽ duyệt)',
   'G17-meal': 'Dị ứng thực phẩm (MEAL)',
   'G-PREP': 'Việc chuẩn bị quan trọng',
-  'G-EXECUTION-ITEMS': 'Hạng mục thực thi (điểm danh / livestream)',
+  'G-EXECUTION-ITEMS': 'Hạng mục thực thi (điểm danh)',
   'G-CONSENT': 'Đồng thuận khuôn mặt (PH qua link / hết hạn = từ chối)',
 }

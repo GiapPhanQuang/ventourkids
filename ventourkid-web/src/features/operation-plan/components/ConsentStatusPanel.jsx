@@ -14,7 +14,6 @@ const DEFAULT_MANDATORY_TOUR_TERMS =
   'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
   + '1) Định vị GPS của xe trong thời gian diễn ra chuyến đi.\n'
   + '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
-  + '3) Livestream nội bộ trong chuyến đi với phạm vi người xem được kiểm soát.\n'
   + 'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.'
 const STATUS = {
   PENDING: ['Chưa phản hồi', Clock3, 'bg-amber-50 text-amber-800'],
@@ -151,7 +150,7 @@ export default function ConsentStatusPanel({
             Thu thập đồng thuận phụ huynh
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            GPS/media/livestream là điều khoản chuyến bắt buộc. Điểm danh khuôn mặt chỉ do phụ huynh phản hồi qua link;
+            GPS/media là điều khoản chuyến bắt buộc. Điểm danh khuôn mặt chỉ do phụ huynh phản hồi qua link;
             hết hạn mà chưa trả lời thì hệ thống tự ghi nhận từ chối khuôn mặt.
           </p>
         </div>

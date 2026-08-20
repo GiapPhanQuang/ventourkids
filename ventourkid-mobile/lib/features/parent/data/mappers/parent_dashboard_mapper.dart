@@ -1,6 +1,5 @@
 import 'package:intl/intl.dart';
 
-import '../../../livestream/data/models/livestream_setup_models.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../models/parent_dashboard_api_models.dart';
 
@@ -10,7 +9,6 @@ class ParentDashboardMapper {
     LinkedChildModel? child,
     List<ParentChildSummary> children = const [],
     ParentCurrentTourModel? currentTour,
-    List<ParentActiveLivestream> activeLivestreams = const [],
     List<ParentPostTourHistory> postTourHistory = const [],
   }) {
     if (child == null) {
@@ -21,11 +19,6 @@ class ParentDashboardMapper {
         postTourHistory: postTourHistory,
       );
     }
-
-    final tourId = currentTour?.tourId;
-    final hasLive =
-        tourId != null &&
-        activeLivestreams.any((session) => session.tourId == tourId);
 
     return base.copyWith(
       updatedLabel: 'Vừa cập nhật',
@@ -39,7 +32,6 @@ class ParentDashboardMapper {
               currentTour: currentTour,
               rosterStudentId: child.rosterStudentId,
               fallback: base.trip,
-              livestreamActive: hasLive,
             ),
       postTourHistory: postTourHistory,
     );
@@ -158,7 +150,6 @@ class ParentDashboardMapper {
     required ParentCurrentTourModel currentTour,
     required String rosterStudentId,
     ParentTripInfo? fallback,
-    required bool livestreamActive,
   }) {
     return ParentTripInfo(
       tourId: currentTour.tourId,
@@ -179,7 +170,6 @@ class ParentDashboardMapper {
       attendanceLabel: fallback?.attendanceLabel ?? '—',
       attendanceTime: fallback?.attendanceTime ?? '—',
       approvedMediaCount: fallback?.approvedMediaCount ?? 0,
-      livestreamActive: livestreamActive,
       contacts: fallback?.contacts ?? const [],
       schedule: fallback?.schedule ?? const [],
       rosterCount: currentTour.rosterCount,

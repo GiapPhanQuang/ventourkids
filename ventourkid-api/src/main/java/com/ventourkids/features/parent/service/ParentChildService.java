@@ -678,7 +678,7 @@ public class ParentChildService {
         }
         if (!Boolean.TRUE.equals(request.acceptedMandatoryTerms())) {
             throw new AppException("CONSENT_TERMS_REQUIRED",
-                    "Mandatory tour terms (GPS, media, livestream) must be accepted", HttpStatus.BAD_REQUEST);
+                    "Mandatory tour terms (GPS, media) must be accepted", HttpStatus.BAD_REQUEST);
         }
         if (request.scopes() == null || !request.scopes().containsKey("FACE_ATTENDANCE") || request.scopes().size() != 1) {
             throw new AppException("CONSENT_SCOPES_INVALID",

@@ -330,38 +330,6 @@ class OperationPlanReadyValidatorTest {
     }
 
     @Test
-    void check_livestreamSelectedAudienceWithoutVehicles_failsExecutionGate() {
-        OperationPlan plan = makePlan();
-        stubAllPassing(plan);
-        OperationVehicle vehicle = new OperationVehicle();
-        vehicle.setId(vehicleId);
-        vehicle.setVehicleType("Xe 45 chỗ");
-        vehicle.setSeatCapacity(45);
-        vehicle.setTourGuideProfileId(guideProfileId);
-        vehicle.setTrackerDeviceCode("VTK-0001");
-        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
-                .thenReturn(List.of(vehicle));
-
-        OperationPlanItem item = new OperationPlanItem();
-        item.setId(UUID.randomUUID());
-        item.setOperationPlanId(plan.getId());
-        item.setItemKind("LIVESTREAM");
-        item.setTitle("Live tại bảo tàng");
-        item.setAnchorCheckpointId(UUID.randomUUID());
-        item.setOperationVehicleId(vehicle.getId());
-        item.setPlannedStart(Instant.now());
-        item.setLivestreamConfig("{\"audienceScope\":\"SELECTED_VEHICLES\",\"audienceVehicleIds\":[]}");
-        when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
-                .thenReturn(List.of(item));
-
-        ReadyCheckResponse result = validator.check(plan);
-
-        assertThat(gate(result, "G-EXECUTION-ITEMS").passed()).isFalse();
-        assertThat(gate(result, "G-EXECUTION-ITEMS").message())
-                .contains("chưa chọn xe đối tượng livestream");
-    }
-
-    @Test
     void check_coordinateGateEnabledByDefault_missingLatLng_fails() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);

@@ -79,8 +79,6 @@ public final class PermissionCatalog {
         put(map, "DOCUMENT_REVIEW", "Review documents", "Review tour documents and consent records");
         put(map, "TEACHER_VIEW", "View teachers", "View teacher records");
         put(map, "MESSAGE_VIEW", "View messages", "Access platform messaging");
-        put(map, "LIVESTREAM_VIEW", "View livestream", "Watch live tour streams");
-        put(map, "LIVESTREAM_MANAGE", "Manage livestream", "Start and stop live tour streams");
         put(map, "SESSION_MANAGE", "Manage sessions", "View and invalidate active sessions");
         put(map, "SYSTEM_POLICY_MANAGE", "Manage system policies", "Configure global system policies");
         put(map, "DATA_RETENTION_MANAGE", "Manage data retention", "Configure data retention policies");

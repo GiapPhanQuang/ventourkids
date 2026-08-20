@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Calendar, CheckCircle2, ExternalLink, FileText, MapPin, PackageOpen, Radio, Upload, Users, XCircle, Camera, ClipboardCheck, AlertTriangle } from 'lucide-react'
+import { Calendar, CheckCircle2, ExternalLink, FileText, MapPin, PackageOpen, Upload, Users, XCircle, Camera, ClipboardCheck, AlertTriangle } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -219,7 +219,7 @@ function BookingDetailPage() {
         <Card className="mt-4">
           <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Giám sát chuyến đi</p>
           <p className="mt-1 text-sm text-neutral-600">
-            Xem GPS (kèm checkpoint), livestream, ảnh đã duyệt, lịch sử điểm danh và sự cố của tour trường.
+            Xem GPS (kèm checkpoint), ảnh đã duyệt, lịch sử điểm danh và sự cố của tour trường.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
@@ -229,14 +229,6 @@ function BookingDetailPage() {
               onClick={() => navigate(`/tracking?operationPlanId=${operationPlan.id}`)}
             >
               Theo dõi GPS
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<Radio size={14} />}
-              onClick={() => navigate(`/school-rep/livestream?tourId=${operationPlan.id}`)}
-            >
-              Livestream
             </Button>
             <Button
               size="sm"

@@ -116,7 +116,7 @@ public class OperationPlanReadyNotificationListener {
 
         String title = started ? "Tour đã bắt đầu" : "Tour đã hoàn tất";
         String body = started
-                ? tourName + " đã bắt đầu. Bạn có thể theo dõi lịch trình và livestream trong ứng dụng."
+                ? tourName + " đã bắt đầu. Bạn có thể theo dõi lịch trình trong ứng dụng."
                 : tourName + " đã hoàn tất. Cảm ơn bạn đã đồng hành cùng VentourKids.";
         notificationService.createInApp(
                 NotificationType.TOUR_STATUS_UPDATE,

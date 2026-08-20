@@ -408,30 +408,13 @@ class _ParentTourHistoryDetailPageState
                           )
                         else
                           Text(
-                            'Dữ liệu realtime và livestream live không còn khả dụng sau khi tour đóng. Chỉ còn lịch sử và media trong thời hạn lưu trữ.',
+                            'Dữ liệu realtime không còn khả dụng sau khi tour đóng. Chỉ còn lịch sử và media trong thời hạn lưu trữ.',
                             style: Theme.of(context)
                                 .textTheme
                                 .bodySmall
                                 ?.copyWith(color: AppTheme.onSurfaceVariant),
                           ),
                         const SizedBox(height: 14),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: widget.tourId.isEmpty
-                                ? null
-                                : () => context.push(
-                                      '/livestream/replay',
-                                      extra: {
-                                        'tourId': widget.tourId,
-                                        'title': _tourName,
-                                      },
-                                    ),
-                            icon: const Icon(Iconsax.video_play),
-                            label: const Text('Xem lại livestream (VOD)'),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton.tonalIcon(

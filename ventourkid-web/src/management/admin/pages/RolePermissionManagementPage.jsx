@@ -45,7 +45,6 @@ const GROUP_LABELS = {
   DOCUMENT: 'Tài liệu',
   TEACHER: 'Giáo viên',
   MESSAGE: 'Tin nhắn',
-  LIVESTREAM: 'Livestream',
   SESSION: 'Phiên đăng nhập',
   SYSTEM_POLICY: 'Chính sách hệ thống',
   DATA_RETENTION: 'Lưu trữ dữ liệu',

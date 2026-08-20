@@ -35,8 +35,6 @@ import TripLinkOtpDialog from '../components/parent/TripLinkOtpDialog'
 import ActivityStudentLinkDialog from '../components/parent/ActivityStudentLinkDialog'
 import FaceEnrollmentDialog from '../components/parent/FaceEnrollmentDialog'
 import TripConsentDialog from '../components/parent/TripConsentDialog'
-import ParentLivestreamPickerDialog from '../../livestream/components/ParentLivestreamPickerDialog'
-import { useParentActiveLivestreams } from '../../livestream/hooks/useParentActiveLivestreams'
 
 const TEXT = {
   childrenLoadError: 'Không thể tải danh sách học sinh đã liên kết',
@@ -96,9 +94,6 @@ function ParentDashboardPage() {
   const [toastMessage, setToastMessage] = useState('')
   const [faceEnrollmentOpen, setFaceEnrollmentOpen] = useState(false)
   const [tripConsentOpen, setTripConsentOpen] = useState(false)
-  const [livePickerOpen, setLivePickerOpen] = useState(false)
-  const [livePickerSessions, setLivePickerSessions] = useState([])
-  const [openingLive, setOpeningLive] = useState(false)
 
   const [currentTour, setCurrentTour] = useState(null)
   const [activeTours, setActiveTours] = useState([])
@@ -118,28 +113,6 @@ function ParentDashboardPage() {
     () => children.find((child) => child.childLinkKey === selectedChildKey) || children[0] || null,
     [children, selectedChildKey],
   )
-
-  const { data: activeLivestreams = [], refetch: refetchActiveLivestreams } = useParentActiveLivestreams({
-    enabled: Boolean(selectedChild?.rosterStudentId),
-  })
-
-  const tourLivestreams = useMemo(() => {
-    const tourId = currentTour?.tour_id
-    let sessions = activeLivestreams
-    if (tourId) {
-      sessions = sessions.filter((session) => session.tourId === tourId)
-    }
-    // Khi chọn 1 HS: ẩn live xe khác (scope VEHICLE). TOUR/SELECTED đã lọc ở API theo quyền.
-    const childVehicleId = currentTour?.operation_vehicle_id
-    if (childVehicleId) {
-      sessions = sessions.filter((session) => {
-        const scope = session.audienceScope || 'VEHICLE'
-        if (scope === 'TOUR' || scope === 'SELECTED_VEHICLES') return true
-        return session.operationVehicleId === childVehicleId
-      })
-    }
-    return sessions
-  }, [activeLivestreams, currentTour?.tour_id, currentTour?.operation_vehicle_id])
 
   const refreshChildren = useCallback(async () => {
     queueMicrotask(() => {
@@ -389,58 +362,6 @@ function ParentDashboardPage() {
     setLinkError('')
   }
 
-  const handleWatchLive = async () => {
-    setOpeningLive(true)
-    try {
-      const result = await refetchActiveLivestreams()
-      const allSessions = Array.isArray(result.data) ? result.data : activeLivestreams
-      const tourId = currentTour?.tour_id
-      const childVehicleId = currentTour?.operation_vehicle_id
-      let sessions = tourId
-        ? allSessions.filter((session) => session.tourId === tourId)
-        : allSessions
-      if (childVehicleId) {
-        sessions = sessions.filter((session) => {
-          const scope = session.audienceScope || 'VEHICLE'
-          if (scope === 'TOUR' || scope === 'SELECTED_VEHICLES') return true
-          return session.operationVehicleId === childVehicleId
-        })
-      }
-
-      if (sessions.length === 0) {
-        setToastMessage('Hiện không có phiên livestream nào bạn được phép xem.')
-        return
-      }
-
-      if (sessions.length === 1) {
-        const session = sessions[0]
-        navigate(`/tours/${session.tourId}/livestream?sessionId=${session.sessionId}`)
-        return
-      }
-
-      setLivePickerSessions(sessions)
-      setLivePickerOpen(true)
-    } catch (error) {
-      setToastMessage(error.message || 'Không thể tải danh sách livestream.')
-    } finally {
-      setOpeningLive(false)
-    }
-  }
-
-  const handleWatchVod = () => {
-    const tourId = currentTour?.tour_id || currentTour?.tourId
-    if (!tourId) {
-      setToastMessage('Chưa có tour để xem lại livestream (VOD).')
-      return
-    }
-    navigate(`/tours/${tourId}/livestream/history`)
-  }
-
-  const handleSelectLiveSession = (session) => {
-    setLivePickerOpen(false)
-    navigate(`/tours/${session.tourId}/livestream?sessionId=${session.sessionId}`)
-  }
-
   const handleSubmitStudentLink = async () => {
     if (!linkActivity) return
     const payload = {
@@ -589,10 +510,6 @@ function ParentDashboardPage() {
                 selectedChild={selectedChild}
                 currentTour={currentTour}
                 loading={detailLoading}
-                hasActiveLivestream={tourLivestreams.length > 0}
-                watchingLive={openingLive}
-                onWatchLive={handleWatchLive}
-                onWatchVod={handleWatchVod}
               />
               {currentTour?.tour_id && (
                 <Button sx={{ mt: 2 }} variant="outlined" onClick={() => setTripConsentOpen(true)}>
@@ -673,13 +590,6 @@ function ParentDashboardPage() {
         }}
       />
       <TripConsentDialog open={tripConsentOpen} child={selectedChild} tour={currentTour} onClose={() => setTripConsentOpen(false)} onSaved={() => setToastMessage('Đã lưu đồng thuận dữ liệu.')} />
-
-      <ParentLivestreamPickerDialog
-        open={livePickerOpen}
-        sessions={livePickerSessions}
-        onClose={() => setLivePickerOpen(false)}
-        onSelect={handleSelectLiveSession}
-      />
 
       <Snackbar
         open={Boolean(toastMessage)}

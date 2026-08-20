@@ -101,8 +101,6 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/public/consents/**")
                                                 .permitAll()
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/livekit")
-                                                .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
                                                 .requestMatchers("/api/v1/admin/dashboard")
@@ -174,14 +172,6 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/realtime-tickets")
                                                 .authenticated()
                                                 .requestMatchers("/api/v1/tracking/**").authenticated()
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/livestreams/start",
-                                                                "/api/v1/livestreams/*/stop")
-                                                .hasAuthority("LIVESTREAM_MANAGE")
-                                                .requestMatchers("/api/v1/livestreams/**")
-                                                .hasAuthority("LIVESTREAM_VIEW")
-                                                .requestMatchers("/api/v1/parent/livestreams/**")
-                                                .hasAuthority("LIVESTREAM_VIEW")
                                                 // Actuator endpoints — accessible by Prometheus (no auth)
                                                 .requestMatchers("/actuator/health", "/actuator/prometheus", "/actuator/info")
                                                 .permitAll()

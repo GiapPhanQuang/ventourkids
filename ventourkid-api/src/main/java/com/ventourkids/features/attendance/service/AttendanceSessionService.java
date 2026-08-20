@@ -1344,7 +1344,6 @@ public class AttendanceSessionService {
                 .map(org.springframework.security.core.GrantedAuthority::getAuthority)
                 .anyMatch(a -> a.equals("OPERATIONPLAN_MANAGE")
                         || a.equals("OPERATIONPLAN_APPROVE")
-                        || a.equals("LIVESTREAM_MANAGE")
                         || a.equals("TRACKING_REPLACE")
                         || a.equals("TRACKING_STAFF_MANAGE"));
     }
@@ -2147,7 +2146,7 @@ public class AttendanceSessionService {
         defaults.add(defaultPreTripTask("Xác nhận danh sách học sinh",
                 "Đối chiếu roster đi tour, học sinh vắng/hủy và phân xe/nhóm.", OperationPrepTaskCategory.STAFF, true, now));
         defaults.add(defaultPreTripTask("Kiểm tra consent khuôn mặt",
-                "Rà soát đồng thuận điểm danh khuôn mặt; GPS/media/livestream là điều khoản chuyến bắt buộc.", OperationPrepTaskCategory.MEDIA, true, now));
+                "Rà soát đồng thuận điểm danh khuôn mặt; GPS/media là điều khoản chuyến bắt buộc.", OperationPrepTaskCategory.MEDIA, true, now));
         defaults.add(defaultPreTripTask("Kiểm tra liên hệ phụ huynh",
                 "Đảm bảo số liên hệ khẩn cấp của phụ huynh/người giám hộ đã sẵn sàng.", OperationPrepTaskCategory.STAFF, true, now));
         defaults.add(defaultPreTripTask("Rà soát ghi chú sức khỏe",

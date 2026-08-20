@@ -51,9 +51,6 @@ public class SystemPolicyBootstrapRunner implements ApplicationRunner {
         seedRetention("LOCATION_TELEMETRY", "Location telemetry events",
                 "Hard-delete GPS/telemetry events 30 days after tour COMPLETED.",
                 30, "HARD_DELETE", null);
-        seedRetention("LIVESTREAM_RECORDINGS", "Livestream recordings",
-                "Hard-delete livestream S3 recordings 30 days after tour COMPLETED.",
-                30, "HARD_DELETE", null);
         seedRetention("TOUR_HISTORY", "Tour operation history",
                 "Archive tour history for 5 years. Audit logs remain immutable (BR-66).",
                 1825, "ARCHIVE", null);

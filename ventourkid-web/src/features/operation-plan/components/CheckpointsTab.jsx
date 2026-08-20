@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, ShieldCheck, UserCheck } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, MapPin, ShieldCheck, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import {
-  createOperationPlanItem,
   deleteOperationPlanItem,
   updateOperationCheckpoint,
   updateOperationPlanItem,
@@ -38,9 +37,6 @@ function resolveItemConfig(item) {
   if (!item) return {}
   if (item.itemKind === 'ATTENDANCE') {
     return item.attendanceConfig || item.config || {}
-  }
-  if (item.itemKind === 'LIVESTREAM') {
-    return item.livestreamConfig || item.config || {}
   }
   if (item.itemKind === 'VEHICLE_INSPECTION') {
     return item.vehicleInspectionConfig || item.config || {}
@@ -305,19 +301,12 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
     title: item.title || '',
     plannedStart: toVietnamInput(item.plannedStart),
     plannedEnd: toVietnamInput(item.plannedEnd),
-    operationVehicleId: item.operationVehicleId || '',
-    audienceScope: itemConfig.audienceScope || 'VEHICLE',
-    audienceVehicleIds: itemConfig.audienceVehicleIds || [],
   })
   const [saving, setSaving] = useState(false)
   const isAttendance = item.itemKind === 'ATTENDANCE'
   const isVehicleInspection = item.itemKind === 'VEHICLE_INSPECTION'
   const missingTime = !savedTimes.plannedStart
-  const Icon = isVehicleInspection
-    ? ShieldCheck
-    : isAttendance
-      ? UserCheck
-      : Radio
+  const Icon = isVehicleInspection ? ShieldCheck : UserCheck
 
   useEffect(() => {
     setSavedTimes({ plannedStart: item.plannedStart, plannedEnd: item.plannedEnd })
@@ -326,18 +315,12 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   const handleSave = async () => {
     setSaving(true)
     try {
-      const config = { ...itemConfig }
-      if (!isAttendance) {
-        config.audienceScope = draft.audienceScope
-        config.audienceVehicleIds =
-          draft.audienceScope === 'SELECTED_VEHICLES' ? draft.audienceVehicleIds : []
-      }
       const updatedItem = await updateOperationPlanItem(plan.id, item.id, {
         title: draft.title || null,
         plannedStart: vietnamInputToIso(draft.plannedStart) || null,
         plannedEnd: vietnamInputToIso(draft.plannedEnd) || null,
-        operationVehicleId: isAttendance ? null : draft.operationVehicleId || null,
-        config,
+        operationVehicleId: null,
+        config: itemConfig,
       })
       setSavedTimes({
         plannedStart: updatedItem.plannedStart,
@@ -442,64 +425,6 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
               />
             </label>
           </div>
-          {!isAttendance && !isVehicleInspection && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-neutral-500">
-                Xe livestream
-                <select
-                  value={draft.operationVehicleId}
-                  disabled={!canEdit || Boolean(item.executionSummary?.latestSessionId)}
-                  onChange={(e) => setDraft((d) => ({ ...d, operationVehicleId: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-                >
-                  <option value="">Chọn xe</option>
-                  {(plan.vehicles || []).map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block text-xs text-neutral-500">
-                Phạm vi người xem
-                <select
-                  value={draft.audienceScope}
-                  disabled={!canEdit}
-                  onChange={(e) => setDraft((d) => ({ ...d, audienceScope: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-                >
-                  <option value="VEHICLE">Phụ huynh của xe phát</option>
-                  <option value="SELECTED_VEHICLES">Các xe được chọn</option>
-                  <option value="TOUR">Toàn tour</option>
-                </select>
-              </label>
-              {draft.audienceScope === 'SELECTED_VEHICLES' && (
-                <div className="sm:col-span-2">
-                  <p className="mb-1 text-xs text-neutral-500">Xe được xem</p>
-                  <div className="flex flex-wrap gap-2">
-                    {(plan.vehicles || []).map((vehicle) => (
-                      <label key={vehicle.id} className="inline-flex items-center gap-1 text-xs text-neutral-700">
-                        <input
-                          type="checkbox"
-                          disabled={!canEdit}
-                          checked={draft.audienceVehicleIds.includes(vehicle.id)}
-                          onChange={(event) =>
-                            setDraft((current) => ({
-                              ...current,
-                              audienceVehicleIds: event.target.checked
-                                ? [...current.audienceVehicleIds, vehicle.id]
-                                : current.audienceVehicleIds.filter((id) => id !== vehicle.id),
-                            }))
-                          }
-                        />
-                        {vehicle.vehicleType} {vehicle.plateNumber || ''}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
           {item.executionSummary?.latestSessionId && (
             <p className="text-xs text-neutral-500">
               Phiên gần nhất: {item.executionSummary.latestSessionId}
@@ -542,111 +467,6 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   )
 }
 
-function AddLivestreamButton({ plan, activityId, anchorCheckpointId, canEdit, reload }) {
-  const [adding, setAdding] = useState(false)
-  const [open, setOpen] = useState(false)
-  const [operationVehicleId, setOperationVehicleId] = useState('')
-  if (!canEdit) return null
-
-  const handleCreate = async () => {
-    if (!operationVehicleId) return
-    setAdding(true)
-    try {
-      await createOperationPlanItem(plan.id, {
-        itemKind: 'LIVESTREAM',
-        activityId,
-        anchorCheckpointId,
-        operationVehicleId,
-        required: false,
-        title: 'Livestream',
-        config: { audienceScope: 'VEHICLE', audienceVehicleIds: [] },
-      })
-      toast.success('Đã thêm kế hoạch livestream.')
-      setOperationVehicleId('')
-      setOpen(false)
-      reload()
-    } catch (error) {
-      toast.error(error?.message || 'Không thêm được livestream.')
-    } finally {
-      setAdding(false)
-    }
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
-            <h3 className="text-base font-semibold text-neutral-900">Thêm livestream</h3>
-            <p className="mt-1 text-sm text-neutral-600">
-              Chọn xe phát cho item livestream này. Audience và thời gian có thể cấu hình sau khi tạo.
-            </p>
-      <select
-        value={operationVehicleId}
-        onChange={(event) => setOperationVehicleId(event.target.value)}
-        className="rounded-lg border border-neutral-300 px-2 py-1 text-xs"
-      >
-        <option value="">Chọn xe phát</option>
-        {(plan.vehicles || []).map((vehicle) => (
-          <option key={vehicle.id} value={vehicle.id}>
-            {vehicle.vehicleType} {vehicle.plateNumber ? `(${vehicle.plateNumber})` : ''}
-          </option>
-        ))}
-      </select>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button size="sm" variant="ghost" disabled={adding} onClick={() => setOpen(false)}>
-                Hủy
-              </Button>
-              <Button size="sm" disabled={adding || !operationVehicleId} onClick={handleCreate}>
-                {adding ? (
-                  <>
-                    <InlineSpinner size={12} className="border-t-white" />
-                    Đang tạo…
-                  </>
-                ) : (
-                  'Tạo livestream'
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={<Radio size={13} />}
-        disabled={adding}
-        onClick={async () => {
-          if (!open) {
-            setOpen(true)
-            return
-          }
-          setAdding(true)
-          try {
-            await createOperationPlanItem(plan.id, {
-              itemKind: 'LIVESTREAM',
-              activityId,
-              anchorCheckpointId,
-              operationVehicleId,
-              required: false,
-              title: 'Livestream',
-              config: { audienceScope: 'VEHICLE', audienceVehicleIds: [] },
-            })
-            toast.success('Đã thêm kế hoạch livestream.')
-            reload()
-          } catch (error) {
-            toast.error(error?.message || 'Không thêm được livestream.')
-          } finally {
-            setAdding(false)
-          }
-        }}
-      >
-        Thêm livestream
-      </Button>
-    </div>
-  )
-}
-
 function CheckpointsTab({ plan, canEdit, reload }) {
   const checkpoints = useMemo(() => {
     const seen = new Set()
@@ -665,6 +485,7 @@ function CheckpointsTab({ plan, canEdit, reload }) {
   const planItems = useMemo(() => {
     const seen = new Set()
     return (plan.planItems || []).filter((item) => {
+      if (item?.itemKind === 'LIVESTREAM') return false
       if (!item?.id || seen.has(item.id)) return false
       seen.add(item.id)
       return true
@@ -687,16 +508,6 @@ function CheckpointsTab({ plan, canEdit, reload }) {
       })
   }
 
-  const livestreamForActivity = (activityId, checkpointIds) =>
-    planItems
-      .filter(
-        (i) =>
-          i.itemKind === 'LIVESTREAM' &&
-          (i.activityId === activityId ||
-            (i.activityId == null && checkpointIds.includes(i.anchorCheckpointId))),
-      )
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-
   if (!checkpoints.length) {
     return (
       <EmptyState
@@ -712,8 +523,7 @@ function CheckpointsTab({ plan, canEdit, reload }) {
   return (
     <div className="space-y-4">
       <p className="text-xs text-neutral-500">
-        Lịch trình theo cây điểm đến → hoạt động → nội dung. Điểm danh lên xe chuyển điểm là item bắt buộc;
-        livestream tuỳ chọn dưới hoạt động.
+        Lịch trình theo cây điểm đến → hoạt động → nội dung. Điểm danh lên xe chuyển điểm là item bắt buộc.
       </p>
 
       {tree.map((node) => {
@@ -746,10 +556,8 @@ function CheckpointsTab({ plan, canEdit, reload }) {
             </div>
 
             {node.activities.map((activity) => {
-              const cpIds = activity.checkpoints.map((c) => c.id)
               const firstCp = activity.checkpoints[0]
               const lastCp = activity.checkpoints[activity.checkpoints.length - 1]
-              const lives = livestreamForActivity(activity.activityId, cpIds)
               const alightingAtArrival = firstCp
                 ? itemsForAnchor(firstCp.id).filter(
                     (i) =>
@@ -797,20 +605,6 @@ function CheckpointsTab({ plan, canEdit, reload }) {
                       </div>
                     )
                   })}
-
-                  {lives.map((item) => (
-                    <PlanItemRow key={item.id} item={item} plan={plan} canEdit={canEdit} reload={reload} />
-                  ))}
-
-                  <div className="flex flex-wrap gap-2">
-                    <AddLivestreamButton
-                      plan={plan}
-                      activityId={activity.activityId}
-                      anchorCheckpointId={lastCp?.id}
-                      canEdit={canEdit}
-                      reload={reload}
-                    />
-                  </div>
 
                   {boardingAfterActivity.map((item) => (
                     <PlanItemRow key={item.id} item={item} plan={plan} canEdit={canEdit} reload={reload} />

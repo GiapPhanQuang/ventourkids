@@ -232,8 +232,6 @@ export default function SchoolTourIncidentsPage() {
             {selectedOperation ? `${selectedOperation.tourName || 'Tour'} · ` : null}
             <Link to={`/tracking?operationPlanId=${selectedTourId}`}>Theo dõi GPS</Link>
             {' · '}
-            <Link to={`/school-rep/livestream?tourId=${selectedTourId}`}>Livestream</Link>
-            {' · '}
             <Link to={`/school-rep/tours/${selectedTourId}/media`}>Ảnh tour</Link>
             {' · '}
             <Link to={`/attendance/history/${selectedTourId}`}>Điểm danh</Link>

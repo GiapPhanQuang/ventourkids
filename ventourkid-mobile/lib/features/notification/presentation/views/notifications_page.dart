@@ -93,7 +93,6 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     final path = item.mobileActionPath;
     if (path != null && path.startsWith('/') && !path.startsWith('http')) {
       if (path.startsWith('/guide/') ||
-          path.startsWith('/livestream/') ||
           path.startsWith('/attendance/') ||
           path.startsWith('/incident') ||
           path.startsWith('/tracking')) {

@@ -42,9 +42,6 @@ public class BusinessMonitoringMetrics {
     private static final String[] FACE_PROCESSING_STATUSES = {
             "NOT_REQUIRED", "PROCESSING", "COMPLETED", "FAILED"
     };
-    private static final String[] LIVESTREAM_STATUSES = {
-            "PENDING", "LIVE", "ENDED", "ERROR"
-    };
 
     private final JdbcTemplate jdbcTemplate;
     private final MeterRegistry meterRegistry;
@@ -73,7 +70,6 @@ public class BusinessMonitoringMetrics {
         refreshSecurity();
         refreshRoster();
         refreshMediaFaceProcessing();
-        refreshLivestream();
     }
 
     private void registerGauges() {
@@ -108,13 +104,6 @@ public class BusinessMonitoringMetrics {
         }
         gauge("ventourkids.media.face.processing.failed.recent", Tags.of("window", "1h"));
         gauge("ventourkids.media.face.processing.stuck", Tags.of("threshold", "15m"));
-
-        for (String status : LIVESTREAM_STATUSES) {
-            gauge("ventourkids.livestream.sessions", Tags.of("status", status));
-        }
-        gauge("ventourkids.livestream.active.rooms", Tags.empty());
-        gauge("ventourkids.livestream.viewer.count", Tags.empty());
-        gauge("ventourkids.livestream.stuck", Tags.of("state", "live_without_update_30m"));
     }
 
     private void refreshDatabaseHealth() {
@@ -253,31 +242,6 @@ public class BusinessMonitoringMetrics {
                 FROM tour_media
                 WHERE face_processing_status = 'PROCESSING'
                   AND updated_at < now() - interval '15 minutes'
-                """);
-    }
-
-    private void refreshLivestream() {
-        resetStatuses("ventourkids.livestream.sessions", "status", LIVESTREAM_STATUSES);
-        setGroupedCounts("ventourkids.livestream.sessions", "status", LIVESTREAM_STATUSES, """
-                SELECT status, count(*) AS count
-                FROM livestream_sessions
-                GROUP BY status
-                """);
-        setCount("ventourkids.livestream.active.rooms", Tags.empty(), """
-                SELECT count(*)
-                FROM livestream_sessions
-                WHERE status = 'LIVE'
-                """);
-        setCount("ventourkids.livestream.viewer.count", Tags.empty(), """
-                SELECT coalesce(sum(viewer_count), 0)
-                FROM livestream_sessions
-                WHERE status = 'LIVE'
-                """);
-        setCount("ventourkids.livestream.stuck", Tags.of("state", "live_without_update_30m"), """
-                SELECT count(*)
-                FROM livestream_sessions
-                WHERE status = 'LIVE'
-                  AND updated_at < now() - interval '30 minutes'
                 """);
     }
 

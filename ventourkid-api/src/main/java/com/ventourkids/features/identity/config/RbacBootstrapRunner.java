@@ -69,7 +69,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "TOUR_REQUEST_VIEW_ASSIGNED",
                 "TOUR_REQUEST_REVIEW", "ROSTER_VIEW", "DOCUMENT_REVIEW", "TEACHER_VIEW",
                 "MESSAGE_VIEW", "BOOKING_VIEW", "BOOKING_MANAGE", "BOOKING_CONFIRM",
-                "CONTRACT_VIEW", "CONTRACT_MANAGE", "CONTRACT_APPROVE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
+                "CONTRACT_VIEW", "CONTRACT_MANAGE", "CONTRACT_APPROVE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
                 "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE", "MEDIA_SEARCH_ALL_STUDENTS",
                 // ADR-05 catalog/registry/operation-plan permissions (§ tourcatalog, resource-management,
@@ -85,19 +85,19 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "ATTENDANCE_OPERATE",
                 "INCIDENT_REPORT", "INCIDENT_VIEW", "INCIDENT_VIEW_CHILD", "INCIDENT_MANAGE"));
         grants.put(AccountRole.PARENT, union(base,
-                "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
+                "TRACKING_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
                 "INCIDENT_REPORT", "INCIDENT_VIEW_CHILD", "ATTENDANCE_OPERATE"));
         grants.put(AccountRole.SCHOOL_REPRESENTATIVE, union(base,
                 "DASHBOARD_SCHOOL_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "TOUR_REQUEST_CREATE",
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "ROSTER_VIEW", "DOCUMENT_REVIEW",
-                "TEACHER_VIEW", "MESSAGE_VIEW", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
+                "TEACHER_VIEW", "MESSAGE_VIEW", "ATTENDANCE_OPERATE",
                 "MEDIA_VIEW", "MEDIA_SEARCH_ALL_STUDENTS", "INCIDENT_VIEW"));
         // TOURPACKAGE_VIEW: sale cần tham chiếu gói tour có sẵn khi tạo booking OFFLINE (ADR-ALT-01).
         // ACTIVITY_VIEW + DESTINATION_VIEW: sale cần xem catalog hoạt động/điểm đến khi tạo đề xuất.
         grants.put(AccountRole.SALES_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TOUR_REQUEST_VIEW_ASSIGNED",
                 "BOOKING_VIEW", "BOOKING_MANAGE", "CONTRACT_VIEW", "CONTRACT_MANAGE",
-                "LIVESTREAM_VIEW", "ROSTER_VIEW",
+                "ROSTER_VIEW",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW"));
         // Đủ VIEW registry (V46) + full catalog quản lý (V39) + duyệt Operation Plan (V44, APPROVE
         // không MANAGE — operator giữ MANAGE) — TM không tự tay quản lý guide/provider/vehicle/tracker.
@@ -106,7 +106,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TOUR_REQUEST_VIEW_ASSIGNED", "TOUR_REQUEST_REVIEW", "BOOKING_VIEW",
                 "BOOKING_MANAGE", "BOOKING_CONFIRM", "CONTRACT_VIEW", "CONTRACT_MANAGE",
                 "CONTRACT_APPROVE",
-                "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "MEDIA_VIEW", "MEDIA_MODERATE",
                 "MEDIA_SEARCH_ALL_STUDENTS",
                 "INCIDENT_VIEW", "INCIDENT_MANAGE",
                 "DATA_RETENTION_MANAGE", "TRACKING_ALERT_MANAGE", "TRACKING_POLICY_MANAGE",
@@ -123,7 +123,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         grants.put(AccountRole.TOUR_OPERATOR_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
-                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "MEDIA_SEARCH_ALL_STUDENTS",
+                "MEDIA_VIEW", "MEDIA_MODERATE", "MEDIA_SEARCH_ALL_STUDENTS",
                 "TRACKING_ASSIGN",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
                 "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
@@ -131,11 +131,11 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "ATTENDANCE_OPERATE", "INCIDENT_VIEW"));
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
-                "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
+                "DOCUMENT_REVIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
                 "MEDIA_SEARCH_ALL_STUDENTS", "FACE_ENROLLMENT_CAPTURE", "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
         grants.put(AccountRole.TOUR_GUIDE, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
-                "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE",
                 "MEDIA_SEARCH_ALL_STUDENTS",
                 "TRACKING_REPLACE", "TRACKING_ALERT_MANAGE", "TRACKING_INCIDENT_MANAGE",
                 "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));

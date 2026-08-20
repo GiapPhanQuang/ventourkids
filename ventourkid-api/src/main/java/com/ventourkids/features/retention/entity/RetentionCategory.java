@@ -7,7 +7,6 @@ public enum RetentionCategory {
     FACE_ENROLLMENT,
     MEDIA,
     LOCATION_TELEMETRY,
-    LIVESTREAM_RECORDINGS,
     TOUR_HISTORY,
     INCIDENT_RECORDS
 }

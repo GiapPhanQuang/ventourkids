@@ -16,8 +16,6 @@ import java.util.UUID;
 @Service
 public class TripFieldGrantService {
 
-    public static final String CAP_LIVESTREAM_VIEW = "LIVESTREAM_VIEW";
-    public static final String CAP_LIVESTREAM_PUBLISH = "LIVESTREAM_PUBLISH";
     public static final String CAP_ATTENDANCE_OPERATE = "ATTENDANCE_OPERATE";
     public static final String CAP_MEDIA_UPLOAD = "MEDIA_UPLOAD";
     public static final String CAP_FACE_ENROLLMENT_CAPTURE = "FACE_ENROLLMENT_CAPTURE";

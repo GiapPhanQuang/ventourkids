@@ -219,11 +219,6 @@ elasticsearch:
     media: ${ELASTICSEARCH_MEDIA_INDEX:ventourkids-media}
     tour-packages: ${ELASTICSEARCH_TOUR_PACKAGES_INDEX:ventourkids-tour-packages}
 
-livekit:
-  api-key: ${LIVEKIT_API_KEY}
-  api-secret: ${LIVEKIT_API_SECRET}
-  server-url: ${LIVEKIT_SERVER_URL}
-
 springdoc:
   swagger-ui:
     enabled: ${SWAGGER_ENABLED:true}

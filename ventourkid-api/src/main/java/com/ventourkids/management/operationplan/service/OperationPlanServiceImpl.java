@@ -77,7 +77,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String KIND_ATTENDANCE = "ATTENDANCE";
-    private static final String KIND_LIVESTREAM = "LIVESTREAM";
     private static final String KIND_VEHICLE_INSPECTION = "VEHICLE_INSPECTION";
     public static final String ROSTER_CONFIRM_SCHOOL_ONLINE = "SCHOOL_ONLINE";
     public static final String ROSTER_CONFIRM_PHONE_PROXY = "PHONE_PROXY";
@@ -789,9 +788,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         OperationPlan plan = getOrThrow(planId);
         requirePlanEditable(plan, actorIsManagerOrAdmin);
         String kind = req.getItemKind() == null ? "" : req.getItemKind().trim().toUpperCase();
-        if (!KIND_ATTENDANCE.equals(kind) && !KIND_LIVESTREAM.equals(kind)) {
+        if (!KIND_ATTENDANCE.equals(kind)) {
             throw new AppException("OPPLAN_ITEM_KIND_INVALID",
-                    "itemKind must be ATTENDANCE or LIVESTREAM", HttpStatus.BAD_REQUEST);
+                    "itemKind must be ATTENDANCE", HttpStatus.BAD_REQUEST);
         }
         if (KIND_ATTENDANCE.equals(kind) && Boolean.TRUE.equals(req.getRequired())) {
             throw new AppException("OPPLAN_ITEM_REQUIRED_FORBIDDEN",
@@ -807,7 +806,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         item.setRequired(Boolean.TRUE.equals(req.getRequired()));
         item.setTitle(req.getTitle() != null && !req.getTitle().isBlank()
                 ? req.getTitle().trim()
-                : (KIND_LIVESTREAM.equals(kind) ? "Livestream" : "Điểm danh"));
+                : "Điểm danh");
         item.setPlannedStart(req.getPlannedStart());
         item.setPlannedEnd(req.getPlannedEnd());
         item.setSortOrder(nextPlanItemSortOrder(planId));
@@ -816,8 +815,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             item.setOperationVehicleId(null);
             config.putIfAbsent("perVehicle", true);
             config.putIfAbsent("legType", "OPTIONAL");
-        } else {
-            config.putIfAbsent("audienceScope", "VEHICLE");
         }
         config.remove("operationVehicleId");
         validatePlanItem(planId, item);
@@ -842,7 +839,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     "Cannot change the vehicle of an item that already has runtime sessions",
                     HttpStatus.CONFLICT);
         }
-        if (!hasSessions && KIND_LIVESTREAM.equals(item.getItemKind())) {
+        if (!hasSessions && req.getOperationVehicleId() != null) {
             item.setOperationVehicleId(req.getOperationVehicleId());
         }
         item.setPlannedStart(req.getPlannedStart());
@@ -857,9 +854,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             } else {
                 Map<String, Object> normalized = new HashMap<>(req.getConfig());
                 normalized.remove("operationVehicleId");
-                if (KIND_LIVESTREAM.equals(item.getItemKind())) {
-                    normalized.putIfAbsent("audienceScope", "VEHICLE");
-                }
                 item.setActiveConfig(writeConfig(normalized));
             }
         }
@@ -924,19 +918,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         if (item.getActivityId() != null && !item.getActivityId().equals(checkpoint.getActivityId())) {
             throw new AppException("OPPLAN_ITEM_ACTIVITY_INVALID",
                     "Activity does not match the anchor checkpoint", HttpStatus.BAD_REQUEST);
-        }
-        if (KIND_LIVESTREAM.equals(item.getItemKind())) {
-            if (item.getOperationVehicleId() == null) {
-                throw new AppException("OPPLAN_ITEM_VEHICLE_REQUIRED",
-                        "operationVehicleId is required for livestream", HttpStatus.BAD_REQUEST);
-            }
-            OperationVehicle vehicle = operationVehicleRepository.findById(item.getOperationVehicleId())
-                    .orElseThrow(() -> new AppException("OPPLAN_ITEM_VEHICLE_INVALID",
-                            "Vehicle not found", HttpStatus.BAD_REQUEST));
-            if (!planId.equals(vehicle.getOperationPlanId())) {
-                throw new AppException("OPPLAN_ITEM_VEHICLE_INVALID",
-                        "Vehicle does not belong to this operation plan", HttpStatus.BAD_REQUEST);
-            }
         }
     }
 

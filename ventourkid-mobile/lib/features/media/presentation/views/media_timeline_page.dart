@@ -1612,8 +1612,6 @@ class _MediaTile extends StatelessWidget {
                     Text(
                       item.caption?.isNotEmpty == true
                           ? item.caption!
-                          : item.livestreamSessionId?.isNotEmpty == true
-                          ? 'Bản ghi livestream'
                           : item.mediaType == 'VIDEO'
                           ? 'Video chuyến đi'
                           : 'Ảnh chuyến đi',
@@ -1623,9 +1621,7 @@ class _MediaTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      item.livestreamSessionId?.isNotEmpty == true
-                          ? 'Bản ghi livestream'
-                          : bestMatch == null
+                      bestMatch == null
                           ? _faceStatusLabel(item.faceProcessingStatus)
                           : '${bestMatch.studentDisplayName ?? bestMatch.studentId} ${(bestMatch.confidence * 100).round()}%',
                       maxLines: 1,

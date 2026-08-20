@@ -91,7 +91,6 @@ public class TourMediaService {
     private final boolean inlineFaceProcessingFallback;
     private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
-    private final LivestreamVodVisibilityChecker livestreamVodVisibilityChecker;
     private volatile Boolean tourMediaHasGroupIdColumn;
 
     public TourMediaService(
@@ -113,12 +112,9 @@ public class TourMediaService {
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
             @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
             com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver,
-            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            LivestreamVodVisibilityChecker livestreamVodVisibilityChecker) {
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver) {
         this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.accountDisplayNameResolver = accountDisplayNameResolver;
-        this.livestreamVodVisibilityChecker = livestreamVodVisibilityChecker;
         this.tourMediaRepository = tourMediaRepository;
         this.mediaFaceMatchRepository = mediaFaceMatchRepository;
         this.auditLogRepository = auditLogRepository;
@@ -240,76 +236,6 @@ public class TourMediaService {
         mediaMetrics.incrementUpload(mediaType.name());
 
         return mapper.toUploadResponse(media, matches);
-    }
-
-    /**
-     * Đưa bản ghi livestream lên timeline Ảnh & video như một bài VIDEO đã duyệt.
-     * Idempotent theo {@code livestreamSessionId}.
-     */
-    @Transactional
-    public void publishLivestreamRecording(
-            UUID tourId,
-            UUID sessionId,
-            UUID guideAccountId,
-            UUID checkpointId,
-            String title,
-            String s3ObjectKey,
-            Instant capturedAt,
-            String thumbnailUrl) {
-        if (tourId == null || sessionId == null || guideAccountId == null || !StringUtils.hasText(s3ObjectKey)) {
-            return;
-        }
-        if (tourMediaRepository.findIdByLivestreamSessionId(sessionId.toString()).isPresent()) {
-            return;
-        }
-
-        String filename = s3ObjectKey.contains("/")
-                ? s3ObjectKey.substring(s3ObjectKey.lastIndexOf('/') + 1)
-                : s3ObjectKey;
-        DocumentMetadata metadata = mediaStorageService.registerExistingObject(
-                s3ObjectKey,
-                filename,
-                "video/mp4",
-                0);
-
-        Map<String, Object> interactions = new LinkedHashMap<>();
-        interactions.put("likes", new ArrayList<>());
-        interactions.put("comments", new ArrayList<>());
-        interactions.put("livestreamSessionId", sessionId.toString());
-        interactions.put("source", "LIVESTREAM_VOD");
-        if (StringUtils.hasText(thumbnailUrl)) {
-            interactions.put("thumbnailUrl", thumbnailUrl.trim());
-        }
-
-        String caption = StringUtils.hasText(title) ? title.trim() : "Bản ghi livestream";
-
-        TourMedia media = new TourMedia();
-        media.setTourId(tourId);
-        media.setCheckpointId(checkpointId);
-        media.setUploaderAccountId(guideAccountId);
-        media.setUploaderRole("GUIDE");
-        media.setDocumentMetadataId(metadata.getId());
-        media.setMediaType(MediaType.VIDEO);
-        media.setStatus(MediaStatus.APPROVED);
-        media.setCaption(caption);
-        media.setFaceProcessingStatus(FaceProcessingStatus.NOT_REQUIRED);
-        media.setCapturedAt(capturedAt);
-        media.setInteractions(interactions);
-        media = tourMediaRepository.save(media);
-
-        recordAudit(media.getId(), guideAccountId, "LIVESTREAM_VOD",
-                "Published livestream recording " + sessionId);
-        publishSearchOutbox("MEDIA_APPROVED", media);
-        publishMediaEvent("MEDIA_UPLOADED",
-                MediaEventPayload.builder()
-                        .mediaId(media.getId())
-                        .tourId(tourId)
-                        .uploaderAccountId(guideAccountId)
-                        .mediaType(MediaType.VIDEO.name())
-                        .status(media.getStatus().name())
-                        .faceProcessingStatus(media.getFaceProcessingStatus().name())
-                        .detectedFaceCount(0)
-                        .build());
     }
 
     @Transactional
@@ -441,7 +367,6 @@ public class TourMediaService {
         };
 
         List<MediaItemResponse> visibleItems = page.getContent().stream()
-                .filter(media -> isVisibleToViewer(media, actorId))
                 .map(media -> toItemResponse(media, actorId, authorities))
                 .toList();
         return new PageImpl<>(visibleItems, pageable, page.getTotalElements());
@@ -546,7 +471,6 @@ public class TourMediaService {
         if (media.getStatus() != MediaStatus.APPROVED) {
             throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
         }
-        assertLivestreamVodVisible(actorId, media);
         return toItemResponse(media, actorId, authorities);
     }
 
@@ -1005,7 +929,6 @@ public class TourMediaService {
     }
 
     private MediaItemResponse toItemResponse(TourMedia media, UUID viewerAccountId, Set<String> authorities) {
-        applyLivestreamThumbnailFallback(media);
         String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
         List<MediaFaceMatch> matches = findFaceMatches(media.getId());
         // Phụ huynh (không có quyền MEDIA_SEARCH_ALL_STUDENTS): chỉ thấy faceMatches của con mình đã liên kết trên tour.
@@ -1022,34 +945,6 @@ public class TourMediaService {
         // media_face_matches lưu tên đã che; giải mã tên thật ở đây để chỉ response mới có
         // tên đầy đủ, dữ liệu trong DB giữ nguyên dạng che.
         return mapper.toItemResponse(media, url, matches, viewerAccountId, resolveFullNames(matches));
-    }
-
-    private void applyLivestreamThumbnailFallback(TourMedia media) {
-        if (StringUtils.hasText(mapper.thumbnailUrl(media.getInteractions()))) {
-            return;
-        }
-        UUID sessionId = mapper.livestreamSessionId(media.getInteractions());
-        if (sessionId == null) {
-            return;
-        }
-        String thumbnail = lookupLivestreamThumbnail(sessionId);
-        if (!StringUtils.hasText(thumbnail)) {
-            return;
-        }
-        Map<String, Object> interactions = mutableInteractions(media);
-        interactions.put("thumbnailUrl", thumbnail);
-        media.setInteractions(interactions);
-    }
-
-    private String lookupLivestreamThumbnail(UUID sessionId) {
-        try {
-            return jdbcTemplate.query(
-                    "SELECT thumbnail_url FROM livestream_sessions WHERE id = ?",
-                    rs -> rs.next() ? rs.getString(1) : null,
-                    sessionId);
-        } catch (RuntimeException exception) {
-            return null;
-        }
     }
 
     private Map<UUID, String> resolveFullNames(List<MediaFaceMatch> matches) {
@@ -1131,7 +1026,6 @@ public class TourMediaService {
                             instant(rs.getTimestamp("created_at")),
                             mapper.toFaceResponses(findFaceMatches(rs.getObject("id", UUID.class))),
                             mapper.toInteractionResponse(null, null),
-                            null,
                             null);
                 },
                 pageParams.toArray());
@@ -1171,7 +1065,6 @@ public class TourMediaService {
         if (media.getStatus() != MediaStatus.APPROVED) {
             throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
         }
-        assertLivestreamVodVisible(actorId, media);
         return media;
     }
 
@@ -1229,23 +1122,6 @@ public class TourMediaService {
             return Boolean.TRUE.equals(exists);
         } catch (RuntimeException exception) {
             return false;
-        }
-    }
-
-    private boolean isVisibleToViewer(TourMedia media, UUID actorId) {
-        UUID sessionId = mapper.livestreamSessionId(media.getInteractions());
-        if (sessionId == null) {
-            return true;
-        }
-        if (livestreamVodVisibilityChecker == null) {
-            return true;
-        }
-        return livestreamVodVisibilityChecker.canViewLivestreamVod(actorId, sessionId);
-    }
-
-    private void assertLivestreamVodVisible(UUID actorId, TourMedia media) {
-        if (!isVisibleToViewer(media, actorId)) {
-            throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
         }
     }
 

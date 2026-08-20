@@ -165,9 +165,6 @@ function SchoolDashboardPage() {
             <Button variant="outline" onClick={() => navigate('/tracking')}>
               Theo dõi GPS
             </Button>
-            <Button variant="outline" onClick={() => navigate('/school-rep/livestream')}>
-              Livestream
-            </Button>
             <Button variant="outline" onClick={() => navigate('/school-rep/media')}>
               Ảnh tour
             </Button>

@@ -24,11 +24,6 @@ import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
 import ContactPage from '../shared/landing/pages/ContactPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
-import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
-import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
-import ReplayHistoryPage from '../features/livestream/pages/ReplayHistoryPage'
-import ReplayPlayerPage from '../features/livestream/pages/ReplayPlayerPage'
-import ParentVodPickerPage from '../features/livestream/pages/ParentVodPickerPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
@@ -63,7 +58,6 @@ import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/Book
 import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
 import ReviewOperationPlanPage from '../features/booking/pages/schoolRep/ReviewOperationPlanPage'
 import SchoolTourMediaPage from '../features/media/pages/SchoolTourMediaPage'
-import SchoolLivestreamPage from '../features/livestream/pages/SchoolLivestreamPage'
 import SchoolTourIncidentsPage from '../features/incident/pages/SchoolTourIncidentsPage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
@@ -210,10 +204,6 @@ export const router = createBrowserRouter([
                 element: <ParentTourHistoryDetailPage />,
               },
               {
-                path: '/parent/vod',
-                element: <ParentVodPickerPage />,
-              },
-              {
                 path: '/schedule',
                 element: schoolOnly(<ModulePlaceholderPage title="Lịch trình" description="Theo dõi lịch tour, sự kiện và các hạn chót của nhà trường." />, PERMISSIONS.TOUR_VIEW),
               },
@@ -236,8 +226,6 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings/:id/plan', element: schoolOnly(<ReviewOperationPlanPage />) },
               { path: '/school-rep/media', element: schoolOnly(<SchoolTourMediaPage />) },
               { path: '/school-rep/tours/:tourId/media', element: schoolOnly(<SchoolTourMediaPage />) },
-              { path: '/school-rep/livestream', element: schoolOnly(<SchoolLivestreamPage />) },
-              { path: '/school-rep/tours/:tourId/livestream', element: schoolOnly(<SchoolLivestreamPage />) },
               { path: '/school-rep/incidents', element: schoolOnly(<SchoolTourIncidentsPage />) },
               { path: '/school-rep/tours/:tourId/incidents', element: schoolOnly(<SchoolTourIncidentsPage />) },
               // === Booking feature (MF02) — Sales Staff ===
@@ -507,26 +495,6 @@ export const router = createBrowserRouter([
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },
               { path: '/profile', element: <ProfilePage /> },
-              {
-                path: '/operations/live',
-                element: (
-                  <AccessRoute permissions={[PERMISSIONS.LIVESTREAM_VIEW]}>
-                    <LiveOperationsPage />
-                  </AccessRoute>
-                ),
-              },
-              {
-                path: '/tours/:tourId/livestream',
-                element: <LivestreamViewerPage />,
-              },
-              {
-                path: '/tours/:tourId/livestream/history',
-                element: <ReplayHistoryPage />,
-              },
-              {
-                path: '/tours/:tourId/livestream/sessions/:sessionId/replay',
-                element: <ReplayPlayerPage />,
-              },
             ],
           },
 

@@ -336,9 +336,6 @@ function OperationPlanWorkspacePage() {
             <Link className="font-medium text-blue-700 underline-offset-2 hover:underline" to={`/tracking?operationPlanId=${plan.id}`}>
               Tracking GPS
             </Link>
-            <Link className="font-medium text-blue-700 underline-offset-2 hover:underline" to={`/tours/${plan.id}/livestream`}>
-              Livestream
-            </Link>
             {showClosing ? (
               <button
                 type="button"

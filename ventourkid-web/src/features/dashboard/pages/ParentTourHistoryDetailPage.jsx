@@ -22,7 +22,6 @@ import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined'
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import CloseIcon from '@mui/icons-material/Close'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
-import OndemandVideoOutlinedIcon from '@mui/icons-material/OndemandVideoOutlined'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { getChildMedia, getChildTourHistory, getChildTours, getLinkedChildren } from '../api/parentDashboardApi'
@@ -281,21 +280,10 @@ function ParentTourHistoryDetailPage() {
             </Alert>
           ) : (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 2.5 }}>
-              Dữ liệu realtime và livestream live không còn khả dụng sau khi tour đóng. Chỉ còn lịch sử và media
+              Dữ liệu realtime không còn khả dụng sau khi tour đóng. Chỉ còn lịch sử và media
               trong thời hạn lưu trữ.
             </Typography>
           )}
-
-          {tourId ? (
-            <Button
-              sx={{ mt: 2.5 }}
-              variant="outlined"
-              startIcon={<OndemandVideoOutlinedIcon />}
-              onClick={() => navigate(`/tours/${tourId}/livestream/history`)}
-            >
-              Xem lại livestream (VOD)
-            </Button>
-          ) : null}
         </CardContent>
       </Card>
 

@@ -13,7 +13,6 @@ class TourMediaItem {
     required this.faceMatches,
     required this.interactions,
     this.caption,
-    this.livestreamSessionId,
     this.thumbnailUrl,
   });
 
@@ -30,7 +29,6 @@ class TourMediaItem {
   final String? caption;
   final List<TourMediaFaceMatch> faceMatches;
   final TourMediaInteractions interactions;
-  final String? livestreamSessionId;
   final String? thumbnailUrl;
 
   factory TourMediaItem.fromJson(Map<String, dynamic> json) {
@@ -78,10 +76,6 @@ class TourMediaItem {
             ? json['interactions'] as Map<String, dynamic>
             : const <String, dynamic>{},
       ),
-      livestreamSessionId: _nullableString(json, [
-        'livestreamSessionId',
-        'livestream_session_id',
-      ]),
       thumbnailUrl: _nullableString(json, ['thumbnailUrl', 'thumbnail_url']),
     );
   }

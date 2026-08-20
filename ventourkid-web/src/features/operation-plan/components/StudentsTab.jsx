@@ -377,7 +377,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       const fieldDone = FIELD_LINKED_OUTCOMES.has(fieldInviteByPhone[phone])
       map[s.id] = fieldDone
         ? 'Cũng là PH đi kèm'
-        : 'Cũng là PH đi kèm — cần mời field để điểm danh/livestream'
+        : 'Cũng là PH đi kèm — cần mời field để điểm danh'
     }
     return map
   }, [students, accompanyingParentPhones, fieldInviteByPhone])

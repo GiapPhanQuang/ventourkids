@@ -183,8 +183,6 @@ function SchoolTourMediaPage() {
             {selectedOperation ? `${selectedOperation.tourName || 'Tour'} · ` : null}
             <Link to={`/tracking?operationPlanId=${selectedTourId}`}>Theo dõi GPS</Link>
             {' · '}
-            <Link to={`/tours/${selectedTourId}/livestream`}>Livestream</Link>
-            {' · '}
             <Link to={`/attendance/history/${selectedTourId}`}>Lịch sử điểm danh</Link>
           </Typography>
         ) : null}

@@ -18,7 +18,6 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
       'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
       '1) Định vị GPS của xe trong thời gian diễn ra chuyến đi.\n'
       '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
-      '3) Livestream nội bộ trong chuyến đi với phạm vi người xem được kiểm soát.\n'
       'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.';
 
   final otp = TextEditingController();
@@ -242,7 +241,7 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
                       setState(() => acceptedTerms = value ?? false),
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const Text(
-                    'Tôi chấp nhận điều khoản GPS / media nội bộ / livestream.',
+                    'Tôi chấp nhận điều khoản GPS / media nội bộ.',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),

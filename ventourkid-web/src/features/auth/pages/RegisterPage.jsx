@@ -46,7 +46,7 @@ const passwordRules = [
 const termsSections = [
   {
     title: '1. Phạm vi dịch vụ',
-    body: 'VentourKids hỗ trợ phụ huynh, nhà trường và đội ngũ vận hành quản lý tour trẻ em, bao gồm đăng ký tour, hồ sơ, đồng ý, điểm danh, theo dõi GPS/LBS, sự cố, hình ảnh, livestream, thông báo và báo cáo sau tour.',
+    body: 'VentourKids hỗ trợ phụ huynh, nhà trường và đội ngũ vận hành quản lý tour trẻ em, bao gồm đăng ký tour, hồ sơ, đồng ý, điểm danh, theo dõi GPS/LBS, sự cố, hình ảnh, thông báo và báo cáo sau tour.',
   },
   {
     title: '2. Tài khoản người dùng',
@@ -58,10 +58,10 @@ const termsSections = [
   },
   {
     title: '4. Đồng thuận khuôn mặt và điều khoản chuyến',
-    body: 'Điểm danh bằng khuôn mặt cần đồng ý riêng của phụ huynh/người giám hộ và có thể rút lại. GPS xe, ảnh/video nội bộ (không quảng cáo) và livestream nội bộ là điều kiện tham gia chuyến đi, được thông báo trong điều khoản chuyến. Việc rút đồng ý khuôn mặt có thể làm điểm danh chuyển sang hình thức thủ công.',
+    body: 'Điểm danh bằng khuôn mặt cần đồng ý riêng của phụ huynh/người giám hộ và có thể rút lại. GPS xe và ảnh/video nội bộ (không quảng cáo) là điều kiện tham gia chuyến đi, được thông báo trong điều khoản chuyến. Việc rút đồng ý khuôn mặt có thể làm điểm danh chuyển sang hình thức thủ công.',
   },
   {
-    title: '5. Hình ảnh, livestream và nội dung tải lên',
+    title: '5. Hình ảnh và nội dung tải lên',
     body: 'Người dùng chỉ được tải lên nội dung phù hợp, không xâm phạm quyền riêng tư, danh dự hoặc an toàn của trẻ em và bên thứ ba. VentourKids có thể ẩn, gỡ bỏ hoặc hạn chế nội dung vi phạm điều khoản, yêu cầu hợp lệ của nhà trường hoặc quy định pháp luật.',
   },
   {

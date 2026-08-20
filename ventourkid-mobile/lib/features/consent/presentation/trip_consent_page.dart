@@ -24,7 +24,7 @@ class TripConsentPage extends ConsumerStatefulWidget {
 
 class _TripConsentPageState extends ConsumerState<TripConsentPage> {
   static const _mandatoryTerms =
-      'Tham gia chuyến đi bao gồm xử lý bắt buộc: GPS xe, ảnh/video nội bộ (không quảng cáo), và livestream nội bộ có kiểm soát người xem.';
+      'Tham gia chuyến đi bao gồm xử lý bắt buộc: GPS xe, ảnh/video nội bộ (không quảng cáo).';
 
   final _otpController = TextEditingController();
   bool _faceAuthorized = false;
@@ -165,7 +165,7 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
                       setState(() => _acceptedTerms = value ?? false),
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const Text(
-                    'Tôi chấp nhận điều khoản GPS / media nội bộ / livestream.',
+                    'Tôi chấp nhận điều khoản GPS / media nội bộ.',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),

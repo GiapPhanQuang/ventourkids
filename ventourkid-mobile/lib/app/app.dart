@@ -107,7 +107,6 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
       if (mobilePath != null &&
           mobilePath.startsWith('/') &&
           (mobilePath.startsWith('/guide/') ||
-              mobilePath.startsWith('/livestream/') ||
               mobilePath.startsWith('/attendance/') ||
               mobilePath.startsWith('/incident') ||
               mobilePath.startsWith('/tracking') ||

@@ -56,13 +56,11 @@ class ConsentGateServiceTest {
         UUID planId = UUID.randomUUID();
         UUID studentId = UUID.randomUUID();
 
-        assertThat(consentGateService.isAuthorized(planId, studentId, AuthorizationScope.LIVESTREAM_ACCESS))
-                .isTrue();
         assertThat(consentGateService.isAuthorized(planId, studentId, AuthorizationScope.MEDIA_VISIBILITY))
                 .isTrue();
         assertThat(consentGateService.isAuthorized(planId, studentId, AuthorizationScope.GPS_TRACKING))
                 .isTrue();
-        verify(authorizationRecordRepository, never()).isAuthorized(planId, studentId, AuthorizationScope.LIVESTREAM_ACCESS);
+        verify(authorizationRecordRepository, never()).isAuthorized(planId, studentId, AuthorizationScope.MEDIA_VISIBILITY);
     }
 
     @Test

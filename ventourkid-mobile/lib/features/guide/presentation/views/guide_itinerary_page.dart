@@ -397,7 +397,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     if (_openingPlanItemId != null) return;
     setState(() => _openingPlanItemId = item.planItemId);
     try {
-      final isLivestream = item.itemKind.toUpperCase() == 'LIVESTREAM';
       final anchorId = item.checkpointId;
       if (anchorId != null && anchorId.isNotEmpty) {
         if (itinerary.isCheckpointCompleted(anchorId)) {
@@ -405,7 +404,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
-                  'Mốc này đã hoàn thành — không mở lại điểm danh/livestream.',
+                  'Mốc này đã hoàn thành — không mở lại điểm danh.',
                 ),
               ),
             );
@@ -470,45 +469,22 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         }
         return;
       }
-      if (isLivestream) {
-        await context.push(
-          Uri(
-            path: '/livestream/setup',
-            queryParameters: {
-              'tourId': widget.tourId,
-              'planItemId': item.planItemId,
-              'fromItinerary': 'true',
-              if (item.completed) 'retryStream': 'true',
-              if (item.title.trim().isNotEmpty) 'title': item.title,
-              if ((item.operationVehicleId ?? '').isNotEmpty)
-                'vehicleId': item.operationVehicleId!,
-              if ((item.vehicleLabel ?? '').isNotEmpty)
-                'vehicleLabel': item.vehicleLabel!,
-              if ((item.checkpointId ?? '').isNotEmpty)
-                'checkpointId': item.checkpointId!,
-              if ((item.checkpointName ?? '').isNotEmpty)
-                'checkpointName': item.checkpointName!,
-            },
-          ).toString(),
-        );
-      } else {
-        final vehicleId = _resolveAttendanceVehicle(itinerary, item);
-        await context.push(
-          Uri(
-            path: '/attendance/offline',
-            queryParameters: {
-              'tourId': widget.tourId,
-              'planItemId': item.planItemId,
-              if (item.checkpointId != null && item.checkpointId!.isNotEmpty)
-                'checkpointId': item.checkpointId!,
-              if (vehicleId.isNotEmpty) 'vehicleId': vehicleId,
-              'sessionName': item.title,
-              'autoStart': 'true',
-              'fromItinerary': 'true',
-            },
-          ).toString(),
-        );
-      }
+      final vehicleId = _resolveAttendanceVehicle(itinerary, item);
+      await context.push(
+        Uri(
+          path: '/attendance/offline',
+          queryParameters: {
+            'tourId': widget.tourId,
+            'planItemId': item.planItemId,
+            if (item.checkpointId != null && item.checkpointId!.isNotEmpty)
+              'checkpointId': item.checkpointId!,
+            if (vehicleId.isNotEmpty) 'vehicleId': vehicleId,
+            'sessionName': item.title,
+            'autoStart': 'true',
+            'fromItinerary': 'true',
+          },
+        ).toString(),
+      );
       if (mounted) {
         await _loadItinerary();
       }
@@ -524,7 +500,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     GuideItineraryActivityNode activity,
   ) {
     final children = <Widget>[];
-    final checkpointIds = activity.checkpoints.map((cp) => cp.id).toList();
     final firstCheckpoint = activity.checkpoints.isNotEmpty
         ? activity.checkpoints.first
         : null;
@@ -533,18 +508,13 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         : null;
 
     // Giống web CheckpointsTab: ALIGHTING (xuống xe khi đến) → checkpoint →
-    // livestream → BOARDING (lên xe khi rời).
+    // BOARDING (lên xe khi rời).
     final alightingAtArrival = firstCheckpoint == null
         ? const <GuideTourItineraryItem>[]
         : itemsForAnchor(
             firstCheckpoint.id,
             itinerary.items,
           ).where((item) => item.isAlighting).toList();
-    final livestreams = livestreamForActivity(
-      activity.activityId,
-      checkpointIds,
-      itinerary.items,
-    );
     final boardingAfterActivity = lastCheckpoint == null
         ? const <GuideTourItineraryItem>[]
         : itemsForAnchor(
@@ -601,7 +571,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       );
     }
 
-    addItemGroup(livestreams, fallbackCheckpointId: lastCheckpoint?.id);
     addItemGroup(
       boardingAfterActivity,
       fallbackCheckpointId: lastCheckpoint?.id,
@@ -731,8 +700,8 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                             const SizedBox(height: 6),
                             Text(
                               _operationsLocked
-                                  ? 'Xem địa điểm, hoạt động và mốc điểm danh/livestream — thao tác vận hành khóa đến ngày đi.'
-                                  : 'Hiển thị địa điểm, hoạt động và các mốc điểm danh/livestream của xe bạn. Chỉ điểm đã đến và đã điểm danh mới có nút Lịch sử.',
+                                  ? 'Xem địa điểm, hoạt động và mốc điểm danh — thao tác vận hành khóa đến ngày đi.'
+                                  : 'Hiển thị địa điểm, hoạt động và các mốc điểm danh của xe bạn. Chỉ điểm đã đến và đã điểm danh mới có nút Lịch sử.',
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
                                     color: AppTheme.onSurfaceVariant,
@@ -1028,8 +997,8 @@ class _CompleteCheckpointDialog extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               nextName == null
-                  ? 'Xác nhận đã xong công việc tại mốc cuối. Sau đó điểm danh/livestream tại mốc này sẽ bị khóa.'
-                  : 'Xác nhận đã xong công việc tại mốc hiện tại và chuyển sang mốc tiếp theo. Điểm danh/livestream của mốc này sẽ bị khóa.',
+                  ? 'Xác nhận đã xong công việc tại mốc cuối. Sau đó điểm danh tại mốc này sẽ bị khóa.'
+                  : 'Xác nhận đã xong công việc tại mốc hiện tại và chuyển sang mốc tiếp theo. Điểm danh của mốc này sẽ bị khóa.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: AppTheme.onSurfaceVariant,
@@ -2051,7 +2020,6 @@ class _NestedPlanItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLivestream = item.isLivestream;
     final isAttendance = item.isAttendance;
     final isVehicleInspection = item.isVehicleInspection;
     final isTeacher = _GuideRoleScope.isTeacherOf(context);
@@ -2060,26 +2028,22 @@ class _NestedPlanItemTile extends StatelessWidget {
         item.executionStatus.toUpperCase() == 'IN_PROGRESS' && !isCompleted;
     final lockedAsCompleted = actionsLocked && lockReason == 'completed';
     final lockedAsNotCurrent = actionsLocked && lockReason == 'not_current';
-    // Once the checkpoint is completed, no reopen attendance/livestream.
     final canRetryAttendance =
         isAttendance && isCompleted && !actionsLocked && !prepOpsLocked;
-    final canRetryLivestream =
-        isLivestream && isCompleted && !actionsLocked && !prepOpsLocked;
-    final canRetry = canRetryAttendance || canRetryLivestream;
     final showTeacherInspection =
         isVehicleInspection && isTeacher && !isCompleted && !actionsLocked;
     final showPrepLockedAction =
         prepOpsLocked &&
         !actionsLocked &&
         ((isVehicleInspection && isTeacher && !isCompleted) ||
-            (!isVehicleInspection && (isAttendance || isLivestream)));
+            (!isVehicleInspection && isAttendance));
     final showAction =
         showPrepLockedAction ||
         (!prepOpsLocked &&
             (showTeacherInspection ||
                 (!isVehicleInspection &&
                     !actionsLocked &&
-                    (!isCompleted || canRetry))));
+                    (!isCompleted || canRetryAttendance))));
     final accent = prepOpsLocked && !actionsLocked
         ? AppTheme.onSurfaceVariant
         : isVehicleInspection
@@ -2088,21 +2052,14 @@ class _NestedPlanItemTile extends StatelessWidget {
         ? AppTheme.accentGreen
         : lockedAsNotCurrent
         ? AppTheme.onSurfaceVariant
-        : canRetryLivestream
-        ? Colors.deepOrange.shade700
         : isCompleted
         ? AppTheme.accentGreen
-        : isLivestream
-        ? Colors.red.shade600
         : AppTheme.accentGreen;
 
     String actionLabel() {
       if (prepOpsLocked) return 'Khóa đến ngày đi';
       if (opening) return 'Đang mở…';
       if (showTeacherInspection) return 'Kiểm tra & xác nhận xe';
-      if (canRetryLivestream) return 'Phát sóng lại · lần 2+';
-      if (isLivestream && inProgress) return 'Tiếp tục phát sóng';
-      if (isLivestream) return 'Bắt đầu phát sóng';
       if (canRetryAttendance) return 'Mở phiên mới';
       if (inProgress) return 'Tiếp tục điểm danh';
       return 'Bắt đầu điểm danh';
@@ -2117,14 +2074,12 @@ class _NestedPlanItemTile extends StatelessWidget {
       if (isVehicleInspection) {
         return isTeacher ? 'Chờ bạn xác nhận' : 'Chờ giáo viên xác nhận';
       }
-      if (lockedAsNotCurrent &&
-          (isAttendance || isLivestream || isVehicleInspection)) {
+      if (lockedAsNotCurrent && (isAttendance || isVehicleInspection)) {
         return 'Chỉ thao tác mốc hiện tại';
       }
-      if (lockedAsCompleted && (isAttendance || isLivestream)) {
+      if (lockedAsCompleted && isAttendance) {
         return isCompleted ? 'Đã khóa theo mốc' : 'Mốc đã hoàn thành';
       }
-      if (canRetryLivestream) return 'Đã phát · mở lại được';
       if (isCompleted) return 'Hoàn thành';
       return item.executionStatusLabel;
     }
@@ -2154,12 +2109,8 @@ class _NestedPlanItemTile extends StatelessWidget {
                     ? Icons.lock_outline
                     : isVehicleInspection
                     ? Icons.pending_actions_outlined
-                    : canRetryLivestream
-                    ? Icons.replay_circle_filled_outlined
                     : isCompleted
                     ? Icons.check_circle_outline
-                    : isLivestream
-                    ? Icons.videocam_outlined
                     : Icons.fact_check_outlined,
                 size: 18,
                 color: accent,
@@ -2262,7 +2213,7 @@ class _NestedPlanItemTile extends StatelessWidget {
             ),
           ],
           if (lockedAsNotCurrent &&
-              (isAttendance || isLivestream || isVehicleInspection)) ...[
+              (isAttendance || isVehicleInspection)) ...[
             const SizedBox(height: 8),
             Text(
               'Chỉ thao tác mốc hiện tại',
@@ -2275,10 +2226,10 @@ class _NestedPlanItemTile extends StatelessWidget {
           ],
           if (lockedAsCompleted &&
               !isVehicleInspection &&
-              (isAttendance || isLivestream)) ...[
+              isAttendance) ...[
             const SizedBox(height: 8),
             Text(
-              'Mốc đã hoàn thành — không mở lại điểm danh/livestream.',
+              'Mốc đã hoàn thành — không mở lại điểm danh.',
               style: TextStyle(
                 color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
                 fontSize: 11,
@@ -2291,18 +2242,6 @@ class _NestedPlanItemTile extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 'Có thể mở phiên điểm danh mới để cập nhật hoặc bổ sung.',
-                style: TextStyle(
-                  color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
-                  fontSize: 11,
-                  height: 1.4,
-                ),
-              ),
-            ],
-            if (canRetryLivestream) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Mốc này đã phát sóng xong. Bấm để mở livestream lần tiếp theo '
-                '(phiên mới, khác lần trước).',
                 style: TextStyle(
                   color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
                   fontSize: 11,
@@ -2328,32 +2267,21 @@ class _NestedPlanItemTile extends StatelessWidget {
                         style: const TextStyle(fontSize: 13),
                       ),
                     )
-                  : canRetry
+                  : canRetryAttendance
                   ? OutlinedButton.icon(
                       onPressed: busy ? null : onStart,
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(42),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        foregroundColor: canRetryLivestream
-                            ? Colors.deepOrange.shade700
-                            : AppTheme.secondary,
-                        side: BorderSide(
-                          color: canRetryLivestream
-                              ? Colors.deepOrange.shade300
-                              : AppTheme.neutral300,
-                        ),
+                        foregroundColor: AppTheme.secondary,
+                        side: const BorderSide(color: AppTheme.neutral300),
                       ),
                       icon: opening
                           ? const SizedBox.square(
                               dimension: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Icon(
-                              canRetryLivestream
-                                  ? Icons.videocam_outlined
-                                  : Icons.replay_rounded,
-                              size: 18,
-                            ),
+                          : const Icon(Icons.replay_rounded, size: 18),
                       label: Text(
                         actionLabel(),
                         style: const TextStyle(fontSize: 13),
@@ -2379,8 +2307,6 @@ class _NestedPlanItemTile extends StatelessWidget {
                           : Icon(
                               showTeacherInspection
                                   ? Icons.verified_user_outlined
-                                  : isLivestream
-                                  ? Icons.play_arrow_rounded
                                   : Icons.fact_check_outlined,
                               size: 18,
                             ),

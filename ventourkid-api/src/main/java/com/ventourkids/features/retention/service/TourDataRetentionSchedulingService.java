@@ -26,8 +26,7 @@ public class TourDataRetentionSchedulingService {
     private static final EnumSet<RetentionCategory> AUDITED_ON_COMPLETED = EnumSet.of(
             RetentionCategory.FACE_ENROLLMENT,
             RetentionCategory.MEDIA,
-            RetentionCategory.LOCATION_TELEMETRY,
-            RetentionCategory.LIVESTREAM_RECORDINGS);
+            RetentionCategory.LOCATION_TELEMETRY);
 
     private final RetentionPolicyResolver policyResolver;
     private final AuditEventService auditEventService;

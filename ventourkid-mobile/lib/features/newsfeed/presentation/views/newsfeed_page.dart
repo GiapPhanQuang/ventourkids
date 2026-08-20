@@ -345,7 +345,6 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     openTourMediaVideoByFields(
       context,
       tourId: item.tourId ?? widget.tourId ?? '',
-      livestreamSessionId: item.livestreamSessionId,
       fileUrl: item.mediaAttachments.isNotEmpty
           ? item.mediaAttachments.first.url
           : item.imageUrl,

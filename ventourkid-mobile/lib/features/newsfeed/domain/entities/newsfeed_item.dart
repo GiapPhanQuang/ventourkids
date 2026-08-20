@@ -98,7 +98,6 @@ class NewsfeedItem {
     this.category,
     this.interactions = const NewsfeedInteractions(),
     this.mediaAttachments = const [],
-    this.livestreamSessionId,
     this.tourId,
   });
 
@@ -117,7 +116,6 @@ class NewsfeedItem {
   final DateTime? publishedAt;
   final NewsfeedInteractions interactions;
   final List<NewsfeedMediaAttachment> mediaAttachments;
-  final String? livestreamSessionId;
   final String? tourId;
 
   NewsfeedItem copyWith({NewsfeedInteractions? interactions}) {
@@ -135,7 +133,6 @@ class NewsfeedItem {
       publishedAt: publishedAt,
       interactions: interactions ?? this.interactions,
       mediaAttachments: mediaAttachments,
-      livestreamSessionId: livestreamSessionId,
       tourId: tourId,
     );
   }
@@ -143,7 +140,6 @@ class NewsfeedItem {
   factory NewsfeedItem.fromMedia(TourMediaItem media) {
     final caption = media.caption?.trim();
     final isVideo = media.mediaType.toUpperCase() == 'VIDEO';
-    final isLivestreamVod = media.livestreamSessionId?.trim().isNotEmpty == true;
     final bestMatch = media.faceMatches.isEmpty
         ? null
         : media.faceMatches.first;
@@ -153,14 +149,10 @@ class NewsfeedItem {
       kind: NewsfeedItemKind.media,
       title: caption?.isNotEmpty == true
           ? caption!
-          : isLivestreamVod
-          ? 'Bản ghi livestream'
           : isVideo
           ? 'Video chuyến đi'
           : 'Ảnh chuyến đi',
-      subtitle: isLivestreamVod
-          ? 'Bản ghi livestream'
-          : bestMatch?.studentDisplayName,
+      subtitle: bestMatch?.studentDisplayName,
       imageUrl: media.thumbnailUrl?.trim().isNotEmpty == true
           ? media.thumbnailUrl
           : media.fileUrl,
@@ -168,7 +160,6 @@ class NewsfeedItem {
       mediaAttachments: [NewsfeedMediaAttachment.fromMedia(media)],
       publishedAt: media.createdAt,
       interactions: NewsfeedInteractions.fromMedia(media.interactions),
-      livestreamSessionId: media.livestreamSessionId,
       tourId: media.tourId,
     );
   }
