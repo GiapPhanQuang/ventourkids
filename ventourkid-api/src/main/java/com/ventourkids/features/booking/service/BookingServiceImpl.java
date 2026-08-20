@@ -54,6 +54,7 @@ public class BookingServiceImpl implements BookingService {
     private final OperationPlanRepository operationPlanRepository;
     private final ActivityRepository activityRepository;
     private final TourPackageRepository tourPackageRepository;
+    private final BookingAssignmentService bookingAssignmentService;
 
     public BookingServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
@@ -64,7 +65,8 @@ public class BookingServiceImpl implements BookingService {
             TourOperatorStaffProfileRepository tourOperatorStaffProfileRepository,
             OperationPlanRepository operationPlanRepository,
             ActivityRepository activityRepository,
-            TourPackageRepository tourPackageRepository) {
+            TourPackageRepository tourPackageRepository,
+            BookingAssignmentService bookingAssignmentService) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingStateMachine = bookingStateMachine;
@@ -75,6 +77,7 @@ public class BookingServiceImpl implements BookingService {
         this.operationPlanRepository = operationPlanRepository;
         this.activityRepository = activityRepository;
         this.tourPackageRepository = tourPackageRepository;
+        this.bookingAssignmentService = bookingAssignmentService;
     }
 
     @Override
@@ -114,12 +117,17 @@ public class BookingServiceImpl implements BookingService {
 
         if ("SCHOOL_REPRESENTATIVE".equals(actorRole)) {
             booking.setSchoolRepresentativeProfileId(actorProfileId);
-            // School submit → shared unclaimed pool. Any Sales Staff may PATCH /claim (operator-style).
+            // Booking ONLINE do Trường tạo: auto-assign ngay cho Sale rảnh nhất (ADR-ALT-ASSIGN).
+            // salesStaffProfileId được BookingAssignmentService set trước khi save.
             booking.setSalesStaffProfileId(null);
         } else {
             // Sale tạo (ONLINE hộ / OFFLINE): sale tạo là sale sở hữu — không vào hàng đợi chung.
             booking.setSalesStaffProfileId(actorProfileId);
             booking.setSchoolRepresentativeProfileId(req.getSchoolRepresentativeProfileId());
+            // Ghi nhận người tạo gốc cho booking OFFLINE (không thay đổi khi chuyển giao).
+            if (channel == BookingChannel.OFFLINE) {
+                booking.setCreatedBySalesProfileId(actorProfileId);
+            }
         }
 
         // Seat+snapshot (ADR-BOOKING roster/op-plan + thảo luận 2026-07-12): booking mang school_id
@@ -135,6 +143,13 @@ public class BookingServiceImpl implements BookingService {
         Booking saved = bookingRepository.save(booking);
         bookingStateMachine.transition(saved, BookingTransitionEvent.SUBMIT, Set.of(actorRole), actorAccountId, null);
         Booking submitted = bookingRepository.save(saved);
+
+        // ADR-ALT-ASSIGN: Booking ONLINE do Trường tạo — auto-assign ngay sau khi SUBMIT.
+        if ("SCHOOL_REPRESENTATIVE".equals(actorRole)) {
+            bookingAssignmentService.autoAssign(submitted);
+            submitted = bookingRepository.save(submitted);
+        }
+
         return toResponse(submitted);
     }
 
@@ -281,6 +296,24 @@ public class BookingServiceImpl implements BookingService {
                 && (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN"));
     }
 
+    @Override
+    @Transactional
+    public BookingResponse reassign(UUID bookingId, UUID toSalesProfileId, UUID managerAccountId,
+            String reason, Set<String> actorRoles) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may reassign a booking", HttpStatus.FORBIDDEN);
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new AppException("BKG_REASON_REQUIRED",
+                    "A reason is required when reassigning a booking", HttpStatus.BAD_REQUEST);
+        }
+        Booking booking = getOrThrow(bookingId);
+        bookingAssignmentService.managerReassign(booking, toSalesProfileId, managerAccountId, reason);
+        return toResponse(bookingRepository.save(booking));
+    }
+
+
     private SalesStaffProfile requireActiveSalesStaff(UUID salesStaffProfileId) {
         if (salesStaffProfileId == null) {
             throw new AppException("BKG_SALES_REQUIRED", "A sales staff profile is required", HttpStatus.BAD_REQUEST);
@@ -340,12 +373,9 @@ public class BookingServiceImpl implements BookingService {
         if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
             throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
         }
-        // Chỉ trả hàng đợi khi chưa CLAIM (còn PENDING). Sau khi nhận, booking đã IN_CONSULTATION.
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new AppException("BKG_INVALID_STATUS_TRANSITION",
-                    "Only a not-yet-handled (PENDING) booking can be declined", HttpStatus.CONFLICT);
-        }
-        booking.setSalesStaffProfileId(null);
+        // ADR-ALT-ASSIGN: Sale từ chối → ghi nhận vào danh sách loại trừ, rồi auto-assign sang người tiếp theo.
+        // Không giới hạn trạng thái PENDING — Sale có thể bận khi đang IN_CONSULTATION.
+        bookingAssignmentService.reassignOnDecline(booking, salesProfileId, actorAccountId);
         return toResponse(bookingRepository.save(booking));
     }
 

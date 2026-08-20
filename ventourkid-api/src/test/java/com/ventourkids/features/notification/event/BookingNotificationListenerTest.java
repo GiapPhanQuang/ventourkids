@@ -57,33 +57,24 @@ class BookingNotificationListenerTest {
     @InjectMocks
     private BookingNotificationListener listener;
 
+    /**
+     * ADR-ALT-ASSIGN: Khi Trường submit booking ONLINE (DRAFT→PENDING, salesStaffProfileId=null),
+     * BookingNotificationListener bỏ qua việc gửi notification "hàng đợi" (booking.submitted_unclaimed).
+     * Thay vào đó, BookingAssignmentService sẽ auto-assign ngay lập tức và bắn BookingAssignedEvent
+     * để gửi notification cho Sale được gán và Trường.
+     */
     @Test
-    void schoolSubmit_notifiesAllSalesNotSchool() {
+    void schoolSubmit_online_skipsUnclaimedQueueNotification_becauseAutoAssignHandlesIt() {
         Booking booking = unclaimedPending();
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(recipientResolver.findActiveAccountIdsByRoleTypes(Set.of("SALES_STAFF")))
-                .thenReturn(Set.of(SALES_A, SALES_B, SCHOOL_ACCOUNT));
 
         listener.onBookingStatusChanged(new BookingStatusChangedEvent(
                 BOOKING_ID, BookingStatus.DRAFT, BookingStatus.PENDING,
                 BookingTransitionEvent.SUBMIT, SCHOOL_ACCOUNT, Instant.now()));
 
-        ArgumentCaptor<Set<UUID>> recipients = ArgumentCaptor.forClass(Set.class);
-        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(notificationService).createInApp(
-                eq(NotificationType.BOOKING_UPDATE),
-                eq(NotificationPriority.HIGH),
-                eq(NotificationCategory.ACTIVITY),
-                eq("Yêu cầu booking mới cần nhận"),
-                any(),
-                eq(BOOKING_ID),
-                eq("BOOKING"),
-                payload.capture(),
-                eq("booking.submitted_unclaimed"),
-                recipients.capture());
-        assertThat(recipients.getValue()).containsExactlyInAnyOrder(SALES_A, SALES_B);
-        assertThat(payload.getValue().get("actionPath")).isEqualTo("/sales/bookings");
-        verify(recipientResolver, never()).findBookingStakeholderAccountIds(any(), eq(true), eq(true));
+        // Không có notification nào được gửi — BookingAssignedEvent sẽ xử lý thay thế.
+        verify(notificationService, never()).createInApp(any(), any(), any(), any(), any(),
+                any(), any(), any(), eq("booking.submitted_unclaimed"), any());
     }
 
     @Test

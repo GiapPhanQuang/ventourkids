@@ -97,8 +97,7 @@ class TourMediaServiceTest {
                 kafkaEnabled,
                 true,
                 accountDisplayNameResolver,
-                rosterStudentNameResolver,
-                null);
+                rosterStudentNameResolver);
     }
 
     @BeforeEach

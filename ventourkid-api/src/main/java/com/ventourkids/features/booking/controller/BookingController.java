@@ -6,6 +6,7 @@ import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingCancellationRequest;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
+import com.ventourkids.features.booking.dto.ReassignBookingRequest;
 import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 import com.ventourkids.features.booking.service.BookingService;
 import jakarta.validation.Valid;
@@ -95,6 +96,17 @@ public class BookingController {
         BookingResponse response = bookingService.assign(id, req.getSalesStaffProfileId(), actor.roles(),
                 actor.accountId());
         return ResponseEntity.ok(ApiResponse.success("Booking assigned successfully", response));
+    }
+
+    /** ADR-ALT-ASSIGN: Manager chủ động chuyển booking sang Sale khác (override round-robin). */
+    @PatchMapping("/{id}/reassign")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
+    public ResponseEntity<ApiResponse<BookingResponse>> reassign(@PathVariable UUID id,
+            @Valid @RequestBody ReassignBookingRequest req, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        BookingResponse response = bookingService.reassign(id, req.getToSalesProfileId(),
+                actor.accountId(), req.getReason(), actor.roles());
+        return ResponseEntity.ok(ApiResponse.success("Booking reassigned successfully", response));
     }
 
     @PatchMapping("/{id}/decline")

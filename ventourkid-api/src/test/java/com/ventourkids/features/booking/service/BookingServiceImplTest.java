@@ -10,6 +10,7 @@ import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.BookingTransferHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.entity.Account;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
 import java.time.LocalDate;
@@ -77,20 +79,35 @@ class BookingServiceImplTest {
     private ActivityRepository activityRepository;
     @Mock
     private TourPackageRepository tourPackageRepository;
+    @Mock
+    private BookingTransferHistoryRepository bookingTransferHistoryRepository;
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
+    private BookingAssignmentService bookingAssignmentService;
     private BookingService bookingService;
 
     @BeforeEach
     void setUp() {
+        bookingAssignmentService = new BookingAssignmentService(
+                salesStaffProfileRepository, bookingRepository,
+                bookingTransferHistoryRepository, applicationEventPublisher);
         bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
                 bookingStateMachine, auditLogRepository, schoolRepresentativeProfileRepository,
                 salesStaffProfileRepository, tourOperatorStaffProfileRepository, operationPlanRepository,
-                activityRepository, tourPackageRepository);
+                activityRepository, tourPackageRepository,
+                bookingAssignmentService);
 
         TourPackage publishedPackage = packageWithCapacity(40, 120);
         org.mockito.Mockito.lenient()
                 .when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
                 .thenReturn(Optional.of(publishedPackage));
+        // ADR-ALT-ASSIGN: Auto-assign pool returns empty by default in unit tests
+        // (no Sales candidates mocked). Tests that need a specific sale to be assigned
+        // should override this per-test.
+        org.mockito.Mockito.lenient()
+                .when(salesStaffProfileRepository.findAllActiveSortedByWorkload(any()))
+                .thenReturn(List.of());
     }
 
     private TourPackage packageWithCapacity(Integer minCapacity, Integer maxCapacity) {
@@ -318,17 +335,40 @@ class BookingServiceImplTest {
         assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
     }
 
-    // === decline() — return PENDING booking to the shared unclaimed queue ===
+    // === decline() — ADR-ALT-ASSIGN: Sale từ chối, ghi nhận vào excluded list, auto-assign sang Sale tiếp theo ===
     @Test
-    void decline_shouldReleaseToUnclaimedQueue() {
+    void decline_whenNoOtherSaleAvailable_shouldLeaveSalesStaffNull() {
+        // Pool trống → salesStaffProfileId về null (Manager can thiệp thủ công)
         Booking booking = bookingWithStatus(BookingStatus.PENDING);
         booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        // findAllActiveSortedByWorkload returns empty — default from setUp()
 
         BookingResponse response = bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
         assertThat(response.salesStaffProfileId()).isNull();
+        // Sale đã từ chối phải được ghi nhận vào declinedBySalesIds
+        assertThat(booking.getDeclinedBySalesIds()).contains(SALES_STAFF_PROFILE_ID);
+    }
+
+    @Test
+    void decline_whenAnotherSaleIsAvailable_shouldReassignToThem() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+        SalesStaffProfile nextSale = activeSales(OTHER_SALES_STAFF_PROFILE_ID, "Sale B");
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.findAllActiveSortedByWorkload(any()))
+                .thenReturn(List.of(nextSale));
+
+        BookingResponse response = bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.salesStaffProfileId()).isEqualTo(OTHER_SALES_STAFF_PROFILE_ID);
+        assertThat(booking.getDeclinedBySalesIds()).contains(SALES_STAFF_PROFILE_ID);
     }
 
     @Test
@@ -702,14 +742,31 @@ class BookingServiceImplTest {
     }
 
     @Test
-    void create_withSchoolRepresentativeRole_shouldLeaveUnclaimedForSalesQueue() {
+    void create_withSchoolRepresentativeRole_andNoSalesAvailable_shouldLeaveUnclaimedForManagerIntervention() {
+        // ADR-ALT-ASSIGN: Pool trống → salesStaffProfileId = null sau auto-assign
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        // findAllActiveSortedByWorkload returns empty — default from setUp()
 
         BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
                 "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
 
         assertThat(response.salesStaffProfileId()).isNull();
-        org.mockito.Mockito.verify(salesStaffProfileRepository, org.mockito.Mockito.never())
-                .findAllByOrderByCreatedAtAscIdAsc();
+    }
+
+    @Test
+    void create_withSchoolRepresentativeRole_andSalesAvailable_shouldAutoAssignToLeastBusy() {
+        // ADR-ALT-ASSIGN: Pool không trống → booking tự động gán cho Sale có ít việc nhất
+        SalesStaffProfile targetSale = activeSales(SALES_STAFF_PROFILE_ID, "Sale A");
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.findAllActiveSortedByWorkload(any()))
+                .thenReturn(List.of(targetSale));
+
+        BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
+
+        assertThat(response.salesStaffProfileId()).isEqualTo(SALES_STAFF_PROFILE_ID);
     }
 }

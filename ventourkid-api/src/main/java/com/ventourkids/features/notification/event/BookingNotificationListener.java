@@ -2,12 +2,15 @@ package com.ventourkids.features.notification.event;
 
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingTransferHistory;
 import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.event.BookingStatusChangedEvent;
 import com.ventourkids.features.booking.event.TransactionCreatedEvent;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.booking.service.BookingAssignedEvent;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
+import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
@@ -42,6 +45,7 @@ public class BookingNotificationListener {
     private final ContractRepository contractRepository;
     private final TourPackageRepository tourPackageRepository;
     private final OperationPlanRepository operationPlanRepository;
+    private final SalesStaffProfileRepository salesStaffProfileRepository;
 
     public BookingNotificationListener(
             NotificationService notificationService,
@@ -49,13 +53,15 @@ public class BookingNotificationListener {
             BookingRepository bookingRepository,
             ContractRepository contractRepository,
             TourPackageRepository tourPackageRepository,
-            OperationPlanRepository operationPlanRepository) {
+            OperationPlanRepository operationPlanRepository,
+            SalesStaffProfileRepository salesStaffProfileRepository) {
         this.notificationService = notificationService;
         this.recipientResolver = recipientResolver;
         this.bookingRepository = bookingRepository;
         this.contractRepository = contractRepository;
         this.tourPackageRepository = tourPackageRepository;
         this.operationPlanRepository = operationPlanRepository;
+        this.salesStaffProfileRepository = salesStaffProfileRepository;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -66,10 +72,12 @@ public class BookingNotificationListener {
         }
 
         String tourName = resolveTourName(booking);
+        // ADR-ALT-ASSIGN: Booking ONLINE được auto-assign ngay — không gửi "hàng đợi chưa có người nhận" nữa.
+        // Sự kiện BookingAssignedEvent sẽ xử lý thông báo tương ứng.
         if (event.transitionEvent() == BookingTransitionEvent.SUBMIT
                 && event.toStatus() == BookingStatus.PENDING
                 && booking.getSalesStaffProfileId() == null) {
-            notifySalesUnclaimedRequest(booking, tourName, event);
+            // Không gửi thông báo — BookingAssignmentService sẽ xử lý qua BookingAssignedEvent.
             return;
         }
         if (event.transitionEvent() == BookingTransitionEvent.CLAIM
@@ -245,6 +253,93 @@ public class BookingNotificationListener {
                 payload,
                 "booking.confirmed_for_operations",
                 operators);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onBookingAssigned(BookingAssignedEvent event) {
+        Booking booking = bookingRepository.findById(event.bookingId()).orElse(null);
+        if (booking == null) return;
+        String tourName = resolveTourName(booking);
+
+        if (event.toSalesId() == null) {
+            // Tất cả Sale đều từ chối — cảnh báo khẩn cấp Manager can thiệp.
+            notifyManagersPoolExhausted(booking, tourName);
+            return;
+        }
+
+        // Tìm account ID của Sale mới được gán.
+        Set<UUID> newSalesAccount = salesStaffProfileRepository.findById(event.toSalesId())
+                .filter(s -> s.getAccount() != null)
+                .map(s -> Set.of(s.getAccount().getId()))
+                .orElse(Set.of());
+
+        // Tìm account ID của Sale cũ (để gửi thông báo).
+        Set<UUID> oldSalesAccount = event.fromSalesId() == null ? Set.of()
+                : salesStaffProfileRepository.findById(event.fromSalesId())
+                        .filter(s -> s.getAccount() != null)
+                        .map(s -> Set.of(s.getAccount().getId()))
+                        .orElse(Set.of());
+
+        // Thông báo cho Sale mới được gán.
+        if (!newSalesAccount.isEmpty()) {
+            Map<String, Object> payload = baseBookingPayload(booking, "/sales/bookings/" + booking.getId());
+            payload.put("assignmentType", event.assignmentType().name());
+
+            String title = switch (event.assignmentType()) {
+                case MANAGER_REASSIGN -> "Manager chuyển booking cho bạn";
+                case SALE_DECLINE -> "Bạn được giao tiếp nhận booking";
+                default -> "Bạn được giao phụ trách booking";
+            };
+            String body = switch (event.assignmentType()) {
+                case MANAGER_REASSIGN -> "Manager vừa chuyển booking " + tourName + " cho bạn. Kiểm tra để tiếp tục tư vấn.";
+                case SALE_DECLINE -> "Nhân viên trước bận, booking " + tourName + " đã được chuyển sang bạn.";
+                default -> "Hệ thống tự động giao booking " + tourName + " cho bạn. Vào danh sách booking để tư vấn.";
+            };
+            notificationService.createInApp(
+                    NotificationType.BOOKING_UPDATE, NotificationPriority.HIGH, NotificationCategory.ACTIVITY,
+                    title, body, booking.getId(), "BOOKING", payload, "booking.assigned_to_sales", newSalesAccount);
+        }
+
+        // Thông báo cho Sale cũ bị rút booking (chỉ khi là Manager chuyển, không notify khi tự decline).
+        if (!oldSalesAccount.isEmpty() && event.assignmentType() == BookingTransferHistory.AssignmentType.MANAGER_REASSIGN) {
+            Map<String, Object> payload = baseBookingPayload(booking, "/sales/bookings");
+            payload.put("assignmentType", event.assignmentType().name());
+            notificationService.createInApp(
+                    NotificationType.BOOKING_UPDATE, NotificationPriority.NORMAL, NotificationCategory.ACTIVITY,
+                    "Booking đã được chuyển giao",
+                    "Manager vừa chuyển booking " + tourName + " sang nhân viên khác.",
+                    booking.getId(), "BOOKING", payload, "booking.removed_from_sales", oldSalesAccount);
+        }
+
+        // Thông báo cho Trường (chỉ khi có tài khoản hệ thống).
+        Set<UUID> schoolAccounts = new LinkedHashSet<>(
+                recipientResolver.findBookingStakeholderAccountIds(booking.getId(), true, false));
+        if (!schoolAccounts.isEmpty()) {
+            String salesName = newSalesAccount.isEmpty() ? "nhân viên mới" :
+                    salesStaffProfileRepository.findById(event.toSalesId())
+                            .map(s -> s.getAccount() != null ? s.getAccount().getFullName() : "nhân viên mới")
+                            .orElse("nhân viên mới");
+            Map<String, Object> payload = baseBookingPayload(booking, "/school-rep/bookings/" + booking.getId());
+            notificationService.createInApp(
+                    NotificationType.BOOKING_UPDATE, NotificationPriority.NORMAL, NotificationCategory.ACTIVITY,
+                    "Nhân viên tư vấn của bạn đã thay đổi",
+                    "Booking " + tourName + " hiện do " + salesName + " phụ trách.",
+                    booking.getId(), "BOOKING", payload, "booking.sales_changed_school", schoolAccounts);
+        }
+    }
+
+    /** Tất cả Sale đều đã từ chối — gửi cảnh báo cho Manager can thiệp thủ công. */
+    private void notifyManagersPoolExhausted(Booking booking, String tourName) {
+        Set<UUID> managers = new LinkedHashSet<>(
+                recipientResolver.findActiveAccountIdsByRoleTypes(Set.of("TOUR_MANAGER", "ADMIN")));
+        if (managers.isEmpty()) return;
+        Map<String, Object> payload = baseBookingPayload(booking, "/sales/bookings/" + booking.getId());
+        payload.put("urgent", true);
+        notificationService.createInApp(
+                NotificationType.BOOKING_UPDATE, NotificationPriority.HIGH, NotificationCategory.ACTIVITY,
+                "⚠️ Booking chưa có nhân viên nhận",
+                "Booking " + tourName + " bị tất cả nhân viên từ chối. Vui lòng gán thủ công.",
+                booking.getId(), "BOOKING", payload, "booking.pool_exhausted", managers);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
