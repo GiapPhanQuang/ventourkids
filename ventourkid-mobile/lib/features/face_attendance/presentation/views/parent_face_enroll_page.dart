@@ -91,6 +91,21 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
         );
       }
       final faceRemote = ref.read(faceRemoteDataSourceProvider);
+      // KTBMS-FACE-IMP-007: also compute an on-device ONNX embedding from the "center" capture so
+      // attendance matching later has a mobile-vs-mobile vector to compare against, instead of
+      // being forced to compare a mobile-captured face against a server-InsightFace vector.
+      // Best-effort — a low-end device or missing model must not block the (server-side) enrollment.
+      MobileFaceEmbedding? mobileFace;
+      final centerCapture = _captures[MobileFacePose.center];
+      if (centerCapture != null) {
+        try {
+          mobileFace = await ref
+              .read(mobileFaceEmbeddingServiceProvider)
+              .createEmbedding(centerCapture.path);
+        } on Object {
+          mobileFace = null;
+        }
+      }
       // Parents must grant FACE via trip-consents + OTP before enroll (API consent gate).
       final result = await faceRemote.enrollMultiAngle(
         studentId: widget.studentId,
@@ -99,6 +114,7 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
           for (final entry in _captures.entries)
             _poseRequestKey(entry.key): entry.value.path,
         },
+        mobileFace: mobileFace,
       );
       if (!mounted) return;
       setState(() => _result = result);

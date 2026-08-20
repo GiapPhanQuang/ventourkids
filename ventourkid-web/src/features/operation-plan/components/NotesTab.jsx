@@ -71,6 +71,8 @@ function NotesTab({ plan }) {
             {student.dietaryRestrictions ? <p className="text-sm text-neutral-700"><span className="font-medium">Chế độ ăn:</span> {student.dietaryRestrictions}</p> : null}
             {student.medications ? <p className="text-sm text-neutral-700"><span className="font-medium">Thuốc:</span> {student.medications}</p> : null}
             {student.emergencyNote ? <p className="text-sm text-red-700"><span className="font-medium">Khẩn cấp:</span> {student.emergencyNote}</p> : null}
+            {/* Ghi chú của phụ huynh dùng chung cột notes_encrypted với staff (ParentChildService.upsertMedicalNote),
+                nên đã hiển thị qua student.notes ở trên — không có field `parentNote` riêng ở backend. */}
             {student.notes ? <p className="text-sm text-neutral-600">Ghi chú: {student.notes}</p> : null}
           </div>
         ))}

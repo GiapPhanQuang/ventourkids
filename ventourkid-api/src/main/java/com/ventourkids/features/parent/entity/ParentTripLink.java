@@ -26,6 +26,15 @@ public class ParentTripLink {
     @Column(name = "parent_profile_id", nullable = false)
     private UUID parentProfileId;
 
+    /**
+     * Alternate identity link — some raw-SQL access paths (incident/livestream ACL) match by
+     * account id directly instead of resolving a parent_profile row first. Nullable; not written
+     * by this app's own link-creation flow (only parentProfileId is), but must be read to match
+     * legacy/other-writer rows. Added 2026-08-14 (raw-SQL-to-repository migration, Phase 1).
+     */
+    @Column(name = "parent_user_id")
+    private UUID parentUserId;
+
     @Column(name = "operation_plan_id", nullable = false)
     private UUID operationPlanId;
 
@@ -97,6 +106,14 @@ public class ParentTripLink {
 
     public void setParentProfileId(UUID parentProfileId) {
         this.parentProfileId = parentProfileId;
+    }
+
+    public UUID getParentUserId() {
+        return parentUserId;
+    }
+
+    public void setParentUserId(UUID parentUserId) {
+        this.parentUserId = parentUserId;
     }
 
     public UUID getOperationPlanId() {

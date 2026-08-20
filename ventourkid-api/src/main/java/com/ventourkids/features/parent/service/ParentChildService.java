@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.event.MedicalNoteChangedEvent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.service.AuthorizationRecordService;
@@ -36,6 +37,7 @@ import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -83,6 +85,7 @@ public class ParentChildService {
     private final CheckpointProgressService checkpointProgressService;
     private final MediaRetentionStatusService mediaRetentionStatusService;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
@@ -97,7 +100,8 @@ public class ParentChildService {
             ParentTripLinkService parentTripLinkService,
             CheckpointProgressService checkpointProgressService,
             MediaRetentionStatusService mediaRetentionStatusService,
-            BookingRosterStudentRepository bookingRosterStudentRepository) {
+            BookingRosterStudentRepository bookingRosterStudentRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -110,6 +114,7 @@ public class ParentChildService {
         this.checkpointProgressService = checkpointProgressService;
         this.mediaRetentionStatusService = mediaRetentionStatusService;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -513,6 +518,13 @@ public class ParentChildService {
                         "Roster student not found", HttpStatus.NOT_FOUND));
         student.updateNotes(note);
         bookingRosterStudentRepository.save(student);
+        // Notify the other trip stakeholders (guide + teacher) once the update commits.
+        eventPublisher.publishEvent(new MedicalNoteChangedEvent(
+                access.rosterStudentId(),
+                student.getOperationPlanId(),
+                student.getFullNameMasked(),
+                parentId,
+                "PARENT"));
         return getChildProfile(parentId, rosterStudentId);
     }
 

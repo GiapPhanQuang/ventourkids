@@ -74,6 +74,10 @@ public class TourClosingController {
                 tourClosingService.confirmFinalAttendance(operationPlanId, actorId, request)));
     }
 
+    // LEGACY (SRS audit 2026-08-15): removed from use case list as UC-78 "Tour Closing Confirm
+    // Handover" — no web or mobile screen calls this endpoint; handover is computed
+    // automatically from DROPOFF checkpoint/attendance events instead. Kept live for direct
+    // API consumers.
     @PostMapping("/handover")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE') "
             + "or hasAnyRole('TEACHER', 'TOUR_GUIDE')")

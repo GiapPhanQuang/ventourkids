@@ -121,6 +121,48 @@ public class NotificationRecipientResolver {
                 operationPlanId).stream().collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    /** Tour guides assigned to a vehicle on the plan (user_profiles role_type=TOUR_GUIDE). */
+    public Set<UUID> findVehicleGuideAccountIds(UUID operationPlanId) {
+        if (operationPlanId == null) {
+            return Set.of();
+        }
+        return jdbcTemplate.query("""
+                SELECT DISTINCT up.account_id
+                FROM operation_vehicles ov
+                JOIN user_profiles up ON up.id = ov.tour_guide_profile_id
+                JOIN accounts a ON a.id = up.account_id
+                WHERE ov.operation_plan_id = ?
+                  AND ov.tour_guide_profile_id IS NOT NULL
+                  AND up.account_id IS NOT NULL
+                  AND COALESCE(up.status, 'ACTIVE') = 'ACTIVE'
+                  AND COALESCE(a.status, 'ACTIVE') = 'ACTIVE'
+                """,
+                (rs, rowNum) -> rs.getObject("account_id", UUID.class),
+                operationPlanId).stream().collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** Parents with an ACTIVE trip link to a roster student (e.g. teacher-authored medical-note updates). */
+    public Set<UUID> findActiveParentAccountIdsByRosterStudent(UUID rosterStudentId) {
+        if (rosterStudentId == null) {
+            return Set.of();
+        }
+        return jdbcTemplate.query("""
+                SELECT DISTINCT COALESCE(ptl.parent_user_id, up.account_id) AS account_id
+                FROM parent_links ptl
+                LEFT JOIN user_profiles up ON up.id = ptl.parent_profile_id
+                JOIN accounts a ON a.id = COALESCE(ptl.parent_user_id, up.account_id)
+                WHERE ptl.roster_student_id = ?
+                  AND ptl.link_type = 'TRIP'
+                  AND ptl.status = 'ACTIVE'
+                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                  AND COALESCE(a.status, 'ACTIVE') = 'ACTIVE'
+                """,
+                (rs, rowNum) -> rs.getObject("account_id", UUID.class),
+                rosterStudentId).stream()
+                .filter(id -> id != null)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
     /**
      * Sale on booking + lead operator + vehicle teachers for face-enrollment D-N reminders.
      */

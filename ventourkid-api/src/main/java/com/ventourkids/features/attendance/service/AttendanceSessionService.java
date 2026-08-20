@@ -24,6 +24,8 @@ import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
@@ -93,6 +95,7 @@ public class AttendanceSessionService {
     private final TrackerReplacementService trackerReplacementService;
     private final SchoolTourAccessService schoolTourAccessService;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
+    private final AuditLogRepository auditLogRepository;
     /** CONFIRMED tours with desired_tour_date in [today, today+N] appear on GV/HDV dashboards for pre-trip prep (face enroll). */
     private final int prepLeadDays;
 
@@ -110,6 +113,7 @@ public class AttendanceSessionService {
             TrackerReplacementService trackerReplacementService,
             SchoolTourAccessService schoolTourAccessService,
             com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
+            AuditLogRepository auditLogRepository,
             @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
         this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.jdbcTemplate = jdbcTemplate;
@@ -124,6 +128,7 @@ public class AttendanceSessionService {
         this.trackingIncidentService = trackingIncidentService;
         this.trackerReplacementService = trackerReplacementService;
         this.schoolTourAccessService = schoolTourAccessService;
+        this.auditLogRepository = auditLogRepository;
         this.prepLeadDays = Math.max(0, prepLeadDays);
     }
 
@@ -2344,7 +2349,9 @@ public class AttendanceSessionService {
         return normalized;
     }
 
-    private void writeAudit(UUID sessionId, UUID checkpointId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
+    // Package-private (not private): unit-tested directly (AttendanceSessionServiceAuditTest) without
+    // needing to mock the huge dependency graph of a full public entry point like startSession().
+    void writeAudit(UUID sessionId, UUID checkpointId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sessionId", sessionId);
         if (checkpointId != null) {
@@ -2356,17 +2363,10 @@ public class AttendanceSessionService {
         if (payload != null) {
             body.put("detail", payload);
         }
-        jdbcTemplate.update("""
-                INSERT INTO audit_logs
-                    (id, domain, action, actor_account_id, target_id, target_type, reason, payload, created_at)
-                VALUES (?, 'ATTENDANCE', ?, ?, ?, 'ATTENDANCE_SESSION', ?, ?::jsonb, now())
-                """,
-                UUID.randomUUID(),
-                action,
-                actorId,
-                sessionId,
-                reason,
-                toJson(body));
+        AuditLog log = AuditLog.of("ATTENDANCE", action, actorId, sessionId, "ATTENDANCE_SESSION");
+        log.setReason(reason);
+        log.setPayload(body);
+        auditLogRepository.save(log);
     }
 
     private String toJson(Object value) {

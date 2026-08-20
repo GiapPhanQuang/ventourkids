@@ -1,14 +1,19 @@
 package com.ventourkids.features.incident.service;
 
+import com.ventourkids.features.identity.repository.ParentProfileRepository;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
+import com.ventourkids.features.parent.repository.ParentTripLinkRepository;
+import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,20 +25,31 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+/**
+ * Raw-SQL-to-repository migration (Phase 1): the constructor now takes JPA repositories instead of
+ * a bare {@code JdbcTemplate} (see {@link IncidentAccessPolicyServiceTest} for the repository
+ * wiring). This file only covers the school-representative view path via
+ * {@link SchoolTourAccessService}, which remains its own collaborator either way.
+ */
 @ExtendWith(MockitoExtension.class)
 class IncidentAccessPolicySchoolViewTest {
 
-    @Mock
-    private JdbcTemplate jdbcTemplate;
-
-    @Mock
-    private SchoolTourAccessService schoolTourAccessService;
+    @Mock private OperationPlanRepository operationPlanRepository;
+    @Mock private ParentProfileRepository parentProfileRepository;
+    @Mock private ParentTripLinkRepository parentTripLinkRepository;
+    @Mock private TripFieldGrantRepository tripFieldGrantRepository;
+    @Mock private TourGuideProfileRepository tourGuideProfileRepository;
+    @Mock private OperationVehicleRepository operationVehicleRepository;
+    @Mock private SchoolTourAccessService schoolTourAccessService;
 
     private IncidentAccessPolicyService policy;
 
     @BeforeEach
     void setUp() {
-        policy = new IncidentAccessPolicyService(jdbcTemplate, schoolTourAccessService);
+        policy = new IncidentAccessPolicyService(
+                operationPlanRepository, parentProfileRepository, parentTripLinkRepository,
+                tripFieldGrantRepository, tourGuideProfileRepository, operationVehicleRepository,
+                schoolTourAccessService);
         SecurityContextHolder.clearContext();
     }
 

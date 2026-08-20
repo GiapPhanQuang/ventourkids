@@ -1,6 +1,10 @@
 package com.ventourkids.features.facevector.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
@@ -16,6 +20,7 @@ import com.ventourkids.features.facevector.dto.OfflineFaceTemplateResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -36,9 +41,11 @@ import java.util.UUID;
 @RequestMapping("/api/v1/face")
 public class FaceVectorController {
     private final FaceVectorService faceVectorService;
+    private final ObjectMapper objectMapper;
 
-    public FaceVectorController(FaceVectorService faceVectorService) {
+    public FaceVectorController(FaceVectorService faceVectorService, ObjectMapper objectMapper) {
         this.faceVectorService = faceVectorService;
+        this.objectMapper = objectMapper;
     }
 
     @Operation(summary = "Get a student's face profile and enrollment status")
@@ -101,6 +108,11 @@ public class FaceVectorController {
             @RequestParam(value = "down", required = false) MultipartFile down,
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "image", required = false) MultipartFile image,
+            // KTBMS-FACE-IMP-007: mobile's own on-device ONNX embedding for the same batch, sent
+            // as a JSON array string (multipart has no native array-of-double field).
+            @RequestParam(required = false) String mobileEmbeddingJson,
+            @RequestParam(required = false) String mobileModelName,
+            @RequestParam(required = false) String mobileModelVersion,
             Authentication authentication) {
         return ApiResponse.success(
                 "Multi-angle face enrollment saved",
@@ -112,7 +124,10 @@ public class FaceVectorController {
                         right,
                         left,
                         up,
-                        down));
+                        down,
+                        parseMobileEmbedding(mobileEmbeddingJson),
+                        mobileModelName,
+                        mobileModelVersion));
     }
 
     @Operation(summary = "Recapture one to five face angles and replace the active face embedding")
@@ -127,6 +142,9 @@ public class FaceVectorController {
             @RequestParam(value = "down", required = false) MultipartFile down,
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "image", required = false) MultipartFile image,
+            @RequestParam(required = false) String mobileEmbeddingJson,
+            @RequestParam(required = false) String mobileModelName,
+            @RequestParam(required = false) String mobileModelVersion,
             Authentication authentication) {
         return ApiResponse.success(
                 "Multi-angle face enrollment updated",
@@ -138,7 +156,21 @@ public class FaceVectorController {
                         right,
                         left,
                         up,
-                        down));
+                        down,
+                        parseMobileEmbedding(mobileEmbeddingJson),
+                        mobileModelName,
+                        mobileModelVersion));
+    }
+
+    private List<Double> parseMobileEmbedding(String mobileEmbeddingJson) {
+        if (mobileEmbeddingJson == null || mobileEmbeddingJson.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(mobileEmbeddingJson, new TypeReference<List<Double>>() { });
+        } catch (JsonProcessingException exception) {
+            throw new AppException("FACE-023", "mobileEmbeddingJson is not a valid JSON array of numbers", HttpStatus.BAD_REQUEST);
+        }
     }
 
     @Operation(summary = "Search nearest enrolled student faces by embedding")

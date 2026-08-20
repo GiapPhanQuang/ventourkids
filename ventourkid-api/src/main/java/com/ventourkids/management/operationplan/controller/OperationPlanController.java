@@ -145,6 +145,9 @@ public class OperationPlanController {
                         actor.isManagerOrAdmin())));
     }
 
+    // SRS note (audit 2026-08-15): this is UC-28 "Confirm Operation Plan Roster" (shown in the
+    // UI as "Lock Operation Plan Roster" / LockRosterButton.jsx). The former UC-85 was a
+    // duplicate of this exact endpoint and has been removed from the use case list.
     @PatchMapping("/{id}/lock-roster")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
     public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> lockRoster(@PathVariable UUID id,

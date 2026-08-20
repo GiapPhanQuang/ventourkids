@@ -649,13 +649,19 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   ) async {
     final faceRemote = ref.read(faceRemoteDataSourceProvider);
     final activeSessionId = _activeServerSessionId;
-    if (Platform.isAndroid) {
+
+    // KTBMS-FACE-IMP-007: Android used to always upload the raw image (backend then calls
+    // InsightFace) — that round-trip's cold-start latency vs. the mobile client's fixed timeout
+    // was the suspected cause of "điểm danh không chạy lúc mới mở app". Both platforms now try
+    // on-device ONNX embedding first, same as iOS already did; only fall back to the image/
+    // InsightFace path when the on-device path genuinely can't produce a usable answer.
+    Future<FaceAttendanceCaptureResult> captureViaImage() async {
       if (mounted) {
         setState(() {
           _message = 'Đang gửi ảnh lên InsightFace để xác thực...';
         });
       }
-      return await faceRemote.captureAttendanceImage(
+      return faceRemote.captureAttendanceImage(
         tourId: tour.tourId,
         schoolId: tour.schoolId,
         checkpointId: checkpointId,
@@ -664,6 +670,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         topK: 1,
       );
     }
+
     try {
       final face = await ref
           .read(mobileFaceEmbeddingServiceProvider)
@@ -673,7 +680,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           _message = 'Đang đối chiếu khuôn mặt với roster...';
         });
       }
-      return await faceRemote.captureAttendance(
+      final result = await faceRemote.captureAttendance(
         tourId: tour.tourId,
         schoolId: tour.schoolId,
         checkpointId: checkpointId,
@@ -681,23 +688,21 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         face: face,
         topK: 1,
       );
+      // Rollout safety net: a student enrolled before this change (or via a flow that only saved
+      // the server vector) has no MOBILE_ONNX vector yet, so the mobile-vs-mobile search above
+      // can never find them — retry once against the InsightFace/server pool before giving up.
+      if (result.result.toUpperCase() == 'NOT_MATCHED') {
+        final imageResult = await captureViaImage();
+        if (imageResult.result.toUpperCase() != 'NOT_MATCHED') {
+          return imageResult;
+        }
+      }
+      return result;
     } on Object catch (error) {
       if (!_shouldFallbackToImageCapture(error)) {
         rethrow;
       }
-      if (mounted) {
-        setState(() {
-          _message = 'Đang gửi ảnh lên InsightFace để xác thực...';
-        });
-      }
-      return await faceRemote.captureAttendanceImage(
-        tourId: tour.tourId,
-        schoolId: tour.schoolId,
-        checkpointId: checkpointId,
-        attendanceSessionId: activeSessionId,
-        imagePath: file.path,
-        topK: 1,
-      );
+      return await captureViaImage();
     }
   }
 
@@ -945,7 +950,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                           ),
                           pose: MobileFacePose.center,
                           enabled: canScan,
-                          normalizeCapture: !Platform.isAndroid,
+                          // Both platforms now share the same on-device-embedding-first capture
+                          // path (KTBMS-FACE-IMP-007); normalize unconditionally so the
+                          // image-upload fallback always gets a well-formed JPEG on either OS.
+                          normalizeCapture: true,
                           title: 'Tự quét khuôn mặt',
                           subtitle:
                               'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',

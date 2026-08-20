@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/dio_client.dart';
@@ -15,6 +17,10 @@ abstract interface class FaceRemoteDataSource {
     required String studentId,
     required Map<String, String> imagePathsByPose,
     String? schoolId,
+    // KTBMS-FACE-IMP-007: mobile's own on-device ONNX embedding for the same batch, stored as an
+    // independent MOBILE_ONNX vector alongside the server-computed one — attendance matching then
+    // always compares mobile-vs-mobile instead of mixing model families.
+    MobileFaceEmbedding? mobileFace,
   });
 
   Future<List<FaceNeedsEnrollStudent>> listStudentsNeedingEnroll(String tourId);
@@ -91,11 +97,19 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
     required String studentId,
     required Map<String, String> imagePathsByPose,
     String? schoolId,
+    MobileFaceEmbedding? mobileFace,
   }) async {
     final form = FormData();
     form.fields.add(MapEntry('studentId', studentId));
     if (schoolId != null && schoolId.isNotEmpty) {
       form.fields.add(MapEntry('schoolId', schoolId));
+    }
+    if (mobileFace != null && mobileFace.embedding.isNotEmpty) {
+      form.fields.add(
+        MapEntry('mobileEmbeddingJson', jsonEncode(mobileFace.embedding)),
+      );
+      form.fields.add(MapEntry('mobileModelName', mobileFace.modelName));
+      form.fields.add(MapEntry('mobileModelVersion', mobileFace.modelVersion));
     }
     for (final entry in imagePathsByPose.entries) {
       form.files.add(

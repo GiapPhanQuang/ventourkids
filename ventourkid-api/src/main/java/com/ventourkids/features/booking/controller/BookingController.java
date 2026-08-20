@@ -80,6 +80,11 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Booking history retrieved successfully", response));
     }
 
+    // Correction (2026-08-20): the SRS-audit comment previously here claimed no FE button calls
+    // this directly — that's wrong. `claimBooking()` in bookingApi.js is called directly from
+    // both BookingDetailPage.jsx and BookingQueuePage.jsx (Sales "nhận booking" action). This is
+    // a live, user-facing use case, not internal-only — do not re-mark it legacy without
+    // re-verifying against the FE call sites above.
     @PatchMapping("/{id}/claim")
     @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<BookingResponse>> claim(@PathVariable UUID id, Authentication authentication) {

@@ -16,6 +16,10 @@ public class TrackingTrailController {
 
     private final TelemetryEventRepository telemetryEventRepository;
 
+    // LEGACY (SRS audit 2026-08-15): removed from use case list as UC-113 "View Tracking Trail
+    // Snapshot" — no web or mobile caller found anywhere in the codebase. Note this is a
+    // different endpoint from the personal-tracker trail used during missing-student incident
+    // handling (see MissingStudentContextResolver), which is live and wired to UC-65.
     @GetMapping("/{assignmentId}/trail")
     public ResponseEntity<List<TelemetryEvent>> getTrailByAssignment(@PathVariable UUID assignmentId) {
         List<TelemetryEvent> events = telemetryEventRepository.findByAssignmentIdOrderByRecordedAtAsc(assignmentId);
