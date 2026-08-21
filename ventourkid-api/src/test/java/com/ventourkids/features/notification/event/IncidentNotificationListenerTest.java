@@ -163,7 +163,6 @@ class IncidentNotificationListenerTest {
                 null,
                 "NONE",
                 null,
-                null,
                 Instant.now()));
 
         verify(notificationService).createInApp(

@@ -15,14 +15,9 @@ import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepos
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.roster.service.BookingRosterAccompanyingService;
 
-import com.ventourkids.management.gpsdevice.entity.Tracker;
-import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
-import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
-import com.ventourkids.management.gpsdevice.service.TrackerService;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
-import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
@@ -67,8 +62,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final BookingRosterStudentRepository rosterStudentRepository;
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
-    private final TrackerRepository trackerRepository;
-    private final TrackerService trackerService;
     private final OperationResourceAvailabilityService resourceAvailabilityService;
     private final BookingRosterAccompanyingService accompanyingService;
     private final BookingRepository bookingRepository;
@@ -81,8 +74,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             BookingRosterStudentRepository rosterStudentRepository,
             BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
-            TrackerRepository trackerRepository,
-            TrackerService trackerService,
             OperationResourceAvailabilityService resourceAvailabilityService,
             BookingRosterAccompanyingService accompanyingService,
             BookingRepository bookingRepository,
@@ -94,8 +85,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.rosterStudentRepository = rosterStudentRepository;
         this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
-        this.trackerRepository = trackerRepository;
-        this.trackerService = trackerService;
         this.resourceAvailabilityService = resourceAvailabilityService;
         this.accompanyingService = accompanyingService;
         this.bookingRepository = bookingRepository;
@@ -301,22 +290,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         addReq.setRegistryGuideId(registryGuideId);
         return accompanyingService.addGuideToPlan(
                 plan, booking.getSchoolId(), booking.getDesiredTourDate(), addReq, actorAccountId);
-    }
-
-    @Override
-    @Transactional
-    public OperationVehicleResponse assignTracker(UUID planId, UUID vehicleRowId, AssignVehicleTrackerRequest req,
-            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        throw new UnsupportedOperationException("GPS Tracker feature has been removed.");
-    }
-
-    /** Activates reservations only after the plan has passed every READY gate. */
-    @Transactional
-    public void activateReservedTrackers(UUID planId, UUID actorAccountId) {
-    }
-
-    @Transactional
-    public void deactivatePlanTrackers(UUID planId) {
     }
 
     @Override
@@ -528,6 +501,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         }
         return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getVehicleId(), v.getSeatCapacity(),
                 v.getPlateNumber(), v.getDriverName(), v.getDriverPhone(), v.getTourGuideProfileId(), guideName,
-                v.getTrackerDeviceCode(), v.getExternalLabel(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
+                v.getExternalLabel(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
     }
 }

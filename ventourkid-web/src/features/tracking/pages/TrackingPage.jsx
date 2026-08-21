@@ -43,7 +43,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { trackingApi } from '../api/trackingApi'
 import Map4dMapPanel from '../components/Map4dMapPanel'
 import { useTracking } from '../hooks/useTracking'
-import { getStateMeta } from '../utils/trackerState'
+import { getStateMeta, locationKey, normalizeFreshness } from '../utils/trackerState'
 
 const OPERATION_LIST_SIZE = 100
 
@@ -89,7 +89,8 @@ function connectionMeta(state) {
 }
 
 function TrackerRow({ location, selected, onSelect }) {
-  const state = getStateMeta(location.signalStatus)
+  const state = getStateMeta(location.freshness)
+  const title = location.guideName || location.vehicleLabel || 'Hướng dẫn viên'
   return (
     <ListItemButton
       onClick={onSelect}
@@ -108,12 +109,14 @@ function TrackerRow({ location, selected, onSelect }) {
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography variant="body2" noWrap sx={{ fontWeight: 750 }}>
-            {location.targetType === 'TOUR_GUIDE' ? (location.guideName || 'Hướng dẫn viên') : 'Vị trí điện thoại'}
+            {title}
           </Typography>
           <Typography variant="caption" sx={{ color: state.color, fontWeight: 700 }}>{state.label}</Typography>
         </Stack>
         <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-          {location.latitude == null || location.longitude == null ? 'Chưa nhận vị trí' : formatTime(location.recordedAt)}
+          {location.latitude == null || location.longitude == null
+            ? 'Chưa nhận vị trí'
+            : [location.vehicleLabel, formatTime(location.recordedAt)].filter(Boolean).join(' · ')}
         </Typography>
       </Box>
     </ListItemButton>
@@ -240,8 +243,8 @@ export default function TrackingPage() {
   const [operationsError, setOperationsError] = useState('')
   const [operationPlanId, setOperationPlanId] = useState(initialPlanId)
   const operationPlanIdRef = useRef(initialPlanId)
-  const [selectedAssignmentId, setSelectedAssignmentId] = useState('')
-  const [deviceFilter, setDeviceFilter] = useState('')
+  const [selectedLocationId, setSelectedLocationId] = useState('')
+  const [locationFilter, setLocationFilter] = useState('')
   const [resolveAlert, setResolveAlert] = useState(null)
   const [resolutionNote, setResolutionNote] = useState('')
   const [alertBusy, setAlertBusy] = useState(false)
@@ -278,7 +281,7 @@ export default function TrackingPage() {
       } else if (items.length && !items.some((item) => item.operationPlanId === preferred)) {
         operationPlanIdRef.current = items[0].operationPlanId
         setOperationPlanId(operationPlanIdRef.current)
-        setSelectedAssignmentId('')
+        setSelectedLocationId('')
       } else if (!items.length) {
         if (!preferred) {
           operationPlanIdRef.current = ''
@@ -300,24 +303,29 @@ export default function TrackingPage() {
   const selectOperation = (nextOperationPlanId) => {
     operationPlanIdRef.current = nextOperationPlanId
     setOperationPlanId(nextOperationPlanId)
-    setSelectedAssignmentId('')
+    setSelectedLocationId('')
   }
 
   const filteredLocations = useMemo(() => {
-    const query = deviceFilter.trim().toLowerCase()
+    const query = locationFilter.trim().toLowerCase()
     if (!query) return tracking.locations
-    return tracking.locations.filter((item) => [item.assignmentId, item.deviceCode, item.targetType, item.signalStatus]
-      .some((value) => value?.toLowerCase().includes(query)))
-  }, [deviceFilter, tracking.locations])
+    return tracking.locations.filter((item) => [
+      item.guideName,
+      item.vehicleLabel,
+      item.driverName,
+      item.freshness,
+      locationKey(item),
+    ].some((value) => value?.toLowerCase().includes(query)))
+  }, [locationFilter, tracking.locations])
 
-  const selectedLocation = tracking.locations.find((item) => item.assignmentId === selectedAssignmentId)
+  const selectedLocation = tracking.locations.find((item) => locationKey(item) === selectedLocationId)
     || filteredLocations[0]
     || null
   const connection = connectionMeta(tracking.connectionState)
   const stats = {
     vehicles: tracking.locations.length,
-    online: tracking.locations.filter((item) => item.signalStatus === 'ONLINE').length,
-    offline: tracking.locations.filter((item) => ['STALE', 'OFFLINE'].includes(item.signalStatus)).length,
+    online: tracking.locations.filter((item) => normalizeFreshness(item.freshness) === 'LIVE').length,
+    offline: tracking.locations.filter((item) => ['STALE', 'UNKNOWN'].includes(normalizeFreshness(item.freshness))).length,
     alerts: tracking.activeAlerts.length,
   }
   const canAcknowledge = hasAnyPermission(user, [PERMISSIONS.TRACKING_ALERT_MANAGE])
@@ -456,8 +464,8 @@ export default function TrackingPage() {
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, borderBlock: '1px solid', borderColor: 'divider', mb: 1.5 }}>
             {[
               [<DirectionsBusOutlinedIcon />, 'HDV/Xe đang theo dõi', stats.vehicles],
-              [<GpsFixedOutlinedIcon />, 'Online', stats.online],
-              [<SignalWifiOffOutlinedIcon />, 'Mất tín hiệu', stats.offline],
+              [<GpsFixedOutlinedIcon />, 'Trực tiếp', stats.online],
+              [<SignalWifiOffOutlinedIcon />, 'Cũ / chưa có tín hiệu', stats.offline],
               [<WarningAmberOutlinedIcon />, 'Cảnh báo mở', stats.alerts],
             ].map(([icon, label, value], index) => (
               <Stack key={label} direction="row" spacing={1.25} sx={{ alignItems: 'center', px: 2, py: 1.25, borderRight: { lg: index < 3 ? '1px solid' : 0 }, borderColor: 'divider' }}>
@@ -471,20 +479,23 @@ export default function TrackingPage() {
             <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               <TextField
                 size="small"
-                value={deviceFilter}
-                onChange={(event) => setDeviceFilter(event.target.value)}
-                placeholder="Lọc xe hoặc trạng thái"
+                value={locationFilter}
+                onChange={(event) => setLocationFilter(event.target.value)}
+                placeholder="Lọc HDV, xe hoặc độ mới"
                 InputProps={{ startAdornment: <InputAdornment position="start"><SearchOutlinedIcon fontSize="small" /></InputAdornment> }}
               />
               <List disablePadding sx={{ mt: 1, maxHeight: 360, overflow: 'auto' }}>
-                {filteredLocations.map((location) => (
+                {filteredLocations.map((location) => {
+                  const key = locationKey(location)
+                  return (
                   <TrackerRow
-                    key={location.assignmentId}
+                    key={key}
                     location={location}
-                    selected={selectedLocation?.assignmentId === location.assignmentId}
-                    onSelect={() => setSelectedAssignmentId(location.assignmentId)}
+                    selected={locationKey(selectedLocation) === key}
+                    onSelect={() => setSelectedLocationId(key)}
                   />
-                ))}
+                  )
+                })}
               </List>
               {!filteredLocations.length && !tracking.loading && <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>Chưa có tín hiệu định vị nào cho chuyến đi này.</Typography>}
               {tracking.loading && <CircularProgress size={24} sx={{ alignSelf: 'center', my: 3 }} />}
@@ -498,8 +509,8 @@ export default function TrackingPage() {
                 key={operationPlanId}
                 locations={filteredLocations}
                 checkpoints={tracking.checkpoints}
-                selectedId={selectedLocation?.assignmentId}
-                onSelectLocation={(location) => setSelectedAssignmentId(location.assignmentId)}
+                selectedId={locationKey(selectedLocation)}
+                onSelectLocation={(location) => setSelectedLocationId(locationKey(location))}
                 style={{ width: '100%', height: '100%', minHeight: 420 }}
               />
             </Paper>

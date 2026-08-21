@@ -1,5 +1,12 @@
 # Hướng dẫn cấu hình và bảo mật luồng GPS/MQTT
 
+> **DEPRECATED (2026-08):** Luồng thiết bị GPS phần cứng + MQTT đã được gỡ.
+> Vị trí realtime hiện lấy từ GPS điện thoại HDV được gán trên xe
+> (`operation_vehicles.tour_guide_profile_id` → `POST /api/v1/tracking/telemetry`).
+> Tài liệu dưới đây chỉ còn giá trị lịch sử.
+
+# Hướng dẫn cấu hình và bảo mật luồng GPS/MQTT (lịch sử)
+
 Tài liệu này mô tả luồng GPS hiện có của VentourKids khi triển khai bằng Docker Compose production. Phạm vi là thiết bị GPS hoặc ứng dụng GPS emulator gửi telemetry đến broker Mosquitto, sau đó backend nhận và xử lý dữ liệu. Tài liệu không thay thế việc kiểm thử trên VPS và thiết bị thật.
 
 ## 1. Tóm tắt để trình bày

@@ -22,16 +22,6 @@ export async function confirmClosingHandover(planId, payload) {
   return unwrap(response)
 }
 
-export async function returnClosingDevices(planId, payload) {
-  const response = await axiosClient.post(`${base(planId)}/devices/return`, payload)
-  return unwrap(response)
-}
-
-export async function inspectClosingDevices(planId) {
-  const response = await axiosClient.post(`${base(planId)}/devices/inspect`)
-  return unwrap(response)
-}
-
 export async function refreshClosingIncidents(planId) {
   const response = await axiosClient.post(`${base(planId)}/incidents/refresh`)
   return unwrap(response)

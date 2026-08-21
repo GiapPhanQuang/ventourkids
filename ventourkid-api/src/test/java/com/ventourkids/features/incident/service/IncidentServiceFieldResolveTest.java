@@ -11,7 +11,6 @@ import com.ventourkids.features.incident.event.IncidentResolvedEvent;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.roster.service.RosterStudentNameResolver;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,8 +51,6 @@ class IncidentServiceFieldResolveTest {
     @Mock
     private MediaStorageService mediaStorageService;
     @Mock
-    private TrackerAssignmentRepository trackerAssignmentRepository;
-    @Mock
     private IncidentAccessPolicyService accessPolicy;
     @Mock
     private MissingStudentContextResolver missingStudentContextResolver;
@@ -71,7 +68,6 @@ class IncidentServiceFieldResolveTest {
                 tourContextResolver,
                 displayContextService,
                 mediaStorageService,
-                trackerAssignmentRepository,
                 accessPolicy,
                 missingStudentContextResolver,
                 rosterStudentNameResolver);

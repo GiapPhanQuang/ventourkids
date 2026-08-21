@@ -1343,7 +1343,6 @@ public class AttendanceSessionService {
                 .map(org.springframework.security.core.GrantedAuthority::getAuthority)
                 .anyMatch(a -> a.equals("OPERATIONPLAN_MANAGE")
                         || a.equals("OPERATIONPLAN_APPROVE")
-                        || a.equals("TRACKING_REPLACE")
                         || a.equals("TRACKING_STAFF_MANAGE"));
     }
 
@@ -1646,8 +1645,7 @@ public class AttendanceSessionService {
                                 "ATTENDANCE_MARK",
                                 "ATTENDANCE_SESSION_CLOSE",
                                 "INCIDENT_CREATE",
-                                "CHECKPOINT_COMPLETE",
-                                "TRACKER_REPLACEMENT"))));
+                                "CHECKPOINT_COMPLETE"))));
             }
         }
 

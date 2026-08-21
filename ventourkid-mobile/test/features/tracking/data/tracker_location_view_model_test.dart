@@ -3,47 +3,59 @@ import 'package:ventourkid_mobile/features/tracking/domain/models/tracker_locati
 
 void main() {
   group('TrackerLocationViewModel', () {
-    test('parses production backend DTO fields', () {
+    test('parses guide-phone backend DTO fields', () {
       final model = TrackerLocationViewModel.fromJson({
-        'assignmentId': 'cccccccc-2000-4000-8000-000000000001',
-        'targetType': 'VEHICLE',
-        'targetId': null,
-        'deviceId': null,
+        'operationVehicleId': 'cccccccc-2000-4000-8000-000000000001',
+        'tourGuideId': 'dddddddd-2000-4000-8000-000000000002',
+        'guideName': 'Nguyen Van A',
+        'targetType': 'TOUR_GUIDE',
+        'vehicleLabel': '51A-12345',
         'latitude': 21.028511,
         'longitude': 105.852598,
         'accuracyMeters': 5.0,
-        'signalStatus': 'ONLINE',
+        'freshness': 'LIVE',
         'batteryLevel': 85,
-        'signalQuality': 90,
-        'sourceType': 'GPS',
         'recordedAt': '2026-07-07T03:00:00Z',
         'lastSeenAgeSeconds': 12,
-        'locationSource': 'DEVICE',
       });
 
+      expect(model.operationVehicleId, 'cccccccc-2000-4000-8000-000000000001');
+      expect(model.tourGuideId, 'dddddddd-2000-4000-8000-000000000002');
+      expect(model.guideName, 'Nguyen Van A');
+      expect(model.locationKey, 'cccccccc-2000-4000-8000-000000000001');
+      expect(model.isGuide, isTrue);
+      expect(model.hasLiveSignal, isTrue);
+      expect(model.displayTitle, 'Nguyen Van A');
       expect(model.latitude, 21.028511);
       expect(model.longitude, 105.852598);
-      expect(model.signalStatus, 'ONLINE');
-      expect(model.deviceId, isNull);
-      expect(model.locationSource, 'DEVICE');
+      expect(model.freshness, 'LIVE');
       expect(model.recordedAt.toUtc(), DateTime.parse('2026-07-07T03:00:00Z'));
     });
 
-    test('parses student proxy fields and checkpoint/alert aliases', () {
-      final student = TrackerLocationViewModel.fromJson({
-        'assignmentId': 'student-1',
-        'targetType': 'SELECTED_STUDENT',
-        'latitude': 10.76,
-        'longitude': 106.66,
-        'signalStatus': 'ONLINE',
-        'studentName': 'N***n',
-        'locationSource': 'VEHICLE_PROXY',
-        'coLocatedVehicleId': 'vehicle-1',
-        'vehicleLabel': '51A-12345',
+    test('keys by tourGuideId when operationVehicleId is absent', () {
+      final model = TrackerLocationViewModel.fromJson({
+        'tourGuideId': 'guide-only',
+        'targetType': 'TOUR_GUIDE',
+        'freshness': 'STALE',
         'recordedAt': '2026-07-07T03:00:00Z',
       });
-      expect(student.isVehicleProxy, isTrue);
-      expect(student.displayTitle, contains('theo xe'));
+      expect(model.locationKey, 'guide-only');
+      expect(model.hasLiveSignal, isFalse);
+      expect(model.matchesKey('guide-only'), isTrue);
+    });
+
+    test('ignores legacy student/hardware fields and empty identities', () {
+      expect(
+        TrackerLocationViewModel.tryParse({
+          'assignmentId': 'student-1',
+          'targetType': 'SELECTED_STUDENT',
+          'signalStatus': 'ONLINE',
+          'studentName': 'N***n',
+          'locationSource': 'VEHICLE_PROXY',
+          'recordedAt': '2026-07-07T03:00:00Z',
+        }),
+        isNull,
+      );
 
       final checkpoint = TrackingCheckpointViewModel.fromJson({
         'id': 'cp-1',
@@ -59,15 +71,22 @@ void main() {
       final snapshot = TrackingSnapshotViewModel.fromJson({
         'locations': [
           {
-            'assignmentId': 'vehicle-1',
-            'targetType': 'VEHICLE',
+            'operationVehicleId': 'vehicle-1',
+            'tourGuideId': 'guide-1',
+            'guideName': 'Guide',
+            'targetType': 'TOUR_GUIDE',
             'latitude': 10.76,
             'longitude': 106.66,
-            'signalStatus': 'ONLINE',
+            'freshness': 'LIVE',
             'recordedAt': '2026-07-07T03:00:00Z',
           },
           {
-            'assignmentId': 'broken',
+            'operationVehicleId': 'vehicle-2',
+            'targetType': 'TOUR_GUIDE',
+            'freshness': 'UNKNOWN',
+          },
+          {
+            'assignmentId': 'legacy-broken',
             'targetType': 'VEHICLE',
             'signalStatus': 'ONLINE',
           },
@@ -86,26 +105,48 @@ void main() {
           },
         ],
       });
-      // Keep tracker assignments with no fix so the UI can show their offline
-      // state instead of silently hiding them.
       expect(snapshot.locations, hasLength(2));
-      expect(snapshot.locations.last.hasCoordinates, isFalse);
+      expect(snapshot.locations.first.isGuide, isTrue);
+      expect(snapshot.locations[1].hasCoordinates, isFalse);
     });
 
-    test('keeps an assignment without a location fix', () {
+    test('keeps a guide row without a location fix', () {
       final model = TrackerLocationViewModel.fromJson({
-        'assignmentId': 'assignment-001',
-        'signalStatus': 'ONLINE',
+        'operationVehicleId': 'vehicle-001',
+        'targetType': 'TOUR_GUIDE',
+        'freshness': 'UNKNOWN',
         'recordedAt': '2026-07-07T03:00:00Z',
       });
       expect(model.hasCoordinates, isFalse);
       expect(
         TrackerLocationViewModel.tryParse({
-          'assignmentId': 'assignment-001',
-          'signalStatus': 'ONLINE',
+          'operationVehicleId': 'vehicle-001',
+          'targetType': 'TOUR_GUIDE',
+          'freshness': 'UNKNOWN',
         }),
         isNotNull,
       );
+    });
+
+    test('merges realtime payloads keyed by operationVehicleId', () {
+      final base = TrackerLocationViewModel.fromJson({
+        'operationVehicleId': 'vehicle-1',
+        'tourGuideId': 'guide-1',
+        'guideName': 'Guide',
+        'targetType': 'TOUR_GUIDE',
+        'freshness': 'STALE',
+        'recordedAt': '2026-07-07T03:00:00Z',
+      });
+      final merged = base.mergeRealtime({
+        'operationVehicleId': 'vehicle-1',
+        'latitude': 10.1,
+        'longitude': 106.2,
+        'batteryLevel': 70,
+        'recordedAt': '2026-07-07T03:05:00Z',
+      });
+      expect(merged.hasLiveSignal, isTrue);
+      expect(merged.batteryLevel, 70);
+      expect(merged.guideName, 'Guide');
     });
   });
 }

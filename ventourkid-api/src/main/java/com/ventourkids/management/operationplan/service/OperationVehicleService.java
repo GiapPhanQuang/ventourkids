@@ -3,7 +3,6 @@ package com.ventourkids.management.operationplan.service;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
-import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
@@ -14,9 +13,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * CRUD dòng xe trong plan + gán xe thật/HDV/tracker từ registry + xếp học sinh (EDS-002 §2/§7).
- * operation_vehicles gộp cả vai trò "nhóm hiện trường" trước đây của operation_groups (bảng đã bị
- * bỏ trong schema hiện tại — DB gộp guide/tracker thẳng vào đây).
+ * CRUD dòng xe trong plan + gán xe thật/HDV + xếp học sinh (EDS-002 §2/§7).
+ * Vị trí realtime lấy từ GPS điện thoại HDV được gán trên xe ({@code tour_guide_profile_id}).
  */
 public interface OperationVehicleService {
     List<OperationVehicleResponse> findByPlan(UUID planId);
@@ -48,23 +46,13 @@ public interface OperationVehicleService {
     OperationVehicleResponse clearGuidePlacement(UUID planId, UUID vehicleRowId,
             UUID actorAccountId, boolean actorIsManagerOrAdmin);
 
-    /** Check registry R3 AVAILABLE. */
-    OperationVehicleResponse assignTracker(UUID planId, UUID vehicleRowId, AssignVehicleTrackerRequest req,
-            UUID actorAccountId, boolean actorIsManagerOrAdmin);
-
-    void activateReservedTrackers(UUID planId, UUID actorAccountId);
-
-    void deactivatePlanTrackers(UUID planId);
-
     /** Xếp/gỡ 1 học sinh vào xe (F2, TDD OPPLAN-TC-131) — ghi lịch sử qua operation_vehicle_rosters. */
     void assignStudent(UUID planId, UUID rosterStudentId, AssignStudentVehicleRequest req, UUID actorAccountId,
             boolean actorIsManagerOrAdmin);
 
     /**
      * Xếp/gỡ 1 người lớn đi kèm (GV/PH/HDV/y tế import từ accompanying) vào xe — set thẳng
-     * {@code booking_roster_accompanying.operation_vehicle_id} (không qua bảng lịch sử riêng như
-     * học sinh, vì entity chỉ thiết kế sẵn 1 cột FK trực tiếp — cột này trước giờ chưa từng có nơi
-     * nào set, 2026-07-24 nối dây theo yêu cầu tách gán HDV/người lớn ra khỏi registry HDV chính thức).
+     * {@code booking_roster_accompanying.operation_vehicle_id}.
      */
     void assignAccompanying(UUID planId, UUID accompanyingId, AssignAccompanyingVehicleRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin);

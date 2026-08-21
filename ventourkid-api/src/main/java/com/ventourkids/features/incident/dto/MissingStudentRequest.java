@@ -36,16 +36,13 @@ public class MissingStudentRequest {
     private UUID lastCheckpointId;
 
     /**
-     * Tracker source hint: STUDENT_GPS, VEHICLE_GPS, or NONE.
+     * Tracker source hint: GUIDE_PHONE, VEHICLE_GPS, or NONE.
      * Defaults to NONE in the service when omitted.
      */
     private String trackerType;
 
-    /** Vehicle tracker context when trackerType is VEHICLE_GPS. */
+    /** Vehicle / guide-phone context when trackerType is VEHICLE_GPS or GUIDE_PHONE. */
     private UUID vehicleId;
-
-    /** Student device context when trackerType is STUDENT_GPS. */
-    private UUID studentDeviceId;
 
     /** True when submitted from offline mode and being synced later (FR-21). */
     private boolean offlineCreated = false;
@@ -77,9 +74,6 @@ public class MissingStudentRequest {
 
     public UUID getVehicleId() { return vehicleId; }
     public void setVehicleId(UUID vehicleId) { this.vehicleId = vehicleId; }
-
-    public UUID getStudentDeviceId() { return studentDeviceId; }
-    public void setStudentDeviceId(UUID studentDeviceId) { this.studentDeviceId = studentDeviceId; }
 
     public boolean isOfflineCreated() { return offlineCreated; }
     public void setOfflineCreated(boolean offlineCreated) { this.offlineCreated = offlineCreated; }

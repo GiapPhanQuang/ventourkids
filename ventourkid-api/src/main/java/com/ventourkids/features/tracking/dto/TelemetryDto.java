@@ -1,5 +1,6 @@
 package com.ventourkids.features.tracking.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -20,15 +21,15 @@ public class TelemetryDto {
         private UUID operationPlanId;
         private String ingestionSource; // REST
         private String sourceType; // GPS, LBS
-        private String eventType; // POSITION, HEARTBEAT, SOS
+        private String eventType; // POSITION, HEARTBEAT
         private UUID eventId;
         private BigDecimal latitude;
         private BigDecimal longitude;
+        @JsonAlias("accuracy")
         private BigDecimal accuracyMeters;
         private BigDecimal headingDegrees;
         private BigDecimal altitudeMeters;
         private Integer batteryLevel;
-        private Integer signalQuality;
         private Instant recordedAt;
     }
 

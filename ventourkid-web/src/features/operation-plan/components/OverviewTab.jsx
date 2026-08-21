@@ -137,10 +137,6 @@ function OverviewTab({
                     <dt>HDV</dt>
                     <dd className="truncate text-right">{v.tourGuideFullName || '—'}</dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt>Tracker</dt>
-                    <dd className="truncate text-right">{v.trackerDeviceCode || '—'}</dd>
-                  </div>
                 </dl>
               </div>
             ))}

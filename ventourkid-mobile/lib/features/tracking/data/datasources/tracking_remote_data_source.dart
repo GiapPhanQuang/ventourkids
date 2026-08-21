@@ -63,10 +63,6 @@ class TrackingRemoteDataSource {
     );
   }
 
-  Future<Response<dynamic>> getTargetLocation(String assignmentId) {
-    return _dioClient.dio.get('/v1/tracking/locations/$assignmentId');
-  }
-
   Future<Response<dynamic>> getRawLocation() {
     return _dioClient.dio.get(
       '/v1/tracking/raw-telemetry',
@@ -146,14 +142,20 @@ class TrackingRemoteDataSource {
     );
   }
 
-  Future<void> postTelemetry(String operationPlanId, double lat, double lng, double accuracy, double batteryLevel) async {
+  Future<void> postTelemetry(
+    String operationPlanId,
+    double lat,
+    double lng,
+    double accuracyMeters,
+    double batteryLevel,
+  ) async {
     await _dioClient.dio.post(
       '/v1/tracking/telemetry',
       data: {
         'operationPlanId': operationPlanId,
         'latitude': lat,
         'longitude': lng,
-        'accuracy': accuracy,
+        'accuracyMeters': accuracyMeters,
         'batteryLevel': batteryLevel,
         'recordedAt': DateTime.now().toUtc().toIso8601String(),
       },

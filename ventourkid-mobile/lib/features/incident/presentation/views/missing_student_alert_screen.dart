@@ -212,7 +212,7 @@ class _MissingStudentAlertScreenState
                   if (_loadingPreview) const LinearProgressIndicator()
                   else if (_contextPreview != null) _ContextPreview(context: _contextPreview!),
                   const SizedBox(height: 10),
-                  const Text('Hệ thống sẽ tự lấy xe, checkpoint và GPS khả dụng. GPS xe chỉ dùng để khoanh vùng, không phải vị trí của học sinh.'),
+                  const Text('Hệ thống sẽ tự lấy xe, checkpoint và GPS điện thoại HDV khả dụng. GPS HDV chỉ dùng để khoanh vùng, không phải vị trí của học sinh.'),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     value: _shareLocation,
@@ -350,8 +350,13 @@ class _ContextPreview extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Xe/nhóm: ${vehicle?['label'] ?? 'Chưa phân xe'}'),
       Text('Điểm danh cuối: ${attendance?['checkpointName'] ?? 'Chưa có dữ liệu'}'),
-      Text('GPS xe: ${vehicleLocation?['status'] == 'FOUND' ? 'Có dữ liệu' : 'Không có dữ liệu'}'),
-      const Text('Vị trí xe không phải vị trí học sinh.', style: TextStyle(fontWeight: FontWeight.w600)),
+      Text(
+        'GPS điện thoại HDV: ${vehicleLocation?['status'] == 'FOUND' ? 'Có dữ liệu' : 'Không có dữ liệu'}',
+      ),
+      const Text(
+        'Vị trí HDV/xe không phải vị trí học sinh.',
+        style: TextStyle(fontWeight: FontWeight.w600),
+      ),
     ]);
   }
 }

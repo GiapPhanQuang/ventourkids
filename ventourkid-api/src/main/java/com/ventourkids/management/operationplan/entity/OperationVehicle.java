@@ -11,14 +11,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A vehicle slot within an operation plan (EDS-002 §2/§4) — also the field-management unit: the DB
- * dropped the separate {@code operation_groups} table and folded guide/tracker assignment directly
- * onto {@code operation_vehicles} (no doc records this decision; inferred from the current schema).
- * Seeded (empty plate/driver) from {@code booking_version_vehicles} — one row per unit of
- * {@code quantity} — then filled in by the operator during PLANNING. {@code operationPlanId} raw
- * UUID matches OperationCheckpoint's established style in this package (ADR-01 cross-context
- * convention); {@code vehicleId}/{@code tourGuideProfileId} raw UUID because they cross into the
- * Resource Management / Identity bounded contexts (R2/R1 registries).
+ * A vehicle slot within an operation plan (EDS-002 §2/§4) — also the field-management unit: guide
+ * assignment lives on {@code tour_guide_profile_id}; live location comes from that guide's phone GPS
+ * (no dedicated tracker device). Seeded (empty plate/driver) from {@code booking_version_vehicles}.
  */
 @Entity
 @Table(name = "operation_vehicles")
@@ -52,10 +47,6 @@ public class OperationVehicle {
     /** FK tour_guide_profiles (R1) — status ACTIVE check enforced ở service khi gán. */
     @Column(name = "tour_guide_profile_id")
     private UUID tourGuideProfileId;
-
-    /** Lookup trackers.device_code (R3) — không phải FK id, khớp cách gán QR-first của registry. */
-    @Column(name = "tracker_device_code", length = 50)
-    private String trackerDeviceCode;
 
     /** School bus label from roster import (e.g. "Xe số 01"); not plate / registry. */
     @Column(name = "external_label", length = 80)
@@ -152,14 +143,6 @@ public class OperationVehicle {
 
     public void setTourGuideProfileId(UUID tourGuideProfileId) {
         this.tourGuideProfileId = tourGuideProfileId;
-    }
-
-    public String getTrackerDeviceCode() {
-        return trackerDeviceCode;
-    }
-
-    public void setTrackerDeviceCode(String trackerDeviceCode) {
-        this.trackerDeviceCode = trackerDeviceCode;
     }
 
     public String getExternalLabel() {

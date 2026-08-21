@@ -1,10 +1,14 @@
 package com.ventourkids.features.tracking.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.entity.TourGuideProfile;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryIngestRequest;
 import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryIngestResponse;
 import com.ventourkids.features.tracking.entity.TelemetryEvent;
 import com.ventourkids.features.tracking.repository.TelemetryEventRepository;
+import com.ventourkids.management.operationplan.entity.OperationVehicle;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -15,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -23,23 +28,37 @@ import java.util.UUID;
 public class TelemetryIngestService {
 
     private static final Duration MAX_CLOCK_SKEW = Duration.ofMinutes(10);
+    private static final Set<String> ALLOWED_EVENT_TYPES = Set.of("POSITION", "HEARTBEAT");
 
     private final TelemetryEventRepository telemetryEventRepository;
     private final TelemetrySyncProcessor telemetrySyncProcessor;
-    
+    private final TourGuideProfileRepository tourGuideProfileRepository;
+    private final OperationVehicleRepository operationVehicleRepository;
 
     @Transactional
-    public TelemetryIngestResponse ingestTelemetry(TelemetryIngestRequest request, UUID actorId) {
-        if (actorId == null) {
+    public TelemetryIngestResponse ingestTelemetry(TelemetryIngestRequest request, UUID actorAccountId) {
+        if (actorAccountId == null) {
             throw new AppException("UNAUTHORIZED", "User must be authenticated", HttpStatus.UNAUTHORIZED);
         }
         if (request == null || request.getOperationPlanId() == null) {
             throw new AppException("TELEMETRY_VALIDATION_FAILED", "operationPlanId is required", HttpStatus.BAD_REQUEST);
         }
 
+        TourGuideProfile guide = tourGuideProfileRepository.findByAccount_Id(actorAccountId)
+                .orElseThrow(() -> new AppException("TELEMETRY_FORBIDDEN",
+                        "Only an assigned tour guide can publish location", HttpStatus.FORBIDDEN));
 
+        OperationVehicle vehicle = operationVehicleRepository
+                .findByOperationPlanIdAndTourGuideProfileId(request.getOperationPlanId(), guide.getId())
+                .orElseThrow(() -> new AppException("TELEMETRY_FORBIDDEN",
+                        "Tour guide is not assigned to a vehicle on this operation plan",
+                        HttpStatus.FORBIDDEN));
 
         String eventType = normalizeEventType(request.getEventType());
+        if (!ALLOWED_EVENT_TYPES.contains(eventType)) {
+            throw new AppException("TELEMETRY_VALIDATION_FAILED",
+                    "eventType must be POSITION or HEARTBEAT", HttpStatus.BAD_REQUEST);
+        }
         validateCoordinates(request, eventType);
         validateTimestamp(request);
 
@@ -48,11 +67,13 @@ public class TelemetryIngestService {
         String qualityStatus = evaluateQuality(request, eventType);
 
         TelemetryEvent event = TelemetryEvent.builder()
-                .tourGuideId(actorId)
+                .tourGuideId(guide.getId())
                 .operationPlanId(request.getOperationPlanId())
+                .operationVehicleId(vehicle.getId())
                 .eventId(request.getEventId() != null ? request.getEventId() : UUID.randomUUID())
-                .ingestionSource(request.getIngestionSource() != null ? request.getIngestionSource() : "REST")
-                .sourceType(request.getSourceType() != null ? request.getSourceType().toUpperCase(Locale.ROOT) : "GPS")
+                .ingestionSource("REST")
+                .sourceType(request.getSourceType() != null
+                        ? request.getSourceType().toUpperCase(Locale.ROOT) : "GPS")
                 .eventType(eventType)
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
@@ -62,7 +83,6 @@ public class TelemetryIngestService {
                 .headingDegrees(request.getHeadingDegrees())
                 .altitudeMeters(request.getAltitudeMeters())
                 .batteryLevel(request.getBatteryLevel())
-                .signalQuality(request.getSignalQuality())
                 .qualityStatus(qualityStatus)
                 .recordedAt(recordedAt)
                 .receivedAt(now)
@@ -84,10 +104,10 @@ public class TelemetryIngestService {
     }
 
     private void validateCoordinates(TelemetryIngestRequest request, String eventType) {
-        if ("POSITION".equals(eventType) || "SOS".equals(eventType)) {
+        if ("POSITION".equals(eventType)) {
             if (request.getLatitude() == null || request.getLongitude() == null) {
                 throw new AppException("TELEMETRY_VALIDATION_FAILED",
-                        "latitude/longitude required for " + eventType, HttpStatus.BAD_REQUEST);
+                        "latitude/longitude required for POSITION", HttpStatus.BAD_REQUEST);
             }
         }
     }

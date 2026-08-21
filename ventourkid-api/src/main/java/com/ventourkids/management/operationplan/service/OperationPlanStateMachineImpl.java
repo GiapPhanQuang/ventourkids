@@ -73,19 +73,16 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
     private final BookingRepository bookingRepository;
     private final BookingStateMachine bookingStateMachine;
     private final TripFieldGrantService tripFieldGrantService;
-    private final OperationVehicleService operationVehicleService;
     private final ApplicationEventPublisher eventPublisher;
 
     public OperationPlanStateMachineImpl(AuditLogRepository auditLogRepository,
             BookingRepository bookingRepository, BookingStateMachine bookingStateMachine,
             TripFieldGrantService tripFieldGrantService,
-            OperationVehicleService operationVehicleService,
             ApplicationEventPublisher eventPublisher) {
         this.auditLogRepository = auditLogRepository;
         this.bookingRepository = bookingRepository;
         this.bookingStateMachine = bookingStateMachine;
         this.tripFieldGrantService = tripFieldGrantService;
-        this.operationVehicleService = operationVehicleService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -125,13 +122,6 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
 
         if (EXPIRES_FIELD_GRANTS.contains(rule.to())) {
             tripFieldGrantService.expireAllForPlan(plan.getId());
-        }
-
-        // GPS vehicle assignments become active at READY.  A cancelled READY
-        // plan must release them just like a completed plan, while retaining
-        // the reservation stored on operation_vehicles for audit history.
-        if (rule.to() == OperationPlanStatus.CANCELLED) {
-            operationVehicleService.deactivatePlanTrackers(plan.getId());
         }
     }
 

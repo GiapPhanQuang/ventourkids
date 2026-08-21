@@ -58,9 +58,9 @@ export function buildWorkspacePhases({ includeInsurance, includeClosing, include
       step: 2,
       label: 'Lịch & tài nguyên',
       shortLabel: 'Vận hành',
-      description: 'Tracker, HDV, lịch trình, checklist',
+      description: 'HDV, lịch trình, checklist',
       sections: [
-        section('Tài nguyên', UserCog, 'Tracker GPS & hướng dẫn viên'),
+        section('Tài nguyên', UserCog, 'Hướng dẫn viên & GPS điện thoại'),
         section('Lịch trình', MapPin, 'Checkpoint, toạ độ, suất ăn'),
         section('Chuẩn bị', ClipboardCheck, 'Checklist việc quan trọng'),
       ],

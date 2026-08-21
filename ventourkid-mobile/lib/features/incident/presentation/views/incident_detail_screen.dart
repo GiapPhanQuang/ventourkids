@@ -378,9 +378,14 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
       ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Xe/nhóm: ${vehicle?['label'] ?? 'Chưa phân xe'}'),
         Text('Điểm danh cuối: ${attendance?['checkpointName'] ?? 'Không có dữ liệu'}'),
-        Text('GPS xe: ${vehicleLocation?['status'] == 'FOUND' ? 'Có dữ liệu' : 'Không có dữ liệu'}'),
+        Text(
+          'GPS điện thoại HDV: ${vehicleLocation?['status'] == 'FOUND' || points.isNotEmpty ? 'Có dữ liệu' : 'Không có dữ liệu'}',
+        ),
         const SizedBox(height: 6),
-        const Text('Vị trí xe không phải vị trí học sinh.', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text(
+          'Vị trí HDV/xe không phải vị trí học sinh.',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
       ])),
       const SizedBox(height: 10),
       FilledButton.icon(
@@ -394,14 +399,17 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
           },
         ),
         icon: const Icon(Icons.map_outlined),
-        label: Text(points.isEmpty ? 'Mở bản đồ tìm kiếm' : 'Xem các dấu vết GPS trên bản đồ'),
+        label: Text(points.isEmpty ? 'Mở bản đồ tìm kiếm' : 'Xem dấu vết GPS HDV trên bản đồ'),
       ),
       const SizedBox(height: 10),
       if (points.isEmpty)
-        const Text('Không có lịch sử vị trí thiết bị cá nhân.')
+        const Text('Không có lịch sử GPS điện thoại HDV.')
       else
         ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Lộ trình thiết bị cá nhân — 60 phút trước báo cáo', style: TextStyle(fontWeight: FontWeight.w800)),
+          const Text(
+            'Lộ trình GPS điện thoại HDV — 60 phút trước báo cáo',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 6),
           ...points.reversed.take(8).map((point) {
             final item = point as Map;
@@ -411,7 +419,10 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
             );
           }),
           const SizedBox(height: 4),
-          const Text('Đây là lộ trình thiết bị, không khẳng định tuyệt đối vị trí học sinh.', style: TextStyle(fontSize: 12)),
+          const Text(
+            'Đây là lộ trình GPS điện thoại HDV, không khẳng định tuyệt đối vị trí học sinh.',
+            style: TextStyle(fontSize: 12),
+          ),
         ])),
     ]);
   }

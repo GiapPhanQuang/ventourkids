@@ -1,90 +1,89 @@
 class TrackerLocationViewModel {
   const TrackerLocationViewModel({
-    required this.assignmentId,
-    required this.targetType,
-    required this.signalStatus,
+    this.operationVehicleId,
+    this.tourGuideId,
+    this.guideName,
+    this.freshness,
     this.latitude,
     this.longitude,
-    this.deviceStatus,
     this.vehicleLabel,
     this.driverName,
     this.driverPhone,
-    this.studentName,
-    this.deviceCode,
-    this.locationSource = 'DEVICE',
-    this.coLocatedVehicleId,
     required this.recordedAt,
-    this.targetId,
-    this.deviceId,
+    this.targetType = 'TOUR_GUIDE',
     this.accuracyMeters,
     this.qualityStatus,
-    this.receivedAt,
     this.batteryLevel,
-    this.signalQuality,
-    this.sourceType,
     this.lastSeenAgeSeconds,
   });
 
-  final String assignmentId;
+  /// Preferred identity for guide-phone GPS (one row per operation vehicle).
+  final String? operationVehicleId;
+  final String? tourGuideId;
+  final String? guideName;
+  /// LIVE / STALE / UNKNOWN from backend freshness window.
+  final String? freshness;
+
   final String targetType;
-  final String? targetId;
-  final String? deviceId;
-  final String? deviceCode;
   final double? latitude;
   final double? longitude;
   final double? accuracyMeters;
-
   final String? qualityStatus;
-  final String signalStatus;
-  final String? deviceStatus;
   final String? vehicleLabel;
   final String? driverName;
   final String? driverPhone;
-  final String? studentName;
-  final String locationSource;
-  final String? coLocatedVehicleId;
   final int? batteryLevel;
-  final int? signalQuality;
-  final String? sourceType;
   final DateTime recordedAt;
-  final DateTime? receivedAt;
   final int? lastSeenAgeSeconds;
 
-  bool get isStudent => targetType == 'SELECTED_STUDENT';
-  bool get isVehicle => targetType == 'VEHICLE';
+  /// Stable key for list/map selection: operationVehicleId → tourGuideId.
+  String get locationKey {
+    final vehicleId = operationVehicleId?.trim();
+    if (vehicleId != null && vehicleId.isNotEmpty) return vehicleId;
+    final guideId = tourGuideId?.trim();
+    if (guideId != null && guideId.isNotEmpty) return guideId;
+    return '';
+  }
+
   bool get isGuide => targetType == 'TOUR_GUIDE';
-  bool get isVehicleProxy => locationSource == 'VEHICLE_PROXY';
+  bool get isVehicle => targetType == 'VEHICLE';
   bool get hasCoordinates => latitude != null && longitude != null;
+
+  String get effectiveFreshness {
+    final value = freshness?.trim().toUpperCase();
+    if (value == null || value.isEmpty) return 'UNKNOWN';
+    if (value == 'ONLINE' || value == 'LIVE') return 'LIVE';
+    if (value == 'STALE') return 'STALE';
+    return 'UNKNOWN';
+  }
 
   /// Live fix with a non-offline signal — battery/% only makes sense then.
   bool get hasLiveSignal {
     if (!hasCoordinates) return false;
-    final status = signalStatus.trim().toUpperCase();
-    return status.isNotEmpty &&
-        status != 'OFFLINE' &&
-        status != 'UNKNOWN' &&
-        status != 'NO_SIGNAL' &&
-        status != 'LOST' &&
-        status != 'INACTIVE' &&
-        status != 'DISCONNECTED';
+    return effectiveFreshness == 'LIVE';
   }
 
   bool get showsBattery => hasLiveSignal && batteryLevel != null;
 
-  String get displayTitle {
-    if (isStudent) {
-      final name = studentName?.trim();
-      if (name != null && name.isNotEmpty) {
-        return isVehicleProxy ? '$name (theo xe)' : name;
-      }
-      final code = deviceCode?.trim();
-      if (code != null && code.isNotEmpty) {
-        return code;
-      }
-      return isVehicleProxy ? 'Học sinh (theo xe)' : 'Thiết bị học sinh';
+  String get freshnessLabel {
+    switch (effectiveFreshness) {
+      case 'LIVE':
+        return 'Trực tiếp';
+      case 'STALE':
+        return 'Cũ';
+      default:
+        return hasCoordinates ? 'Không rõ' : 'Chưa có tín hiệu vị trí';
     }
+  }
+
+  String get displayTitle {
     if (isGuide) {
-      return driverName?.trim().isNotEmpty == true ? driverName!.trim() : 'Hướng dẫn viên';
+      final name = guideName?.trim();
+      if (name != null && name.isNotEmpty) return name;
+      if (driverName?.trim().isNotEmpty == true) return driverName!.trim();
+      final label = vehicleLabel?.trim();
+      if (label != null && label.isNotEmpty) return 'HDV · $label';
+      return 'Hướng dẫn viên';
     }
     return vehicleLabel?.trim().isNotEmpty == true
         ? vehicleLabel!.trim()
@@ -98,28 +97,21 @@ class TrackerLocationViewModel {
     final recordedAt = DateTime.tryParse(recordedRaw ?? '') ?? DateTime.now();
 
     return TrackerLocationViewModel(
-      assignmentId: json['assignmentId']?.toString() ?? '',
-      targetType: json['targetType']?.toString() ?? 'UNKNOWN',
-      targetId: json['targetId']?.toString(),
-      deviceId: json['deviceId']?.toString(),
-      deviceCode: json['deviceCode']?.toString(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
+      tourGuideId: json['tourGuideId']?.toString() ?? json['targetId']?.toString(),
+      guideName: json['guideName']?.toString(),
+      freshness: json['freshness']?.toString(),
+      targetType: json['targetType']?.toString() ?? 'TOUR_GUIDE',
       latitude: latitude is num ? latitude.toDouble() : null,
       longitude: longitude is num ? longitude.toDouble() : null,
-      accuracyMeters: (json['accuracyMeters'] as num?)?.toDouble(),
+      accuracyMeters: (json['accuracyMeters'] as num?)?.toDouble() ??
+          (json['accuracy'] as num?)?.toDouble(),
       qualityStatus: json['qualityStatus']?.toString(),
-      signalStatus: json['signalStatus']?.toString() ?? 'UNKNOWN',
-      deviceStatus: json['deviceStatus']?.toString(),
       vehicleLabel: json['vehicleLabel']?.toString(),
       driverName: json['driverName']?.toString(),
       driverPhone: json['driverPhone']?.toString(),
-      studentName: json['studentName']?.toString(),
-      locationSource: json['locationSource']?.toString() ?? 'DEVICE',
-      coLocatedVehicleId: json['coLocatedVehicleId']?.toString(),
       batteryLevel: (json['batteryLevel'] as num?)?.toInt(),
-      signalQuality: (json['signalQuality'] as num?)?.toInt(),
-      sourceType: json['sourceType']?.toString(),
       recordedAt: recordedAt,
-      receivedAt: DateTime.tryParse(json['receivedAt']?.toString() ?? ''),
       lastSeenAgeSeconds: (json['lastSeenAgeSeconds'] as num?)?.toInt(),
     );
   }
@@ -127,104 +119,92 @@ class TrackerLocationViewModel {
   static TrackerLocationViewModel? tryParse(Map<String, dynamic> json) {
     try {
       final parsed = TrackerLocationViewModel.fromJson(json);
-      if (parsed.assignmentId.isEmpty) return null;
+      if (parsed.locationKey.isEmpty) return null;
       return parsed;
     } on Object {
       return null;
     }
   }
 
+  bool matchesKey(String? key) {
+    if (key == null || key.isEmpty) return false;
+    if (locationKey == key) return true;
+    if (operationVehicleId == key) return true;
+    if (tourGuideId == key) return true;
+    return false;
+  }
+
   TrackerLocationViewModel copyWith({
-    String? signalStatus,
-    String? deviceStatus,
-    String? locationSource,
-    String? studentName,
+    String? freshness,
     String? vehicleLabel,
-    String? deviceCode,
-    String? coLocatedVehicleId,
+    String? guideName,
     double? latitude,
     double? longitude,
+    int? batteryLevel,
   }) {
     return TrackerLocationViewModel(
-      assignmentId: assignmentId,
+      operationVehicleId: operationVehicleId,
+      tourGuideId: tourGuideId,
+      guideName: guideName ?? this.guideName,
+      freshness: freshness ?? this.freshness,
       targetType: targetType,
-      targetId: targetId,
-      deviceId: deviceId,
-      deviceCode: deviceCode ?? this.deviceCode,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       accuracyMeters: accuracyMeters,
       qualityStatus: qualityStatus,
-      signalStatus: signalStatus ?? this.signalStatus,
-      deviceStatus: deviceStatus ?? this.deviceStatus,
       vehicleLabel: vehicleLabel ?? this.vehicleLabel,
       driverName: driverName,
       driverPhone: driverPhone,
-      studentName: studentName ?? this.studentName,
-      locationSource: locationSource ?? this.locationSource,
-      coLocatedVehicleId: coLocatedVehicleId ?? this.coLocatedVehicleId,
-      batteryLevel: batteryLevel,
-      signalQuality: signalQuality,
-      sourceType: sourceType,
+      batteryLevel: batteryLevel ?? this.batteryLevel,
       recordedAt: recordedAt,
-      receivedAt: receivedAt,
       lastSeenAgeSeconds: lastSeenAgeSeconds,
     );
   }
 
   TrackerLocationViewModel mergeRealtime(Map<String, dynamic> json) {
     final merged = <String, dynamic>{
-      'assignmentId': assignmentId,
+      'operationVehicleId': operationVehicleId,
+      'tourGuideId': tourGuideId,
+      'guideName': guideName,
+      'freshness': freshness,
       'targetType': targetType,
-      'targetId': targetId,
-      'deviceId': deviceId,
-      'deviceCode': deviceCode,
       'latitude': latitude,
       'longitude': longitude,
       'accuracyMeters': accuracyMeters,
       'qualityStatus': qualityStatus,
-      'signalStatus': signalStatus,
-      'deviceStatus': deviceStatus,
       'vehicleLabel': vehicleLabel,
       'driverName': driverName,
       'driverPhone': driverPhone,
-      'studentName': studentName,
-      'locationSource': locationSource,
-      'coLocatedVehicleId': coLocatedVehicleId,
       'batteryLevel': batteryLevel,
-      'signalQuality': signalQuality,
-      'sourceType': sourceType,
       'recordedAt': recordedAt.toIso8601String(),
-      'receivedAt': receivedAt?.toIso8601String(),
       'lastSeenAgeSeconds': lastSeenAgeSeconds,
       ...json,
     };
+    // Realtime payloads often omit freshness; a new fix is treated as LIVE.
+    if (merged['latitude'] != null && merged['longitude'] != null) {
+      final incomingFreshness = json['freshness']?.toString();
+      if (incomingFreshness == null || incomingFreshness.isEmpty) {
+        merged['freshness'] = 'LIVE';
+      }
+    }
     final next = TrackerLocationViewModel.fromJson(merged);
-    // Stale telemetry can still carry battery% while signal is OFFLINE — drop it.
+    // Stale telemetry can still carry battery% while offline — drop it.
     if (!next.hasLiveSignal && next.batteryLevel != null) {
       return TrackerLocationViewModel(
-        assignmentId: next.assignmentId,
+        operationVehicleId: next.operationVehicleId,
+        tourGuideId: next.tourGuideId,
+        guideName: next.guideName,
+        freshness: next.freshness,
         targetType: next.targetType,
-        targetId: next.targetId,
-        deviceId: next.deviceId,
-        deviceCode: next.deviceCode,
         latitude: next.latitude,
         longitude: next.longitude,
         accuracyMeters: next.accuracyMeters,
         qualityStatus: next.qualityStatus,
-        signalStatus: next.signalStatus,
-        deviceStatus: next.deviceStatus,
         vehicleLabel: next.vehicleLabel,
         driverName: next.driverName,
         driverPhone: next.driverPhone,
-        studentName: next.studentName,
-        locationSource: next.locationSource,
-        coLocatedVehicleId: next.coLocatedVehicleId,
         batteryLevel: null,
-        signalQuality: null,
-        sourceType: next.sourceType,
         recordedAt: next.recordedAt,
-        receivedAt: next.receivedAt,
         lastSeenAgeSeconds: next.lastSeenAgeSeconds,
       );
     }
@@ -296,7 +276,7 @@ class TrackingAlertViewModel {
     required this.status,
     required this.title,
     required this.message,
-    this.assignmentId,
+    this.tourGuideId,
   });
 
   final String id;
@@ -305,7 +285,7 @@ class TrackingAlertViewModel {
   final String status;
   final String title;
   final String message;
-  final String? assignmentId;
+  final String? tourGuideId;
 
   factory TrackingAlertViewModel.fromJson(Map<String, dynamic> json) {
     return TrackingAlertViewModel(
@@ -318,7 +298,7 @@ class TrackingAlertViewModel {
       status: json['status']?.toString() ?? 'OPEN',
       title: json['title']?.toString() ?? 'Cảnh báo',
       message: json['message']?.toString() ?? '',
-      assignmentId: json['assignmentId']?.toString(),
+      tourGuideId: json['tourGuideId']?.toString(),
     );
   }
 }

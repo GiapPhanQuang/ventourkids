@@ -216,15 +216,15 @@ function OperationalContext({ context }) {
       <p style={styles.sectionTitle}>Dấu vết vận hành khi báo cáo</p>
       <p style={styles.contextLine}>Xe/nhóm: {vehicle.label || 'Chưa phân xe'}</p>
       <p style={styles.contextLine}>Điểm danh cuối: {attendance.checkpointName || 'Không có dữ liệu'}</p>
-      <p style={styles.contextLine}>GPS xe: {vehicleLocation.status === 'FOUND' ? 'Có dữ liệu — vị trí xe, không phải vị trí học sinh' : 'Không có dữ liệu'}</p>
+      <p style={styles.contextLine}>GPS điện thoại HDV: {vehicleLocation.status === 'FOUND' || points.length > 0 ? 'Có dữ liệu — vị trí HDV/xe, không phải vị trí học sinh' : 'Không có dữ liệu'}</p>
       {points.length > 0 ? (
         <div style={styles.trailBox}>
-          <strong>Lộ trình thiết bị cá nhân — 60 phút trước báo cáo</strong>
+          <strong>Lộ trình GPS điện thoại HDV — 60 phút trước báo cáo</strong>
           <p style={styles.contextLine}>Có {points.length} điểm GPS. Điểm cuối: {new Date(points[points.length - 1].recordedAt).toLocaleString('vi-VN')}.</p>
           <Map4dMapPanel trail={points} style={{ height: 260, marginTop: 10 }} />
-          <p style={styles.contextHint}>Lộ trình là dữ liệu thiết bị, không khẳng định tuyệt đối vị trí học sinh.</p>
+          <p style={styles.contextHint}>Lộ trình là GPS điện thoại HDV, không khẳng định tuyệt đối vị trí học sinh.</p>
         </div>
-      ) : <p style={styles.contextLine}>Không có lịch sử vị trí thiết bị cá nhân.</p>}
+      ) : <p style={styles.contextLine}>Không có lịch sử GPS điện thoại HDV.</p>}
     </div>
   )
 }

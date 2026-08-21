@@ -25,7 +25,6 @@ public class OpsDto {
         private String driverName;
         private String driverPhone;
         private UUID tourGuideProfileId;
-        private String trackerDeviceCode;
     }
 
     @Data

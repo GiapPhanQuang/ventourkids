@@ -11,7 +11,6 @@ import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.features.roster.service.RosterStudentNameResolver;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
-import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import com.ventourkids.features.tracking.service.TrackingIncidentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +47,6 @@ class AttendanceSessionServiceAuditTest {
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private CheckpointProgressService checkpointProgressService;
     @Mock private TrackingIncidentService trackingIncidentService;
-    @Mock private TrackerReplacementService trackerReplacementService;
     @Mock private SchoolTourAccessService schoolTourAccessService;
     @Mock private RosterStudentNameResolver rosterStudentNameResolver;
     @Mock private AuditLogRepository auditLogRepository;
@@ -61,7 +59,7 @@ class AttendanceSessionServiceAuditTest {
                 jdbcTemplate, objectMapper, kafkaEventPublisher, operationPlanRepository,
                 operationPlanStateMachine, tripFieldGrantService, operationPlanExecutionService,
                 eventPublisher, checkpointProgressService, trackingIncidentService,
-                trackerReplacementService, schoolTourAccessService, rosterStudentNameResolver,
+                schoolTourAccessService, rosterStudentNameResolver,
                 auditLogRepository, 7);
     }
 

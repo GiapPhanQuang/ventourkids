@@ -27,7 +27,6 @@ public record ReadyGateResult(
                 case "G11-group" -> new Meta("SEATING", "Phân xe", 20);
                 case "G11-vehicle" -> new Meta("SEATING", "Phân xe", 25);
                 case "G11-guide" -> new Meta("RESOURCES", "Tài nguyên", 30);
-                case "G11-tracker" -> new Meta("RESOURCES", "Tài nguyên", 35);
                 case "G-COORD" -> new Meta("ITINERARY", "Lịch trình", 40);
                 case "G17-meal" -> new Meta("ITINERARY", "Lịch trình", 45);
                 case "G-EXECUTION-ITEMS" -> new Meta("ITINERARY", "Lịch trình", 50);

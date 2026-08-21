@@ -28,8 +28,6 @@ import com.ventourkids.features.incident.repository.IncidentReportRepository;
 
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.roster.service.RosterStudentNameResolver;
-import com.ventourkids.features.tracking.entity.TrackerAssignment;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 
@@ -104,10 +102,6 @@ class IncidentServiceImplTest {
 
     @Mock
 
-    private TrackerAssignmentRepository trackerAssignmentRepository;
-
-    @Mock
-
     private IncidentAccessPolicyService accessPolicy;
 
     @Mock
@@ -139,8 +133,6 @@ class IncidentServiceImplTest {
                 displayContextService,
 
                 mediaStorageService,
-
-                trackerAssignmentRepository,
 
                 accessPolicy,
                 missingStudentContextResolver,
@@ -331,7 +323,7 @@ class IncidentServiceImplTest {
 
     @SuppressWarnings("unchecked")
 
-    void handleMissingStudent_attachesActiveStudentTrackerSnapshot() throws Exception {
+    void handleMissingStudent_attachesGuidePhoneSnapshotWhenFound() throws Exception {
 
         MissingStudentRequest request = new MissingStudentRequest();
 
@@ -341,33 +333,17 @@ class IncidentServiceImplTest {
 
         request.setLastSeenDescription("Khong thay hoc sinh sau khi diem danh");
 
-        request.setTrackerType("STUDENT_GPS");
+        request.setTrackerType("GUIDE_PHONE");
 
-        UUID assignmentId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        UUID guideId = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
-        UUID deviceId = UUID.fromString("44444444-4444-4444-4444-444444444444");
-
-        TrackerAssignment assignment = TrackerAssignment.builder()
-
-                .id(assignmentId)
-
-                .deviceId(deviceId)
-
-                .operationPlanId(TOUR_ID)
-
-                .rosterStudentId(STUDENT_ID)
-
-                .targetType("SELECTED_STUDENT")
-
-                .targetId(STUDENT_ID)
-
-                .version(7L)
-
-                .lastLocation("{\"latitude\":10.1,\"longitude\":106.2,\"recordedAt\":\"2026-08-02T01:15:00Z\"}")
-
-                .build();
-
-
+        when(missingStudentContextResolver.resolve(any(), any())).thenReturn(Map.of(
+                "lastAttendance", Map.of("status", "NOT_AVAILABLE"),
+                "studentTrackerLocation", Map.of(
+                        "status", "FOUND",
+                        "locationType", "GUIDE_PHONE",
+                        "tourGuideId", guideId,
+                        "lastLocation", Map.of("latitude", 10.1, "longitude", 106.2))));
 
         when(tourContextResolver.resolve(TOUR_ID, null))
 
@@ -393,13 +369,16 @@ class IncidentServiceImplTest {
 
         verify(eventPublisher).publishEvent(eventCaptor.capture());
 
+        assertThat(eventCaptor.getValue().trackerType()).isEqualTo("GUIDE_PHONE");
+
         Map<String, Object> snapshot = new ObjectMapper().readValue(
 
                 eventCaptor.getValue().lastTrackerSnapshot(),
 
                 Map.class);
 
-        assertThat(snapshot).containsEntry("status", "NOT_AVAILABLE");
+        assertThat(snapshot).containsEntry("status", "FOUND");
+        assertThat(snapshot).containsEntry("locationType", "GUIDE_PHONE");
 
     }
 

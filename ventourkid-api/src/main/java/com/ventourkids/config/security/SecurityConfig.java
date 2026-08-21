@@ -133,42 +133,14 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
-                                                // Device auth is HMAC signature, not JWT.
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/device-telemetry",
-                                                                "/api/v1/tracking/telemetry",
-                                                                "/api/v1/tracking/telemetry/batch")
-                                                .permitAll()
                                                 // EventSource cannot set Authorization; ticket is the authz.
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
                                                 .hasAnyAuthority("TRACKING_VIEW", "TRACKING_ALERT_MANAGE")
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/devices",
-                                                                "/api/v1/tracking/devices/register")
-                                                .hasAuthority("GPS_DEVICE_MANAGE")
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/assignments/*/replace-device",
-                                                                "/api/v1/tracking/assignments/*/replacement-preview",
-                                                                "/api/v1/tracking/assignments/replace")
-                                                .hasAuthority("TRACKING_REPLACE")
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
-                                                .hasAuthority("TRACKING_ASSIGN")
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments/backup-custody")
-                                                .hasAuthority("TRACKING_ASSIGN")
-                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/assignments/available-backup-devices")
-                                                .hasAuthority("TRACKING_ASSIGN")
-                                                .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
-                                                .hasAuthority("GPS_DEVICE_MANAGE")
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/devices/*/broker-sync/retry",
-                                                                "/api/v1/tracking/devices/*/revoke")
-                                                .hasAuthority("GPS_DEVICE_MANAGE")
-                                                .requestMatchers(HttpMethod.GET,
-                                                                "/api/v1/tracking/devices",
-                                                                "/api/v1/tracking/devices/**")
-                                                .hasAuthority("GPS_DEVICE_MANAGE")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/telemetry",
+                                                                "/api/v1/tracking/telemetry/batch")
+                                                .authenticated()
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/realtime-tickets")
                                                 .authenticated()
                                                 .requestMatchers("/api/v1/tracking/**").authenticated()

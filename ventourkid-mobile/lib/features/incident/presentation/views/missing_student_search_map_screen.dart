@@ -6,8 +6,8 @@ import '../../../tracking/presentation/widgets/marker_generator.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 
-/// Search map for a missing-student incident using personal GPS reports in
-/// server-received order, with a distinct latest-position marker.
+/// Search map for a missing-student incident using guide-phone GPS
+/// (vehicleLocation / GUIDE_PHONE trail).
 class MissingStudentSearchMapScreen extends StatefulWidget {
   const MissingStudentSearchMapScreen({
     super.key,
@@ -56,30 +56,47 @@ class _MissingStudentSearchMapScreenState
     });
   }
 
-  List<_TrailPoint> get _personalTrail {
-    final points = (widget.snapshot['personalTrackerTrail'] as Map?)?['points']
-        as List?;
-    final trail = (points ?? const [])
+  List<_TrailPoint> get _guidePhoneTrail {
+    // Prefer GUIDE_PHONE trail (may still arrive under personalTrackerTrail key).
+    final trailMap = widget.snapshot['personalTrackerTrail'] as Map?;
+    final trailType = trailMap?['locationType']?.toString().toUpperCase();
+    final points = trailMap?['points'] as List?;
+    final fromTrail = (points ?? const [])
         .whereType<Map>()
         .map(_trailPointFromMap)
         .whereType<_TrailPoint>()
         .toList(growable: false);
-    if (trail.isNotEmpty) return trail;
+    if (fromTrail.isNotEmpty &&
+        (trailType == null ||
+            trailType == 'GUIDE_PHONE' ||
+            trailType == 'TOUR_GUIDE' ||
+            trailType.isEmpty)) {
+      return fromTrail;
+    }
 
-    // Older immutable snapshots only contain the latest device location.
-    final tracker = widget.snapshot['studentTrackerLocation'] as Map?;
-    final location = tracker?['lastLocation'];
-    final latest = location is Map ? _trailPointFromMap(location) : null;
-    return latest == null ? const [] : [latest];
+    // Prefer vehicleLocation (guide-phone on the assigned vehicle).
+    final vehicle = widget.snapshot['vehicleLocation'] as Map?;
+    final vehicleLatest = _lastLocationPoint(vehicle);
+    if (vehicleLatest != null) return [vehicleLatest];
+
+    return const [];
   }
 
-  _TrailPoint? get _latestStudentLocation {
-    final trail = _personalTrail;
+  _TrailPoint? _lastLocationPoint(Map? source) {
+    if (source == null) return null;
+    final location = source['lastLocation'];
+    if (location is Map) return _trailPointFromMap(location);
+    // Some payloads put lat/lng on the root.
+    return _trailPointFromMap(source);
+  }
+
+  _TrailPoint? get _latestGuideLocation {
+    final trail = _guidePhoneTrail;
     return trail.isEmpty ? null : trail.last;
   }
 
   Set<MFPolyline> get _trailPolylines {
-    final trail = _personalTrail;
+    final trail = _guidePhoneTrail;
     if (trail.length < 2) return const <MFPolyline>{};
     return {
       MFPolyline(
@@ -166,7 +183,7 @@ class _MissingStudentSearchMapScreenState
 
   Set<MFMarker> get _markers {
     final markers = <MFMarker>{};
-    final trail = _personalTrail;
+    final trail = _guidePhoneTrail;
     for (var index = 0; index < trail.length; index++) {
       final point = trail[index];
       final latest = index == trail.length - 1;
@@ -179,8 +196,8 @@ class _MissingStudentSearchMapScreenState
         consumeTapEvents: true,
         infoWindow: MFInfoWindow(
           title: latest
-              ? 'Vị trí GPS mới nhất: ${_formatTime(point.receivedAt ?? point.recordedAt)}'
-              : 'GPS gửi đến máy chủ: ${_formatTime(point.receivedAt ?? point.recordedAt)}',
+              ? 'GPS HDV mới nhất: ${_formatTime(point.receivedAt ?? point.recordedAt)}'
+              : 'GPS HDV gửi đến máy chủ: ${_formatTime(point.receivedAt ?? point.recordedAt)}',
         ),
         onTap: () => setState(() => _selectedStudentLocation = point),
       ));
@@ -219,10 +236,10 @@ class _MissingStudentSearchMapScreenState
 
   @override
   Widget build(BuildContext context) {
-    final student = _latestStudentLocation;
+    final guideFix = _latestGuideLocation;
     final reporter = _reporterLocation;
     final destination = _destinationCheckpoint;
-    final mapTarget = student?.position ??
+    final mapTarget = guideFix?.position ??
         reporter ??
         destination?.position ??
         const MFLatLng(21.0285, 105.8048);
@@ -237,20 +254,20 @@ class _MissingStudentSearchMapScreenState
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
-            color: student == null
+            color: guideFix == null
                 ? AppTheme.errorContainer
                 : AppTheme.primarySoft,
             child: Text(
-              student == null
-                  ? 'Chưa có vị trí GPS cá nhân được ghi nhận cho học sinh này.'
-                  : 'Các chấm đỏ là GPS cá nhân trong 60 phút, theo thứ tự máy chủ nhận. Chấm xanh là người báo cáo; ghim cam là checkpoint điểm đến.',
+              guideFix == null
+                  ? 'Chưa có vị trí GPS điện thoại HDV (xe) được ghi nhận.'
+                  : 'Các chấm đỏ là GPS điện thoại HDV trong 60 phút (theo thứ tự máy chủ nhận). Chấm xanh là người báo cáo; ghim cam là checkpoint điểm đến. Đây không phải vị trí học sinh.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.4),
             ),
           ),
           Expanded(
-            child: student == null
+            child: guideFix == null
                 ? const Center(
-                    child: Text('Chưa có vị trí GPS mới nhất để hiển thị.'),
+                    child: Text('Chưa có vị trí GPS HDV để hiển thị.'),
                   )
                 : kIsWeb
                     ? const _MapFallback()
@@ -306,7 +323,7 @@ class _MissingStudentSearchMapScreenState
               spacing: 14,
               runSpacing: 8,
               children: [
-                const _Legend(color: Colors.red, label: 'GPS học sinh (60 phút)'),
+                const _Legend(color: Colors.red, label: 'GPS điện thoại HDV (60 phút)'),
                 const _Legend(color: AppTheme.primary, label: 'Vị trí người báo cáo'),
                 const _Legend(
                   color: AppTheme.accentOrange,

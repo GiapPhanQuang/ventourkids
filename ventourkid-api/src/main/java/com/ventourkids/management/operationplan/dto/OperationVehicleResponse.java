@@ -13,7 +13,6 @@ public record OperationVehicleResponse(
         String driverPhone,
         UUID tourGuideProfileId,
         String tourGuideFullName,
-        String trackerDeviceCode,
         String externalLabel,
         int studentCount,
         Instant createdAt,

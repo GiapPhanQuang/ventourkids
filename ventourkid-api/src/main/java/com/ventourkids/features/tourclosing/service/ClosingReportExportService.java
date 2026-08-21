@@ -29,7 +29,6 @@ public class ClosingReportExportService {
         List<Map<String, Object>> checkpoints = asMapList(snapshot.get("checkpoints"));
         List<Map<String, Object>> incidents = asMapList(snapshot.get("incidentsDetail"));
         Map<String, Object> handover = asMap(snapshot.get("handover"));
-        Map<String, Object> devices = asMap(snapshot.get("devices"));
         Map<String, Object> finalAttendance = asMap(snapshot.get("finalAttendance"));
 
         StringBuilder sb = new StringBuilder();
@@ -85,9 +84,6 @@ public class ClosingReportExportService {
         row(sb, "Bàn giao học sinh",
                 gateOk(handover) + " · " + str(handover.get("confirmedCount")) + "/"
                         + str(handover.get("vehicleCount")) + " xe");
-        row(sb, "Thu hồi GPS",
-                gateOk(devices) + " · " + str(devices.get("returnedCount")) + "/"
-                        + str(devices.get("deviceCount")) + " thiết bị");
         Map<String, Object> incidentsGate = asMap(snapshot.get("incidents"));
         row(sb, "Sự cố đã chốt", gateOk(incidentsGate)
                 + " · mở: " + str(incidentsGate.get("openCount")));

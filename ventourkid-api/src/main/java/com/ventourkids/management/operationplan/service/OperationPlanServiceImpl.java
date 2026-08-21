@@ -359,8 +359,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 "Xếp học sinh/người đi kèm đủ chỗ trên từng xe.",
                 OperationPrepTaskCategory.STAFF, true, now));
         plan.getPrepTasks().add(seededPrep(
-                "Gán tracker GPS cho xe đang chở HS",
-                "Mỗi xe có học sinh phải có thiết bị GPS trước READY.",
+                "Xác nhận HDV bật GPS điện thoại",
+                "Mỗi xe có học sinh phải có HDV với GPS điện thoại trước READY.",
                 OperationPrepTaskCategory.OTHER, true, now));
         plan.getPrepTasks().add(seededPrep(
                 "Xếp hướng dẫn viên lên từng xe",
@@ -556,7 +556,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         resourceAvailabilityService.validatePlanResources(plan);
         stateMachine.transition(plan, OperationPlanTransitionEvent.LOCK, actorAccountId, null);
         OperationPlan saved = operationPlanRepository.save(plan);
-        operationVehicleService.activateReservedTrackers(saved.getId(), actorAccountId);
         eventPublisher.publishEvent(new OperationPlanEvents.Ready(saved.getId(), actorAccountId, Instant.now()));
         return toDetail(saved);
     }
@@ -691,7 +690,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         }
         stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, reason);
         OperationPlan saved = operationPlanRepository.save(plan);
-        operationVehicleService.deactivatePlanTrackers(saved.getId());
         incidentService.archiveIncidentsForCompletedPlan(saved.getId(), saved.getBookingId());
         return toDetail(saved);
     }
@@ -717,7 +715,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         }
         stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, effectiveReason);
         OperationPlan saved = operationPlanRepository.save(plan);
-        operationVehicleService.deactivatePlanTrackers(saved.getId());
         incidentService.archiveIncidentsForCompletedPlan(saved.getId(), saved.getBookingId());
         return toDetail(saved);
     }
@@ -1270,6 +1267,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .orElse(null);
         return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getVehicleId(), v.getSeatCapacity(),
                 v.getPlateNumber(), v.getDriverName(), v.getDriverPhone(), v.getTourGuideProfileId(), guideName,
-                v.getTrackerDeviceCode(), v.getExternalLabel(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
+                v.getExternalLabel(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
     }
 }

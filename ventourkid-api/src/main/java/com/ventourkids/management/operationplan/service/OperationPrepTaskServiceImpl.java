@@ -101,7 +101,7 @@ public class OperationPrepTaskServiceImpl implements OperationPrepTaskService {
                         OperationPrepTaskCategory.STAFF, true, now),
                 seededTask("Phân xe và kiểm tra sức chứa", "Xếp học sinh/người đi kèm đủ chỗ trên từng xe.",
                         OperationPrepTaskCategory.STAFF, true, now),
-                seededTask("Gán tracker GPS cho xe đang chở HS", "Mỗi xe có học sinh phải có thiết bị GPS trước READY.",
+                seededTask("Xác nhận HDV bật GPS điện thoại", "Mỗi xe có học sinh phải có HDV với GPS điện thoại trước READY.",
                         OperationPrepTaskCategory.OTHER, true, now),
                 seededTask("Xếp hướng dẫn viên lên từng xe", "Mỗi xe đang chở học sinh phải có HDV ACTIVE.",
                         OperationPrepTaskCategory.STAFF, true, now),

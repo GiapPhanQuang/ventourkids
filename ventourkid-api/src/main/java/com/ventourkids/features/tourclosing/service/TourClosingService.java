@@ -13,7 +13,6 @@ import com.ventourkids.features.tourclosing.dto.CompleteTourResponse;
 import com.ventourkids.features.tourclosing.dto.ConfirmFinalAttendanceRequest;
 import com.ventourkids.features.tourclosing.dto.ConfirmHandoverRequest;
 import com.ventourkids.features.tourclosing.dto.RejectReportRequest;
-import com.ventourkids.features.tourclosing.dto.ReturnDevicesRequest;
 import com.ventourkids.features.tourclosing.dto.SubmitFeedbackRequest;
 import com.ventourkids.features.tourclosing.dto.TourClosingChecklistResponse;
 import com.ventourkids.features.tourclosing.entity.ClosingGates;
@@ -45,11 +44,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -118,7 +115,6 @@ public class TourClosingService {
             ensureHandoverVehiclesSeeded(operationPlanId, checklist.getGates().getHandover());
             // Recover when DROPOFF was completed but closing sync failed earlier (e.g. JSON deserialize).
             backfillHandoverFromCompletedDropoffs(operationPlanId, checklist);
-            ensureDevicesSeeded(operationPlanId, checklist.getGates().getDevices());
             refreshReadyStatus(checklist);
             checklist = checklistRepository.save(checklist);
             // Defer REQUIRES_NEW auto-complete until after this TX releases its pool connection.
@@ -746,13 +742,7 @@ public class TourClosingService {
         }
     }
 
-    @Transactional
-    public TourClosingChecklistResponse returnDevices(
-            UUID operationPlanId, UUID actorAccountId, ReturnDevicesRequest request) {
-        return returnDevices(operationPlanId, actorAccountId, true, request);
-    }
-
-    /** A vehicle may hand over students or return its GPS only after its own required attendance and DROPOFF close. */
+    /** A vehicle may hand over students only after its own required attendance and DROPOFF close. */
     private void requireVehicleClosingEligible(UUID operationPlanId, UUID operationVehicleId) {
         if (findVehicle(operationPlanId, operationVehicleId) == null) {
             throw new AppException("CLS-004", "Xe không thuộc kế hoạch vận hành này", HttpStatus.BAD_REQUEST);
@@ -788,7 +778,7 @@ public class TourClosingService {
                 """, Boolean.class, operationPlanId, operationVehicleId);
         if (!Boolean.TRUE.equals(dropoffClosed)) {
             throw new AppException("CLS_VEHICLE_DROPOFF_INCOMPLETE",
-                    "Xe phải hoàn tất điểm danh trả khách trước khi bàn giao học sinh hoặc thu hồi GPS",
+                    "Xe phải hoàn tất điểm danh trả khách trước khi bàn giao học sinh",
                     HttpStatus.CONFLICT);
         }
     }
@@ -806,132 +796,8 @@ public class TourClosingService {
         OperationVehicle vehicle = findVehicle(operationPlanId, operationVehicleId);
         if (vehicle == null || !guideProfileId.equals(vehicle.getTourGuideProfileId())) {
             throw new AppException("CLS_VEHICLE_ACTION_FORBIDDEN",
-                    "HDV chỉ được bàn giao học sinh hoặc thu hồi GPS của xe được phân công", HttpStatus.FORBIDDEN);
+                    "HDV chỉ được bàn giao học sinh của xe được phân công", HttpStatus.FORBIDDEN);
         }
-    }
-
-    @Transactional
-    public TourClosingChecklistResponse returnDevices(
-            UUID operationPlanId, UUID actorAccountId, boolean actorIsManagerOrAdmin,
-            ReturnDevicesRequest request) {
-        TourClosingChecklist checklist = loadOrCreate(operationPlanId);
-        assertMutable(checklist);
-
-        List<Object> active = java.util.Collections.emptyList();
-        ClosingGates.DevicesGate devices = checklist.getGates().getDevices();
-        ensureDevicesSeeded(operationPlanId, devices, active);
-
-        Set<UUID> requestedAssignmentIds = request.assignmentIds() == null
-                ? Set.of()
-                : request.assignmentIds().stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<String> requestedCodes = normalizeCodes(request.deviceCodes());
-        String returnedSource = "MANUAL";
-
-        if (requestedAssignmentIds.isEmpty() && requestedCodes.isEmpty()) {
-            throw new AppException("CLS-005",
-                    "qrPayload, assignmentIds hoặc deviceCodes bắt buộc", HttpStatus.BAD_REQUEST);
-        }
-
-        Set<String> returned = new LinkedHashSet<>(normalizeCodes(devices.getReturnedCodes()));
-        Set<UUID> returnedIds = new LinkedHashSet<>(devices.getReturnedAssignmentIds());
-        Instant now = Instant.now();
-        boolean matchedAny = false;
-
-
-        for (String code : requestedCodes) {
-            if (!isExpectedDeviceCode(devices, code)) {
-                throw new AppException("CLS-016",
-                        "Mã thiết bị " + code + " không thuộc tour này", HttpStatus.BAD_REQUEST);
-            }
-            ClosingGates.DeviceReturnEntry entry = findDeviceEntryByCode(devices, code);
-            if (entry != null && !entry.isReturned()) {
-                if (entry.getOperationVehicleId() == null) {
-                    throw new AppException("CLS_DEVICE_VEHICLE_REQUIRED",
-                            "Chỉ có thể thu hồi GPS gắn với xe hoặc học sinh đã được xếp xe", HttpStatus.CONFLICT);
-                }
-                requireVehicleClosingEligible(operationPlanId, entry.getOperationVehicleId());
-                requireGuideOwnsVehicleUnlessManager(operationPlanId, entry.getOperationVehicleId(), actorAccountId,
-                        actorIsManagerOrAdmin);
-                matchedAny = true;
-                entry.setReturned(true);
-                entry.setReturnedAt(now);
-                entry.setReturnedBy(actorAccountId);
-                entry.setReturnedSource(returnedSource);
-            }
-            returned.add(code);
-        }
-
-        if (!matchedAny && !requestedCodes.isEmpty()) {
-            // Codes already returned earlier — still refresh gate.
-            matchedAny = requestedCodes.stream().anyMatch(c ->
-                    findDeviceEntryByCode(devices, c) != null);
-        }
-        if (!matchedAny && requestedAssignmentIds.isEmpty()) {
-            throw new AppException("CLS-016",
-                    "Không khớp thiết bị nào của tour", HttpStatus.BAD_REQUEST);
-        }
-
-        devices.setExpectedCodes(collectExpectedDeviceCodes(operationPlanId,
-                java.util.Collections.emptyList()));
-        devices.setReturnedCodes(new ArrayList<>(returned));
-        devices.setReturnedAssignmentIds(new ArrayList<>(returnedIds));
-        syncReturnedFlagsFromCodes(devices);
-        devices.recomputeOk();
-        if (devices.isOk()) {
-            devices.setInspectedBy(actorAccountId);
-            devices.setInspectedAt(now);
-        }
-
-        refreshReadyStatus(checklist);
-        TourClosingChecklist saved = checklistRepository.save(checklist);
-        scheduleAutoComplete(operationPlanId, actorAccountId);
-        return TourClosingChecklistResponse.from(
-                checklistRepository.findByOperationPlanId(operationPlanId).orElse(saved));
-    }
-
-    @Transactional
-    public TourClosingChecklistResponse inspectDevices(UUID operationPlanId, UUID actorAccountId) {
-        TourClosingChecklist checklist = loadOrCreate(operationPlanId);
-        assertMutable(checklist);
-
-        List<Object> stillActive = java.util.Collections.emptyList();
-        ClosingGates.DevicesGate devices = checklist.getGates().getDevices();
-        ensureDevicesSeeded(operationPlanId, devices, stillActive);
-
-        List<String> expected = collectExpectedDeviceCodes(operationPlanId, stillActive);
-        if (expected.isEmpty()) {
-            expected = new ArrayList<>(devices.getExpectedCodes());
-        }
-        devices.setExpectedCodes(expected);
-
-        Set<String> returned = normalizeCodes(devices.getReturnedCodes());
-        List<String> missing = expected.stream()
-                .filter(code -> !returned.contains(code))
-                .toList();
-
-        boolean ok = stillActive.isEmpty() && missing.isEmpty();
-        syncReturnedFlagsFromCodes(devices);
-        if (ok) {
-            for (ClosingGates.DeviceReturnEntry entry : devices.getByDevice()) {
-                if (!entry.isReturned()) {
-                    entry.setReturned(true);
-                    entry.setReturnedAt(Instant.now());
-                    entry.setReturnedBy(actorAccountId);
-                    if (!StringUtils.hasText(entry.getReturnedSource())) {
-                        entry.setReturnedSource("MANUAL");
-                    }
-                }
-            }
-        }
-        devices.setOk(ok);
-        devices.setInspectedBy(actorAccountId);
-        devices.setInspectedAt(Instant.now());
-
-        refreshReadyStatus(checklist);
-        TourClosingChecklist saved = checklistRepository.save(checklist);
-        scheduleAutoComplete(operationPlanId, actorAccountId);
-        return TourClosingChecklistResponse.from(
-                checklistRepository.findByOperationPlanId(operationPlanId).orElse(saved));
     }
 
     @Transactional
@@ -1148,7 +1014,6 @@ public class TourClosingService {
         applyTourWideFinalAttendanceCounts(finalGate, operationPlanId);
         snapshot.put("finalAttendance", gateToMap(finalGate));
         snapshot.put("handover", handoverToMap(checklist.getGates().getHandover()));
-        snapshot.put("devices", devicesToMap(checklist.getGates().getDevices()));
         snapshot.put("incidents", incidentsToMap(checklist.getGates().getIncidents()));
         snapshot.put("hardGates", checklist.getGates().hardGateFlags());
 
@@ -1460,17 +1325,6 @@ public class TourClosingService {
         return m;
     }
 
-    private static Map<String, Object> devicesToMap(ClosingGates.DevicesGate g) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("ok", g.isOk());
-        m.put("expectedCodes", g.getExpectedCodes());
-        m.put("returnedCodes", g.getReturnedCodes());
-        long returnedCount = g.getByDevice().stream().filter(ClosingGates.DeviceReturnEntry::isReturned).count();
-        m.put("returnedCount", returnedCount);
-        m.put("deviceCount", g.getByDevice().size());
-        return m;
-    }
-
     private static Map<String, Object> incidentsToMap(ClosingGates.IncidentsGate g) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("ok", g.isOk());
@@ -1515,7 +1369,6 @@ public class TourClosingService {
                     created.setStatus(TourClosingStatus.IN_PROGRESS);
                     ClosingGates gates = ClosingGates.template();
                     ensureHandoverVehiclesSeeded(operationPlanId, gates.getHandover());
-                    ensureDevicesSeeded(operationPlanId, gates.getDevices());
                     created.setGates(gates);
                     return checklistRepository.save(created);
                 });
@@ -1556,145 +1409,6 @@ public class TourClosingService {
             handover.getByVehicle().add(entry);
         }
         handover.recomputeOk();
-    }
-
-    private void ensureDevicesSeeded(UUID operationPlanId, ClosingGates.DevicesGate devices) {
-        ensureDevicesSeeded(
-                operationPlanId,
-                devices,
-                java.util.Collections.emptyList());
-    }
-
-    private void ensureDevicesSeeded(
-            UUID operationPlanId,
-            ClosingGates.DevicesGate devices,
-            List<Object> activeHint) {
-        List<Object> active = activeHint != null
-                ? activeHint
-                : java.util.Collections.emptyList();
-        List<OperationVehicle> vehicles = operationVehicleRepository
-                .findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId);
-        Map<UUID, OperationVehicle> vehicleById = vehicles.stream()
-                .collect(Collectors.toMap(OperationVehicle::getId, v -> v, (a, b) -> a, LinkedHashMap::new));
-
-        Map<String, ClosingGates.DeviceReturnEntry> byCode = new LinkedHashMap<>();
-        for (ClosingGates.DeviceReturnEntry existing : devices.getByDevice()) {
-            if (StringUtils.hasText(existing.getDeviceCode())) {
-                byCode.put(existing.getDeviceCode().trim().toUpperCase(Locale.ROOT), existing);
-            }
-        }
-
-
-
-        for (OperationVehicle vehicle : vehicles) {
-            if (!StringUtils.hasText(vehicle.getTrackerDeviceCode())) {
-                continue;
-            }
-            String code = vehicle.getTrackerDeviceCode().trim().toUpperCase(Locale.ROOT);
-            ClosingGates.DeviceReturnEntry entry = byCode.get(code);
-            if (entry == null) {
-                entry = new ClosingGates.DeviceReturnEntry();
-                entry.setDeviceCode(code);
-                entry.setReturned(false);
-                byCode.put(code, entry);
-                devices.getByDevice().add(entry);
-            }
-            if (entry.getOperationVehicleId() == null) {
-                entry.setOperationVehicleId(vehicle.getId());
-            }
-            entry.setLabel(resolveDeviceLabel(code, vehicle.getId(), vehicleById));
-        }
-
-        // Preserve returned state from returnedCodes for legacy checklists without byDevice flags.
-        syncReturnedFlagsFromCodes(devices);
-        devices.setExpectedCodes(new ArrayList<>(byCode.keySet()));
-        devices.recomputeOk();
-    }
-
-    private static String resolveDeviceLabel(
-            String code, UUID operationVehicleId, Map<UUID, OperationVehicle> vehicleById) {
-        OperationVehicle vehicle = operationVehicleId != null ? vehicleById.get(operationVehicleId) : null;
-        if (vehicle != null) {
-            String vehicleLabel = resolveVehicleLabel(vehicle);
-            return vehicleLabel + " · " + code;
-        }
-        return code;
-    }
-
-    private UUID resolveAssignmentVehicleId(UUID operationPlanId, Object assignment) {
-        return null;
-    }
-
-    private static boolean isExpectedDeviceCode(ClosingGates.DevicesGate devices, String code) {
-        if (!StringUtils.hasText(code)) {
-            return false;
-        }
-        String normalized = code.trim().toUpperCase(Locale.ROOT);
-        if (devices.getExpectedCodes().stream().anyMatch(c -> normalized.equalsIgnoreCase(c))) {
-            return true;
-        }
-        return findDeviceEntryByCode(devices, normalized) != null;
-    }
-
-    private static ClosingGates.DeviceReturnEntry findDeviceEntryByCode(
-            ClosingGates.DevicesGate devices, String code) {
-        if (!StringUtils.hasText(code)) {
-            return null;
-        }
-        String normalized = code.trim().toUpperCase(Locale.ROOT);
-        return devices.getByDevice().stream()
-                .filter(e -> e.getDeviceCode() != null
-                        && normalized.equals(e.getDeviceCode().trim().toUpperCase(Locale.ROOT)))
-                .findFirst()
-                .orElse(null);
-    }
-
-    private static void markDeviceEntryReturned(
-            ClosingGates.DevicesGate devices,
-            UUID assignmentId,
-            String code,
-            String source,
-            Instant at,
-            UUID actorId) {
-        ClosingGates.DeviceReturnEntry entry = null;
-        if (assignmentId != null) {
-            entry = devices.getByDevice().stream()
-                    .filter(e -> assignmentId.equals(e.getAssignmentId()))
-                    .findFirst()
-                    .orElse(null);
-        }
-        if (entry == null) {
-            entry = findDeviceEntryByCode(devices, code);
-        }
-        if (entry == null) {
-            return;
-        }
-        entry.setReturned(true);
-        entry.setReturnedAt(at);
-        entry.setReturnedBy(actorId);
-        entry.setReturnedSource(source);
-        if (StringUtils.hasText(code)) {
-            entry.setDeviceCode(code.trim().toUpperCase(Locale.ROOT));
-        }
-    }
-
-    private static void syncReturnedFlagsFromCodes(ClosingGates.DevicesGate devices) {
-        Set<String> returned = normalizeCodes(devices.getReturnedCodes());
-        Set<UUID> returnedIds = devices.getReturnedAssignmentIds() == null
-                ? Set.of()
-                : new LinkedHashSet<>(devices.getReturnedAssignmentIds());
-        for (ClosingGates.DeviceReturnEntry entry : devices.getByDevice()) {
-            boolean byCode = StringUtils.hasText(entry.getDeviceCode())
-                    && returned.contains(entry.getDeviceCode().trim().toUpperCase(Locale.ROOT));
-            boolean byAssignment = entry.getAssignmentId() != null
-                    && returnedIds.contains(entry.getAssignmentId());
-            if ((byCode || byAssignment) && !entry.isReturned()) {
-                entry.setReturned(true);
-                if (!StringUtils.hasText(entry.getReturnedSource())) {
-                    entry.setReturnedSource("MANUAL");
-                }
-            }
-        }
     }
 
     private OperationVehicle findVehicle(UUID operationPlanId, UUID operationVehicleId) {
@@ -1744,21 +1458,6 @@ public class TourClosingService {
         return "Xe";
     }
 
-    private List<String> collectExpectedDeviceCodes(UUID operationPlanId, List<Object> activeHint) {
-        Set<String> codes = new LinkedHashSet<>();
-        List<Object> active = activeHint != null
-                ? activeHint
-                : java.util.Collections.emptyList();
-
-        for (OperationVehicle vehicle : operationVehicleRepository
-                .findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId)) {
-            if (StringUtils.hasText(vehicle.getTrackerDeviceCode())) {
-                codes.add(vehicle.getTrackerDeviceCode().trim().toUpperCase(Locale.ROOT));
-            }
-        }
-        return new ArrayList<>(codes);
-    }
-
     private UUID loadSessionTourId(UUID sessionId) {
         List<UUID> rows = jdbcTemplate.query(
                 "SELECT tour_id FROM attendance_sessions WHERE id = ?",
@@ -1801,15 +1500,5 @@ public class TourClosingService {
                 hard,
                 checklist.getGates().getReport().isOk(),
                 failed);
-    }
-
-    private static Set<String> normalizeCodes(List<String> codes) {
-        if (codes == null) {
-            return Set.of();
-        }
-        return codes.stream()
-                .filter(StringUtils::hasText)
-                .map(c -> c.trim().toUpperCase(Locale.ROOT))
-                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 }

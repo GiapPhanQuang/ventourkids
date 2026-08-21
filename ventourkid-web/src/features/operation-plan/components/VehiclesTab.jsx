@@ -654,7 +654,7 @@ function VehicleDetail({
         )}
         <p className="mt-2 text-[11px] text-neutral-400">
           Cột Khuôn mặt = dữ liệu enroll (Đủ/Thiếu), khác trạng thái consent do phụ huynh tự xác nhận.
-          GPS xe là điều khoản vận hành bắt buộc của chuyến đi; tracker xe được gán ở phần trên.
+          Mỗi xe cần HDV phụ trách; vị trí realtime lấy từ GPS điện thoại HDV được phân công.
           Booking: {bookingLabel(booking) || plan.bookingId}
         </p>
       </Card>

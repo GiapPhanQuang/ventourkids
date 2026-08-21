@@ -47,8 +47,8 @@ import java.util.stream.Collectors;
 /**
  * Implementation of field-side incident operations (UC-INC-01, UC-INC-02, UC-EMG-01).
  *
- * <p>LOST_STUDENT reports auto-attach the latest tracker assignment snapshot
- * when a student or vehicle tracker is available.</p>
+ * <p>LOST_STUDENT reports auto-attach the latest guide-phone telemetry snapshot
+ * for the student's assigned vehicle when available.</p>
  */
 @Service
 public class IncidentServiceImpl implements IncidentService {
@@ -211,9 +211,7 @@ public class IncidentServiceImpl implements IncidentService {
                 req.getMissingStudentId(), actorId,
                 saved.getLastCheckpointId(),
                 saved.getLastTrackerSnapshot(),
-                operationalContext.get("studentTrackerLocation") instanceof Map<?, ?> tracker
-                        && "FOUND".equals(tracker.get("status")) ? "STUDENT_GPS" : "NONE",
-                null,
+                resolveEscalationTrackerType(operationalContext),
                 null,
                 Instant.now()));
 
@@ -430,6 +428,18 @@ public class IncidentServiceImpl implements IncidentService {
             return "[]";
         }
     }
+    private String resolveEscalationTrackerType(Map<String, Object> operationalContext) {
+        Object location = operationalContext.get("studentTrackerLocation");
+        if (!(location instanceof Map<?, ?> tracker) || !"FOUND".equals(tracker.get("status"))) {
+            return "NONE";
+        }
+        Object type = tracker.get("locationType");
+        if (type != null && "GUIDE_PHONE".equalsIgnoreCase(type.toString())) {
+            return "GUIDE_PHONE";
+        }
+        return "VEHICLE_GPS";
+    }
+
     private String buildMissingStudentTrackerSnapshot(MissingStudentRequest req) {
         String trackerType = normalizeTrackerType(req.getTrackerType());
 
@@ -453,21 +463,14 @@ public class IncidentServiceImpl implements IncidentService {
         snapshot.put("reporterLongitude", req.getReporterLongitude());
         snapshot.put("reportedAt", Instant.now().toString());
 
-        if ("STUDENT_GPS".equals(trackerType)) {
-            snapshot.put("studentDeviceId", req.getStudentDeviceId());
-        } else if ("VEHICLE_GPS".equals(trackerType)) {
+        if ("GUIDE_PHONE".equals(trackerType) || "VEHICLE_GPS".equals(trackerType)) {
             snapshot.put("vehicleId", req.getVehicleId());
-        } else if ("STUDENT_GPS".equals(trackerType)) {
-            snapshot.put("lookupStatus", "STUDENT_TRACKER_NOT_FOUND");
-        } else if ("VEHICLE_GPS".equals(trackerType)) {
-            snapshot.put("lookupStatus", req.getVehicleId() == null
-                    ? "VEHICLE_ID_NOT_PROVIDED"
-                    : "VEHICLE_TRACKER_NOT_FOUND");
+            if (req.getVehicleId() == null) {
+                snapshot.put("lookupStatus", "VEHICLE_ID_NOT_PROVIDED");
+            }
         } else {
             snapshot.put("lookupStatus", "NO_TRACKER_AVAILABLE");
         }
-
-
     }
 
     private String normalizeTrackerType(String trackerType) {
@@ -476,7 +479,7 @@ public class IncidentServiceImpl implements IncidentService {
         }
 
         return switch (trackerType.trim().toUpperCase(Locale.ROOT)) {
-            case "STUDENT_GPS", "STUDENT_DEVICE" -> "STUDENT_GPS";
+            case "GUIDE_PHONE", "TOUR_GUIDE" -> "GUIDE_PHONE";
             case "VEHICLE_GPS", "VEHICLE" -> "VEHICLE_GPS";
             default -> "NONE";
         };
@@ -484,24 +487,10 @@ public class IncidentServiceImpl implements IncidentService {
 
     private String trackerSource(String trackerType) {
         return switch (trackerType) {
-            case "STUDENT_GPS" -> "STUDENT_DEVICE";
+            case "GUIDE_PHONE" -> "GUIDE_PHONE";
             case "VEHICLE_GPS" -> "VEHICLE";
             default -> "NONE";
         };
-    }
-
-    private void appendTrackerAssignmentSnapshot(Map<String, Object> snapshot, Object assignment) {
-    }
-
-    private Object parseTrackerLastLocation(String lastLocationJson) {
-        if (lastLocationJson == null || lastLocationJson.isBlank()) {
-            return null;
-        }
-        try {
-            return objectMapper.readValue(lastLocationJson, Object.class);
-        } catch (Exception ignored) {
-            return Map.of("raw", lastLocationJson);
-        }
     }
 
     @SuppressWarnings("unchecked")

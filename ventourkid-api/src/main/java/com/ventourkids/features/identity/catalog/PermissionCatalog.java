@@ -57,9 +57,6 @@ public final class PermissionCatalog {
         put(map, "AUDIT_LOG_VIEW", "View audit logs", "Review security and administration audit logs");
         put(map, "TOUR_VIEW", "View tours", "View tour information");
         put(map, "TRACKING_VIEW", "View tracking", "View live tour tracking");
-        put(map, "GPS_DEVICE_MANAGE", "Manage GPS devices", "Provision, rotate, and revoke GPS devices");
-        put(map, "TRACKING_ASSIGN", "Assign GPS trackers", "Assign GPS devices to operation vehicles");
-        put(map, "TRACKING_REPLACE", "Replace GPS trackers", "Replace a failed GPS device using a signed QR code");
         put(map, "TRACKING_ALERT_MANAGE", "Manage tracking alerts", "Acknowledge and resolve safety alerts");
         put(map, "TRACKING_POLICY_MANAGE", "Manage tracking policies", "Configure operation tracking thresholds");
         put(map, "TRACKING_INCIDENT_MANAGE", "Manage tracking incidents", "Create and review tracking incidents");
@@ -88,8 +85,6 @@ public final class PermissionCatalog {
         put(map, "TRANSPORT_PROVIDER_MANAGE", "Manage transport providers", "Create and update transport providers");
         put(map, "VEHICLE_VIEW", "View vehicles", "View vehicles");
         put(map, "VEHICLE_MANAGE", "Manage vehicles", "Create and update vehicles");
-        put(map, "TRACKER_VIEW", "View trackers", "View tracker registries");
-        put(map, "TRACKER_MANAGE", "Manage trackers", "Create and update tracker registries");
         put(map, "OPERATIONPLAN_VIEW", "View operation plans", "View operation plans and checkpoints");
         put(map, "OPERATIONPLAN_MANAGE", "Manage operation plans", "Claim and update operation plans");
         put(map, "OPERATIONPLAN_APPROVE", "Approve operation plans", "Review and approve operation plans");

@@ -76,23 +76,6 @@ spring:
       properties:
         spring.json.trusted.packages: "com.ventourkids.*"
         spring.json.value.default.type: com.ventourkids.integration.kafka.DomainEvent
-  mqtt:
-    tracking:
-      enabled: ${TRACKING_MQTT_ENABLED:false}
-      broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
-      topic: ${TRACKING_MQTT_TOPIC:$share/ventourkids-ingestors/ventourkids/v1/devices/+/telemetry}
-      client-id: ${TRACKING_MQTT_CLIENT_ID:ventourkids-api-tracking-ingestion}
-      username: ${TRACKING_MQTT_USERNAME:}
-      password: ${TRACKING_MQTT_PASSWORD:}
-      qos: ${TRACKING_MQTT_QOS:1}
-      completion-timeout-millis: ${TRACKING_MQTT_COMPLETION_TIMEOUT_MILLIS:5000}
-      require-tls: ${TRACKING_MQTT_REQUIRE_TLS:true}
-      trust-store: ${TRACKING_MQTT_TRUST_STORE:}
-      trust-store-password: ${TRACKING_MQTT_TRUST_STORE_PASSWORD:}
-      trust-store-type: ${TRACKING_MQTT_TRUST_STORE_TYPE:PKCS12}
-      keep-alive-seconds: ${TRACKING_MQTT_KEEP_ALIVE_SECONDS:30}
-      max-inflight: ${TRACKING_MQTT_MAX_INFLIGHT:100}
-
 security:
   jwt:
     access-secret: ${JWT_ACCESS_SECRET:default-secret-key-that-is-at-least-32-bytes-long}
@@ -274,20 +257,6 @@ ventourkids:
       elasticsearch-sync-events: elasticsearch.sync.events
 
   tracking:
-    broker-provisioning:
-      enabled: ${TRACKING_BROKER_PROVISIONING_ENABLED:false}
-      broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
-      # Device bundles must expose the Internet-reachable broker, not the
-      # Docker-only service hostname used by the API itself.
-      public-broker-url: ${TRACKING_MQTT_PUBLIC_BROKER_URL:${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}}
-      admin-username: ${TRACKING_MQTT_USERNAME:}
-      admin-password: ${TRACKING_MQTT_PASSWORD:}
-      client-id: ${TRACKING_BROKER_CLIENT_ID:ventourkids-api-provisioner}
-      trust-store: ${TRACKING_MQTT_TRUST_STORE:}
-      trust-store-password: ${TRACKING_MQTT_TRUST_STORE_PASSWORD:}
-      trust-store-type: ${TRACKING_MQTT_TRUST_STORE_TYPE:PKCS12}
-      timeout: ${TRACKING_BROKER_TIMEOUT:10s}
-      retry-delay: ${TRACKING_BROKER_RETRY_DELAY:5s}
     ingestion:
       max-timestamp-drift: ${TRACKING_MAX_TIMESTAMP_DRIFT:15m}
       max-offline-age: ${TRACKING_MAX_OFFLINE_AGE:24h}
@@ -313,16 +282,6 @@ ventourkids:
       require-current-checkpoint: true
       auto-start-journey: true
       require-arrival-before-complete: false
-    lbs:
-      unwired-labs:
-        # Enable only after UNWIRED_LABS_TOKEN is present in the deployment environment.
-        enabled: ${TRACKING_LBS_UNWIRED_LABS_ENABLED:false}
-        token: ${UNWIRED_LABS_TOKEN:}
-        # Asia Pacific endpoint is closest to the deployed TDM2421 fleet in Vietnam.
-        base-url: ${UNWIRED_LABS_BASE_URL:https://ap1.unwiredlabs.com/v2/process}
-        timeout-seconds: ${UNWIRED_LABS_TIMEOUT_SECONDS:10}
-        # Avoid spending one provider lookup for every 15-second heartbeat.
-        minimum-lookup-interval: ${UNWIRED_LABS_MINIMUM_LOOKUP_INTERVAL:5m}
 
 ai:
   knowledge-base:

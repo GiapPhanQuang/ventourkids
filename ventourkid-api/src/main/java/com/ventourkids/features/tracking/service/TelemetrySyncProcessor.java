@@ -2,9 +2,10 @@ package com.ventourkids.features.tracking.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.ventourkids.features.tracking.entity.*;
+import com.ventourkids.features.tracking.entity.TelemetryEvent;
+import com.ventourkids.features.tracking.entity.TrackingAlert;
 import com.ventourkids.features.tracking.event.TrackingAlertRaisedEvent;
-import com.ventourkids.features.tracking.repository.*;
+import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -32,21 +33,21 @@ public class TelemetrySyncProcessor {
 
         try {
             ObjectNode lastLoc = objectMapper.createObjectNode();
-            lastLoc.put("tourGuideId", event.getTourGuideId().toString());
+            if (event.getTourGuideId() != null) {
+                lastLoc.put("tourGuideId", event.getTourGuideId().toString());
+            }
+            if (event.getOperationVehicleId() != null) {
+                lastLoc.put("operationVehicleId", event.getOperationVehicleId().toString());
+            }
             lastLoc.put("latitude", event.getLatitude() != null ? event.getLatitude().doubleValue() : 0.0);
             lastLoc.put("longitude", event.getLongitude() != null ? event.getLongitude().doubleValue() : 0.0);
             lastLoc.put("headingDegrees", event.getHeadingDegrees() != null ? event.getHeadingDegrees().doubleValue() : 0.0);
             lastLoc.put("batteryLevel", event.getBatteryLevel() != null ? event.getBatteryLevel() : 100);
             lastLoc.put("recordedAt", event.getRecordedAt() != null ? event.getRecordedAt().toString() : Instant.now().toString());
-
-            if ("SOS".equalsIgnoreCase(event.getEventType())) {
-                TrackingAlert alert = createOrUpdateAlert(event.getOperationPlanId(), event.getTourGuideId(),
-                        "SOS", "CRITICAL", "Tín hiệu SOS",
-                        "Hệ thống nhận tín hiệu SOS khẩn cấp từ Hướng dẫn viên.");
-                if (alert != null) {
-                    trackingSseService.publishEvent(event.getOperationPlanId(), "alert.updated", alert);
-                }
+            if (event.getAccuracyMeters() != null) {
+                lastLoc.put("accuracyMeters", event.getAccuracyMeters().doubleValue());
             }
+            lastLoc.put("qualityStatus", event.getQualityStatus());
 
             if (event.getBatteryLevel() != null && event.getBatteryLevel() < 15) {
                 TrackingAlert alert = createOrUpdateAlert(event.getOperationPlanId(), event.getTourGuideId(),

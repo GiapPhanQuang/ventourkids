@@ -11,7 +11,7 @@ import java.util.UUID;
  *
  * <p>{@code lastTrackerSnapshot} and {@code lastCheckpointId} are auto-attached
  * by the service before publishing (UC-EMG-01 Step 3). Tracker context tells
- * notification consumers whether the snapshot is student-device, vehicle, or
+ * notification consumers whether the snapshot is guide-phone, vehicle, or
  * no-tracker context.</p>
  */
 public record MissingStudentEscalatedEvent(
@@ -23,6 +23,5 @@ public record MissingStudentEscalatedEvent(
         String lastTrackerSnapshot,
         String trackerType,
         UUID vehicleId,
-        UUID studentDeviceId,
         Instant occurredAt) {
 }
