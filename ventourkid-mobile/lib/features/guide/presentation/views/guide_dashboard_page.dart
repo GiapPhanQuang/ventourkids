@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
@@ -976,14 +977,17 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     AttendanceTour tour,
   ) async {
     try {
+      // Full managed roster with enrollment status, NOT just the ones still missing a face —
+      // already-enrolled students stay visible with a note + can be tapped to re-capture (calls
+      // updateMultiAngle instead of enrollMultiAngle; see _openFaceEnrollForStudent).
       final students = await ref
           .read(faceRemoteDataSourceProvider)
-          .listStudentsNeedingEnroll(tour.tourId);
+          .listStudentsForFaceEnroll(tour.tourId);
       if (!context.mounted) return;
       if (students.isEmpty) {
         _showMessage(
           context,
-          'Không còn học sinh nào trên xe bạn đã đồng thuận nhưng chưa có khuôn mặt.',
+          'Chưa có học sinh nào trên xe bạn đã đồng thuận điểm danh khuôn mặt.',
         );
         return;
       }
@@ -997,26 +1001,34 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 if (s.vehicleLabel != null && s.vehicleLabel!.trim().isNotEmpty)
                   s.vehicleLabel!.trim(),
               ];
+              final base = parts.isEmpty ? null : parts.join(' · ');
               return _FaceEnrollPickItem(
                 rosterStudentId: s.rosterStudentId,
                 fullName: s.fullName,
-                subtitle: parts.isEmpty
-                    ? 'Cần đăng ký khuôn mặt'
-                    : parts.join(' · '),
+                alreadyEnrolled: s.alreadyEnrolled,
+                subtitle: s.alreadyEnrolled
+                    ? 'Đã lấy khuôn mặt — chạm để lấy lại'
+                    : (base ?? 'Cần đăng ký khuôn mặt'),
               );
             })
             .toList(growable: false),
-        title: 'Còn thiếu khuôn mặt (${students.length})',
+        title: 'Học sinh trên xe (${students.length})',
       );
       if (!context.mounted || selected == null) return;
       _openFaceEnrollForStudent(context, tour, selected);
     } on Object catch (error) {
+      debugPrint('[FaceEnroll] listStudentsForFaceEnroll failed: $error');
       if (!context.mounted) return;
-      final text = error.toString();
-      if (text.contains('FACE-TEACHER-SCOPE-001')) {
+      // Was `error.toString().contains('FACE-TEACHER-SCOPE-001')` — never matched, because
+      // DioClient's error interceptor (see dio_client.dart) rewraps every failure into a
+      // DioException whose .message is JUST the human-readable text ("Teachers may enroll faces
+      // only within their assigned tour"); the error CODE only survives on the wrapped
+      // ApiException in DioException.error, not in the message/toString(). Confirmed on-device:
+      // this scope error was silently falling through to the generic message below every time.
+      if (ApiException.maybeFrom(error)?.code == 'FACE-TEACHER-SCOPE-001') {
         _showMessage(
           context,
-          'Bạn chưa được phân quyền đăng ký khuôn mặt trên tour này.',
+          'Bạn chưa được phân quyền đăng ký khuôn mặt trên tour này (có thể quyền đã hết hạn — thử chọn tour khác hoặc liên hệ điều phối).',
         );
         return;
       }
@@ -1052,7 +1064,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
             }
             final student = students[index - 1];
             return ListTile(
-              leading: const Icon(Icons.face_retouching_natural_rounded),
+              leading: Icon(
+                student.alreadyEnrolled
+                    ? Icons.check_circle_rounded
+                    : Icons.face_retouching_natural_rounded,
+                color: student.alreadyEnrolled ? AppTheme.accentGreen : null,
+              ),
               title: Text(student.fullName),
               subtitle: Text(student.subtitle),
               onTap: () => Navigator.of(sheetContext).pop(student),
@@ -1075,6 +1092,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         'schoolId': tour.schoolId ?? '',
         'operationPlanId': tour.tourId,
         'studentName': student.fullName,
+        'isUpdate': student.alreadyEnrolled,
       },
     );
   }
@@ -1144,11 +1162,16 @@ class _FaceEnrollPickItem {
     required this.rosterStudentId,
     required this.fullName,
     required this.subtitle,
+    this.alreadyEnrolled = false,
   });
 
   final String rosterStudentId;
   final String fullName;
   final String subtitle;
+
+  /// When true, tapping this item opens the enroll page in re-capture mode (updateMultiAngle)
+  /// instead of first-time enroll — see _openFaceEnrollForStudent.
+  final bool alreadyEnrolled;
 }
 
 class _PrimaryActionTile extends StatelessWidget {

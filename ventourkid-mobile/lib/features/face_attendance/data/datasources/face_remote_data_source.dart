@@ -23,7 +23,24 @@ abstract interface class FaceRemoteDataSource {
     MobileFaceEmbedding? mobileFace,
   });
 
+  /// Recaptures 1-5 face angles for a student who ALREADY has an active face profile, replacing
+  /// it in place. Same params/response shape as [enrollMultiAngle] — the difference is entirely
+  /// server-side (backend rejects this if the student has no existing profile to replace, and
+  /// rejects [enrollMultiAngle] a second time on an already-enrolled student instead).
+  Future<FaceEnrollmentResult> updateMultiAngle({
+    required String studentId,
+    required Map<String, String> imagePathsByPose,
+    String? schoolId,
+    MobileFaceEmbedding? mobileFace,
+  });
+
   Future<List<FaceNeedsEnrollStudent>> listStudentsNeedingEnroll(String tourId);
+
+  /// Same eligible-student scope as [listStudentsNeedingEnroll] but returns EVERY student (not
+  /// just those still missing enrollment) — [FaceEnrollStatusStudent.alreadyEnrolled] tells the
+  /// caller which ones already have a face profile, so the UI can offer re-capture instead of
+  /// hiding them.
+  Future<List<FaceEnrollStatusStudent>> listStudentsForFaceEnroll(String tourId);
 
   Future<void> authorizeFaceAttendance({
     required String studentId,
@@ -98,6 +115,38 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
     required Map<String, String> imagePathsByPose,
     String? schoolId,
     MobileFaceEmbedding? mobileFace,
+  }) {
+    return _postMultiAngle(
+      path: '/v1/face/enrollments/multi-angle',
+      studentId: studentId,
+      imagePathsByPose: imagePathsByPose,
+      schoolId: schoolId,
+      mobileFace: mobileFace,
+    );
+  }
+
+  @override
+  Future<FaceEnrollmentResult> updateMultiAngle({
+    required String studentId,
+    required Map<String, String> imagePathsByPose,
+    String? schoolId,
+    MobileFaceEmbedding? mobileFace,
+  }) {
+    return _postMultiAngle(
+      path: '/v1/face/enrollments/multi-angle/update',
+      studentId: studentId,
+      imagePathsByPose: imagePathsByPose,
+      schoolId: schoolId,
+      mobileFace: mobileFace,
+    );
+  }
+
+  Future<FaceEnrollmentResult> _postMultiAngle({
+    required String path,
+    required String studentId,
+    required Map<String, String> imagePathsByPose,
+    String? schoolId,
+    MobileFaceEmbedding? mobileFace,
   }) async {
     final form = FormData();
     form.fields.add(MapEntry('studentId', studentId));
@@ -125,7 +174,7 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
     }
 
     final response = await _dio.dio.post<Map<String, dynamic>>(
-      '/v1/face/enrollments/multi-angle',
+      path,
       data: form,
       options: Options(contentType: 'multipart/form-data'),
     );
@@ -150,6 +199,23 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
     return data
         .whereType<Map>()
         .map((item) => FaceNeedsEnrollStudent.fromJson(
+              Map<String, dynamic>.from(item),
+            ))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<FaceEnrollStatusStudent>> listStudentsForFaceEnroll(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/face/tours/$tourId/students',
+    );
+    final data = response.data?['data'];
+    if (data is! List) {
+      throw const FormatException('Invalid face-enroll-status response');
+    }
+    return data
+        .whereType<Map>()
+        .map((item) => FaceEnrollStatusStudent.fromJson(
               Map<String, dynamic>.from(item),
             ))
         .toList(growable: false);
@@ -268,6 +334,35 @@ class FaceNeedsEnrollStudent {
     return FaceNeedsEnrollStudent(
       rosterStudentId: json['rosterStudentId']?.toString() ?? '',
       fullName: json['fullName']?.toString() ?? 'Học sinh',
+      className: json['className']?.toString(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
+      vehicleLabel: json['vehicleLabel']?.toString(),
+    );
+  }
+}
+
+class FaceEnrollStatusStudent {
+  const FaceEnrollStatusStudent({
+    required this.rosterStudentId,
+    required this.fullName,
+    required this.alreadyEnrolled,
+    this.className,
+    this.operationVehicleId,
+    this.vehicleLabel,
+  });
+
+  final String rosterStudentId;
+  final String fullName;
+  final bool alreadyEnrolled;
+  final String? className;
+  final String? operationVehicleId;
+  final String? vehicleLabel;
+
+  factory FaceEnrollStatusStudent.fromJson(Map<String, dynamic> json) {
+    return FaceEnrollStatusStudent(
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      fullName: json['fullName']?.toString() ?? 'Học sinh',
+      alreadyEnrolled: json['alreadyEnrolled'] == true,
       className: json['className']?.toString(),
       operationVehicleId: json['operationVehicleId']?.toString(),
       vehicleLabel: json['vehicleLabel']?.toString(),

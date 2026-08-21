@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -11,6 +12,7 @@ import '../../../../features/attendance/domain/entities/offline_attendance.dart'
 import '../../../../features/attendance/presentation/widgets/pre_trip_checklist_view.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../data/services/face_timing_log.dart';
 import '../../data/services/mobile_face_embedding_service.dart';
 import '../../domain/entities/mobile_face_embedding.dart';
 import '../widgets/live_face_capture_panel.dart';
@@ -55,18 +57,24 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   String _checkpointDisplayLabel = '';
   String _vehicleDisplayLabel = '';
   int _selectionEpoch = 0;
-  XFile? _capturedFile;
   bool _loadingTours = true;
   bool _loadingCheckpoints = false;
   bool _loadingStudents = false;
   bool _checkingPreTrip = false;
   bool _savingPreTrip = false;
   bool _showPreTripChecklist = false;
-  bool _processing = false;
   int _scanRound = 0;
+  // Page-level info banner for tour/checkpoint/roster loading feedback — unrelated to individual
+  // face-capture results, which are reported via SnackBar (see _showResultSnackBar) instead.
   String? _message;
   String? _error;
-  FaceAttendanceCaptureResult? _attendanceResult;
+
+  // Continuous scanning (KTBMS-FACE-IMP-007 follow-up): the camera never stops for a capture to
+  // finish processing — each capture runs in the background and reports its own result via a
+  // SnackBar (Flutter queues them automatically, so several close-together captures still show
+  // in order) instead of hiding the live camera behind a single blocking result screen.
+  int _inFlightCaptures = 0;
+  bool _switchingToOffline = false;
 
   @override
   void initState() {
@@ -78,6 +86,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     _selectedCheckpointId = widget.initialCheckpointId;
     _selectedVehicleId = widget.initialVehicleId;
     Future.microtask(_bootstrap);
+    // Fire-and-forget: pay the ONNX cold-start cost (~2s, confirmed via FaceTimingLog) while the
+    // user is still lining up the first student, not on their first actual scan.
+    unawaited(ref.read(mobileFaceEmbeddingServiceProvider).warmUp());
   }
 
   Future<void> _bootstrap() async {
@@ -439,8 +450,6 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         _checkpoints = const [];
       }
       _error = null;
-      _attendanceResult = null;
-      _capturedFile = null;
       _scanRound += 1;
     });
 
@@ -567,119 +576,148 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   Future<void> _onAutoCaptured(
     XFile file,
     MobileFaceDetectionResult detection,
+    DateTime stableDetectedAt,
   ) async {
-    if (!mounted || _processing) return;
-    await _submitCaptured(file);
+    if (!mounted) return;
+    // Deliberately NOT awaited by the caller (LiveFaceCapturePanel) — this runs in the background
+    // while the panel keeps scanning for the next student. Multiple of these can be in flight at
+    // once; each reports its own result independently via SnackBar.
+    unawaited(_submitCaptured(file, stableDetectedAt));
   }
 
-  Future<void> _submitCaptured(XFile file) async {
+  Future<void> _submitCaptured(XFile file, DateTime stableDetectedAt) async {
     final tour = _selectedTour;
     final checkpointId = _selectedCheckpointId;
-    if (tour == null) {
-      _setError('Thiếu thông tin tour. Quay lại tab thủ công để chọn lại.');
+    if (tour == null || checkpointId == null || checkpointId.isEmpty) {
       await _deleteQuietly(file.path);
-      return;
-    }
-    if (checkpointId == null || checkpointId.isEmpty) {
-      _setError(
-        'Thiếu thông tin checkpoint. Quay lại tab thủ công để chọn lại.',
+      _showResultSnackBar(
+        'Thiếu thông tin tour/checkpoint. Quay lại tab thủ công để chọn lại.',
+        isError: true,
       );
-      await _deleteQuietly(file.path);
       return;
     }
 
-    setState(() {
-      _processing = true;
-      _capturedFile = file;
-      _message =
-          'Đã phát hiện khuôn mặt. Đang tạo mã nhận diện trên thiết bị...';
-      _error = null;
-      _attendanceResult = null;
-    });
-
+    if (mounted) {
+      setState(() => _inFlightCaptures += 1);
+    }
     try {
-      final result = await _captureAttendance(file, tour, checkpointId);
+      final result = await _captureAttendance(
+        file,
+        tour,
+        checkpointId,
+        stableDetectedAt,
+      );
+      final elapsed = DateTime.now().difference(stableDetectedAt);
+      FaceTimingLog.mark(
+        stableDetectedAt,
+        'TOTAL stable-face -> result shown (${elapsed.inMilliseconds}ms)',
+      );
       if (!mounted) return;
       final matchedStudent = _studentForResult(result);
       final recognized = _isAttendanceAccepted(result);
       final accepted = recognized && matchedStudent != null;
-      final errorMessage = recognized && matchedStudent == null
-          ? _outOfVehicleAttendanceMessage
-          : _attendanceResultMessage(result);
-      setState(() {
-        _attendanceResult = accepted ? result : null;
-        _message = accepted
-            ? '${matchedStudent.fullName}${matchedStudent.className == null ? '' : ' - lớp ${matchedStudent.className}'} đã quét thành công. Chuẩn bị quét học sinh tiếp theo.'
-            : null;
-        _error = accepted ? null : errorMessage;
-        if (!accepted) {
-          _capturedFile = null;
-          _scanRound += 1;
-        }
-      });
       if (accepted) {
-        Future<void>.delayed(const Duration(milliseconds: 1400), () {
-          if (mounted && !_processing) {
-            _resetScan();
-          }
-        });
-      }
-      if (!accepted) {
-        await _deleteQuietly(file.path);
+        final className = matchedStudent.className;
+        _showResultSnackBar(
+          '${matchedStudent.fullName}${className == null ? '' : ' - lớp $className'} '
+          'đã điểm danh (${elapsed.inMilliseconds}ms)',
+        );
+      } else {
+        final errorMessage = recognized && matchedStudent == null
+            ? _outOfVehicleAttendanceMessage
+            : _attendanceResultMessage(result);
+        _showResultSnackBar(
+          '$errorMessage (${elapsed.inMilliseconds}ms)',
+          isError: true,
+        );
       }
     } on Object catch (error) {
       if (!mounted) return;
       if (_looksOffline(error)) {
-        await _deleteQuietly(file.path);
         await _switchToOfflineFaceAttendance();
         return;
       }
-      _setError(_friendlyError(error, fallback: 'Chưa điểm danh được.'));
+      _showResultSnackBar(
+        _friendlyError(error, fallback: 'Chưa điểm danh được.'),
+        isError: true,
+      );
     } finally {
+      // Single guaranteed terminal point for this capture (success or failure) — flush whatever
+      // FaceTimingLog.mark() calls were buffered across the whole pipeline (camera capture ->
+      // normalize -> on-device embedding -> backend) as one contiguous block instead of each
+      // printing separately and getting interleaved with native camera/ML-Kit log noise.
+      FaceTimingLog.flush(stableDetectedAt);
+      await _deleteQuietly(file.path);
       if (mounted) {
-        setState(() => _processing = false);
+        setState(() => _inFlightCaptures -= 1);
       }
     }
+  }
+
+  void _showResultSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: Duration(seconds: isError ? 4 : 3),
+        backgroundColor: isError ? AppTheme.accentRed : AppTheme.accentGreen,
+        content: Text(
+          message,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
   }
 
   Future<FaceAttendanceCaptureResult> _captureAttendance(
     XFile file,
     AttendanceTour tour,
     String checkpointId,
+    DateTime stableDetectedAt,
   ) async {
     final faceRemote = ref.read(faceRemoteDataSourceProvider);
     final activeSessionId = _activeServerSessionId;
 
-    // KTBMS-FACE-IMP-007: Android used to always upload the raw image (backend then calls
-    // InsightFace) — that round-trip's cold-start latency vs. the mobile client's fixed timeout
-    // was the suspected cause of "điểm danh không chạy lúc mới mở app". Both platforms now try
-    // on-device ONNX embedding first, same as iOS already did; only fall back to the image/
-    // InsightFace path when the on-device path genuinely can't produce a usable answer.
-    Future<FaceAttendanceCaptureResult> captureViaImage() async {
-      if (mounted) {
-        setState(() {
-          _message = 'Đang gửi ảnh lên InsightFace để xác thực...';
-        });
-      }
-      return faceRemote.captureAttendanceImage(
-        tourId: tour.tourId,
-        schoolId: tour.schoolId,
-        checkpointId: checkpointId,
-        attendanceSessionId: activeSessionId,
-        imagePath: file.path,
-        topK: 1,
-      );
-    }
+    // --- image/InsightFace server fallback: disabled 2026-08-21, kept for future re-enable ---
+    // KTBMS-FACE-IMP-007 originally added this so a student with no MOBILE_ONNX vector yet (only
+    // enrolled via the old server-side flow) could still be matched via the heavier server-side
+    // InsightFace path during the dual-vector rollout. Turned off per product decision: attendance
+    // shouldn't upload the captured photo to the server as part of the comparison flow at all —
+    // this was also the single biggest latency contributor measured via FaceTimingLog (~2.7s on a
+    // NOT_MATCHED retry). If this comes back, the design constraint agreed on is: (1) don't send it
+    // as *the* comparison path — the vector-only path above should be the only way attendance is
+    // decided; (2) if an attendance photo is ever uploaded for some other reason (record-keeping),
+    // send the FULL captured frame, not a face-only crop, and send it independently/decoupled from
+    // whatever decides the match result — not gating or blocking on it.
+    //
+    // Future<FaceAttendanceCaptureResult> captureViaImage() async {
+    //   FaceTimingLog.mark(stableDetectedAt, 'image/InsightFace fallback: upload starting');
+    //   final imageResult = await faceRemote.captureAttendanceImage(
+    //     tourId: tour.tourId,
+    //     schoolId: tour.schoolId,
+    //     checkpointId: checkpointId,
+    //     attendanceSessionId: activeSessionId,
+    //     imagePath: file.path,
+    //     topK: 1,
+    //   );
+    //   FaceTimingLog.mark(stableDetectedAt, 'image/InsightFace fallback: done');
+    //   return imageResult;
+    // }
 
     try {
       final face = await ref
           .read(mobileFaceEmbeddingServiceProvider)
-          .createEmbedding(file.path);
-      if (mounted) {
-        setState(() {
-          _message = 'Đang đối chiếu khuôn mặt với roster...';
-        });
-      }
+          .createEmbedding(
+            file.path,
+            timingTag: stableDetectedAt,
+            // This panel is always used with normalizeCapture: true (see build() below), so
+            // `file` has already been through normalizeJpegForUpload() — no need to bake
+            // orientation a second time.
+            skipOrientationBake: true,
+          );
+      FaceTimingLog.mark(
+        stableDetectedAt,
+        'on-device embedding (ML Kit + align + ONNX) done',
+      );
       final result = await faceRemote.captureAttendance(
         tourId: tour.tourId,
         schoolId: tour.schoolId,
@@ -688,25 +726,40 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         face: face,
         topK: 1,
       );
-      // Rollout safety net: a student enrolled before this change (or via a flow that only saved
-      // the server vector) has no MOBILE_ONNX vector yet, so the mobile-vs-mobile search above
-      // can never find them — retry once against the InsightFace/server pool before giving up.
-      if (result.result.toUpperCase() == 'NOT_MATCHED') {
-        final imageResult = await captureViaImage();
-        if (imageResult.result.toUpperCase() != 'NOT_MATCHED') {
-          return imageResult;
-        }
-      }
+      FaceTimingLog.mark(
+        stableDetectedAt,
+        'backend vector search done: ${result.result}',
+      );
+      // Rollout safety net (image/InsightFace fallback on NOT_MATCHED) disabled — see the block
+      // comment above captureViaImage's commented-out definition for why and how to re-enable.
+      // if (result.result.toUpperCase() == 'NOT_MATCHED') {
+      //   final imageResult = await captureViaImage();
+      //   if (imageResult.result.toUpperCase() != 'NOT_MATCHED') {
+      //     return imageResult;
+      //   }
+      // }
       return result;
-    } on Object catch (error) {
-      if (!_shouldFallbackToImageCapture(error)) {
-        rethrow;
-      }
-      return await captureViaImage();
+    } on Object {
+      // Image-path fallback on on-device failure disabled along with the NOT_MATCHED fallback
+      // above — an on-device pipeline error now surfaces to the caller directly instead of being
+      // masked by a retry through the server-image path. To re-enable, catch (error) again and:
+      // if (_shouldFallbackToImageCapture(error)) {
+      //   FaceTimingLog.mark(
+      //     stableDetectedAt,
+      //     'on-device path threw ($error) — falling back to image path',
+      //   );
+      //   return await captureViaImage();
+      // }
+      rethrow;
     }
   }
 
   Future<void> _switchToOfflineFaceAttendance() async {
+    // Several concurrent captures can all fail with a network error near-simultaneously — only
+    // the first should trigger the navigation.
+    if (_switchingToOffline) return;
+    _switchingToOffline = true;
+
     final tourId = _selectedTourId ?? widget.initialTourId;
     final checkpointId = _selectedCheckpointId ?? widget.initialCheckpointId;
     final vehicleId = _selectedVehicleId ?? widget.initialVehicleId;
@@ -725,8 +778,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         vehicleId.isEmpty ||
         planItemId == null ||
         planItemId.isEmpty) {
-      _setError(
+      _switchingToOffline = false;
+      _showResultSnackBar(
         'Thiết bị mất mạng nhưng chưa đủ dữ liệu cache để chuyển sang điểm danh offline.',
+        isError: true,
       );
       return;
     }
@@ -757,21 +812,6 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         },
       ).toString(),
     );
-  }
-
-  Future<void> _resetScan() async {
-    final oldFile = _capturedFile;
-    if (oldFile != null) {
-      await _deleteQuietly(oldFile.path);
-    }
-    if (!mounted) return;
-    setState(() {
-      _capturedFile = null;
-      _attendanceResult = null;
-      _error = null;
-      _message = null;
-      _scanRound += 1;
-    });
   }
 
   Future<void> _deleteQuietly(String path) async {
@@ -838,14 +878,6 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     return 'Chưa điểm danh được. Vui lòng quét lại.';
   }
 
-  void _setError(String message) {
-    setState(() {
-      _error = message;
-      _message = null;
-      _processing = false;
-    });
-  }
-
   List<AttendanceStudent> get _studentsForVehicle {
     final vehicleId = _selectedVehicleId;
     if (vehicleId == null || vehicleId.isEmpty) return _students;
@@ -866,11 +898,8 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         !_loadingTours &&
         !_loadingCheckpoints &&
         !_loadingStudents &&
-        !_processing &&
         _selectedTour != null &&
-        _selectedCheckpointId != null &&
-        _attendanceResult == null;
-    final matchedStudent = _studentForResult(_attendanceResult);
+        _selectedCheckpointId != null;
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -881,9 +910,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           if (_requiresTeacherPreTripChecklist)
             IconButton(
               tooltip: 'Checklist trước chuyến',
-              onPressed: _checkingPreTrip || _processing
-                  ? null
-                  : _openPreTripChecklist,
+              onPressed: _checkingPreTrip ? null : _openPreTripChecklist,
               icon: const Icon(Icons.fact_check_outlined),
             ),
           IconButton(
@@ -893,7 +920,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           ),
           IconButton(
             tooltip: 'Tải lại roster',
-            onPressed: _loadingStudents || _checkingPreTrip || _processing
+            onPressed: _loadingStudents || _checkingPreTrip
                 ? null
                 : (_requiresTeacherPreTripChecklist && _showPreTripChecklist
                       ? _loadTeacherPreTripChecklistGate
@@ -942,49 +969,34 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                         loadingCheckpoints: _loadingCheckpoints,
                       ),
                       const SizedBox(height: 16),
-                      if (_attendanceResult == null && !_processing)
-                        LiveFaceCapturePanel(
-                          key: ValueKey('attendance-$_scanRound'),
-                          faceService: ref.watch(
-                            mobileFaceEmbeddingServiceProvider,
-                          ),
-                          pose: MobileFacePose.center,
-                          enabled: canScan,
-                          // Both platforms now share the same on-device-embedding-first capture
-                          // path (KTBMS-FACE-IMP-007); normalize unconditionally so the
-                          // image-upload fallback always gets a well-formed JPEG on either OS.
-                          normalizeCapture: true,
-                          title: 'Tự quét khuôn mặt',
-                          subtitle:
-                              'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',
-                          onCaptured: _onAutoCaptured,
-                        ),
-                      if (_processing) ...[
-                        const SizedBox(height: 12),
-                        _ProcessingStatusCard(message: _message),
-                        const SizedBox(height: 8),
-                        const LinearProgressIndicator(),
-                      ],
+                      // Camera stays live continuously — the panel keeps scanning while any
+                      // in-flight capture is still being processed in the background (see
+                      // continuousMode doc on LiveFaceCapturePanel). key only changes on tour/
+                      // checkpoint switches (_loadCheckpoints bumps _scanRound), not per capture.
+                      LiveFaceCapturePanel(
+                        key: ValueKey('attendance-$_scanRound'),
+                        faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
+                        pose: MobileFacePose.center,
+                        enabled: canScan,
+                        continuousMode: true,
+                        normalizeCapture: true,
+                        title: 'Tự quét khuôn mặt',
+                        subtitle: _inFlightCaptures > 0
+                            ? 'Đang xử lý $_inFlightCaptures lượt quét — vẫn có thể đưa học sinh tiếp theo vào khung.'
+                            : 'Đưa từng học sinh vào khung. Camera luôn quét — không cần chờ giữa các lượt.',
+                        onCaptured: _onAutoCaptured,
+                      ),
                       if (_loadingStudents) ...[
                         const SizedBox(height: 12),
                         const LinearProgressIndicator(),
                       ],
-                      if (_capturedFile != null && !_processing) ...[
-                        const SizedBox(height: 12),
-                        _CapturedImagePreview(file: _capturedFile!),
-                      ],
-                      const SizedBox(height: 16),
-                      if (_message != null && !_processing)
+                      if (_message != null) ...[
+                        const SizedBox(height: 16),
                         _ResultBanner.success(_message!),
-                      if (_error != null) _ResultBanner.error(_error!),
-                      if (_attendanceResult != null) ...[
-                        _AttendanceResultView(student: matchedStudent),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: _resetScan,
-                          icon: const Icon(Icons.camera_alt_outlined),
-                          label: const Text('Quét học sinh tiếp theo'),
-                        ),
+                      ],
+                      if (_error != null) ...[
+                        const SizedBox(height: 16),
+                        _ResultBanner.error(_error!),
                       ],
                     ],
                   ),
@@ -1091,63 +1103,6 @@ class _ReadOnlyContextField extends StatelessWidget {
   }
 }
 
-class _ProcessingStatusCard extends StatelessWidget {
-  const _ProcessingStatusCard({required this.message});
-
-  final String? message;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLowest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            const SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message ?? 'Đang xử lý ảnh điểm danh...',
-                style: textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  height: 1.35,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CapturedImagePreview extends StatelessWidget {
-  const _CapturedImagePreview({required this.file});
-
-  final XFile file;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: AspectRatio(
-        aspectRatio: 16 / 9,
-        child: Image.file(File(file.path), fit: BoxFit.cover),
-      ),
-    );
-  }
-}
-
 class _ResultBanner extends StatelessWidget {
   const _ResultBanner._({
     required this.message,
@@ -1205,75 +1160,6 @@ class _ResultBanner extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _AttendanceResultView extends StatelessWidget {
-  const _AttendanceResultView({required this.student});
-
-  final AttendanceStudent? student;
-
-  @override
-  Widget build(BuildContext context) {
-    final matchedStudent = student;
-    if (matchedStudent == null) {
-      return const _ResultDetails(rows: {'Trạng thái': 'Điểm danh thành công'});
-    }
-
-    return _ResultDetails(
-      rows: {
-        'Họ tên': matchedStudent.fullName,
-        if (_hasText(matchedStudent.studentCode))
-          'Mã học sinh': matchedStudent.studentCode!,
-        if (_hasText(matchedStudent.className))
-          'Lớp': matchedStudent.className!,
-        if (_hasText(matchedStudent.gender))
-          'Giới tính': matchedStudent.gender!,
-        if (matchedStudent.dateOfBirth != null)
-          'Ngày sinh': _formatDate(matchedStudent.dateOfBirth!),
-      },
-    );
-  }
-}
-
-class _ResultDetails extends StatelessWidget {
-  const _ResultDetails({required this.rows});
-
-  final Map<String, String> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLowest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: rows.entries
-              .map(
-                (entry) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 150,
-                        child: Text(
-                          entry.key,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      Expanded(child: Text(entry.value)),
-                    ],
-                  ),
-                ),
-              )
-              .toList(),
-        ),
       ),
     );
   }
@@ -1347,16 +1233,18 @@ String _friendlyError(Object error, {required String fallback}) {
       .trim();
 }
 
-bool _shouldFallbackToImageCapture(Object error) {
-  if (error is MobileFaceEmbeddingException) {
-    return true;
-  }
-  final normalized = error.toString().toLowerCase();
-  return normalized.contains('onnx') ||
-      normalized.contains('landmark') ||
-      normalized.contains('align face') ||
-      normalized.contains('embedding');
-}
+// Only used by the image/InsightFace fallback, disabled in _captureAttendance — see the block
+// comment there. Kept (commented out, not deleted) for the same future re-enable.
+// bool _shouldFallbackToImageCapture(Object error) {
+//   if (error is MobileFaceEmbeddingException) {
+//     return true;
+//   }
+//   final normalized = error.toString().toLowerCase();
+//   return normalized.contains('onnx') ||
+//       normalized.contains('landmark') ||
+//       normalized.contains('align face') ||
+//       normalized.contains('embedding');
+// }
 
 bool _looksOffline(Object error) {
   final text = error.toString().toLowerCase();
@@ -1369,11 +1257,3 @@ bool _looksOffline(Object error) {
       text.contains('connection reset');
 }
 
-bool _hasText(String? value) => value != null && value.trim().isNotEmpty;
-
-String _formatDate(DateTime date) {
-  final local = date.toLocal();
-  final day = local.day.toString().padLeft(2, '0');
-  final month = local.month.toString().padLeft(2, '0');
-  return '$day/$month/${local.year}';
-}

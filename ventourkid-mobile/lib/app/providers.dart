@@ -14,7 +14,6 @@ import '../features/auth/domain/repositories/auth_repository.dart';
 import '../features/auth/presentation/viewmodels/auth_view_model.dart';
 import '../features/auth/presentation/viewmodels/auth_view_state.dart';
 import '../features/attendance/data/datasources/offline_attendance_data_source.dart';
-import '../features/tracking/data/services/tracking_offline_outbox.dart';
 import '../features/face_attendance/data/datasources/face_remote_data_source.dart';
 import '../features/face_attendance/data/services/mobile_face_embedding_service.dart';
 import '../features/media/data/datasources/media_remote_data_source.dart';
@@ -94,7 +93,6 @@ final authViewModelProvider =
 Future<void> _resetAccountScopedState(Ref ref) async {
   await ref.read(notificationRealtimeProvider.notifier).stop();
   await AttendanceLocalDataSourceImpl.clearPersistedData();
-  await TrackingOfflineOutbox.clearPersistedData();
 
   ref.invalidate(parentDashboardViewModelProvider);
   ref.invalidate(incidentViewModelProvider);

@@ -366,12 +366,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               '';
           final consentRecordId =
               extra['consentRecordId'] as String? ?? params['consentRecordId'];
+          final isUpdate =
+              extra['isUpdate'] as bool? ??
+              (params['isUpdate'] == 'true');
           return ParentFaceEnrollPage(
             studentId: studentId,
             schoolId: schoolId,
             operationPlanId: operationPlanId,
             studentName: studentName,
             consentRecordId: consentRecordId,
+            isUpdate: isUpdate,
           );
         },
       ),

@@ -9,6 +9,7 @@ import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
+import com.ventourkids.features.facevector.dto.FaceEnrollStatusStudentResponse;
 import com.ventourkids.features.facevector.dto.FaceNeedsEnrollStudentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
@@ -188,6 +189,17 @@ public class FaceVectorController {
         return ApiResponse.success(
                 "Students needing face enrollment retrieved",
                 faceVectorService.listStudentsNeedingFaceEnroll(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "List consented students on the teacher's assigned vehicle(s) with face-enrollment status (includes already-enrolled, for re-capture)")
+    @GetMapping("/tours/{tourId}/students")
+    @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
+    public ApiResponse<List<FaceEnrollStatusStudentResponse>> listStudentsForFaceEnroll(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Students for face enrollment retrieved",
+                faceVectorService.listStudentsForFaceEnroll(actorId(authentication), tourId));
     }
 
     @Operation(summary = "Download active tour face templates for mobile offline attendance")

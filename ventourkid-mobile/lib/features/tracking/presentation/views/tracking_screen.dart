@@ -12,6 +12,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/datasources/tracking_remote_data_source.dart';
 import '../../domain/models/tracker_location_view_model.dart';
+import '../../providers.dart';
 import '../widgets/map4d_map_panel.dart';
 
 class TrackingScreen extends ConsumerStatefulWidget {

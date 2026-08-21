@@ -20,6 +20,7 @@ class ParentFaceEnrollPage extends ConsumerStatefulWidget {
     required this.operationPlanId,
     this.studentName,
     this.consentRecordId,
+    this.isUpdate = false,
   });
 
   final String studentId;
@@ -27,6 +28,12 @@ class ParentFaceEnrollPage extends ConsumerStatefulWidget {
   final String operationPlanId;
   final String? studentName;
   final String? consentRecordId;
+
+  /// True when the student already has an active face profile and this capture should REPLACE
+  /// it (calls FaceRemoteDataSource.updateMultiAngle) rather than create a new one
+  /// (enrollMultiAngle) — set when opened from the "already enrolled — tap to re-capture" entry
+  /// in guide_dashboard_page.dart's teacher student picker.
+  final bool isUpdate;
 
   @override
   ConsumerState<ParentFaceEnrollPage> createState() =>
@@ -53,6 +60,7 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
   Future<void> _onCaptured(
     XFile file,
     MobileFaceDetectionResult detection,
+    DateTime stableDetectedAt,
   ) async {
     if (!mounted || _saving || _result != null) return;
     setState(() {
@@ -107,15 +115,25 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
         }
       }
       // Parents must grant FACE via trip-consents + OTP before enroll (API consent gate).
-      final result = await faceRemote.enrollMultiAngle(
-        studentId: widget.studentId,
-        schoolId: widget.schoolId,
-        imagePathsByPose: {
-          for (final entry in _captures.entries)
-            _poseRequestKey(entry.key): entry.value.path,
-        },
-        mobileFace: mobileFace,
-      );
+      final imagePathsByPose = {
+        for (final entry in _captures.entries)
+          _poseRequestKey(entry.key): entry.value.path,
+      };
+      // isUpdate: student already has an active profile — replace it (server rejects
+      // enrollMultiAngle a second time; updateMultiAngle rejects the opposite case).
+      final result = widget.isUpdate
+          ? await faceRemote.updateMultiAngle(
+              studentId: widget.studentId,
+              schoolId: widget.schoolId,
+              imagePathsByPose: imagePathsByPose,
+              mobileFace: mobileFace,
+            )
+          : await faceRemote.enrollMultiAngle(
+              studentId: widget.studentId,
+              schoolId: widget.schoolId,
+              imagePathsByPose: imagePathsByPose,
+              mobileFace: mobileFace,
+            );
       if (!mounted) return;
       setState(() => _result = result);
     } on Object catch (error) {
@@ -168,7 +186,7 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Đăng ký khuôn mặt',
+              widget.isUpdate ? 'Lấy lại khuôn mặt' : 'Đăng ký khuôn mặt',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: AppTheme.primary,
                 fontWeight: FontWeight.w700,

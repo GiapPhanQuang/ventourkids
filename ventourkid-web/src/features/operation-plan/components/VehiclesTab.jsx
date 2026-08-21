@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Bus, Navigation, Pencil, Plus, ScanFace, Trash2, Upload, UserCog, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Bus, Pencil, Plus, ScanFace, Trash2, Upload, UserCog, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
@@ -127,6 +127,7 @@ function VehicleDetail({
     driverPhone: vehicle.driverPhone || '',
   })
   const [saving, setSaving] = useState(false)
+  const [linkingVehicle, setLinkingVehicle] = useState(false)
   const [assigningGuide, setAssigningGuide] = useState(false)
   const [unassigningGuideId, setUnassigningGuideId] = useState(null)
   const [students, setStudents] = useState([])
@@ -440,36 +441,6 @@ function VehicleDetail({
           </label>
         </div>
 
-        <div className="mt-3">
-          <label className="block text-xs text-neutral-500">
-            <span className="flex items-center gap-1.5">
-              Tracker
-              {(assigningTracker || loadingTrackers) ? <InlineSpinner size={12} /> : null}
-            </span>
-            <select
-              value={vehicle.trackerDeviceCode || ''}
-              disabled={!canEdit || assigningTracker || loadingTrackers}
-              onChange={handleTracker}
-              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50 disabled:text-neutral-400"
-            >
-              <option value="">
-                {loadingTrackers ? 'Đang tải thiết bị…' : assigningTracker ? 'Đang gán tracker…' : '— Chưa gán —'}
-              </option>
-              {trackerOptions.map((t) => (
-                <option key={t.id || t.deviceCode} value={t.deviceCode} disabled={t.disabled}>
-                  {t.label || t.deviceCode}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="mt-1 text-[11px] text-neutral-400">
-            Tracker đang sử dụng (IN_USE) hoặc đã gán xe khác trong plan sẽ bị khoá, không chọn được.
-            {(vehicle.studentCount ?? 0) > 0 && !vehicle.trackerDeviceCode
-              ? ' Xe đang chở học sinh phải gán tracker trước khi chuyển READY.'
-              : ''}
-          </p>
-        </div>
-
         {canEdit ? (
           <div className="mt-3 flex justify-end">
             <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
@@ -623,7 +594,6 @@ function VehicleDetail({
               </thead>
               <tbody>
                 {students.map((s) => {
-                  const gpsAssignment = gpsByStudent[s.id]
                   const authBadges = authByStudentId[s.id] || []
                   return (
                     <tr key={s.id} className="border-b border-neutral-100">
@@ -785,9 +755,6 @@ function VehiclesTab({
         canEdit={canEdit}
         reload={reload}
         registryVehicles={registryVehicles}
-        trackers={trackers}
-        loadingTrackers={loadingTrackers}
-        reloadTrackers={loadTrackers}
         onBack={() => setSelectedVehicleId(null)}
       />
     )

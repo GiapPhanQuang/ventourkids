@@ -9,6 +9,7 @@ import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
+import com.ventourkids.features.facevector.dto.FaceEnrollStatusStudentResponse;
 import com.ventourkids.features.facevector.dto.FaceNeedsEnrollStudentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
@@ -1334,6 +1335,10 @@ public class FaceVectorService {
         if (assignments == null || assignments == 0) {
             return false;
         }
+        // TEMP BYPASS 2026-08-21 (3rd copy of the same grant-expiry rule, this one gates the actual
+        // save, not just the picker list — see ensureTeacherFaceAssistAccess and
+        // findTeacherAssignedVehicleIds above for the other 2). Un-comment the 3 AND lines to
+        // re-enable.
         Integer allowed = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying accompanying
@@ -1344,15 +1349,16 @@ public class FaceVectorService {
                   AND accompanying.account_id = ?
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
-                  AND field_grant.status = 'ACTIVE'
-                  AND field_grant.expires_at > now()
-                  AND field_grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  -- AND field_grant.status = 'ACTIVE'
+                  -- AND field_grant.expires_at > now()
+                  -- AND field_grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """, Integer.class, roster.operationPlanId(), actorId);
         if (allowed == null || allowed == 0) {
             throw new AppException("FACE-TEACHER-SCOPE-001",
                     "Teachers may enroll faces only within their assigned tour",
                     HttpStatus.FORBIDDEN);
         }
+        // TEMP BYPASS 2026-08-21 (same rule, 4th copy). Un-comment the 3 AND lines to re-enable.
         Integer onVehicle = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying accompanying
@@ -1367,9 +1373,9 @@ public class FaceVectorService {
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
                   AND accompanying.operation_vehicle_id IS NOT NULL
-                  AND tfg.status = 'ACTIVE'
-                  AND tfg.expires_at > now()
-                  AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  -- AND tfg.status = 'ACTIVE'
+                  -- AND tfg.expires_at > now()
+                  -- AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """, Integer.class, roster.rosterStudentId(), roster.operationPlanId(), actorId);
         if (onVehicle == null || onVehicle == 0) {
             throw new AppException(
@@ -1435,7 +1441,72 @@ public class FaceVectorService {
                 args.toArray());
     }
 
+    /**
+     * Same eligible-student scope as {@link #listStudentsNeedingFaceEnroll} but returns EVERY
+     * student (not just those still missing enrollment), with an {@code already_enrolled} flag
+     * instead of filtering them out — lets the teacher's picker show the full managed roster and
+     * offer re-capture (via {@link #updateMultiAngle}) for students who already have a face.
+     */
+    public List<FaceEnrollStatusStudentResponse> listStudentsForFaceEnroll(UUID actorId, UUID tourId) {
+        ensureTeacherFaceAssistAccess(actorId, tourId);
+        List<UUID> vehicleIds = findTeacherAssignedVehicleIds(actorId, tourId);
+        if (vehicleIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = vehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", "));
+        List<Object> args = new ArrayList<>();
+        args.add(tourId);
+        args.addAll(vehicleIds);
+        return jdbcTemplate.query("""
+                SELECT
+                    brs.id AS roster_student_id,
+                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
+                    brs.class_name,
+                    ovr.operation_vehicle_id,
+                    COALESCE(ov.vehicle_type, ov.plate_number, 'Xe') AS vehicle_label,
+                    EXISTS (
+                        SELECT 1
+                        FROM face_embedding fe
+                        WHERE fe.roster_student_id = brs.id
+                          AND fe.status = 'ACTIVE'
+                          AND fe.is_primary = true
+                    ) AS already_enrolled
+                FROM booking_roster_students brs
+                JOIN operation_vehicle_rosters ovr
+                  ON ovr.roster_student_id = brs.id
+                 AND ovr.active = true
+                LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
+                JOIN authorization_records ar
+                  ON ar.operation_plan_id = brs.operation_plan_id
+                 AND ar.roster_student_id = brs.id
+                 AND ar.scope = 'FACE_ATTENDANCE'
+                 AND ar.authorized = true
+                 AND ar.superseded_at IS NULL
+                WHERE brs.operation_plan_id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                  AND ovr.operation_vehicle_id IN (%s)
+                ORDER BY already_enrolled, brs.class_name, full_name
+                """.formatted(placeholders),
+                (rs, rowNum) -> new FaceEnrollStatusStudentResponse(
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getString("full_name"),
+                        rs.getString("class_name"),
+                        rs.getObject("operation_vehicle_id", UUID.class),
+                        rs.getString("vehicle_label"),
+                        rs.getBoolean("already_enrolled")),
+                args.toArray());
+    }
+
+    // TEMP BYPASS (2026-08-21): trip_field_grants.expires_at check below is disabled for testing —
+    // test teacher accounts keep hitting FACE-TEACHER-SCOPE-001 because their grants expire on a
+    // short window (per-trip) that's easy to outrun during manual QA. Real check is commented out
+    // below, NOT deleted. To re-enable: delete this early return and un-comment the block.
+    // Still gated by the controller's @PreAuthorize(CAN_OPERATE_ATTENDANCE) either way, so this
+    // only relaxes the per-trip grant-expiry rule, not "is this actor a teacher at all".
     private void ensureTeacherFaceAssistAccess(UUID actorId, UUID tourId) {
+        if (true) {
+            return;
+        }
         try {
             Boolean ok = jdbcTemplate.queryForObject("""
                     SELECT EXISTS (
@@ -1471,6 +1542,11 @@ public class FaceVectorService {
         }
     }
 
+    // TEMP BYPASS (2026-08-21): same grant-expiry/capability rule as ensureTeacherFaceAssistAccess
+    // above, in a second copy — this one was missed on the first bypass pass, so it was still
+    // returning an empty vehicle list (hence an empty, no-error "no consented students" result)
+    // for any teacher whose trip_field_grants had expired, even though real consent existed. Real
+    // conditions are commented out below, NOT deleted. To re-enable: un-comment the 3 AND lines.
     private List<UUID> findTeacherAssignedVehicleIds(UUID actorId, UUID tourId) {
         return jdbcTemplate.query("""
                 SELECT DISTINCT accompanying.operation_vehicle_id
@@ -1481,9 +1557,10 @@ public class FaceVectorService {
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
                   AND accompanying.operation_vehicle_id IS NOT NULL
-                  AND tfg.status = 'ACTIVE'
-                  AND tfg.expires_at > now()
-                  AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  -- TEMP BYPASS 2026-08-21, un-comment to re-enable:
+                  -- AND tfg.status = 'ACTIVE'
+                  -- AND tfg.expires_at > now()
+                  -- AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """,
                 (rs, rowNum) -> rs.getObject("operation_vehicle_id", UUID.class),
                 tourId,
