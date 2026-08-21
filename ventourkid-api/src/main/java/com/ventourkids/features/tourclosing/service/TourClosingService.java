@@ -20,12 +20,6 @@ import com.ventourkids.features.tourclosing.entity.ClosingGates;
 import com.ventourkids.features.tourclosing.entity.TourClosingChecklist;
 import com.ventourkids.features.tourclosing.entity.TourClosingStatus;
 import com.ventourkids.features.tourclosing.repository.TourClosingChecklistRepository;
-import com.ventourkids.features.tracking.entity.GpsDevice;
-import com.ventourkids.features.tracking.entity.TrackerAssignment;
-import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
-import com.ventourkids.features.tracking.service.DeviceQrCodeService;
-import com.ventourkids.features.tracking.service.TrackerAssignmentService;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -79,10 +73,6 @@ public class TourClosingService {
     private final OperationVehicleRepository operationVehicleRepository;
     private final OperationVehicleRosterRepository operationVehicleRosters;
     private final AttendanceSessionService attendanceSessionService;
-    private final TrackerAssignmentRepository trackerAssignmentRepository;
-    private final TrackerAssignmentService trackerAssignmentService;
-    private final GpsDeviceRepository gpsDeviceRepository;
-    private final DeviceQrCodeService deviceQrCodeService;
     private final IncidentReportRepository incidentReportRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationPlanService operationPlanService;
@@ -96,10 +86,6 @@ public class TourClosingService {
             OperationVehicleRepository operationVehicleRepository,
             OperationVehicleRosterRepository operationVehicleRosters,
             AttendanceSessionService attendanceSessionService,
-            TrackerAssignmentRepository trackerAssignmentRepository,
-            TrackerAssignmentService trackerAssignmentService,
-            GpsDeviceRepository gpsDeviceRepository,
-            DeviceQrCodeService deviceQrCodeService,
             IncidentReportRepository incidentReportRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationPlanService operationPlanService,
@@ -111,10 +97,6 @@ public class TourClosingService {
         this.operationVehicleRepository = operationVehicleRepository;
         this.operationVehicleRosters = operationVehicleRosters;
         this.attendanceSessionService = attendanceSessionService;
-        this.trackerAssignmentRepository = trackerAssignmentRepository;
-        this.trackerAssignmentService = trackerAssignmentService;
-        this.gpsDeviceRepository = gpsDeviceRepository;
-        this.deviceQrCodeService = deviceQrCodeService;
         this.incidentReportRepository = incidentReportRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.operationPlanService = operationPlanService;
@@ -835,8 +817,7 @@ public class TourClosingService {
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
         assertMutable(checklist);
 
-        List<TrackerAssignment> active = trackerAssignmentRepository
-                .findByOperationPlanIdAndActiveTrue(operationPlanId);
+        List<Object> active = java.util.Collections.emptyList();
         ClosingGates.DevicesGate devices = checklist.getGates().getDevices();
         ensureDevicesSeeded(operationPlanId, devices, active);
 
@@ -845,22 +826,6 @@ public class TourClosingService {
                 : request.assignmentIds().stream().filter(Objects::nonNull).collect(Collectors.toSet());
         Set<String> requestedCodes = normalizeCodes(request.deviceCodes());
         String returnedSource = "MANUAL";
-
-        if (StringUtils.hasText(request.qrPayload())) {
-            GpsDevice scanned = deviceQrCodeService.resolveFromScan(request.qrPayload())
-                    .orElseThrow(() -> new AppException("CLS-015",
-                            "Mã QR thiết bị không hợp lệ hoặc không nhận diện được", HttpStatus.BAD_REQUEST));
-            String code = scanned.getDeviceCode() != null
-                    ? scanned.getDeviceCode().trim().toUpperCase(Locale.ROOT)
-                    : "";
-            if (!StringUtils.hasText(code) || !isExpectedDeviceCode(devices, code)) {
-                throw new AppException("CLS-016",
-                        "Thiết bị quét không thuộc tour này", HttpStatus.BAD_REQUEST);
-            }
-            requestedCodes = new LinkedHashSet<>(requestedCodes);
-            requestedCodes.add(code);
-            returnedSource = "QR";
-        }
 
         if (requestedAssignmentIds.isEmpty() && requestedCodes.isEmpty()) {
             throw new AppException("CLS-005",
@@ -872,44 +837,6 @@ public class TourClosingService {
         Instant now = Instant.now();
         boolean matchedAny = false;
 
-        for (TrackerAssignment assignment : active) {
-            String code = gpsDeviceRepository.findById(assignment.getDeviceId())
-                    .map(GpsDevice::getDeviceCode)
-                    .orElse("");
-            String normalized = StringUtils.hasText(code)
-                    ? code.trim().toUpperCase(Locale.ROOT)
-                    : "";
-            boolean match = requestedAssignmentIds.contains(assignment.getId())
-                    || (StringUtils.hasText(normalized) && requestedCodes.contains(normalized));
-            if (!match) {
-                continue;
-            }
-            if ("TOUR_GUIDE_BACKUP".equals(assignment.getTargetType())) {
-                UUID guideProfileId = tourGuideProfileRepository.findByAccount_Id(actorAccountId)
-                        .map(p -> p.getId()).orElse(null);
-                if (!actorIsManagerOrAdmin && !Objects.equals(guideProfileId, assignment.getTargetId())) {
-                    throw new AppException("CLS_BACKUP_CUSTODY_FORBIDDEN",
-                            "HDV chỉ được thu hồi GPS dự phòng đã bàn giao cho mình", HttpStatus.FORBIDDEN);
-                }
-            } else {
-                UUID responsibleVehicleId = resolveAssignmentVehicleId(operationPlanId, assignment);
-                if (responsibleVehicleId == null) {
-                    throw new AppException("CLS_DEVICE_VEHICLE_REQUIRED",
-                            "GPS phải được gán cho xe hoặc cho học sinh đang được xếp vào một xe",
-                            HttpStatus.CONFLICT);
-                }
-                requireVehicleClosingEligible(operationPlanId, responsibleVehicleId);
-                requireGuideOwnsVehicleUnlessManager(operationPlanId, responsibleVehicleId, actorAccountId,
-                        actorIsManagerOrAdmin);
-            }
-            matchedAny = true;
-            trackerAssignmentService.unassignTracker(assignment.getId());
-            returnedIds.add(assignment.getId());
-            if (StringUtils.hasText(normalized)) {
-                returned.add(normalized);
-            }
-            markDeviceEntryReturned(devices, assignment.getId(), normalized, returnedSource, now, actorAccountId);
-        }
 
         for (String code : requestedCodes) {
             if (!isExpectedDeviceCode(devices, code)) {
@@ -945,7 +872,7 @@ public class TourClosingService {
         }
 
         devices.setExpectedCodes(collectExpectedDeviceCodes(operationPlanId,
-                trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)));
+                java.util.Collections.emptyList()));
         devices.setReturnedCodes(new ArrayList<>(returned));
         devices.setReturnedAssignmentIds(new ArrayList<>(returnedIds));
         syncReturnedFlagsFromCodes(devices);
@@ -967,8 +894,7 @@ public class TourClosingService {
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
         assertMutable(checklist);
 
-        List<TrackerAssignment> stillActive = trackerAssignmentRepository
-                .findByOperationPlanIdAndActiveTrue(operationPlanId);
+        List<Object> stillActive = java.util.Collections.emptyList();
         ClosingGates.DevicesGate devices = checklist.getGates().getDevices();
         ensureDevicesSeeded(operationPlanId, devices, stillActive);
 
@@ -1636,16 +1562,16 @@ public class TourClosingService {
         ensureDevicesSeeded(
                 operationPlanId,
                 devices,
-                trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId));
+                java.util.Collections.emptyList());
     }
 
     private void ensureDevicesSeeded(
             UUID operationPlanId,
             ClosingGates.DevicesGate devices,
-            List<TrackerAssignment> activeHint) {
-        List<TrackerAssignment> active = activeHint != null
+            List<Object> activeHint) {
+        List<Object> active = activeHint != null
                 ? activeHint
-                : trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId);
+                : java.util.Collections.emptyList();
         List<OperationVehicle> vehicles = operationVehicleRepository
                 .findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId);
         Map<UUID, OperationVehicle> vehicleById = vehicles.stream()
@@ -1658,28 +1584,7 @@ public class TourClosingService {
             }
         }
 
-        for (TrackerAssignment assignment : active) {
-            GpsDevice device = gpsDeviceRepository.findById(assignment.getDeviceId()).orElse(null);
-            String code = device != null && StringUtils.hasText(device.getDeviceCode())
-                    ? device.getDeviceCode().trim().toUpperCase(Locale.ROOT)
-                    : null;
-            if (!StringUtils.hasText(code)) {
-                continue;
-            }
-            ClosingGates.DeviceReturnEntry entry = byCode.get(code);
-            if (entry == null) {
-                entry = new ClosingGates.DeviceReturnEntry();
-                entry.setDeviceCode(code);
-                entry.setReturned(false);
-                byCode.put(code, entry);
-                devices.getByDevice().add(entry);
-            }
-            entry.setAssignmentId(assignment.getId());
-            entry.setDeviceId(assignment.getDeviceId());
-            UUID responsibleVehicleId = resolveAssignmentVehicleId(operationPlanId, assignment);
-            entry.setOperationVehicleId(responsibleVehicleId);
-            entry.setLabel(resolveDeviceLabel(code, responsibleVehicleId, vehicleById));
-        }
+
 
         for (OperationVehicle vehicle : vehicles) {
             if (!StringUtils.hasText(vehicle.getTrackerDeviceCode())) {
@@ -1716,19 +1621,8 @@ public class TourClosingService {
         return code;
     }
 
-    private UUID resolveAssignmentVehicleId(UUID operationPlanId, TrackerAssignment assignment) {
-        if (assignment.getOperationVehicleId() != null) {
-            return assignment.getOperationVehicleId();
-        }
-        if (!"SELECTED_STUDENT".equalsIgnoreCase(assignment.getTargetType())
-                || assignment.getRosterStudentId() == null) {
-            return null;
-        }
-        return operationVehicleRosters
-                .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(
-                        operationPlanId, assignment.getRosterStudentId())
-                .map(roster -> roster.getOperationVehicleId())
-                .orElse(null);
+    private UUID resolveAssignmentVehicleId(UUID operationPlanId, Object assignment) {
+        return null;
     }
 
     private static boolean isExpectedDeviceCode(ClosingGates.DevicesGate devices, String code) {
@@ -1850,17 +1744,12 @@ public class TourClosingService {
         return "Xe";
     }
 
-    private List<String> collectExpectedDeviceCodes(UUID operationPlanId, List<TrackerAssignment> activeHint) {
+    private List<String> collectExpectedDeviceCodes(UUID operationPlanId, List<Object> activeHint) {
         Set<String> codes = new LinkedHashSet<>();
-        List<TrackerAssignment> active = activeHint != null
+        List<Object> active = activeHint != null
                 ? activeHint
-                : trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId);
-        for (TrackerAssignment assignment : active) {
-            gpsDeviceRepository.findById(assignment.getDeviceId())
-                    .map(GpsDevice::getDeviceCode)
-                    .filter(StringUtils::hasText)
-                    .ifPresent(code -> codes.add(code.trim().toUpperCase(Locale.ROOT)));
-        }
+                : java.util.Collections.emptyList();
+
         for (OperationVehicle vehicle : operationVehicleRepository
                 .findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId)) {
             if (StringUtils.hasText(vehicle.getTrackerDeviceCode())) {

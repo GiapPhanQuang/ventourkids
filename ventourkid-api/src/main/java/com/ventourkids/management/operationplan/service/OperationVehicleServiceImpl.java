@@ -14,10 +14,7 @@ import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.roster.service.BookingRosterAccompanyingService;
-import com.ventourkids.features.tracking.dto.DeviceDto.AssignTrackerRequest;
-import com.ventourkids.features.tracking.entity.TrackerAssignment;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
-import com.ventourkids.features.tracking.service.TrackerAssignmentService;
+
 import com.ventourkids.management.gpsdevice.entity.Tracker;
 import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
 import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
@@ -72,8 +69,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final TrackerRepository trackerRepository;
     private final TrackerService trackerService;
-    private final TrackerAssignmentRepository trackerAssignmentRepository;
-    private final TrackerAssignmentService trackerAssignmentService;
     private final OperationResourceAvailabilityService resourceAvailabilityService;
     private final BookingRosterAccompanyingService accompanyingService;
     private final BookingRepository bookingRepository;
@@ -88,8 +83,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             TourGuideProfileRepository tourGuideProfileRepository,
             TrackerRepository trackerRepository,
             TrackerService trackerService,
-            TrackerAssignmentRepository trackerAssignmentRepository,
-            TrackerAssignmentService trackerAssignmentService,
             OperationResourceAvailabilityService resourceAvailabilityService,
             BookingRosterAccompanyingService accompanyingService,
             BookingRepository bookingRepository,
@@ -103,8 +96,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.trackerRepository = trackerRepository;
         this.trackerService = trackerService;
-        this.trackerAssignmentRepository = trackerAssignmentRepository;
-        this.trackerAssignmentService = trackerAssignmentService;
         this.resourceAvailabilityService = resourceAvailabilityService;
         this.accompanyingService = accompanyingService;
         this.bookingRepository = bookingRepository;
@@ -316,110 +307,16 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     @Transactional
     public OperationVehicleResponse assignTracker(UUID planId, UUID vehicleRowId, AssignVehicleTrackerRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
-        OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
-        String code = StringUtils.hasText(req.getDeviceCode())
-                ? req.getDeviceCode().trim().toUpperCase(Locale.ROOT) : null;
-        String previousCode = vehicle.getTrackerDeviceCode();
-
-        if (code == null) {
-            releaseVehicleTrackerAssignments(vehicle.getId());
-            vehicle.setTrackerDeviceCode(null);
-            return toResponse(vehicleRepository.save(vehicle));
-        }
-
-        if (code.equals(previousCode)) {
-            return toResponse(vehicle);
-        }
-
-        Tracker tracker = trackerRepository.findByDeviceCode(code)
-                .orElseThrow(() -> new AppException("TRK_DEVICE_NOT_FOUND",
-                        "Tracker not found", HttpStatus.NOT_FOUND));
-        // Heal orphaned IN_USE (no live assignment) left by older completes.
-        if (tracker.getStatus() == TrackerStatus.IN_USE
-                && trackerAssignmentRepository.findByDeviceIdAndActiveTrue(tracker.getId()).isEmpty()) {
-            trackerService.markAvailableAfterRelease(tracker.getId());
-            tracker = trackerRepository.findById(tracker.getId()).orElse(tracker);
-        }
-        if (tracker.getStatus() != TrackerStatus.AVAILABLE) {
-            String detail = tracker.getStatus() == TrackerStatus.IN_USE
-                    ? "Tracker '" + code + "' is currently in use and cannot be assigned"
-                    : "Cannot reserve a tracker that is unavailable for operation (status="
-                            + tracker.getStatus() + ")";
-            throw new AppException("TRK_DEVICE_NOT_AVAILABLE", detail, HttpStatus.UNPROCESSABLE_ENTITY);
-        }
-        if (vehicleRepository.existsOtherByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
-                planId, code, vehicle.getId())) {
-            throw new AppException("OPPLAN_TRACKER_ALREADY_ASSIGNED",
-                    "This tracker is already assigned to another vehicle slot in this operation plan",
-                    HttpStatus.CONFLICT);
-        }
-        resourceAvailabilityService.validateTracker(planId, code);
-        // This is a reservation only. The live tracker assignment is created when the plan reaches READY.
-        releaseVehicleTrackerAssignments(vehicle.getId());
-
-        vehicle.setTrackerDeviceCode(code);
-        return toResponse(vehicleRepository.save(vehicle));
+        throw new UnsupportedOperationException("GPS Tracker feature has been removed.");
     }
 
     /** Activates reservations only after the plan has passed every READY gate. */
     @Transactional
     public void activateReservedTrackers(UUID planId, UUID actorAccountId) {
-        for (OperationVehicle vehicle : vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)) {
-            String code = vehicle.getTrackerDeviceCode();
-            if (!StringUtils.hasText(code)
-                    || !trackerAssignmentRepository.findByOperationVehicleIdAndActiveTrue(vehicle.getId()).isEmpty()) {
-                continue;
-            }
-            AssignTrackerRequest request = AssignTrackerRequest.builder()
-                    .deviceCode(code)
-                    .operationPlanId(planId)
-                    .targetType("VEHICLE")
-                    .operationVehicleId(vehicle.getId())
-                    .targetId(vehicle.getId())
-                    .build();
-            try {
-                trackerAssignmentService.assignTracker(request, actorAccountId);
-            } catch (IllegalArgumentException ex) {
-                throw new AppException("OPPLAN_TRACKER_ACTIVATE_FAILED",
-                        "Cannot activate tracker '" + code + "' for vehicle slot: " + ex.getMessage(),
-                        HttpStatus.CONFLICT);
-            } catch (DataIntegrityViolationException ex) {
-                String root = ex.getMostSpecificCause() != null
-                        ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
-                if (root != null && root.contains("gps_devices_device_status_check")) {
-                    throw new AppException("OPPLAN_TRACKER_STATUS_CONSTRAINT",
-                            "Tracker '" + code
-                                    + "' cannot be marked IN_USE: DB check gps_devices_device_status_check "
-                                    + "is missing IN_USE. Apply V84__gps_devices_device_status_in_use.sql.",
-                            HttpStatus.CONFLICT);
-                }
-                throw new AppException("OPPLAN_TRACKER_STILL_ACTIVE",
-                        "Tracker '" + code + "' still has an active assignment. Unassign it from the other tour first.",
-                        HttpStatus.CONFLICT);
-            }
-        }
     }
 
-    /**
-     * Stops live telemetry for the plan and returns registry trackers to AVAILABLE
-     * so they can be reserved on a new tour. Keeps {@code operation_vehicles.tracker_device_code}
-     * for audit history (COMPLETED/CANCELLED plans are ignored by resource conflict checks).
-     */
     @Transactional
     public void deactivatePlanTrackers(UUID planId) {
-        List<TrackerAssignment> active = trackerAssignmentRepository
-                .findByOperationPlanIdAndActiveTrue(planId);
-        for (TrackerAssignment assignment : active) {
-            trackerAssignmentService.unassignTracker(assignment.getId());
-        }
-    }
-
-    private void releaseVehicleTrackerAssignments(UUID operationVehicleId) {
-        for (TrackerAssignment assignment : trackerAssignmentRepository
-                .findByOperationVehicleIdAndActiveTrue(operationVehicleId)) {
-            trackerAssignmentService.unassignTracker(assignment.getId());
-        }
     }
 
     @Override

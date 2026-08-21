@@ -27,7 +27,6 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 const GATE_LABELS = {
   finalAttendance: 'Điểm danh cuối',
   handover: 'Bàn giao học sinh',
-  devices: 'Thu hồi GPS',
   incidents: 'Sự cố đã chốt',
 }
 
@@ -120,7 +119,6 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
   const checkpoints = Array.isArray(snapshot.checkpoints) ? snapshot.checkpoints : []
   const incidents = Array.isArray(snapshot.incidentsDetail) ? snapshot.incidentsDetail : []
   const handover = snapshot.handover || {}
-  const devices = snapshot.devices || {}
   const finalAttendance = snapshot.finalAttendance || {}
   const incidentsGate = snapshot.incidents || {}
 
@@ -236,10 +234,6 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
             [
               'Bàn giao học sinh',
               `${gateLabel(handover)} · ${dash(handover.confirmedCount)}/${dash(handover.vehicleCount)} xe`,
-            ],
-            [
-              'Thu hồi GPS',
-              `${gateLabel(devices)} · ${dash(devices.returnedCount)}/${dash(devices.deviceCount)} thiết bị`,
             ],
             [
               'Sự cố đã chốt',
@@ -383,7 +377,6 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
   const hardGates = ready?.hardGates || {
     finalAttendance: checklist.gates?.finalAttendance?.ok,
     handover: checklist.gates?.handover?.ok,
-    devices: checklist.gates?.devices?.ok,
     incidents: checklist.gates?.incidents?.ok,
   }
   const isReady = ready?.ready ?? Object.values(hardGates).every(Boolean)
@@ -391,12 +384,6 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
   const vehicles = checklist.gates?.handover?.byVehicle || []
   const feedbacks = checklist.feedbacks || []
   const confirmedVehicles = vehicles.filter((v) => v.confirmedSource === 'DROPOFF').length
-  const deviceEntries = checklist.gates?.devices?.byDevice || []
-  const expectedCodes = checklist.gates?.devices?.expectedCodes || []
-  const returnedDeviceCount = deviceEntries.length
-    ? deviceEntries.filter((d) => d.returned).length
-    : (checklist.gates?.devices?.returnedCodes || []).length
-  const totalDeviceCount = deviceEntries.length || expectedCodes.length
   const displayGates = [
     {
       code: 'finalAttendance',
@@ -410,13 +397,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
         ? `Tự xanh khi mọi Guide xong DROPOFF · ${confirmedVehicles}/${vehicles.length} xe DROPOFF`
         : 'Tự xanh khi mọi Guide hoàn thành DROPOFF + điểm danh xe mình',
     },
-    {
-      code: 'devices',
-      ok: Boolean(hardGates.devices),
-      subtitle: totalDeviceCount
-        ? `Guide quét QR / nhập mã · ${returnedDeviceCount}/${totalDeviceCount} thiết bị đã thu hồi`
-        : 'Không có GPS trên tour — gate tự đạt',
-    },
+
     { code: 'incidents', ok: Boolean(hardGates.incidents) },
   ]
 
@@ -555,7 +536,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
       <ConfirmDialog
         open={completeDialogOpen}
         title="Hoàn tất chuyến?"
-        description="Bạn sắp đóng tour. Hệ thống sẽ kiểm tra lại điểm danh cuối, bàn giao học sinh, thu hồi GPS và các sự cố trước khi hoàn tất. Báo cáo sau tour sẽ được tạo sau đó."
+        description="Bạn sắp đóng tour. Hệ thống sẽ kiểm tra lại điểm danh cuối, bàn giao học sinh, và các sự cố trước khi hoàn tất. Báo cáo sau tour sẽ được tạo sau đó."
         confirmText="Hoàn tất chuyến"
         cancelText="Quay lại"
         onClose={() => setCompleteDialogOpen(false)}

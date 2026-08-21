@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
@@ -11,9 +12,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/datasources/tracking_remote_data_source.dart';
 import '../../domain/models/tracker_location_view_model.dart';
-import '../../providers.dart';
 import '../widgets/map4d_map_panel.dart';
-import 'replacement_scanner_screen.dart';
 
 class TrackingScreen extends ConsumerStatefulWidget {
   const TrackingScreen({super.key, required this.operationPlanId});
@@ -28,6 +27,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   Timer? _pollingTimer;
   Timer? _reconnectTimer;
   StreamSubscription<TrackingRealtimeMessage>? _realtimeSubscription;
+  StreamSubscription<Position>? _positionSubscription;
   TrackingSnapshotViewModel _snapshot = const TrackingSnapshotViewModel(
     locations: [],
     checkpoints: [],
@@ -36,8 +36,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   bool _loading = true;
   bool _isGuide = false;
   bool _isParent = false;
-  bool _canReplaceTracker = false;
-  List<Map<String, dynamic>> _backupDevices = const [];
   String? _error;
   String _connection = 'CONNECTING';
   String? _lastEventId;
@@ -57,23 +55,13 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     });
   }
 
-  Future<void> _loadBackupDevices() async {
-    if (!_isGuide) {
-      return;
-    }
-    try {
-      final devices = await _remote.getMyBackupDevices(widget.operationPlanId);
-      if (mounted) setState(() => _backupDevices = devices);
-    } on Object {
-      // The replacement flow remains usable; the server is the authority for custody validation.
-    }
-  }
 
   @override
   void dispose() {
     _pollingTimer?.cancel();
     _reconnectTimer?.cancel();
     _realtimeSubscription?.cancel();
+    _positionSubscription?.cancel();
     super.dispose();
   }
 
@@ -84,49 +72,40 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     setState(() {
       _isGuide = role == 'TOUR_GUIDE';
       _isParent = role == 'PARENT';
-      _canReplaceTracker = _tokenHasPermission(accessToken, 'TRACKING_REPLACE');
     });
-    if (role == 'TOUR_GUIDE') {
-      unawaited(_loadBackupDevices());
+    if (_isGuide) {
+      unawaited(_startLocationTracking());
     }
   }
 
-  bool _tokenHasPermission(String? token, String permission) {
-    if (token == null || token.isEmpty) return false;
-    try {
-      final parts = token.split('.');
-      if (parts.length != 3) return false;
-      final payload = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      );
-      final permissions = payload is Map ? payload['permissions'] : null;
-      return permissions is List &&
-          permissions.any((item) => item?.toString() == permission);
-    } on Object {
-      return false;
-    }
-  }
+  Future<void> _startLocationTracking() async {
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return;
 
-  Future<void> _replaceDevice() async {
-    final selected = _selectedLocation;
-    if (selected == null || !_canReplaceTracker) return;
-    final replaced = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => ReplacementScannerScreen(
-          assignmentId: selected.assignmentId,
-          targetLabel: selected.displayTitle,
-          targetType: selected.isVehicle ? 'xe' : 'học sinh',
-        ),
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+        return;
+      }
+    }
+
+    _positionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 10, // Update every 10 meters
       ),
-    );
-    if (replaced == true && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Đã thay thiết bị GPS.')));
-      await _loadSnapshot(background: true);
-      await _loadBackupDevices();
-    }
+    ).listen((Position position) {
+      _remote.postTelemetry(
+        widget.operationPlanId,
+        position.latitude,
+        position.longitude,
+        position.accuracy,
+        100.0, // Mock battery for now, or get real battery
+      ).catchError((_) {});
+    });
   }
+
 
   Future<void> _loadSnapshot({bool background = false}) async {
     if (!background && mounted)
@@ -149,7 +128,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
           _selectedAssignmentId = _automaticFocusAssignmentId(snapshot.locations);
         }
       });
-      unawaited(ref.read(trackingOfflineOutboxProvider).flush(_remote));
     } catch (error) {
       if (mounted)
         setState(() {
@@ -333,7 +311,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   Widget build(BuildContext context) {
     final selected = _selectedLocation;
     final vehicles = _snapshot.locations
-        .where((item) => item.isVehicle)
+        .where((item) => item.isVehicle || item.isGuide)
         .toList();
     final students = _snapshot.locations
         .where((item) => item.isStudent)
@@ -493,29 +471,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                     ),
                   ],
                   const Divider(height: 28),
-                  if (_isGuide) ...[
-                    Text(
-                      'GPS dự phòng tôi đang giữ',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (_backupDevices.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Text('Chưa có GPS dự phòng được bàn giao.'),
-                      )
-                    else
-                      ..._backupDevices.map(
-                        (device) => ListTile(
-                          dense: true,
-                          leading: const Icon(Iconsax.gps),
-                          title: Text(device['deviceCode']?.toString() ?? '-'),
-                          subtitle: const Text('Đã bàn giao cho bạn'),
-                        ),
-                      ),
-                    const Divider(height: 28),
-                  ],
                   Text(
                     'Lịch trình',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -527,17 +482,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                     checkpoints: _snapshot.checkpoints.toList()
                       ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo)),
                   ),
-                  if (_canReplaceTracker && selected != null) ...[
-                    const Divider(height: 28),
-                    OutlinedButton.icon(
-                      onPressed: _replaceDevice,
-                      icon: const Icon(Iconsax.scan_barcode),
-                      label: Text(
-                        'Thay thiết bị GPS cho ${selected.isVehicle ? 'xe' : 'học sinh'}',
-                      ),
-                    ),
-                  ],
-                  const Divider(height: 28),
                   Text(
                     'Cảnh báo',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -611,7 +555,7 @@ class _TrackerTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       selected: selected,
       leading: Icon(
-        location.isStudent ? Iconsax.profile_2user : Iconsax.bus,
+        location.isStudent || location.isGuide ? Iconsax.profile_2user : Iconsax.bus,
         color: selected ? AppTheme.primary : AppTheme.onSurfaceVariant,
       ),
       title: Text(

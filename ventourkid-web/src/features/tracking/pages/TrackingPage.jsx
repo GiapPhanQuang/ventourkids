@@ -108,14 +108,13 @@ function TrackerRow({ location, selected, onSelect }) {
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography variant="body2" noWrap sx={{ fontWeight: 750 }}>
-            {location.targetType === 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : (location.vehicleLabel || 'Xe chưa có thông tin')}
+            {location.targetType === 'TOUR_GUIDE' ? (location.guideName || 'Hướng dẫn viên') : 'Vị trí điện thoại'}
           </Typography>
           <Typography variant="caption" sx={{ color: state.color, fontWeight: 700 }}>{state.label}</Typography>
         </Stack>
         <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-          {location.deviceCode || location.assignmentId?.slice(0, 8) || 'Chưa có mã'} · {location.latitude == null || location.longitude == null ? 'Chưa nhận vị trí' : formatTime(location.recordedAt)}
+          {location.latitude == null || location.longitude == null ? 'Chưa nhận vị trí' : formatTime(location.recordedAt)}
         </Typography>
-        {location.targetType === 'VEHICLE' && (location.driverName || location.driverPhone) && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{location.driverName || 'Chưa rõ tài xế'}{location.driverPhone ? ` · ${location.driverPhone}` : ''}</Typography>}
       </Box>
     </ListItemButton>
   )
@@ -130,7 +129,6 @@ function LocationDetails({ location }) {
     ['Ghi nhận', formatTime(location.recordedAt, true)],
     ['Độ trễ', location.lastSeenAgeSeconds == null ? '-' : `${location.lastSeenAgeSeconds} giây`],
     ['Độ chính xác', location.accuracyMeters == null ? '-' : `${Math.round(location.accuracyMeters)} m`],
-    ['Pin', location.batteryLevel == null ? '-' : `${location.batteryLevel}%`],
     ['Chất lượng', location.qualityStatus || '-'],
   ]
   return (
@@ -317,7 +315,7 @@ export default function TrackingPage() {
     || null
   const connection = connectionMeta(tracking.connectionState)
   const stats = {
-    vehicles: tracking.locations.filter((item) => item.targetType === 'VEHICLE').length,
+    vehicles: tracking.locations.length,
     online: tracking.locations.filter((item) => item.signalStatus === 'ONLINE').length,
     offline: tracking.locations.filter((item) => ['STALE', 'OFFLINE'].includes(item.signalStatus)).length,
     alerts: tracking.activeAlerts.length,
@@ -457,8 +455,8 @@ export default function TrackingPage() {
         <>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, borderBlock: '1px solid', borderColor: 'divider', mb: 1.5 }}>
             {[
-              [<DirectionsBusOutlinedIcon />, 'Xe đang theo dõi', stats.vehicles],
-              [<GpsFixedOutlinedIcon />, 'Thiết bị online', stats.online],
+              [<DirectionsBusOutlinedIcon />, 'HDV/Xe đang theo dõi', stats.vehicles],
+              [<GpsFixedOutlinedIcon />, 'Online', stats.online],
               [<SignalWifiOffOutlinedIcon />, 'Mất tín hiệu', stats.offline],
               [<WarningAmberOutlinedIcon />, 'Cảnh báo mở', stats.alerts],
             ].map(([icon, label, value], index) => (
@@ -488,7 +486,7 @@ export default function TrackingPage() {
                   />
                 ))}
               </List>
-              {!filteredLocations.length && !tracking.loading && <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>Chưa có thiết bị GPS đang hoạt động cho chuyến đi này.</Typography>}
+              {!filteredLocations.length && !tracking.loading && <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>Chưa có tín hiệu định vị nào cho chuyến đi này.</Typography>}
               {tracking.loading && <CircularProgress size={24} sx={{ alignSelf: 'center', my: 3 }} />}
               <Divider sx={{ my: 1 }} />
               <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.5 }}>Vị trí gần nhất</Typography>

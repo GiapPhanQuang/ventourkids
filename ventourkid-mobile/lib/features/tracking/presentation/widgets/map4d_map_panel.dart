@@ -121,7 +121,8 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       if (!location.hasCoordinates) continue;
 
       final isStudent = location.isStudent;
-      final labelText = isStudent ? 'H' : 'X${index + 1}';
+      final isGuide = location.isGuide;
+      final labelText = isStudent ? 'H' : (isGuide ? 'HDV' : 'X${index + 1}');
       final selected = location.assignmentId == widget.selectedAssignmentId;
 
       Color color = const Color(0xFF1976D2);
@@ -132,7 +133,7 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       if (!_markerBitmaps.containsKey(cacheKey)) {
         _markerBitmaps[cacheKey] = await createCustomMarkerBitmap(
           labelText,
-          isStudent ? Icons.person : Icons.directions_bus,
+          (isStudent || isGuide) ? Icons.person : Icons.directions_bus,
           color,
           size: selected ? 120.0 : 96.0,
         );
@@ -198,7 +199,8 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       if (!location.hasCoordinates) continue;
       
       final isStudent = location.isStudent;
-      final labelText = isStudent ? 'H' : 'X${index + 1}';
+      final isGuide = location.isGuide;
+      final labelText = isStudent ? 'H' : (isGuide ? 'HDV' : 'X${index + 1}');
       final selected = location.assignmentId == widget.selectedAssignmentId;
 
       Color color = const Color(0xFF1976D2);
@@ -404,7 +406,7 @@ class _LocationPanel extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              location.isStudent ? Iconsax.profile_2user : Iconsax.bus,
+              location.isStudent || location.isGuide ? Iconsax.profile_2user : Iconsax.bus,
               color: AppTheme.primary,
             ),
             const SizedBox(width: 10),
@@ -468,7 +470,7 @@ class _WebFallback extends StatelessWidget {
           ...locations.map(
             (item) => ListTile(
               leading: Icon(
-                item.isStudent
+                item.isStudent || item.isGuide
                     ? Icons.person_pin_circle_outlined
                     : Icons.directions_bus_outlined,
               ),

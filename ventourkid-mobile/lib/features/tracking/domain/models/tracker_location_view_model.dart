@@ -52,6 +52,7 @@ class TrackerLocationViewModel {
 
   bool get isStudent => targetType == 'SELECTED_STUDENT';
   bool get isVehicle => targetType == 'VEHICLE';
+  bool get isGuide => targetType == 'TOUR_GUIDE';
   bool get isVehicleProxy => locationSource == 'VEHICLE_PROXY';
   bool get hasCoordinates => latitude != null && longitude != null;
 
@@ -81,6 +82,9 @@ class TrackerLocationViewModel {
         return code;
       }
       return isVehicleProxy ? 'Học sinh (theo xe)' : 'Thiết bị học sinh';
+    }
+    if (isGuide) {
+      return driverName?.trim().isNotEmpty == true ? driverName!.trim() : 'Hướng dẫn viên';
     }
     return vehicleLabel?.trim().isNotEmpty == true
         ? vehicleLabel!.trim()

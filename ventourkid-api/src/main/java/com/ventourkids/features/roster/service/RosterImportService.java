@@ -536,25 +536,6 @@ public class RosterImportService {
                                                             BookingVersion acceptedVersion,
                                                             String targetGrade) {
         List<RosterRowError> errors = new ArrayList<>();
-        if (rows.size() > acceptedVersion.getNumberOfStudents()) {
-            errors.add(new RosterRowError(0, "students", RosterErrorCode.ROSTER_CONTRACT_STUDENT_COUNT_MISMATCH,
-                    "Số lượng học sinh trong file vượt quá số lượng trên hợp đồng"));
-        }
-        long teacherCount = accompanyingRows.stream()
-                .filter(row -> row.participantRole() == AccompanyingParticipantRole.TEACHER
-                        || row.participantRole() == AccompanyingParticipantRole.HOMEROOM_TEACHER)
-                .count();
-        if (teacherCount > acceptedVersion.getNumberOfTeachers()) {
-            errors.add(new RosterRowError(0, "teachers", RosterErrorCode.ROSTER_CONTRACT_TEACHER_COUNT_MISMATCH,
-                    "Số lượng giáo viên trong file vượt quá số lượng trên hợp đồng"));
-        }
-        long parentCount = accompanyingRows.stream()
-                .filter(row -> row.participantRole() == AccompanyingParticipantRole.ACCOMPANYING_PARENT)
-                .count();
-        if (parentCount > acceptedVersion.getNumberOfParents()) {
-            errors.add(new RosterRowError(0, "parents", RosterErrorCode.ROSTER_CONTRACT_PARENT_COUNT_MISMATCH,
-                    "Số lượng phụ huynh trong file vượt quá số lượng trên hợp đồng"));
-        }
         if (targetGrade != null && !targetGrade.isBlank()) {
             rows.stream()
                     .filter(row -> !belongsToTargetGrade(row.className(), targetGrade))

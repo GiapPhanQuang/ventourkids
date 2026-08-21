@@ -113,7 +113,6 @@ public class OperationPlanReadyValidator {
         gates.add(checkVehicleCapacity(plan));
         gates.add(checkPrepTasks(plan, warnings));
         gates.add(checkGuideAssignment(plan));
-        gates.add(checkTrackerAssignment(plan));
         gates.add(checkCoordinates(plan));
         gates.add(submittingForReview ? checkInsuranceUploaded(plan) : checkInsurance(plan));
         gates.add(checkMealAllergy(plan));
@@ -274,29 +273,6 @@ public class OperationPlanReadyValidator {
         boolean passed = coverage.passed();
         return ReadyGateResult.of("G11-guide", passed,
                 passed ? null : String.join(" ", coverage.problems()));
-    }
-
-    private ReadyGateResult checkTrackerAssignment(OperationPlan plan) {
-        if (countActiveStudents(plan.getId()) == 0) {
-            return ReadyGateResult.of("G11-tracker", false,
-                    "Chưa có học sinh ACTIVE để kiểm tra thiết bị GPS.");
-        }
-        List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
-        List<OperationVehicle> loadedVehicles = vehicles.stream()
-                .filter(v -> vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v.getId()) > 0)
-                .toList();
-        if (loadedVehicles.isEmpty()) {
-            return ReadyGateResult.of("G11-tracker", false,
-                    "Chưa có xe nào được xếp học sinh để kiểm tra thiết bị GPS.");
-        }
-        List<String> problems = new ArrayList<>();
-        for (OperationVehicle vehicle : loadedVehicles) {
-            if (vehicle.getTrackerDeviceCode() == null || vehicle.getTrackerDeviceCode().isBlank()) {
-                problems.add("Xe \"" + vehicle.getVehicleType() + "\" chưa được gán thiết bị GPS (tracker).");
-            }
-        }
-        boolean passed = problems.isEmpty();
-        return ReadyGateResult.of("G11-tracker", passed, passed ? null : String.join(" ", problems));
     }
 
     private ReadyGateResult checkCoordinates(OperationPlan plan) {

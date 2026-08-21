@@ -31,13 +31,10 @@ import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.ManualCheckpointArrivalRequest;
-import com.ventourkids.features.tracking.dto.DeviceDto.ReplaceTrackerRequest;
-import com.ventourkids.features.tracking.dto.DeviceDto.TrackerAssignmentResponse;
 import com.ventourkids.features.tracking.dto.OpsDto.CreateIncidentRequest;
 import com.ventourkids.features.tracking.entity.IncidentReport;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.features.tracking.service.TrackingIncidentService;
-import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -92,7 +89,6 @@ public class AttendanceSessionService {
     private final ApplicationEventPublisher eventPublisher;
     private final CheckpointProgressService checkpointProgressService;
     private final TrackingIncidentService trackingIncidentService;
-    private final TrackerReplacementService trackerReplacementService;
     private final SchoolTourAccessService schoolTourAccessService;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
     private final AuditLogRepository auditLogRepository;
@@ -110,7 +106,6 @@ public class AttendanceSessionService {
             ApplicationEventPublisher eventPublisher,
             CheckpointProgressService checkpointProgressService,
             TrackingIncidentService trackingIncidentService,
-            TrackerReplacementService trackerReplacementService,
             SchoolTourAccessService schoolTourAccessService,
             com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
             AuditLogRepository auditLogRepository,
@@ -126,7 +121,6 @@ public class AttendanceSessionService {
         this.eventPublisher = eventPublisher;
         this.checkpointProgressService = checkpointProgressService;
         this.trackingIncidentService = trackingIncidentService;
-        this.trackerReplacementService = trackerReplacementService;
         this.schoolTourAccessService = schoolTourAccessService;
         this.auditLogRepository = auditLogRepository;
         this.prepLeadDays = Math.max(0, prepLeadDays);
@@ -1639,29 +1633,7 @@ public class AttendanceSessionService {
                     continue;
                 }
 
-                if ("TRACKER_REPLACEMENT".equals(type)) {
-                    ReplaceTrackerRequest replaceRequest = objectMapper.convertValue(
-                            command.payload(),
-                            ReplaceTrackerRequest.class);
-                    normalizeOfflineReplaceRequest(replaceRequest);
-                    TrackerAssignmentResponse replacement =
-                            trackerReplacementService.replaceTracker(replaceRequest, actorId);
-                    Map<String, Object> replacementValue = new LinkedHashMap<>();
-                    replacementValue.put("assignmentId", replacement.getAssignmentId());
-                    replacementValue.put("deviceId", replacement.getDeviceId());
-                    replacementValue.put("operationPlanId", replacement.getOperationPlanId());
-                    replacementValue.put("targetType", replacement.getTargetType());
-                    synced++;
-                    commandResults.add(new OfflineSyncResponse.CommandResult(
-                            command.clientMutationId(),
-                            type,
-                            "SYNCED",
-                            null,
-                            replacement.getAssignedAt() == null ? null : replacement.getAssignedAt().toEpochMilli(),
-                            replacement.getAssignedAt(),
-                            replacementValue));
-                    continue;
-                }
+
 
                 conflicts++;
                 commandResults.add(OfflineSyncResponse.CommandResult.conflict(
@@ -1795,14 +1767,6 @@ public class AttendanceSessionService {
         return type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
     }
 
-    private void normalizeOfflineReplaceRequest(ReplaceTrackerRequest request) {
-        if (request.getQrCodeToken() == null && request.getNewDeviceQrPayload() != null) {
-            request.setQrCodeToken(request.getNewDeviceQrPayload());
-        }
-        if (request.getReplacementReason() == null && request.getReason() != null) {
-            request.setReplacementReason(request.getReason());
-        }
-    }
 
     private boolean hasClientBaseVersion(OfflineSyncRequest.RecordItem item) {
         return item.baseVersion() != null || item.serverUpdatedAt() != null;

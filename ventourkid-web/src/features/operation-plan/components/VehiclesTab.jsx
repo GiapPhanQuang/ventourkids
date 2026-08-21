@@ -14,7 +14,6 @@ import {
   listAuthorizationRecords,
 } from '../api/authorizationRecordApi'
 import {
-  assignOperationVehicleTracker,
   clearVehicleGuidePlacement,
   createOperationVehicle,
   deleteOperationVehicle,
@@ -22,12 +21,9 @@ import {
   placeVehicleGuide,
   updateOperationVehicle,
 } from '../api/operationVehicleApi'
-import { listPlanTrackerAssignments, unassignTracker } from '../api/opPlanTrackingApi'
 import { listVehicles } from '../../resource/api/vehicleApi'
-import { listTrackers } from '../../resource/api/trackerApi'
 import FaceEnrollmentBadge, { isFaceEnrollmentComplete } from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
-import SelectedStudentGpsModal from './SelectedStudentGpsModal'
 import RosterStudentFormDialog from '../../roster/components/RosterStudentFormDialog'
 import {
   formatImportedVsContracted,
@@ -102,13 +98,7 @@ function VehicleCard({ vehicle, accompanying, onOpen }) {
       ) : (
         <p className="mt-1 text-[11px] text-amber-700">Chưa gán xe thật / biển số</p>
       )}
-      {vehicle.trackerDeviceCode ? (
-        <p className="mt-1 text-[11px] text-emerald-700">Tracker: {vehicle.trackerDeviceCode}</p>
-      ) : (vehicle.studentCount ?? 0) > 0 ? (
-        <p className="mt-1 text-[11px] text-amber-700">Chưa gán tracker — bắt buộc trước READY</p>
-      ) : (
-        <p className="mt-1 text-[11px] text-neutral-400">Chưa gán tracker</p>
-      )}
+
       {guideSummary ? (
         <p className="mt-1 text-[11px] text-violet-700">HDV: {guideSummary}</p>
       ) : (vehicle.studentCount ?? 0) > 0 ? (
@@ -128,9 +118,6 @@ function VehicleDetail({
   canEdit,
   reload,
   registryVehicles,
-  trackers,
-  loadingTrackers,
-  reloadTrackers,
   onBack,
 }) {
   const [draft, setDraft] = useState({
@@ -140,15 +127,10 @@ function VehicleDetail({
     driverPhone: vehicle.driverPhone || '',
   })
   const [saving, setSaving] = useState(false)
-  const [assigningTracker, setAssigningTracker] = useState(false)
-  const [linkingVehicle, setLinkingVehicle] = useState(false)
   const [assigningGuide, setAssigningGuide] = useState(false)
   const [unassigningGuideId, setUnassigningGuideId] = useState(null)
-  const [unassigningGpsId, setUnassigningGpsId] = useState(null)
   const [students, setStudents] = useState([])
   const [loadingStudents, setLoadingStudents] = useState(true)
-  const [gpsAssignments, setGpsAssignments] = useState([])
-  const [gpsTarget, setGpsTarget] = useState(null)
   const [authRecords, setAuthRecords] = useState([])
   const [studentForm, setStudentForm] = useState({ open: false, mode: 'create', studentId: null })
   const canEditRoster = Boolean(canEdit && plan.bookingId && !plan.rosterLockedAt)
@@ -209,26 +191,7 @@ function VehicleDetail({
     void loadAuthRecords()
   }, [loadAuthRecords, vehicle.id])
 
-  const loadGps = useCallback(async () => {
-    try {
-      const list = await listPlanTrackerAssignments(plan.id)
-      setGpsAssignments((list || []).filter((a) => a.active && a.targetType === 'SELECTED_STUDENT'))
-    } catch {
-      setGpsAssignments([])
-    }
-  }, [plan.id])
 
-  const gpsByStudent = useMemo(() => {
-    const map = {}
-    for (const a of gpsAssignments) {
-      if (a.rosterStudentId) map[a.rosterStudentId] = a
-    }
-    return map
-  }, [gpsAssignments])
-
-  useEffect(() => {
-    void loadGps()
-  }, [loadGps])
 
   useEffect(() => {
     setDraft({
@@ -352,85 +315,7 @@ function VehicleDetail({
     }
   }
 
-  const reservedByOtherVehicle = useMemo(() => {
-    const map = new Map()
-    for (const other of plan.vehicles || []) {
-      if (other.id === vehicle.id || !other.trackerDeviceCode) continue
-      const code = String(other.trackerDeviceCode).toUpperCase()
-      map.set(
-        code,
-        other.externalLabel || other.plateNumber || other.vehicleType || 'xe khác',
-      )
-    }
-    return map
-  }, [plan.vehicles, vehicle.id])
 
-  const trackerOptions = useMemo(() => {
-    const current = vehicle.trackerDeviceCode || ''
-    const currentUpper = current.toUpperCase()
-    const options = [...trackers]
-    if (current && !options.some((t) => String(t.deviceCode || '').toUpperCase() === currentUpper)) {
-      options.unshift({ id: current, deviceCode: current, status: 'IN_USE' })
-    }
-    return options.map((t) => {
-      const code = t.deviceCode || ''
-      const codeUpper = String(code).toUpperCase()
-      const isCurrent = Boolean(current) && codeUpper === currentUpper
-      const inUseElsewhere = t.status === 'IN_USE' && !isCurrent
-      const reservedHere = reservedByOtherVehicle.has(codeUpper) && !isCurrent
-      const disabled = inUseElsewhere || reservedHere
-      let label = code
-      if (isCurrent) {
-        label += t.status === 'IN_USE' ? ' · đang gắn xe này' : ' · đang chọn'
-      } else if (inUseElsewhere) {
-        label += ' · đang sử dụng (không gắn được)'
-      } else if (reservedHere) {
-        label += ` · đã gán ${reservedByOtherVehicle.get(codeUpper)}`
-      } else if (t.status === 'AVAILABLE') {
-        label += ' · sẵn sàng'
-      }
-      return { ...t, deviceCode: code, disabled, label }
-    })
-  }, [trackers, vehicle.trackerDeviceCode, reservedByOtherVehicle])
-
-  const handleTracker = async (e) => {
-    const nextCode = e.target.value || ''
-    const selected = trackerOptions.find((t) => t.deviceCode === nextCode)
-    if (selected?.disabled) {
-      e.target.value = vehicle.trackerDeviceCode || ''
-      toast.error('Tracker này đang được sử dụng, không thể gắn.')
-      return
-    }
-    setAssigningTracker(true)
-    try {
-      await assignOperationVehicleTracker(plan.id, vehicle.id, {
-        deviceCode: nextCode || null,
-      })
-      await reloadTrackers?.()
-      toast.success('Đã cập nhật tracker.')
-      reload()
-    } catch (error) {
-      e.target.value = vehicle.trackerDeviceCode || ''
-      toast.error(error?.message || 'Gán tracker không thành công.')
-    } finally {
-      setAssigningTracker(false)
-    }
-  }
-
-  const handleUnassignGps = async (assignment) => {
-    const assignmentId = assignment.assignmentId || assignment.id
-    setUnassigningGpsId(assignmentId)
-    try {
-      await unassignTracker(assignmentId)
-      await reloadTrackers?.()
-      toast.success('Đã gỡ GPS.')
-      void loadGps()
-    } catch (error) {
-      toast.error(error?.message || 'Gỡ GPS không thành công.')
-    } finally {
-      setUnassigningGpsId(null)
-    }
-  }
 
   const handleAssignGuide = async (guideId) => {
     if (!guideId) return
@@ -733,7 +618,6 @@ function VehicleDetail({
                   <th className="py-2 pr-3 font-medium">Khuôn mặt</th>
                   <th className="py-2 pr-3 font-medium">Ghi chú</th>
                   <th className="py-2 pr-3 font-medium">Ủy quyền</th>
-                  <th className="py-2 pr-3 font-medium">GPS cá nhân</th>
                   {canEditRoster ? <th className="py-2 font-medium">Thao tác</th> : null}
                 </tr>
               </thead>
@@ -767,36 +651,6 @@ function VehicleDetail({
                               </span>
                             ))}
                           </div>
-                        )}
-                      </td>
-                      <td className="py-2">
-                        {gpsAssignment?.deviceCode ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-medium text-emerald-700">{gpsAssignment.deviceCode}</span>
-                            {canEdit ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={unassigningGpsId === (gpsAssignment.assignmentId || gpsAssignment.id)}
-                                onClick={() => handleUnassignGps(gpsAssignment)}
-                              >
-                                {unassigningGpsId === (gpsAssignment.assignmentId || gpsAssignment.id)
-                                  ? 'Đang gỡ…'
-                                  : 'Gỡ'}
-                              </Button>
-                            ) : null}
-                          </div>
-                        ) : canEdit ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            icon={<Navigation size={12} />}
-                            onClick={() => setGpsTarget(s)}
-                          >
-                            Gán GPS
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-neutral-400">—</span>
                         )}
                       </td>
                       {canEditRoster ? (
@@ -836,14 +690,6 @@ function VehicleDetail({
       </Card>
 
 
-      <SelectedStudentGpsModal
-        open={Boolean(gpsTarget)}
-        student={gpsTarget}
-        plan={plan}
-        onClose={() => setGpsTarget(null)}
-        onDone={() => void loadGps()}
-      />
-
       <RosterStudentFormDialog
         open={studentForm.open}
         mode={studentForm.mode}
@@ -879,8 +725,6 @@ function VehiclesTab({
   stage = 'all',
 }) {
   const [registryVehicles, setRegistryVehicles] = useState([])
-  const [trackers, setTrackers] = useState([])
-  const [loadingTrackers, setLoadingTrackers] = useState(true)
   const [newType, setNewType] = useState('')
   const [newCapacity, setNewCapacity] = useState('45')
   const [creating, setCreating] = useState(false)
@@ -891,20 +735,11 @@ function VehiclesTab({
   const countDiffers = rosterCountDiffers(studentTotalActive, contractedCount)
   const rosterRatio = formatImportedVsContracted(studentTotalActive, contractedCount)
 
-  const loadTrackers = useCallback(() => {
-    setLoadingTrackers(true)
-    return listTrackers()
-      .then((items) => setTrackers((items || []).filter((item) => item.status === 'AVAILABLE' || item.status === 'IN_USE')))
-      .catch(() => setTrackers([]))
-      .finally(() => setLoadingTrackers(false))
-  }, [])
-
   useEffect(() => {
     listVehicles({ status: 'ACTIVE' })
       .then(setRegistryVehicles)
       .catch(() => setRegistryVehicles([]))
-    void loadTrackers()
-  }, [loadTrackers])
+  }, [])
 
   const selectedVehicle = useMemo(
     () => (plan.vehicles || []).find((v) => v.id === selectedVehicleId) || null,

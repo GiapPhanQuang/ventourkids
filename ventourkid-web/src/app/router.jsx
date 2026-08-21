@@ -28,9 +28,6 @@ import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
 import DevToolsPage from '../management/admin/pages/DevToolsPage'
-import GpsDeviceAssignmentPage from '../management/admin/pages/GpsDeviceAssignmentPage'
-import GpsDeviceManagementPage from '../management/admin/pages/GpsDeviceManagementPage'
-import GpsDeviceReplacementPage from '../management/admin/pages/GpsDeviceReplacementPage'
 import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
@@ -82,8 +79,6 @@ import TransportProviderListPage from '../features/resource/pages/TransportProvi
 import TransportProviderDetailPage from '../features/resource/pages/TransportProviderDetailPage'
 import VehicleListPage from '../features/resource/pages/VehicleListPage'
 import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
-import TrackerListPage from '../features/resource/pages/TrackerListPage'
-import TrackerDetailPage from '../features/resource/pages/TrackerDetailPage'
 import PublicConsentPage from '../features/consent/pages/PublicConsentPage'
 const OperationPlanQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanQueuePage'))
 const OperationPlanWorkspacePage = lazy(() => import('../features/operation-plan/pages/OperationPlanWorkspacePage'))
@@ -267,14 +262,6 @@ export const router = createBrowserRouter([
                 path: '/tracking',
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
               },
-              {
-                path: '/operations/gps-assignments',
-                element: requirePerm(<GpsDeviceAssignmentPage />, PERMISSIONS.TRACKING_ASSIGN),
-              },
-              {
-                path: '/operations/gps-replacements',
-                element: requirePerm(<GpsDeviceReplacementPage />, PERMISSIONS.TRACKING_REPLACE),
-              },
 
               {
                 path: '/face-ops',
@@ -365,11 +352,6 @@ export const router = createBrowserRouter([
                 element: adminOnly(<DevToolsPage />, PERMISSIONS.DATA_RETENTION_MANAGE),
               },
               // === Catalog management (ADR-05: permission-only gating, no roles prop —
-              // any role the admin grants the permission to can use these screens) ===
-              {
-                path: '/management/gps-devices',
-                element: adminOnly(<GpsDeviceManagementPage />, PERMISSIONS.GPS_DEVICE_MANAGE),
-              },
               {
                 path: '/management/destinations',
                 element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationListPage /></AccessRoute>,
@@ -454,18 +436,6 @@ export const router = createBrowserRouter([
               {
                 path: '/management/vehicles/:id',
                 element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/trackers',
-                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_VIEW]}><TrackerListPage /></AccessRoute>,
-              },
-              {
-                path: '/management/trackers/new',
-                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_MANAGE]}><TrackerDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/trackers/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_VIEW]}><TrackerDetailPage /></AccessRoute>,
               },
               // === Operation Plan (ADR-OPPLAN-state-machine-and-seed — KTBMS-OPPLAN-EDS-003) ===
               {

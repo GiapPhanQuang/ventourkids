@@ -25,8 +25,6 @@ import com.ventourkids.features.incident.service.IncidentTourContextResolver.Tou
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.roster.service.RosterStudentNameResolver;
-import com.ventourkids.features.tracking.entity.TrackerAssignment;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -61,7 +59,6 @@ public class IncidentServiceImpl implements IncidentService {
     private final IncidentTourContextResolver tourContextResolver;
     private final IncidentDisplayContextService displayContextService;
     private final MediaStorageService mediaStorageService;
-    private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final IncidentAccessPolicyService accessPolicy;
     private final MissingStudentContextResolver missingStudentContextResolver;
     private final RosterStudentNameResolver rosterStudentNameResolver;
@@ -72,7 +69,6 @@ public class IncidentServiceImpl implements IncidentService {
             IncidentTourContextResolver tourContextResolver,
             IncidentDisplayContextService displayContextService,
             MediaStorageService mediaStorageService,
-            TrackerAssignmentRepository trackerAssignmentRepository,
             IncidentAccessPolicyService accessPolicy,
             MissingStudentContextResolver missingStudentContextResolver,
             RosterStudentNameResolver rosterStudentNameResolver) {
@@ -82,7 +78,6 @@ public class IncidentServiceImpl implements IncidentService {
         this.tourContextResolver = tourContextResolver;
         this.displayContextService = displayContextService;
         this.mediaStorageService = mediaStorageService;
-        this.trackerAssignmentRepository = trackerAssignmentRepository;
         this.accessPolicy = accessPolicy;
         this.missingStudentContextResolver = missingStudentContextResolver;
         this.rosterStudentNameResolver = rosterStudentNameResolver;
@@ -435,13 +430,22 @@ public class IncidentServiceImpl implements IncidentService {
             return "[]";
         }
     }
-
     private String buildMissingStudentTrackerSnapshot(MissingStudentRequest req) {
         String trackerType = normalizeTrackerType(req.getTrackerType());
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("trackerType", trackerType);
         snapshot.put("source", trackerSource(trackerType));
+        buildIncidentResponse(req, snapshot, trackerType);
+
+        try {
+            return objectMapper.writeValueAsString(snapshot);
+        } catch (JsonProcessingException e) {
+            return "{\"trackerType\":\"" + trackerType + "\",\"lookupStatus\":\"SNAPSHOT_SERIALIZATION_FAILED\"}";
+        }
+    }
+
+    private void buildIncidentResponse(MissingStudentRequest req, Map<String, Object> snapshot, String trackerType) {
         snapshot.put("tourId", req.getTourId());
         snapshot.put("missingStudentId", req.getMissingStudentId());
         snapshot.put("lastCheckpointId", req.getLastCheckpointId());
@@ -449,21 +453,10 @@ public class IncidentServiceImpl implements IncidentService {
         snapshot.put("reporterLongitude", req.getReporterLongitude());
         snapshot.put("reportedAt", Instant.now().toString());
 
-        Optional<TrackerAssignment> assignment = Optional.empty();
         if ("STUDENT_GPS".equals(trackerType)) {
             snapshot.put("studentDeviceId", req.getStudentDeviceId());
-            assignment = trackerAssignmentRepository.findByRosterStudentIdAndActiveTrue(req.getMissingStudentId());
         } else if ("VEHICLE_GPS".equals(trackerType)) {
             snapshot.put("vehicleId", req.getVehicleId());
-            if (req.getVehicleId() != null) {
-                assignment = trackerAssignmentRepository.findByOperationVehicleIdAndActiveTrue(req.getVehicleId())
-                        .stream()
-                        .findFirst();
-            }
-        }
-
-        if (assignment.isPresent()) {
-            appendTrackerAssignmentSnapshot(snapshot, assignment.get());
         } else if ("STUDENT_GPS".equals(trackerType)) {
             snapshot.put("lookupStatus", "STUDENT_TRACKER_NOT_FOUND");
         } else if ("VEHICLE_GPS".equals(trackerType)) {
@@ -474,11 +467,7 @@ public class IncidentServiceImpl implements IncidentService {
             snapshot.put("lookupStatus", "NO_TRACKER_AVAILABLE");
         }
 
-        try {
-            return objectMapper.writeValueAsString(snapshot);
-        } catch (JsonProcessingException e) {
-            return "{\"trackerType\":\"" + trackerType + "\",\"lookupStatus\":\"SNAPSHOT_SERIALIZATION_FAILED\"}";
-        }
+
     }
 
     private String normalizeTrackerType(String trackerType) {
@@ -501,18 +490,7 @@ public class IncidentServiceImpl implements IncidentService {
         };
     }
 
-    private void appendTrackerAssignmentSnapshot(Map<String, Object> snapshot, TrackerAssignment assignment) {
-        snapshot.put("lookupStatus", "FOUND");
-        snapshot.put("assignmentId", assignment.getId());
-        snapshot.put("deviceId", assignment.getDeviceId());
-        snapshot.put("operationPlanId", assignment.getOperationPlanId());
-        snapshot.put("operationVehicleId", assignment.getOperationVehicleId());
-        snapshot.put("rosterStudentId", assignment.getRosterStudentId());
-        snapshot.put("targetType", assignment.getTargetType());
-        snapshot.put("targetId", assignment.getTargetId());
-        snapshot.put("assignmentVersion", assignment.getVersion());
-        snapshot.put("assignmentUpdatedAt", assignment.getUpdatedAt());
-        snapshot.put("lastLocation", parseTrackerLastLocation(assignment.getLastLocation()));
+    private void appendTrackerAssignmentSnapshot(Map<String, Object> snapshot, Object assignment) {
     }
 
     private Object parseTrackerLastLocation(String lastLocationJson) {

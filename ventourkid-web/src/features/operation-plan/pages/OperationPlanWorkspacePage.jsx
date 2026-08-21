@@ -43,7 +43,6 @@ import ConsentStatusPanel from '../components/ConsentStatusPanel'
 const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
 const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
 const GuideAssignmentTab = lazy(() => import('../components/GuideAssignmentTab'))
-const BackupGpsCustodyTab = lazy(() => import('../components/BackupGpsCustodyTab'))
 const AccompanyingTab = lazy(() => import('../components/AccompanyingTab'))
 const NotesTab = lazy(() => import('../components/NotesTab'))
 const PrepTasksTab = lazy(() => import('../components/PrepTasksTab'))
@@ -369,9 +368,8 @@ function OperationPlanWorkspacePage() {
               <div className="space-y-6">
                 <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Tài nguyên tour">
                   {[
-                    ['vehicles', 'Xe & tracker'],
+                    ['vehicles', 'Xe di chuyển'],
                     ['guides', 'Hướng dẫn viên'],
-                    ['backup', 'GPS dự phòng'],
                   ].map(([value, label]) => (
                     <button key={value} type="button" role="tab" aria-selected={resourceTab === value}
                       onClick={() => setResourceTab(value)}
@@ -382,7 +380,6 @@ function OperationPlanWorkspacePage() {
                 </div>
                 {resourceTab === 'vehicles' && <VehiclesTab {...tabProps} stage="resources" />}
                 {resourceTab === 'guides' && <GuideAssignmentTab {...tabProps} />}
-                {resourceTab === 'backup' && <BackupGpsCustodyTab {...tabProps} />}
               </div>
             )}
             {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}

@@ -4,7 +4,6 @@ import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.tracking.dto.TrackingContractDto.StaffClaimResponse;
 import com.ventourkids.features.tracking.dto.TrackingContractDto.TrackingSnapshotResponse;
 import com.ventourkids.features.tracking.service.TrackingOperationQueryService;
-import com.ventourkids.features.tracking.service.TrackingSnapshotService;
 import com.ventourkids.features.tracking.service.TrackingStaffService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -22,18 +21,9 @@ import java.util.UUID;
 @RequestMapping("/api/v1/tracking")
 @RequiredArgsConstructor
 public class TrackingOperationController {
-
-    private final TrackingSnapshotService trackingSnapshotService;
     private final TrackingStaffService trackingStaffService;
     private final TrackingOperationQueryService trackingOperationQueryService;
 
-    @GetMapping("/operations/{operationPlanId}/snapshot")
-    public ApiResponse<TrackingSnapshotResponse> snapshot(
-            @PathVariable UUID operationPlanId,
-            Authentication authentication) {
-        return ApiResponse.success("Tracking snapshot",
-                trackingSnapshotService.snapshot(operationPlanId, authentication));
-    }
 
     @GetMapping("/operations")
     public ApiResponse<Map<String, Object>> operations(
