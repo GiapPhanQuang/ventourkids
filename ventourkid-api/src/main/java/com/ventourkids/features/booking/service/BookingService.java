@@ -2,6 +2,7 @@ package com.ventourkids.features.booking.service;
 
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
+import com.ventourkids.features.booking.dto.BookingTransferHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
 import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 
@@ -75,4 +76,7 @@ public interface BookingService {
 
     /** BR-118 — full status transition history for the timeline UI. */
     List<BookingStatusHistoryResponse> findHistory(UUID bookingId, UUID actorProfileId, Set<String> actorRoles);
+
+    /** Manager/Admin audit feed for booking assignment and reassignment events. */
+    List<BookingTransferHistoryResponse> findTransferHistory(Set<String> actorRoles);
 }

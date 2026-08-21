@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
-import { assignBooking, listAssignableOperators, listAssignableSalesStaff } from '../api/bookingApi'
+import { assignBooking, listAssignableOperators, listAssignableSalesStaff, reassignBooking } from '../api/bookingApi'
 import { assignOperationPlanLead, getOperationPlanByBooking } from '../../operation-plan/api/operationPlanApi'
 import { SALES_BOOKING_UI } from './salesBookingUi'
 
@@ -16,24 +16,27 @@ function canAssignOperator(booking) {
   return OPERATOR_ASSIGNABLE_STATUSES.includes(booking.status) && !booking.operatorStaffProfileId
 }
 
-export default function AssignSalesDialog({ open, booking, onClose, onAssigned }) {
+export default function AssignSalesDialog({ open, booking, onClose, onAssigned, allowReassignSales = false }) {
   const [salesStaff, setSalesStaff] = useState([])
   const [operators, setOperators] = useState([])
   const [selectedSales, setSelectedSales] = useState('')
   const [selectedOperator, setSelectedOperator] = useState('')
+  const [reassignReason, setReassignReason] = useState('')
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const needsSales = Boolean(booking && isUnclaimed(booking))
+  const canReassignSales = Boolean(booking && allowReassignSales && booking.salesStaffProfileId)
   const operatorReady = Boolean(booking && canAssignOperator(booking))
 
   useEffect(() => {
     if (!open || !booking) return
     setSelectedSales('')
     setSelectedOperator('')
+    setReassignReason('')
     setLoading(true)
     const requests = []
-    if (isUnclaimed(booking)) {
+    if (isUnclaimed(booking) || canReassignSales) {
       requests.push(
         listAssignableSalesStaff()
           .then(setSalesStaff)
@@ -52,7 +55,7 @@ export default function AssignSalesDialog({ open, booking, onClose, onAssigned }
       setOperators([])
     }
     Promise.all(requests).finally(() => setLoading(false))
-  }, [open, booking])
+  }, [open, booking, canReassignSales])
 
   if (!open || !booking) return null
 
@@ -61,11 +64,23 @@ export default function AssignSalesDialog({ open, booking, onClose, onAssigned }
       toast.error('Chọn nhân viên sale để gán.')
       return
     }
-    if (operatorReady && !selectedOperator && !needsSales) {
+    if (canReassignSales && !selectedSales && (!operatorReady || !selectedOperator)) {
+      toast.error(operatorReady ? 'Chọn sales mới hoặc nhân viên vận hành.' : 'Chọn nhân viên sale mới.')
+      return
+    }
+    if (canReassignSales && selectedSales && selectedSales === booking.salesStaffProfileId) {
+      toast.error('Chọn nhân viên sale khác người đang phụ trách.')
+      return
+    }
+    if (canReassignSales && selectedSales && !reassignReason.trim()) {
+      toast.error('Nhập lý do đổi nhân viên sale.')
+      return
+    }
+    if (operatorReady && !selectedOperator && !needsSales && !canReassignSales) {
       toast.error('Chọn nhân viên vận hành để gán.')
       return
     }
-    if (!needsSales && !operatorReady) return
+    if (!needsSales && !canReassignSales && !operatorReady) return
 
     setSubmitting(true)
     try {
@@ -73,6 +88,11 @@ export default function AssignSalesDialog({ open, booking, onClose, onAssigned }
         await assignBooking(booking.id, selectedSales)
         const salesName = salesStaff.find((item) => item.profileId === selectedSales)?.fullName || 'sales'
         toast.success(`Đã gán nhân viên sale ${salesName}.`)
+      }
+      if (canReassignSales && selectedSales) {
+        await reassignBooking(booking.id, selectedSales, reassignReason.trim())
+        const salesName = salesStaff.find((item) => item.profileId === selectedSales)?.fullName || 'sales'
+        toast.success(`Đã chuyển booking sang ${salesName}.`)
       }
       if (operatorReady && selectedOperator) {
         const planId =
@@ -105,7 +125,9 @@ export default function AssignSalesDialog({ open, booking, onClose, onAssigned }
     submitting ||
     loading ||
     (needsSales && !selectedSales) ||
-    (!needsSales && operatorReady && !selectedOperator)
+    (!needsSales && !canReassignSales && operatorReady && !selectedOperator) ||
+    (canReassignSales && selectedSales && (selectedSales === booking?.salesStaffProfileId || !reassignReason.trim())) ||
+    (canReassignSales && !selectedSales && (!operatorReady || !selectedOperator))
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={onClose}>
@@ -113,15 +135,17 @@ export default function AssignSalesDialog({ open, booking, onClose, onAssigned }
         className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 className="text-base font-semibold text-slate-900">Gán nhân viên</h2>
+        <h2 className="text-base font-semibold text-slate-900">
+          {canReassignSales ? 'Đổi nhân viên sale' : 'Gán nhân viên'}
+        </h2>
         <p className="mt-1 text-sm text-slate-500">
           {booking.displayName || booking.schoolName || 'Booking'}
         </p>
 
-        {needsSales ? (
+        {needsSales || canReassignSales ? (
           <>
             <label className={`${SALES_BOOKING_UI.label} mt-4`} htmlFor="assign-sales">
-              Nhân viên sale
+              {canReassignSales ? 'Nhân viên sale mới' : 'Nhân viên sale'}
             </label>
             <select
               id="assign-sales"
@@ -140,6 +164,20 @@ export default function AssignSalesDialog({ open, booking, onClose, onAssigned }
             </select>
             {!loading && salesStaff.length === 0 ? (
               <p className="mt-2 text-xs text-amber-700">Chưa có tài khoản sales đang hoạt động để gán.</p>
+            ) : null}
+            {canReassignSales ? (
+              <label className={`${SALES_BOOKING_UI.label} mt-4 block`} htmlFor="reassign-reason">
+                Lý do chuyển giao
+                <textarea
+                  id="reassign-reason"
+                  rows={3}
+                  className={`mt-1 ${SALES_BOOKING_UI.input}`}
+                  value={reassignReason}
+                  disabled={loading || submitting}
+                  onChange={(event) => setReassignReason(event.target.value)}
+                  placeholder="VD: sales bận, cần chuyển sang người đang rảnh hơn..."
+                />
+              </label>
             ) : null}
           </>
         ) : null}
@@ -180,7 +218,7 @@ export default function AssignSalesDialog({ open, booking, onClose, onAssigned }
             Huỷ
           </Button>
           <Button size="sm" onClick={handleAssign} disabled={submitDisabled}>
-            {submitting ? 'Đang gán…' : 'Gán'}
+            {submitting ? 'Đang lưu…' : canReassignSales ? 'Đổi sales' : 'Gán'}
           </Button>
         </div>
       </div>

@@ -5,6 +5,7 @@ import com.ventourkids.features.booking.dto.AssignBookingRequest;
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingCancellationRequest;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
+import com.ventourkids.features.booking.dto.BookingTransferHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
 import com.ventourkids.features.booking.dto.ReassignBookingRequest;
 import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
@@ -63,6 +64,15 @@ public class BookingController {
         BookingActor actor = actorResolver.resolve(authentication);
         List<SalesStaffOptionResponse> response = bookingService.listAssignableOperators(actor.roles());
         return ResponseEntity.ok(ApiResponse.success("Assignable operators retrieved", response));
+    }
+
+    @GetMapping("/transfer-history")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
+    public ResponseEntity<ApiResponse<List<BookingTransferHistoryResponse>>> listTransferHistory(
+            Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        List<BookingTransferHistoryResponse> response = bookingService.findTransferHistory(actor.roles());
+        return ResponseEntity.ok(ApiResponse.success("Booking transfer history retrieved", response));
     }
 
     @GetMapping("/{id}")

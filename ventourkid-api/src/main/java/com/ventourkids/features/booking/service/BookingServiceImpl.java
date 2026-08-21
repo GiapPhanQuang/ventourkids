@@ -3,16 +3,19 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
+import com.ventourkids.features.booking.dto.BookingTransferHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
 import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingTransferHistory;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.BookingTransferHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
@@ -45,6 +48,7 @@ import java.util.stream.Collectors;
 public class BookingServiceImpl implements BookingService {
 
     private final BookingRepository bookingRepository;
+    private final BookingTransferHistoryRepository bookingTransferHistoryRepository;
     private final BookingVersionRepository bookingVersionRepository;
     private final BookingStateMachine bookingStateMachine;
     private final AuditLogRepository auditLogRepository;
@@ -57,6 +61,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingAssignmentService bookingAssignmentService;
 
     public BookingServiceImpl(BookingRepository bookingRepository,
+            BookingTransferHistoryRepository bookingTransferHistoryRepository,
             BookingVersionRepository bookingVersionRepository,
             BookingStateMachine bookingStateMachine,
             AuditLogRepository auditLogRepository,
@@ -68,6 +73,7 @@ public class BookingServiceImpl implements BookingService {
             TourPackageRepository tourPackageRepository,
             BookingAssignmentService bookingAssignmentService) {
         this.bookingRepository = bookingRepository;
+        this.bookingTransferHistoryRepository = bookingTransferHistoryRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingStateMachine = bookingStateMachine;
         this.auditLogRepository = auditLogRepository;
@@ -440,6 +446,53 @@ public class BookingServiceImpl implements BookingService {
                         log.getReason(),
                         log.getCreatedAt(),
                         log.getPayload()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookingTransferHistoryResponse> findTransferHistory(Set<String> actorRoles) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may view sales assignment history", HttpStatus.FORBIDDEN);
+        }
+
+        List<BookingTransferHistory> histories = bookingTransferHistoryRepository.findAllByOrderByCreatedAtDesc();
+        Map<UUID, Booking> bookingsById = bookingRepository.findAllById(histories.stream()
+                        .map(BookingTransferHistory::getBookingId)
+                        .filter(java.util.Objects::nonNull)
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(Booking::getId, booking -> booking));
+        Map<UUID, String> salesNames = salesStaffProfileRepository.findAllById(histories.stream()
+                        .flatMap(history -> java.util.stream.Stream.of(
+                                history.getFromSalesProfileId(),
+                                history.getToSalesProfileId()))
+                        .filter(java.util.Objects::nonNull)
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(
+                        SalesStaffProfile::getId,
+                        sales -> sales.getAccount() != null && StringUtils.hasText(sales.getAccount().getFullName())
+                                ? sales.getAccount().getFullName()
+                                : "Sales"));
+
+        return histories.stream()
+                .map(history -> {
+                    Booking booking = bookingsById.get(history.getBookingId());
+                    return new BookingTransferHistoryResponse(
+                            history.getId(),
+                            history.getBookingId(),
+                            booking != null ? computeDisplayName(booking) : null,
+                            history.getFromSalesProfileId(),
+                            salesNames.get(history.getFromSalesProfileId()),
+                            history.getToSalesProfileId(),
+                            salesNames.get(history.getToSalesProfileId()),
+                            history.getAssignmentType(),
+                            history.getTriggeredByAccountId(),
+                            history.getReason(),
+                            history.getCreatedAt());
+                })
                 .toList();
     }
 

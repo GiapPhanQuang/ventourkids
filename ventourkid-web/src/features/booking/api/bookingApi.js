@@ -41,6 +41,11 @@ export async function getBookingHistory(bookingId) {
   return unwrap(response, [])
 }
 
+export async function listBookingTransferHistory() {
+  const response = await axiosClient.get('/v1/bookings/transfer-history')
+  return unwrap(response, [])
+}
+
 export async function claimBooking(bookingId) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/claim`)
   return unwrap(response)
@@ -58,6 +63,11 @@ export async function listAssignableOperators() {
 
 export async function assignBooking(bookingId, salesStaffProfileId) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/assign`, { salesStaffProfileId })
+  return unwrap(response)
+}
+
+export async function reassignBooking(bookingId, toSalesProfileId, reason) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/reassign`, { toSalesProfileId, reason })
   return unwrap(response)
 }
 

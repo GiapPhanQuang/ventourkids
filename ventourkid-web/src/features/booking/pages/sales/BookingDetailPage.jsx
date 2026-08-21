@@ -141,6 +141,8 @@ function BookingDetailPage() {
     Boolean(booking.salesStaffProfileId) &&
     ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
+  const canAssignOperatorFromDetail =
+    ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status) && !booking.operatorStaffProfileId
 
   const tabs = [
     { id: 'Thông tin', icon: Building2 },
@@ -244,9 +246,13 @@ function BookingDetailPage() {
                 {claiming ? 'Đang nhận…' : 'Nhận booking'}
               </Button>
             ) : null}
-            {isUnclaimed && canAssignSales ? (
+            {canAssignSales ? (
               <Button size="sm" onClick={() => setAssignOpen(true)}>
-                Gán cho sales
+                {booking.salesStaffProfileId && canAssignOperatorFromDetail
+                  ? 'Phân công'
+                  : booking.salesStaffProfileId
+                    ? 'Đổi sales'
+                    : 'Gán cho sales'}
               </Button>
             ) : null}
             {canDecline ? (
@@ -575,10 +581,11 @@ function BookingDetailPage() {
       </div>
 
       <AssignSalesDialog
-        open={assignOpen && isUnclaimed}
+        open={assignOpen}
         booking={booking}
         onClose={() => setAssignOpen(false)}
         onAssigned={reload}
+        allowReassignSales={canAssignSales}
       />
     </>
   )

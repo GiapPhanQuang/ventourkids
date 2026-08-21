@@ -96,8 +96,8 @@ function OperatorOwnerCell({ booking }) {
   return <span className="text-slate-400">Chưa nhận</span>
 }
 
-function needsAssign(booking) {
-  return isUnclaimed(booking) || canAssignOperatorToBooking(booking)
+function needsAssign(booking, allowReassignSales = false) {
+  return isUnclaimed(booking) || canAssignOperatorToBooking(booking) || (allowReassignSales && booking.salesStaffProfileId)
 }
 
 function BookingQueuePage() {
@@ -290,7 +290,7 @@ function BookingQueuePage() {
     key: 'action',
     header: 'Gán',
     render: (b) =>
-      needsAssign(b) ? (
+      needsAssign(b, canAssignSales) ? (
         <Button
           size="sm"
           variant="outline"
@@ -299,7 +299,7 @@ function BookingQueuePage() {
             setAssignTarget(b)
           }}
         >
-          Gán
+          {b.salesStaffProfileId && canAssignOperatorToBooking(b) ? 'Phân công' : b.salesStaffProfileId ? 'Đổi sales' : 'Gán'}
         </Button>
       ) : null,
   }
@@ -533,6 +533,7 @@ function BookingQueuePage() {
         booking={assignTarget}
         onClose={() => setAssignTarget(null)}
         onAssigned={fetchBookings}
+        allowReassignSales={canAssignSales}
       />
     </>
   )

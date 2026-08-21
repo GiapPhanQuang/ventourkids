@@ -11,4 +11,7 @@ import java.util.UUID;
 public interface BookingTransferHistoryRepository extends JpaRepository<BookingTransferHistory, UUID> {
     /** Lấy toàn bộ lịch sử chuyển giao của một Booking theo thứ tự thời gian (mới nhất cuối). */
     List<BookingTransferHistory> findByBookingIdOrderByCreatedAtAsc(UUID bookingId);
+
+    /** Manager workload audit feed, newest transfer first. */
+    List<BookingTransferHistory> findAllByOrderByCreatedAtDesc();
 }
