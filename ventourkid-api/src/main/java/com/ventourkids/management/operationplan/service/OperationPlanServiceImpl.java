@@ -945,9 +945,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     /**
-     * Seed các bước an toàn bắt buộc: điểm danh lên xe ở mỗi chân chuyển điểm và kiểm soát
-     * sĩ số khi xuống xe tại mỗi điểm đến/trả học sinh.  HEADCOUNT dùng phiên điểm danh thủ
-     * công; không yêu cầu quét khuôn mặt.
+     * Seed các bước an toàn bắt buộc: điểm danh lên xe (BOARDING) ở mỗi chân chuyển điểm
+     * (trừ đoạn cuối DROPOFF), và kiểm soát sĩ số xuống xe (ALIGHTING/HEADCOUNT) chỉ tại
+     * checkpoint DROPOFF. HEADCOUNT dùng phiên điểm danh thủ công; không yêu cầu quét khuôn mặt.
      * Idempotent theo từng anchor checkpoint.
      */
     private void seedBoardingAttendanceIfEmpty(OperationPlan plan) {
@@ -1059,11 +1059,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             i = j + 1;
         }
 
-        // Khi đến một địa điểm mới (kể cả DROPOFF), giáo viên chỉ cần kiểm soát sĩ số xuống xe.
-        // Neo tại checkpoint đầu tiên của địa điểm để không tạo lặp cho các activity cùng điểm đến.
-        for (int index = 1; index < checkpoints.size(); index++) {
-            OperationCheckpoint arrival = checkpoints.get(index);
-            if (placeKey(arrival, meta).equals(placeKey(checkpoints.get(index - 1), meta))) {
+        // ALIGHTING/HEADCOUNT chỉ tại DROPOFF (trả học sinh tại trường), không seed ở điểm giữa tuyến.
+        for (OperationCheckpoint arrival : checkpoints) {
+            if (!"DROPOFF".equalsIgnoreCase(arrival.getKind())) {
                 continue;
             }
             if (anchorsWithAlightingHeadcount.contains(arrival.getId())) {
