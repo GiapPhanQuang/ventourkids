@@ -34,6 +34,8 @@ public class TelemetryRetentionService {
             return 0;
         }
 
-        return 0;
+        int deleted = (int) telemetryEventRepository.deleteByOperationPlanId(planId);
+        log.info("Purged {} telemetry events for plan {}", deleted, planId);
+        return deleted;
     }
 }
