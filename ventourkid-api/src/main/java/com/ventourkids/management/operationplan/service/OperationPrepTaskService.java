@@ -17,8 +17,7 @@ public interface OperationPrepTaskService {
             UUID actorAccountId);
 
     /**
-     * Idempotent: when prep_tasks is empty, seed a standard important checklist so G-PREP
-     * is actionable without Ops creating tasks by hand.
+     * No-op: system READY gates cover roster/vehicles/guides/coords/consent. Returns 0.
      */
     int seedDefaultPrepTasksIfEmpty(UUID planId);
 }

@@ -39,10 +39,8 @@ import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
-import com.ventourkids.management.operationplan.entity.OperationPrepTaskCategory;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskSource;
-import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.event.OperationPlanEvents;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
@@ -82,6 +80,16 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private static final String KIND_ACTUAL_HEADCOUNT = "ACTUAL_HEADCOUNT";
     public static final String ROSTER_CONFIRM_SCHOOL_ONLINE = "SCHOOL_ONLINE";
     public static final String ROSTER_CONFIRM_PHONE_PROXY = "PHONE_PROXY";
+
+    private static final Set<String> SYSTEM_DUPLICATE_PREP_TITLES = Set.of(
+            "Xác nhận sĩ số và chốt danh sách",
+            "Phân xe và kiểm tra sức chứa",
+            "Xác nhận HDV bật GPS điện thoại",
+            "Xếp hướng dẫn viên lên từng xe",
+            "Rà soát lịch trình và toạ độ",
+            "Rà soát lịch trình và tọa độ",
+            "Theo dõi đồng thuận khuôn mặt",
+            "Hoàn tất đăng ký khuôn mặt còn thiếu");
 
     private final OperationPlanRepository operationPlanRepository;
     private final OperationCheckpointRepository operationCheckpointRepository;
@@ -159,7 +167,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         dedupeCheckpointsBySortOrder(plan.getId());
         seedBoardingAttendanceIfEmpty(plan);
         dedupeBoardingAttendance(plan.getId());
-        seedDefaultPrepTasksIfEmpty(plan);
+        pruneDuplicateSystemPrepTasks(plan);
         backfillSchoolCoordsOnSchoolSlots(plan);
         return plan;
     }
@@ -346,59 +354,21 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         dedupeBoardingAttendance(plan.getId());
         // Plans seeded before school-coords inheritance: fill PICKUP/DROPOFF if still blank.
         backfillSchoolCoordsOnSchoolSlots(plan);
-        seedDefaultPrepTasksIfEmpty(plan);
+        pruneDuplicateSystemPrepTasks(plan);
     }
 
-    /** Idempotent default important checklist so G-PREP is actionable without manual create. */
-    private void seedDefaultPrepTasksIfEmpty(OperationPlan plan) {
-        if (plan.getPrepTasks() != null && !plan.getPrepTasks().isEmpty()) {
+    private void pruneDuplicateSystemPrepTasks(OperationPlan plan) {
+        if (plan.getPrepTasks() == null || plan.getPrepTasks().isEmpty()) {
             return;
         }
-        Instant now = Instant.now();
-        plan.getPrepTasks().add(seededPrep(
-                "Xác nhận sĩ số và chốt danh sách",
-                "Đối chiếu hợp đồng, import roster, xác nhận BR-55 và lock roster.",
-                OperationPrepTaskCategory.STAFF, true, now));
-        plan.getPrepTasks().add(seededPrep(
-                "Phân xe và kiểm tra sức chứa",
-                "Xếp học sinh/người đi kèm đủ chỗ trên từng xe.",
-                OperationPrepTaskCategory.STAFF, true, now));
-        plan.getPrepTasks().add(seededPrep(
-                "Xác nhận HDV bật GPS điện thoại",
-                "Mỗi xe có học sinh phải có HDV với GPS điện thoại trước READY.",
-                OperationPrepTaskCategory.OTHER, true, now));
-        plan.getPrepTasks().add(seededPrep(
-                "Xếp hướng dẫn viên lên từng xe",
-                "Mỗi xe đang chở học sinh phải có HDV ACTIVE.",
-                OperationPrepTaskCategory.STAFF, true, now));
-        plan.getPrepTasks().add(seededPrep(
-                "Rà soát lịch trình và toạ độ",
-                "Bổ sung toạ độ checkpoint; xác nhận dị ứng nếu có bữa MEAL.",
-                OperationPrepTaskCategory.EXPERIENCE, true, now));
-        plan.getPrepTasks().add(seededPrep(
-                "Theo dõi đồng thuận khuôn mặt",
-                "Theo dõi PH phản hồi qua link; hết hạn chưa trả lời thì hệ thống tự từ chối khuôn mặt.",
-                OperationPrepTaskCategory.MEDIA, false, now));
-        plan.getPrepTasks().add(seededPrep(
-                "Hoàn tất đăng ký khuôn mặt còn thiếu",
-                "Sau khi PH đã đồng thuận: nhắc PH hoặc GV trên xe hỗ trợ enroll HS còn thiếu dữ liệu khuôn mặt (không chặn READY).",
-                OperationPrepTaskCategory.MEDIA, false, now));
-        operationPlanRepository.save(plan);
-    }
-
-    private OperationPrepTaskItem seededPrep(
-            String title, String description, OperationPrepTaskCategory category, boolean important, Instant now) {
-        OperationPrepTaskItem task = new OperationPrepTaskItem();
-        task.setId(UUID.randomUUID());
-        task.setTitle(title);
-        task.setDescription(description);
-        task.setCategory(category);
-        task.setImportant(important);
-        task.setSource(OperationPrepTaskSource.SEEDED);
-        task.setStatus(OperationPrepTaskStatus.TODO);
-        task.setCreatedAt(now);
-        task.setUpdatedAt(now);
-        return task;
+        boolean removed = plan.getPrepTasks().removeIf(task ->
+                task.getSource() == OperationPrepTaskSource.SEEDED
+                        && task.getSourceServiceItemId() == null
+                        && task.getTitle() != null
+                        && SYSTEM_DUPLICATE_PREP_TITLES.contains(task.getTitle().trim()));
+        if (removed) {
+            operationPlanRepository.save(plan);
+        }
     }
 
     /**
