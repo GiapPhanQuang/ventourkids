@@ -569,7 +569,7 @@ public class RosterImportService {
                 accompanyingRows, 0, accompanyingRows, 0, 0, 0,
                 List.of(), List.of(), errors, List.of());
         auditService.record(completed, response);
-        throw new RosterImportException("Danh sách học sinh không khớp với số lượng trên hợp đồng", HttpStatus.CONFLICT, response);
+        throw new RosterImportException("Danh sách học sinh không khớp khối lớp đã đăng ký", HttpStatus.CONFLICT, response);
     }
 
     private void incrementRoleSummary(Map<String, RoleImportSummary> roleSummary, AccompanyingRow row) {

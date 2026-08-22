@@ -3,7 +3,6 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.features.booking.dto.ConfirmContractAmountsRequest;
 import com.ventourkids.features.booking.dto.ContractResponse;
 import com.ventourkids.features.booking.dto.ContractRevenueItemResponse;
-import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -49,13 +48,6 @@ public interface ContractService {
 
     /** Doanh thu từ hợp đồng đã finalize (revenue_recognized_at not null). */
     List<ContractRevenueItemResponse> listRecognizedRevenue();
-
-    /**
-     * Sale sửa câu chữ điều khoản (chỉ khi DRAFT, chỉ clause editable=true) — thay cho việc tải file
-     * Word về sửa tay rồi upload lại, giữ được cơ chế so khớp mẫu chuẩn (computeDeviatedIndexes).
-     */
-    ContractResponse updateClauses(UUID contractId, UpdateContractClausesRequest request, UUID salesProfileId,
-            UUID actorAccountId);
 
     /** Chỉ DRAFT: thay snapshot legacy bằng HTML của template ACTIVE và dữ liệu booking hiện tại. */
     ContractResponse regenerateFromActiveTemplate(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,

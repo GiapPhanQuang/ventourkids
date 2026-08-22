@@ -28,6 +28,7 @@ import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatus
 import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
+import ContractRichTextEditor from '../../components/ContractRichTextEditor'
 
 function buildTabs(hasOperationPlan) {
   const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
@@ -401,9 +402,9 @@ function BookingDetailPage() {
                   <StatusPill status={contract.status} />
                 </div>
                 {contract.content ? (
-                  <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 text-sm text-neutral-700">
-                    {contract.content}
-                  </pre>
+                  <div className="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50/60">
+                    <ContractRichTextEditor value={contract.content} readOnly height={640} />
+                  </div>
                 ) : null}
                 {contract.signedFileUrl ? (
                   <div>

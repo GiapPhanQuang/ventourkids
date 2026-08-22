@@ -92,11 +92,11 @@ class BookingServiceImplTest {
         bookingAssignmentService = new BookingAssignmentService(
                 salesStaffProfileRepository, bookingRepository,
                 bookingTransferHistoryRepository, applicationEventPublisher);
-        bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
-                bookingStateMachine, auditLogRepository, schoolRepresentativeProfileRepository,
-                salesStaffProfileRepository, tourOperatorStaffProfileRepository, operationPlanRepository,
-                activityRepository, tourPackageRepository,
-                bookingAssignmentService);
+        bookingService = new BookingServiceImpl(bookingRepository, bookingTransferHistoryRepository,
+                bookingVersionRepository, bookingStateMachine, auditLogRepository,
+                schoolRepresentativeProfileRepository, salesStaffProfileRepository,
+                tourOperatorStaffProfileRepository, operationPlanRepository, activityRepository,
+                tourPackageRepository, bookingAssignmentService);
 
         TourPackage publishedPackage = packageWithCapacity(40, 120);
         org.mockito.Mockito.lenient()

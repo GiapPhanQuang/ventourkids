@@ -14,6 +14,7 @@ import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.attendance.service.ActualHeadcountService;
 import com.ventourkids.features.incident.service.IncidentService;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
@@ -112,6 +113,8 @@ class OperationPlanServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private IncidentService incidentService;
+    @Mock
+    private ActualHeadcountService actualHeadcountService;
 
     private OperationPlanService operationPlanService;
 
@@ -123,8 +126,8 @@ class OperationPlanServiceImplTest {
                 bookingVersionRepository, bookingRepository, schoolRepository,
                 schoolRepresentativeProfileRepository, activityRepository, tourPackageRepository, stateMachine,
                 readyValidator, executionService, resourceAvailabilityService, operationVehicleService, eventPublisher,
-                incidentService);
-        // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
+                incidentService, actualHeadcountService);
+        lenient().when(actualHeadcountService.enrichConfig(any())).thenAnswer(invocation -> invocation.getArgument(0));
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
                 .thenReturn(List.of());

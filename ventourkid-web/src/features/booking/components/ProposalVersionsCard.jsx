@@ -38,7 +38,10 @@ function VersionRow({ version, defaultOpen }) {
         <div className="min-w-0">
           <p className="text-sm font-semibold text-slate-900">Phiên bản #{version.versionNo}</p>
           <p className="mt-0.5 text-xs text-slate-500">
-            {formatMoney(version.pricePerStudent)}/HS · Đặt cọc {formatMoney(version.depositAmount)}
+            {formatMoney(version.pricePerStudent)}/HS
+            {Number(version.pricePerTeacher) > 0 ? ` · ${formatMoney(version.pricePerTeacher)}/GV` : ''}
+            {Number(version.pricePerParent) > 0 ? ` · ${formatMoney(version.pricePerParent)}/PH` : ''}
+            {' · Đặt cọc '}{formatMoney(version.depositAmount)}
             {version.depositPercent ? ` (${version.depositPercent}%)` : ''}
             {version.createdAt ? ` · ${new Date(version.createdAt).toLocaleDateString('vi-VN')}` : ''}
           </p>
@@ -60,6 +63,14 @@ function VersionRow({ version, defaultOpen }) {
               <dt className="text-xs font-medium text-slate-500">Số học sinh</dt>
               <dd className="mt-1 font-medium tabular-nums text-slate-900">{version.numberOfStudents ?? '—'}</dd>
             </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Số giáo viên</dt>
+              <dd className="mt-1 font-medium tabular-nums text-slate-900">{version.numberOfTeachers ?? 0}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Số phụ huynh</dt>
+              <dd className="mt-1 font-medium tabular-nums text-slate-900">{version.numberOfParents ?? 0}</dd>
+            </div>
             <div className="sm:col-span-2">
               <dt className="text-xs font-medium text-slate-500">Phương tiện</dt>
               <dd className="mt-1 font-medium text-slate-900">{formatVehicles(version)}</dd>
@@ -67,6 +78,18 @@ function VersionRow({ version, defaultOpen }) {
             <div>
               <dt className="text-xs font-medium text-slate-500">Giá / học sinh</dt>
               <dd className="mt-1 font-medium tabular-nums text-slate-900">{formatMoney(version.pricePerStudent)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Giá / giáo viên</dt>
+              <dd className="mt-1 font-medium tabular-nums text-slate-900">{formatMoney(version.pricePerTeacher ?? 0)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Giá / phụ huynh</dt>
+              <dd className="mt-1 font-medium tabular-nums text-slate-900">{formatMoney(version.pricePerParent ?? 0)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Tổng dự kiến</dt>
+              <dd className="mt-1 font-medium tabular-nums text-slate-900">{formatMoney(version.expectedTotalAmount)}</dd>
             </div>
             <div>
               <dt className="text-xs font-medium text-slate-500">Đặt cọc</dt>

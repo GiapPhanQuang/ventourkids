@@ -63,7 +63,15 @@ public class BookingVersion {
     @Column(name = "price_per_student", nullable = false, precision = 14, scale = 2)
     private BigDecimal pricePerStudent;
 
-    /** Deposit as a percentage of (pricePerStudent × numberOfStudents). See depositAmount for the snapshot value. */
+    /** Đơn giá / giáo viên. 0 = miễn phí (FOC). */
+    @Column(name = "price_per_teacher", nullable = false, precision = 14, scale = 2)
+    private BigDecimal pricePerTeacher = BigDecimal.ZERO;
+
+    /** Đơn giá / phụ huynh. 0 = miễn phí (FOC). */
+    @Column(name = "price_per_parent", nullable = false, precision = 14, scale = 2)
+    private BigDecimal pricePerParent = BigDecimal.ZERO;
+
+    /** Deposit as a percentage of expected total (HS+GV+PH). See depositAmount for the snapshot value. */
     @Column(name = "deposit_percent", precision = 5, scale = 2)
     private BigDecimal depositPercent;
 
@@ -227,6 +235,29 @@ public class BookingVersion {
 
     public void setPricePerStudent(BigDecimal pricePerStudent) {
         this.pricePerStudent = pricePerStudent;
+    }
+
+    public BigDecimal getPricePerTeacher() {
+        return pricePerTeacher;
+    }
+
+    public void setPricePerTeacher(BigDecimal pricePerTeacher) {
+        this.pricePerTeacher = pricePerTeacher;
+    }
+
+    public BigDecimal getPricePerParent() {
+        return pricePerParent;
+    }
+
+    public void setPricePerParent(BigDecimal pricePerParent) {
+        this.pricePerParent = pricePerParent;
+    }
+
+    public BigDecimal expectedTotalAmount() {
+        return com.ventourkids.features.booking.pricing.ProposalMoney.expectedTotal(
+                numberOfStudents, pricePerStudent,
+                numberOfTeachers, pricePerTeacher,
+                numberOfParents, pricePerParent);
     }
 
     public BigDecimal getDepositPercent() {

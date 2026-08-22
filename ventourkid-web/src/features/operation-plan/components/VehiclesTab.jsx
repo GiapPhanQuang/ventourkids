@@ -51,9 +51,19 @@ const ACCOMPANYING_ROLE_LABELS = {
   ACCOMPANYING_PARENT: 'Phụ huynh đi kèm',
 }
 
+function looksLikeUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || ''),
+  )
+}
+
 function bookingLabel(booking) {
   if (!booking) return ''
-  return booking.code || booking.bookingCode || booking.id || ''
+  const school = booking.schoolName || booking.displayName || booking.name
+  const tour = booking.tourName || booking.tourPackageName
+  const code = booking.code || booking.bookingCode
+  if (school && tour) return `${school} · ${tour}`
+  return [school, tour, code].find((value) => value && !looksLikeUuid(value)) || ''
 }
 
 function guideSummaryForVehicle(vehicleId, accompanying) {
@@ -614,7 +624,7 @@ function VehicleDetail({
         <p className="mt-2 text-[11px] text-neutral-400">
           Cột Khuôn mặt = dữ liệu enroll (Đủ/Thiếu), khác trạng thái consent do phụ huynh tự xác nhận.
           Mỗi xe cần HDV phụ trách; vị trí realtime lấy từ GPS điện thoại HDV được phân công.
-          Booking: {bookingLabel(booking) || plan.bookingId}
+          {bookingLabel(booking) ? ` Booking: ${bookingLabel(booking)}.` : ''}
         </p>
       </Card>
 

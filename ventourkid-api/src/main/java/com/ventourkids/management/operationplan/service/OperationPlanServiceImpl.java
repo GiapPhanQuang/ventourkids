@@ -51,6 +51,7 @@ import com.ventourkids.management.operationplan.repository.OperationPlanReposito
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.attendance.service.ActualHeadcountService;
 import com.ventourkids.features.incident.service.IncidentService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -78,6 +79,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String KIND_ATTENDANCE = "ATTENDANCE";
     private static final String KIND_VEHICLE_INSPECTION = "VEHICLE_INSPECTION";
+    private static final String KIND_ACTUAL_HEADCOUNT = "ACTUAL_HEADCOUNT";
     public static final String ROSTER_CONFIRM_SCHOOL_ONLINE = "SCHOOL_ONLINE";
     public static final String ROSTER_CONFIRM_PHONE_PROXY = "PHONE_PROXY";
 
@@ -101,6 +103,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final OperationVehicleService operationVehicleService;
     private final ApplicationEventPublisher eventPublisher;
     private final IncidentService incidentService;
+    private final ActualHeadcountService actualHeadcountService;
 
     public OperationPlanServiceImpl(OperationPlanRepository operationPlanRepository,
             OperationCheckpointRepository operationCheckpointRepository,
@@ -121,7 +124,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             OperationResourceAvailabilityService resourceAvailabilityService,
             OperationVehicleService operationVehicleService,
             ApplicationEventPublisher eventPublisher,
-            IncidentService incidentService) {
+            IncidentService incidentService,
+            ActualHeadcountService actualHeadcountService) {
         this.operationPlanRepository = operationPlanRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
         this.operationVehicleRepository = operationVehicleRepository;
@@ -142,6 +146,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.operationVehicleService = operationVehicleService;
         this.eventPublisher = eventPublisher;
         this.incidentService = incidentService;
+        this.actualHeadcountService = actualHeadcountService;
     }
 
     @Override
@@ -943,8 +948,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
 
     /**
      * Seed các bước an toàn bắt buộc: điểm danh lên xe (BOARDING) ở mỗi chân chuyển điểm
-     * (trừ đoạn cuối DROPOFF), và kiểm soát sĩ số xuống xe (ALIGHTING/HEADCOUNT) chỉ tại
-     * checkpoint DROPOFF. HEADCOUNT dùng phiên điểm danh thủ công; không yêu cầu quét khuôn mặt.
+     * (trừ đoạn cuối DROPOFF), kiểm soát sĩ số xuống xe (ALIGHTING/HEADCOUNT) tại DROPOFF,
+     * và kiểm soát sĩ số thực tế (HS+GV+PH, ảnh giấy ký HDV/GV) tại PICKUP để tính tiền.
      * Idempotent theo từng anchor checkpoint.
      */
     private void seedBoardingAttendanceIfEmpty(OperationPlan plan) {
@@ -1081,6 +1086,38 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             toSave.add(item);
             anchorsWithAlightingHeadcount.add(arrival.getId());
         }
+
+        OperationCheckpoint pickup = checkpoints.stream()
+                .filter(cp -> "PICKUP".equalsIgnoreCase(cp.getKind()))
+                .findFirst()
+                .orElse(null);
+        if (pickup != null) {
+            boolean exists = allItems.stream().anyMatch(item ->
+                    KIND_ACTUAL_HEADCOUNT.equals(item.getItemKind())
+                            && pickup.getId().equals(item.getAnchorCheckpointId()))
+                    || toSave.stream().anyMatch(item ->
+                    KIND_ACTUAL_HEADCOUNT.equals(item.getItemKind())
+                            && pickup.getId().equals(item.getAnchorCheckpointId()));
+            if (!exists) {
+                OperationPlanItem item = new OperationPlanItem();
+                item.setOperationPlanId(plan.getId());
+                item.setItemKind(KIND_ACTUAL_HEADCOUNT);
+                item.setAnchorCheckpointId(pickup.getId());
+                item.setRequired(true);
+                item.setTitle("Kiểm soát sĩ số thực tế (tính tiền)");
+                item.setPlannedStart(pickup.getPlannedStart());
+                item.setSortOrder(order);
+                item.setActualHeadcountConfig(writeConfig(Map.of(
+                        "perVehicle", true,
+                        "actorRole", "TOUR_GUIDE",
+                        "purpose", "BILLING",
+                        "includeStudents", true,
+                        "includeTeachers", true,
+                        "includeParents", true,
+                        "requiresSignedPhoto", true)));
+                toSave.add(item);
+            }
+        }
         if (!toSave.isEmpty()) {
             operationPlanItemRepository.saveAll(toSave);
         }
@@ -1191,7 +1228,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         Map<String, Object> attendance = readConfig(item.getAttendanceConfig());
         Map<String, Object> livestream = readConfig(item.getLivestreamConfig());
         Map<String, Object> vehicleInspection = readConfig(item.getVehicleInspectionConfig());
-        Map<String, Object> active = readConfig(item.getActiveConfig());
+        Map<String, Object> actualHeadcount = actualHeadcountService.enrichConfig(
+                readConfig(item.getActualHeadcountConfig()));
+        Map<String, Object> active = KIND_ACTUAL_HEADCOUNT.equals(item.getItemKind())
+                ? actualHeadcount
+                : readConfig(item.getActiveConfig());
         return new OperationPlanItemResponse(
                 item.getId(),
                 item.getItemKind(),
@@ -1207,6 +1248,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 attendance,
                 livestream,
                 vehicleInspection,
+                actualHeadcount,
                 executionService.summarize(item));
     }
 

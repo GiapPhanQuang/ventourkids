@@ -95,7 +95,12 @@ function ProposalReviewPage() {
   const isOffline = booking?.channel === 'OFFLINE'
   // ADR-ALT-02: OFFLINE decisions go through signed contract / Sales proxy — not this page.
   const canDecide = !isOffline && proposal.status === 'SENT'
-  const totalAmount = Number(proposal.pricePerStudent || 0) * Number(proposal.numberOfStudents || 0)
+  const totalAmount = Number(
+    proposal.expectedTotalAmount
+      ?? (Number(proposal.pricePerStudent || 0) * Number(proposal.numberOfStudents || 0)
+        + Number(proposal.pricePerTeacher || 0) * Number(proposal.numberOfTeachers || 0)
+        + Number(proposal.pricePerParent || 0) * Number(proposal.numberOfParents || 0)),
+  )
 
   return (
     <>
@@ -116,7 +121,12 @@ function ProposalReviewPage() {
             <dd className="mt-1 font-medium text-neutral-900">{proposal.numberOfStudents}</dd>
           </div>
           <div>
-            <dt className="text-neutral-400">Hướng dẫn viên</dt>
+            <dt className="text-neutral-400">Số giáo viên</dt>
+            <dd className="mt-1 font-medium text-neutral-900">{proposal.numberOfTeachers ?? 0}</dd>
+          </div>
+          <div>
+            <dt className="text-neutral-400">Số phụ huynh</dt>
+            <dd className="mt-1 font-medium text-neutral-900">{proposal.numberOfParents ?? 0}</dd>
           </div>
           <div className="sm:col-span-2">
             <dt className="text-neutral-400">Phương tiện</dt>
@@ -129,6 +139,14 @@ function ProposalReviewPage() {
           <div>
             <dt className="text-neutral-400">Giá / học sinh</dt>
             <dd className="mt-1 font-medium text-neutral-900">{proposal.pricePerStudent?.toLocaleString('vi-VN')} đ</dd>
+          </div>
+          <div>
+            <dt className="text-neutral-400">Giá / giáo viên</dt>
+            <dd className="mt-1 font-medium text-neutral-900">{Number(proposal.pricePerTeacher || 0).toLocaleString('vi-VN')} đ</dd>
+          </div>
+          <div>
+            <dt className="text-neutral-400">Giá / phụ huynh</dt>
+            <dd className="mt-1 font-medium text-neutral-900">{Number(proposal.pricePerParent || 0).toLocaleString('vi-VN')} đ</dd>
           </div>
           <div>
             <dt className="text-neutral-400">Tổng dự kiến</dt>

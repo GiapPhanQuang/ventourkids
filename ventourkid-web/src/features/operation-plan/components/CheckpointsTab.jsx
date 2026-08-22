@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, MapPin, ShieldCheck, UserCheck } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, ClipboardCheck, MapPin, ShieldCheck, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
@@ -40,6 +40,9 @@ function resolveItemConfig(item) {
   }
   if (item.itemKind === 'VEHICLE_INSPECTION') {
     return item.vehicleInspectionConfig || item.config || {}
+  }
+  if (item.itemKind === 'ACTUAL_HEADCOUNT') {
+    return item.actualHeadcountConfig || item.config || {}
   }
   return item.config || {}
 }
@@ -305,8 +308,9 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   const [saving, setSaving] = useState(false)
   const isAttendance = item.itemKind === 'ATTENDANCE'
   const isVehicleInspection = item.itemKind === 'VEHICLE_INSPECTION'
+  const isActualHeadcount = item.itemKind === 'ACTUAL_HEADCOUNT'
   const missingTime = !savedTimes.plannedStart
-  const Icon = isVehicleInspection ? ShieldCheck : UserCheck
+  const Icon = isActualHeadcount ? ClipboardCheck : isVehicleInspection ? ShieldCheck : UserCheck
 
   useEffect(() => {
     setSavedTimes({ plannedStart: item.plannedStart, plannedEnd: item.plannedEnd })
@@ -370,6 +374,9 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
             {isAttendance && itemConfig?.perVehicle && (
               <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">Theo từng xe</span>
             )}
+            {isActualHeadcount && (
+              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">Theo từng xe · HDV</span>
+            )}
             {missingTime && (
               <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
                 <AlertTriangle size={10} /> Chưa có giờ
@@ -387,6 +394,12 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
             <p className="mt-1 text-xs leading-relaxed text-amber-800">
               Giáo viên phụ trách kiểm tra theo từng xe: camera, cảnh báo chống bỏ quên, dây đai/ghế,
               người quản lý và sĩ số không vượt sức chứa.
+            </p>
+          )}
+          {isActualHeadcount && (
+            <p className="mt-1 text-xs leading-relaxed text-amber-800">
+              Hướng dẫn viên từng xe ghi sĩ số thực tế (học sinh + giáo viên + phụ huynh) và chụp ảnh
+              giấy xác nhận có chữ ký HDV + giáo viên để vận hành tính tiền.
             </p>
           )}
         </div>
@@ -442,6 +455,9 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
               <p className="mt-1">Giáo viên xác nhận tình trạng xe cho từng xe chở học sinh trước khi mở phiên điểm danh.</p>
             </div>
           )}
+          {isActualHeadcount && (
+            <ActualHeadcountEvidence config={itemConfig} vehicles={plan.vehicles} />
+          )}
           {canEdit && (
             <div className="flex justify-end gap-2">
               {!item.required && (
@@ -463,6 +479,47 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+function vehicleLabel(vehicles, vehicleId) {
+  const vehicle = (vehicles || []).find((row) => row.id === vehicleId)
+  if (!vehicle) return vehicleId
+  return vehicle.externalLabel || vehicle.plateNumber || vehicle.vehicleType || vehicleId
+}
+
+function ActualHeadcountEvidence({ config, vehicles }) {
+  const confirmations = config?.confirmations && typeof config.confirmations === 'object'
+    ? Object.entries(config.confirmations)
+    : []
+  if (confirmations.length === 0) {
+    return (
+      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+        Chưa có xe nào gửi sĩ số thực tế. HDV chụp ảnh giấy xác nhận (chữ ký HDV + giáo viên) trên app
+        và gửi về vận hành để tính tiền.
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold text-slate-700">Sĩ số HDV đã gửi (dùng để tính tiền)</p>
+      {confirmations.map(([vehicleId, row]) => (
+        <div key={vehicleId} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+          <p className="font-medium">{vehicleLabel(vehicles, vehicleId)}</p>
+          <p className="mt-0.5 tabular-nums">
+            HS {row.studentCount ?? '—'} · GV {row.teacherCount ?? '—'} · PH {row.parentCount ?? '—'}
+            {row.totalCount != null ? ` · Tổng ${row.totalCount}` : ''}
+          </p>
+          {row.photoUrl ? (
+            <a href={row.photoUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sky-700 underline">
+              Xem ảnh giấy xác nhận
+            </a>
+          ) : (
+            <p className="mt-1 text-slate-400">Chưa có URL ảnh</p>
+          )}
+        </div>
+      ))}
     </div>
   )
 }
@@ -523,7 +580,8 @@ function CheckpointsTab({ plan, canEdit, reload }) {
   return (
     <div className="space-y-4">
       <p className="text-xs text-neutral-500">
-        Lịch trình theo cây điểm đến → hoạt động → nội dung. Điểm danh lên xe chuyển điểm là item bắt buộc.
+        Lịch trình theo cây điểm đến → hoạt động → nội dung. Điểm danh lên xe và kiểm soát sĩ số thực tế
+        (tính tiền) được seed tự động.
       </p>
 
       {tree.map((node) => {

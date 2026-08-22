@@ -163,7 +163,7 @@ class RosterImportServiceTest {
     }
 
     @Test
-    void rejectsWholeImportWhenAcceptedContractCountIsExceeded() {
+    void allowsImportWhenAcceptedContractCountIsExceeded() {
         BookingVersion accepted = acceptedVersion(0, 0, 0);
         when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
                 com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
@@ -173,17 +173,13 @@ class RosterImportServiceTest {
                 AccompanyingParticipantRole.HOMEROOM_TEACHER, "0901234568", "6A1"),
                 new AccompanyingRow(4, "Adults", "Parent", AccompanyingParticipantRole.ACCOMPANYING_PARENT,
                         "0901234569", "6A1"))));
+        when(rowValidator.validate(any())).thenReturn(List.of());
+        when(accompanyingRowValidator.validate(any())).thenReturn(List.of());
+        when(accompanyingService.createRows(any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
 
-        assertThatThrownBy(() -> service.importRoster(request()))
-                .isInstanceOfSatisfying(RosterImportException.class, exception -> {
-                    assertThat(exception.getResponse().status()).isEqualTo(RosterImportStatus.FAILED);
-                    assertThat(exception.getResponse().errors()).extracting(RosterRowError::code).contains(
-                            RosterErrorCode.ROSTER_CONTRACT_STUDENT_COUNT_MISMATCH,
-                            RosterErrorCode.ROSTER_CONTRACT_TEACHER_COUNT_MISMATCH,
-                            RosterErrorCode.ROSTER_CONTRACT_PARENT_COUNT_MISMATCH);
-                });
-        verify(bookingRosterService, never()).createRows(any());
-        verify(accompanyingService, never()).createRows(any());
+        assertThat(service.importRoster(request()).status()).isEqualTo(RosterImportStatus.SUCCESS);
+        verify(bookingRosterService).createRows(any());
+        verify(accompanyingService).createRows(any());
     }
 
     @Test

@@ -38,6 +38,9 @@ public class OperationPlanExecutionService {
             }
             return PlanItemExecutionSummary.notStarted(0);
         }
+        if ("ACTUAL_HEADCOUNT".equals(item.getItemKind())) {
+            return summarizeActualHeadcount(item);
+        }
         return PlanItemExecutionSummary.notStarted(0);
     }
 
@@ -143,6 +146,9 @@ public class OperationPlanExecutionService {
         if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
             return guideVehicleInspectionStatus(planItemId, itemVehicleId, myVehicleIds);
         }
+        if ("ACTUAL_HEADCOUNT".equalsIgnoreCase(itemKind)) {
+            return guideActualHeadcountStatus(planItemId, itemVehicleId, myVehicleIds);
+        }
         List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
         if (scope.isEmpty()) {
             return "NOT_STARTED";
@@ -173,6 +179,59 @@ public class OperationPlanExecutionService {
         boolean allConfirmed = scope.stream()
                 .allMatch(vehicleId -> isVehicleInspectionConfirmed(configJson, vehicleId));
         return allConfirmed ? "COMPLETED" : "WAITING_TEACHER";
+    }
+
+    private String guideActualHeadcountStatus(
+            UUID planItemId,
+            UUID itemVehicleId,
+            List<UUID> myVehicleIds) {
+        String configJson;
+        try {
+            configJson = jdbcTemplate.queryForObject(
+                    "SELECT actual_headcount_config::text FROM operation_plan_items WHERE id = ?",
+                    String.class,
+                    planItemId);
+        } catch (Exception ex) {
+            return "NOT_STARTED";
+        }
+        List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
+        if (scope.isEmpty()) {
+            return isVehicleInspectionConfirmed(configJson, itemVehicleId) ? "COMPLETED" : "NOT_STARTED";
+        }
+        boolean allConfirmed = scope.stream()
+                .allMatch(vehicleId -> isVehicleInspectionConfirmed(configJson, vehicleId));
+        return allConfirmed ? "COMPLETED" : "NOT_STARTED";
+    }
+
+    private PlanItemExecutionSummary summarizeActualHeadcount(OperationPlanItem item) {
+        Long total = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM operation_vehicles
+                WHERE operation_plan_id = ?
+                """, Long.class, item.getOperationPlanId());
+        int totalVehicles = total == null ? 0 : Math.toIntExact(total);
+        int completed = confirmationCount(item.getActualHeadcountConfig());
+        if (completed <= 0) {
+            return PlanItemExecutionSummary.notStarted(totalVehicles);
+        }
+        String status = totalVehicles > 0 && completed >= totalVehicles ? "COMPLETED" : "PARTIAL";
+        return new PlanItemExecutionSummary(
+                status, completed, Math.max(totalVehicles, 1), null, null, null, null);
+    }
+
+    private int confirmationCount(String configJson) {
+        if (!StringUtils.hasText(configJson)) {
+            return 0;
+        }
+        try {
+            Map<String, Object> config = objectMapper.readValue(configJson, new TypeReference<>() {});
+            Object raw = config.get("confirmations");
+            if (raw instanceof Map<?, ?> confirmations) {
+                return confirmations.size();
+            }
+        } catch (Exception ignored) {
+            return 0;
+        }
+        return 0;
     }
 
     private boolean isVehicleInspectionConfirmed(String configJson, UUID operationVehicleId) {

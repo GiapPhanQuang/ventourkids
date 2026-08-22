@@ -14,6 +14,7 @@ import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
+import com.ventourkids.features.attendance.service.ActualHeadcountService;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.attendance.service.FieldAllergyAlertService;
 import com.ventourkids.features.attendance.service.VehicleInspectionService;
@@ -38,8 +39,13 @@ class AttendanceSessionControllerTest {
     private final AttendanceSessionService attendanceSessionService = mock(AttendanceSessionService.class);
     private final FieldAllergyAlertService fieldAllergyAlertService = mock(FieldAllergyAlertService.class);
     private final VehicleInspectionService vehicleInspectionService = mock(VehicleInspectionService.class);
+    private final ActualHeadcountService actualHeadcountService = mock(ActualHeadcountService.class);
     private final AttendanceSessionController controller =
-            new AttendanceSessionController(attendanceSessionService, fieldAllergyAlertService, vehicleInspectionService);
+            new AttendanceSessionController(
+                    attendanceSessionService,
+                    fieldAllergyAlertService,
+                    vehicleInspectionService,
+                    actualHeadcountService);
 
     @Test
     void listActiveToursDelegatesAuthenticatedActor() {

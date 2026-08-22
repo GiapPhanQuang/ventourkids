@@ -22,6 +22,7 @@ export const CHECKPOINT_KIND_LABELS = {
 export const PLAN_ITEM_KIND_LABELS = {
   ATTENDANCE: 'Điểm danh',
   VEHICLE_INSPECTION: 'Kiểm tra xe',
+  ACTUAL_HEADCOUNT: 'Sĩ số thực tế',
 }
 
 export const PREP_TASK_STATUS_LABELS = {

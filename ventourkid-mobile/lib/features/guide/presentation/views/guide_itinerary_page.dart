@@ -427,6 +427,34 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           return;
         }
       }
+      if (item.itemKind.toUpperCase() == 'ACTUAL_HEADCOUNT') {
+        final vehicleId = _resolveAttendanceVehicle(itinerary, item);
+        if (vehicleId.isEmpty) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Chưa gán xe cho hướng dẫn viên.')),
+            );
+          }
+          return;
+        }
+        final submitted = await context.push<bool>(
+          Uri(
+            path: '/guide/actual-headcount',
+            queryParameters: {
+              'tourId': widget.tourId,
+              'planItemId': item.planItemId,
+              'vehicleId': vehicleId,
+              if ((item.vehicleLabel ?? '').isNotEmpty)
+                'vehicleLabel': item.vehicleLabel!,
+              if (item.title.trim().isNotEmpty) 'title': item.title,
+            },
+          ).toString(),
+        );
+        if (submitted == true && mounted) {
+          await _loadItinerary();
+        }
+        return;
+      }
       if (item.itemKind.toUpperCase() == 'VEHICLE_INSPECTION') {
         if (!_isTeacher) {
           if (mounted) {

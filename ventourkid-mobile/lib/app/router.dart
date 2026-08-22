@@ -21,6 +21,7 @@ import '../features/face_attendance/presentation/views/parent_face_enroll_page.d
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/guide/presentation/views/food_allergy_alerts_page.dart';
 import '../features/guide/presentation/views/guide_itinerary_page.dart';
+import '../features/guide/presentation/views/actual_headcount_page.dart';
 import '../features/tour_closing/presentation/views/tour_closing_page.dart';
 import '../features/vehicle_inspection/presentation/views/vehicle_inspection_confirm_page.dart';
 import '../features/notification/presentation/views/notifications_page.dart';
@@ -283,6 +284,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             tourId: q['tourId'] ?? '',
             planItemId: q['planItemId'] ?? '',
             operationVehicleId: q['vehicleId'],
+            vehicleLabel: q['vehicleLabel'],
+            itemTitle: q['title'],
+          );
+        },
+      ),
+      GoRoute(
+        path: '/guide/actual-headcount',
+        builder: (context, state) {
+          final q = state.uri.queryParameters;
+          return ActualHeadcountPage(
+            tourId: q['tourId'] ?? '',
+            planItemId: q['planItemId'] ?? '',
+            operationVehicleId: q['vehicleId'] ?? '',
             vehicleLabel: q['vehicleLabel'],
             itemTitle: q['title'],
           );

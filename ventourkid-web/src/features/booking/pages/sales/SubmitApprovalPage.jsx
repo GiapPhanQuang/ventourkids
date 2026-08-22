@@ -279,8 +279,9 @@ function SubmitApprovalPage() {
                 <div>
                   <p className="text-sm font-semibold text-slate-900">Số tiền hợp đồng</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    VietOCR (nội bộ) chỉ là gợi ý. Giá trị đề xuất: tổng {formatMoney(contract.totalValue)} · cọc{' '}
-                    {formatMoney(contract.proposalDepositAmount)}.
+                    VietOCR (nội bộ) chỉ là gợi ý. Đề xuất: HS {formatMoney(contract.studentAmount)} · GV{' '}
+                    {formatMoney(contract.teacherAmount)} · PH {formatMoney(contract.parentAmount)} · tổng{' '}
+                    {formatMoney(contract.totalValue)} · cọc {formatMoney(contract.proposalDepositAmount)}.
                   </p>
                 </div>
                 <Button size="sm" variant="outline" icon={<ScanSearch size={14} />} disabled={extracting} onClick={handleExtract}>

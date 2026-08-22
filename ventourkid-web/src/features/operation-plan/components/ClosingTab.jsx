@@ -164,12 +164,48 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
             ['Gói tour', dash(tour.tourPackageName)],
             ['Ngày kế hoạch', formatDate(tour.plannedDate)],
             ['Tổng số học sinh', dash(studentCount)],
+            ['Số giáo viên', dash(tour.teacherCount)],
+            ['Số phụ huynh', dash(tour.parentCount)],
             ['Tổng tiền tour', formatMoney(totalAmount)],
+            [
+              'Nguồn sĩ số tính tiền',
+              tour.billingSource === 'ACTUAL_HEADCOUNT' ? 'Sĩ số thực tế HDV gửi' : 'Dự kiến / danh sách',
+            ],
             ['Mã operation plan', dash(tour.operationPlanId || snapshot.operationPlanId)],
             ['Thời điểm sinh báo cáo', formatDateTime(snapshot.generatedAt)],
           ]}
         />
       </section>
+
+      {Array.isArray(tour.actualHeadcounts) && tour.actualHeadcounts.length > 0 ? (
+        <section>
+          <h4 className="mb-2 text-sm font-semibold text-slate-900">Sĩ số thực tế theo xe</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] border-collapse text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-left text-slate-700">
+                  <th className="border border-slate-200 px-2 py-2">Xe</th>
+                  <th className="border border-slate-200 px-2 py-2">HS</th>
+                  <th className="border border-slate-200 px-2 py-2">GV</th>
+                  <th className="border border-slate-200 px-2 py-2">PH</th>
+                  <th className="border border-slate-200 px-2 py-2">Tổng</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tour.actualHeadcounts.map((row) => (
+                  <tr key={row.operationVehicleId || `${row.submittedAt}-${row.studentCount}`}>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.operationVehicleId)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.studentCount)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.teacherCount)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.parentCount)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.totalCount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       <section>
         <h4 className="mb-2 text-sm font-semibold text-slate-900">
@@ -318,6 +354,18 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
       booking?.pricePerStudent ??
       0,
   )
+  const fallbackPriceTeacher = Number(
+    proposal?.pricePerTeacher ??
+      booking?.acceptedVersion?.pricePerTeacher ??
+      booking?.currentVersion?.pricePerTeacher ??
+      0,
+  )
+  const fallbackPriceParent = Number(
+    proposal?.pricePerParent ??
+      booking?.acceptedVersion?.pricePerParent ??
+      booking?.currentVersion?.pricePerParent ??
+      0,
+  )
   const fallbackStudentsForMoney = Number(
     proposal?.numberOfStudents ??
       booking?.acceptedVersion?.numberOfStudents ??
@@ -327,10 +375,22 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
       studentTotalActive ??
       0,
   )
+  const fallbackTeachersForMoney = Number(
+    proposal?.numberOfTeachers ??
+      booking?.acceptedVersion?.numberOfTeachers ??
+      booking?.currentVersion?.numberOfTeachers ??
+      0,
+  )
+  const fallbackParentsForMoney = Number(
+    proposal?.numberOfParents ??
+      booking?.acceptedVersion?.numberOfParents ??
+      booking?.currentVersion?.numberOfParents ??
+      0,
+  )
   const fallbackTotalAmount =
-    fallbackPrice > 0 && fallbackStudentsForMoney > 0
-      ? fallbackPrice * fallbackStudentsForMoney
-      : null
+    fallbackPrice * fallbackStudentsForMoney
+    + fallbackPriceTeacher * fallbackTeachersForMoney
+    + fallbackPriceParent * fallbackParentsForMoney || null
 
   const load = useCallback(async () => {
     try {

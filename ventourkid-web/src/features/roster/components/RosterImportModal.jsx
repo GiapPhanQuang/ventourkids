@@ -25,7 +25,6 @@ import ErrorOutlinedIcon from '@mui/icons-material/ErrorOutlined'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import { toast } from 'sonner'
 
@@ -74,6 +73,26 @@ function formatFileSize(bytes) {
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`
 }
 
+function looksLikeUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || ''),
+  )
+}
+
+const FILE_COLUMNS = [
+  'TT',
+  'Họ và tên HS',
+  'Ngày sinh',
+  'Lớp',
+  'Mã định danh',
+  'Tên phụ huynh',
+  'SĐT phụ huynh',
+  'Email liên hệ',
+  'Lưu ý đặc biệt',
+  'Số xe',
+  'Loại Xe',
+]
+
 function importErrorMessage(error) {
   if (error?.code === 'ROSTER_PARENT_EMAIL_REQUIRED') return 'Email phụ huynh là bắt buộc cho dòng này.'
   if (error?.code === 'ROSTER_INVALID_PARENT_EMAIL') return 'Email phụ huynh không hợp lệ.'
@@ -100,6 +119,7 @@ function RosterImportModal({
 
   const scopeLabel = 'danh sách phân xe'
   const title = 'Import danh sách học sinh & phân xe'
+  const contextLabel = looksLikeUuid(bookingLabel) ? '' : (bookingLabel || '').trim()
 
   const resetState = () => {
     setStatus(STATUS.IDLE)
@@ -188,65 +208,74 @@ function RosterImportModal({
   }
 
   const renderIdleState = () => (
-    <Stack spacing={3}>
-      <Alert
-        severity="info"
-        icon={<InfoOutlinedIcon />}
+    <Stack spacing={2.5}>
+      <Paper
+        variant="outlined"
         sx={{
+          p: 2,
           borderRadius: 2.5,
-          border: '1px solid',
-          borderColor: 'info.light',
-          bgcolor: 'info.50',
-          '& .MuiAlert-message': { width: '100%' },
+          borderColor: 'primary.light',
+          bgcolor: 'rgba(14, 165, 233, 0.06)',
+          overflow: 'hidden',
         }}
       >
-        <Typography variant="subtitle2" fontWeight={700} color="info.dark">
-          Cấu trúc file — một lần import tạo học sinh và phân xe
-        </Typography>
-        {contractedStudentCount != null ? (
-          <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }} fontWeight={700}>
-            Sĩ số theo hợp đồng / đề xuất: {contractedStudentCount} học sinh — đối chiếu sau khi import
-            (hiển thị dạng đã import / theo hợp đồng, ví dụ 40/{contractedStudentCount}).
-          </Typography>
-        ) : null}
-        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh,{' '}
-          <b>Email liên hệ</b>, Lưu ý đặc biệt, <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe
-          và gán từng học sinh. Dòng PH/GVCN/GV (ô Ngày sinh = PH/GVCN/GV): SĐT + Email liên hệ ghi thẳng cho người đi kèm.
-        </Typography>
-        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          Cột <b>parentEmail (Email phụ huynh)</b> là bắt buộc cho từng học sinh. Email thiếu hoặc sai định dạng sẽ bị từ chối theo số dòng để sửa lại.
-        </Typography>
-        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          &quot;Lưu ý đặc biệt&quot; lưu vào ghi chú học sinh. Chi tiết y tế cấu trúc (dị ứng / mức độ) quản lý ở tab
-          Lưu ý đặc biệt — không bắt buộc thêm cột y tế trên file trường.
-        </Typography>
-        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-          Hỗ trợ Excel (.xlsx) và CSV.
-        </Typography>
-        <Button
-          size="small"
-          variant="outlined"
-          color="info"
-          startIcon={<DownloadOutlinedIcon />}
-          disabled={!bookingId || downloadingTemplate}
-          sx={{ mt: 1.25, fontWeight: 700, textTransform: 'none' }}
-          onClick={async () => {
-            if (!bookingId) return
-            setDownloadingTemplate(true)
-            try {
-              await rosterApi.downloadTemplate(bookingId)
-              toast.success('Đã tải template Excel.')
-            } catch (error) {
-              toast.error(error?.message || 'Không tải được template.')
-            } finally {
-              setDownloadingTemplate(false)
-            }
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'flex-start' }} justifyContent="space-between">
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="subtitle2" fontWeight={700} color="primary.dark">
+              File Excel một lần: học sinh + phân xe
+            </Typography>
+            {contractedStudentCount != null ? (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                Đối chiếu sau import: đã import / theo hợp đồng (ví dụ 40/{contractedStudentCount}).
+              </Typography>
+            ) : (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                Dòng PH / GVCN / GV: ô Ngày sinh = PH, GVCN hoặc GV; điền SĐT và email liên hệ.
+              </Typography>
+            )}
+          </Box>
+          <Button
+            size="small"
+            variant="contained"
+            disableElevation
+            startIcon={<DownloadOutlinedIcon />}
+            disabled={!bookingId || downloadingTemplate}
+            sx={{ fontWeight: 700, textTransform: 'none', whiteSpace: 'nowrap', flexShrink: 0 }}
+            onClick={async () => {
+              if (!bookingId) return
+              setDownloadingTemplate(true)
+              try {
+                await rosterApi.downloadTemplate(bookingId)
+                toast.success('Đã tải template Excel.')
+              } catch (error) {
+                toast.error(error?.message || 'Không tải được template.')
+              } finally {
+                setDownloadingTemplate(false)
+              }
+            }}
+          >
+            {downloadingTemplate ? 'Đang tải…' : 'Tải file mẫu'}
+          </Button>
+        </Stack>
+        <Box
+          sx={{
+            mt: 1.5,
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 0.75,
+            width: '100%',
+            maxWidth: '100%',
           }}
         >
-          {downloadingTemplate ? 'Đang tải…' : 'Tải template Excel mẫu'}
-        </Button>
-      </Alert>
+          {FILE_COLUMNS.map((col) => (
+            <Chip key={col} label={col} size="small" variant="outlined" sx={{ fontWeight: 600 }} />
+          ))}
+        </Box>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.25, lineHeight: 1.5 }}>
+          Email phụ huynh bắt buộc với từng học sinh. Cột Số xe / Loại Xe dùng để tạo xe và gán chỗ.
+          Lưu ý đặc biệt trên file lưu vào ghi chú học sinh.
+        </Typography>
+      </Paper>
 
       <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, borderColor: replaceAll ? 'warning.main' : 'divider' }}>
         <Stack direction="row" spacing={1} alignItems="flex-start">
@@ -269,7 +298,7 @@ function RosterImportModal({
 
       <Box>
         <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
-          1. Chọn file {scopeLabel}
+          Chọn file Excel hoặc CSV
         </Typography>
         {!file ? (
           <Box
@@ -590,12 +619,14 @@ function RosterImportModal({
         }}
       >
         <Box>
-          <Typography variant="h6" fontWeight={800}>
+          <Typography variant="h6" fontWeight={800} sx={{ lineHeight: 1.3 }}>
             {title}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {bookingLabel || 'Chưa chọn booking'}
-          </Typography>
+          {contextLabel ? (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.35 }}>
+              {contextLabel}
+            </Typography>
+          ) : null}
         </Box>
         {status !== STATUS.UPLOADING && (
           <IconButton aria-label="Đóng" onClick={handleClose} size="small">
@@ -604,7 +635,7 @@ function RosterImportModal({
         )}
       </DialogTitle>
 
-      <DialogContent sx={{ pt: 3, pb: 3 }}>
+      <DialogContent sx={{ pt: 3, pb: 3, overflowX: 'hidden' }}>
         {status === STATUS.IDLE && renderIdleState()}
         {status === STATUS.UPLOADING && renderUploadingState()}
         {[STATUS.SUCCESS, STATUS.PARTIAL_SUCCESS, STATUS.FAILED].includes(status) && renderResultState()}

@@ -46,7 +46,10 @@ const AUTH_SCOPE_SHORT = {
 
 function bookingLabel(booking) {
   if (!booking) return ''
-  return booking.displayName || booking.name || `Booking ${booking.id?.slice(0, 8) || ''}`
+  const school = booking.schoolName || booking.displayName || booking.name
+  const tour = booking.tourName || booking.tourPackageName
+  if (school && tour) return `${school} · ${tour}`
+  return school || tour || ''
 }
 
 function groupByClass(students, classKey = (s) => s.className || 'Chưa có lớp') {

@@ -2,6 +2,7 @@ package com.ventourkids.features.booking.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -31,6 +32,14 @@ public class CreateProposalRequest {
     @NotNull
     @Positive
     private BigDecimal pricePerStudent;
+
+    /** Đơn giá / giáo viên. 0 hoặc bỏ trống = miễn phí. */
+    @DecimalMin("0")
+    private BigDecimal pricePerTeacher;
+
+    /** Đơn giá / phụ huynh. 0 hoặc bỏ trống = miễn phí. */
+    @DecimalMin("0")
+    private BigDecimal pricePerParent;
 
     /** Deposit as a percentage greater than 0 and at most 100; computed server-side. */
     @NotNull
@@ -148,6 +157,22 @@ public class CreateProposalRequest {
 
     public void setPricePerStudent(BigDecimal pricePerStudent) {
         this.pricePerStudent = pricePerStudent;
+    }
+
+    public BigDecimal getPricePerTeacher() {
+        return pricePerTeacher;
+    }
+
+    public void setPricePerTeacher(BigDecimal pricePerTeacher) {
+        this.pricePerTeacher = pricePerTeacher;
+    }
+
+    public BigDecimal getPricePerParent() {
+        return pricePerParent;
+    }
+
+    public void setPricePerParent(BigDecimal pricePerParent) {
+        this.pricePerParent = pricePerParent;
     }
 
     public BigDecimal getDepositPercent() {

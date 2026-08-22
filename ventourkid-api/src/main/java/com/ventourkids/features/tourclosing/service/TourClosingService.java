@@ -1,8 +1,11 @@
 package com.ventourkids.features.tourclosing.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.booking.pricing.ProposalMoney;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
@@ -59,6 +62,7 @@ import java.util.stream.Collectors;
 public class TourClosingService {
 
     private static final Logger log = LoggerFactory.getLogger(TourClosingService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final Set<IncidentStatus> BLOCKING_INCIDENT_STATUSES = EnumSet.of(
             IncidentStatus.OPEN,
@@ -1034,8 +1038,12 @@ public class TourClosingService {
     private Map<String, Object> loadTourInfoForReport(UUID operationPlanId) {
         Map<String, Object> tour = new LinkedHashMap<>();
         tour.put("operationPlanId", operationPlanId.toString());
-        java.math.BigDecimal pricePerStudent = null;
+        java.math.BigDecimal pricePerStudent = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal pricePerTeacher = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal pricePerParent = java.math.BigDecimal.ZERO;
         int bookedStudents = 0;
+        int bookedTeachers = 0;
+        int bookedParents = 0;
         try {
             List<Map<String, Object>> rows = jdbcTemplate.query("""
                     SELECT op.planned_date::text AS planned_date,
@@ -1047,7 +1055,11 @@ public class TourClosingService {
                            srp.contact_email AS school_rep_email,
                            COALESCE(b.expected_student_count, 0) AS expected_student_count,
                            bv.number_of_students AS proposal_student_count,
-                           bv.price_per_student AS price_per_student
+                           bv.number_of_teachers AS proposal_teacher_count,
+                           bv.number_of_parents AS proposal_parent_count,
+                           bv.price_per_student AS price_per_student,
+                           COALESCE(bv.price_per_teacher, 0) AS price_per_teacher,
+                           COALESCE(bv.price_per_parent, 0) AS price_per_parent
                     FROM operation_plans op
                     LEFT JOIN bookings b ON b.id = op.booking_id
                     LEFT JOIN schools s ON s.id = b.school_id
@@ -1056,7 +1068,8 @@ public class TourClosingService {
                            ON srp.id = b.school_representative_profile_id
                           AND srp.role_type = 'SCHOOL_REP'
                     LEFT JOIN LATERAL (
-                        SELECT v.number_of_students, v.price_per_student
+                        SELECT v.number_of_students, v.number_of_teachers, v.number_of_parents,
+                               v.price_per_student, v.price_per_teacher, v.price_per_parent
                         FROM booking_versions v
                         WHERE v.booking_id = b.id
                         ORDER BY CASE WHEN UPPER(TRIM(v.status::text)) = 'ACCEPTED' THEN 0 ELSE 1 END,
@@ -1077,13 +1090,12 @@ public class TourClosingService {
                         row.put("schoolRepPhone", rs.getString("school_rep_phone"));
                         row.put("schoolRepEmail", rs.getString("school_rep_email"));
                         row.put("expectedStudentCount", rs.getInt("expected_student_count"));
-                        int proposal = rs.getInt("proposal_student_count");
-                        if (rs.wasNull()) {
-                            proposal = 0;
-                        }
-                        row.put("proposalStudentCount", proposal);
-                        java.math.BigDecimal price = rs.getBigDecimal("price_per_student");
-                        row.put("pricePerStudent", price);
+                        row.put("proposalStudentCount", intOrZero(rs, "proposal_student_count"));
+                        row.put("proposalTeacherCount", intOrZero(rs, "proposal_teacher_count"));
+                        row.put("proposalParentCount", intOrZero(rs, "proposal_parent_count"));
+                        row.put("pricePerStudent", rs.getBigDecimal("price_per_student"));
+                        row.put("pricePerTeacher", rs.getBigDecimal("price_per_teacher"));
+                        row.put("pricePerParent", rs.getBigDecimal("price_per_parent"));
                         return row;
                     },
                     operationPlanId);
@@ -1099,8 +1111,16 @@ public class TourClosingService {
                 int expected = row.get("expectedStudentCount") instanceof Number n ? n.intValue() : 0;
                 int proposal = row.get("proposalStudentCount") instanceof Number n ? n.intValue() : 0;
                 bookedStudents = Math.max(expected, proposal);
+                bookedTeachers = row.get("proposalTeacherCount") instanceof Number n ? n.intValue() : 0;
+                bookedParents = row.get("proposalParentCount") instanceof Number n ? n.intValue() : 0;
                 if (row.get("pricePerStudent") instanceof java.math.BigDecimal price) {
                     pricePerStudent = price;
+                }
+                if (row.get("pricePerTeacher") instanceof java.math.BigDecimal price) {
+                    pricePerTeacher = price;
+                }
+                if (row.get("pricePerParent") instanceof java.math.BigDecimal price) {
+                    pricePerParent = price;
                 }
             }
         } catch (RuntimeException ex) {
@@ -1109,18 +1129,88 @@ public class TourClosingService {
 
         int liveCount = countTourStudents(operationPlanId);
         int studentCount = Math.max(liveCount, bookedStudents);
+        int teacherCount = bookedTeachers;
+        int parentCount = bookedParents;
+        List<Map<String, Object>> actualHeadcounts = loadActualHeadcounts(operationPlanId);
+        if (!actualHeadcounts.isEmpty()) {
+            int actualStudents = 0;
+            int actualTeachers = 0;
+            int actualParents = 0;
+            for (Map<String, Object> row : actualHeadcounts) {
+                actualStudents += numberOrZero(row.get("studentCount"));
+                actualTeachers += numberOrZero(row.get("teacherCount"));
+                actualParents += numberOrZero(row.get("parentCount"));
+            }
+            studentCount = actualStudents;
+            teacherCount = actualTeachers;
+            parentCount = actualParents;
+            tour.put("actualHeadcounts", actualHeadcounts);
+            tour.put("billingSource", "ACTUAL_HEADCOUNT");
+        }
         tour.put("studentCount", studentCount);
-        if (pricePerStudent != null && studentCount > 0) {
-            // Store as plain number so JSON/UI formatMoney works reliably.
-            java.math.BigDecimal total = pricePerStudent.multiply(java.math.BigDecimal.valueOf(studentCount));
+        tour.put("teacherCount", teacherCount);
+        tour.put("parentCount", parentCount);
+        tour.put("pricePerStudent", pricePerStudent);
+        tour.put("pricePerTeacher", pricePerTeacher);
+        tour.put("pricePerParent", pricePerParent);
+        java.math.BigDecimal total = ProposalMoney.expectedTotal(
+                studentCount, pricePerStudent,
+                teacherCount, pricePerTeacher,
+                parentCount, pricePerParent);
+        if (total.compareTo(java.math.BigDecimal.ZERO) > 0) {
             tour.put("totalAmount", total);
             tour.put("totalAmountDisplay", total.toPlainString());
-            tour.put("pricePerStudent", pricePerStudent);
         } else {
             tour.put("totalAmount", null);
             tour.put("totalAmountDisplay", null);
         }
         return tour;
+    }
+
+    private static int intOrZero(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+        int value = rs.getInt(column);
+        return rs.wasNull() ? 0 : value;
+    }
+
+    private static int numberOrZero(Object value) {
+        return value instanceof Number number ? number.intValue() : 0;
+    }
+
+    private List<Map<String, Object>> loadActualHeadcounts(UUID operationPlanId) {
+        try {
+            List<String> configs = jdbcTemplate.query("""
+                    SELECT actual_headcount_config::text
+                    FROM operation_plan_items
+                    WHERE operation_plan_id = ?
+                      AND item_kind = 'ACTUAL_HEADCOUNT'
+                    """,
+                    (rs, rowNum) -> rs.getString(1),
+                    operationPlanId);
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (String raw : configs) {
+                if (!StringUtils.hasText(raw)) {
+                    continue;
+                }
+                Map<String, Object> config = JSON.readValue(raw, new TypeReference<>() {});
+                Object confirmations = config.get("confirmations");
+                if (!(confirmations instanceof Map<?, ?> map)) {
+                    continue;
+                }
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    if (!(entry.getValue() instanceof Map<?, ?> confirmation)) {
+                        continue;
+                    }
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("operationVehicleId", String.valueOf(entry.getKey()));
+                    confirmation.forEach((k, v) -> row.put(String.valueOf(k), v));
+                    out.add(row);
+                }
+            }
+            return out;
+        } catch (Exception ex) {
+            log.warn("loadActualHeadcounts failed for {}: {}", operationPlanId, ex.getMessage());
+            return List.of();
+        }
     }
 
     private List<Map<String, Object>> loadCheckpointsForReport(UUID operationPlanId) {

@@ -342,7 +342,11 @@ function AccompanyingTab({
         <EmptyState
           icon={Users2}
           title="Chưa có người lớn đi kèm"
-          description='Người lớn đi kèm — import cùng file danh sách phân xe hoặc thêm phụ huynh/giáo viên trực tiếp tại đây.'
+          description={
+            canManage
+              ? 'Người lớn đi kèm — import cùng file danh sách phân xe hoặc thêm phụ huynh/giáo viên trực tiếp tại đây.'
+              : 'Danh sách đã chốt — không thêm tay giáo viên/phụ huynh.'
+          }
         />
         <AccompanyingFormDialog
           open={adultForm.open}

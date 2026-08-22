@@ -26,6 +26,8 @@ export const createProposalSchema = z.object({
   numberOfTeachers: z.coerce.number().int().min(0).optional().default(0),
   numberOfParents: z.coerce.number().int().min(0).optional().default(0),
   pricePerStudent: z.coerce.number().positive('Giá/học sinh phải lớn hơn 0'),
+  pricePerTeacher: z.coerce.number().min(0, 'Giá/giáo viên không được âm').optional().default(0),
+  pricePerParent: z.coerce.number().min(0, 'Giá/phụ huynh không được âm').optional().default(0),
   depositPercent: z.coerce
     .number({ invalid_type_error: 'Vui lòng nhập % đặt cọc' })
     .positive('% đặt cọc phải lớn hơn 0')

@@ -13,7 +13,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Operational item on the op-plan itinerary spine (ATTENDANCE / LIVESTREAM / VEHICLE_INSPECTION).
+ * Operational item on the op-plan itinerary spine
+ * (ATTENDANCE / LIVESTREAM / VEHICLE_INSPECTION / ACTUAL_HEADCOUNT).
  * Kind-specific JSON lives in dedicated columns — not a shared config bag.
  */
 @Entity
@@ -25,7 +26,7 @@ public class OperationPlanItem {
     @Column(name = "operation_plan_id", nullable = false)
     private UUID operationPlanId;
 
-    /** ATTENDANCE | LIVESTREAM | VEHICLE_INSPECTION */
+    /** ATTENDANCE | LIVESTREAM | VEHICLE_INSPECTION | ACTUAL_HEADCOUNT */
     @Column(name = "item_kind", nullable = false, length = 20)
     private String itemKind;
 
@@ -65,6 +66,10 @@ public class OperationPlanItem {
     @Column(name = "vehicle_inspection_config", columnDefinition = "jsonb", nullable = false)
     private String vehicleInspectionConfig = "{}";
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "actual_headcount_config", columnDefinition = "jsonb", nullable = false)
+    private String actualHeadcountConfig = "{}";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -80,6 +85,7 @@ public class OperationPlanItem {
         attendanceConfig = blankToEmptyJson(attendanceConfig);
         livestreamConfig = blankToEmptyJson(livestreamConfig);
         vehicleInspectionConfig = blankToEmptyJson(vehicleInspectionConfig);
+        actualHeadcountConfig = blankToEmptyJson(actualHeadcountConfig);
         createdAt = now;
         updatedAt = now;
     }
@@ -90,6 +96,7 @@ public class OperationPlanItem {
         attendanceConfig = blankToEmptyJson(attendanceConfig);
         livestreamConfig = blankToEmptyJson(livestreamConfig);
         vehicleInspectionConfig = blankToEmptyJson(vehicleInspectionConfig);
+        actualHeadcountConfig = blankToEmptyJson(actualHeadcountConfig);
     }
 
     /** Active JSON for this item's kind (API / callers that don't care about the column name). */
@@ -102,6 +109,9 @@ public class OperationPlanItem {
         }
         if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
             return blankToEmptyJson(vehicleInspectionConfig);
+        }
+        if ("ACTUAL_HEADCOUNT".equalsIgnoreCase(itemKind)) {
+            return blankToEmptyJson(actualHeadcountConfig);
         }
         return "{}";
     }
@@ -118,6 +128,10 @@ public class OperationPlanItem {
         }
         if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
             vehicleInspectionConfig = normalized;
+            return;
+        }
+        if ("ACTUAL_HEADCOUNT".equalsIgnoreCase(itemKind)) {
+            actualHeadcountConfig = normalized;
         }
     }
 
@@ -235,6 +249,14 @@ public class OperationPlanItem {
 
     public void setVehicleInspectionConfig(String vehicleInspectionConfig) {
         this.vehicleInspectionConfig = blankToEmptyJson(vehicleInspectionConfig);
+    }
+
+    public String getActualHeadcountConfig() {
+        return blankToEmptyJson(actualHeadcountConfig);
+    }
+
+    public void setActualHeadcountConfig(String actualHeadcountConfig) {
+        this.actualHeadcountConfig = blankToEmptyJson(actualHeadcountConfig);
     }
 
     /** @deprecated use {@link #getActiveConfig()} or kind-specific getters */

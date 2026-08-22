@@ -21,6 +21,9 @@ import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
 import com.ventourkids.features.attendance.dto.VehicleInspectionOtpRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionOtpResponse;
 import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
+import com.ventourkids.features.attendance.dto.ActualHeadcountSubmitResponse;
+import com.ventourkids.features.attendance.dto.ActualHeadcountViewResponse;
+import com.ventourkids.features.attendance.service.ActualHeadcountService;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.attendance.service.FieldAllergyAlertService;
 import com.ventourkids.features.attendance.service.VehicleInspectionService;
@@ -39,7 +42,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.MediaType;
 
 import java.util.UUID;
 import java.util.List;
@@ -52,14 +58,17 @@ public class AttendanceSessionController {
     private final AttendanceSessionService attendanceSessionService;
     private final FieldAllergyAlertService fieldAllergyAlertService;
     private final VehicleInspectionService vehicleInspectionService;
+    private final ActualHeadcountService actualHeadcountService;
 
     public AttendanceSessionController(
             AttendanceSessionService attendanceSessionService,
             FieldAllergyAlertService fieldAllergyAlertService,
-            VehicleInspectionService vehicleInspectionService) {
+            VehicleInspectionService vehicleInspectionService,
+            ActualHeadcountService actualHeadcountService) {
         this.attendanceSessionService = attendanceSessionService;
         this.fieldAllergyAlertService = fieldAllergyAlertService;
         this.vehicleInspectionService = vehicleInspectionService;
+        this.actualHeadcountService = actualHeadcountService;
     }
 
     @Operation(summary = "List active tours available for attendance")
@@ -204,6 +213,44 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Vehicle inspection confirmed",
                 vehicleInspectionService.confirm(actorId(authentication), tourId, request));
+    }
+
+    @Operation(summary = "View planned vs submitted actual headcount for a vehicle")
+    @GetMapping("/attendance/active-tours/{tourId}/actual-headcount")
+    public ApiResponse<ActualHeadcountViewResponse> getActualHeadcount(
+            @PathVariable UUID tourId,
+            @RequestParam UUID planItemId,
+            @RequestParam UUID operationVehicleId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Actual headcount retrieved",
+                actualHeadcountService.view(
+                        actorId(authentication), tourId, planItemId, operationVehicleId));
+    }
+
+    @Operation(summary = "Submit actual headcount with signed confirmation photo")
+    @PostMapping(value = "/attendance/active-tours/{tourId}/actual-headcount",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<ActualHeadcountSubmitResponse> submitActualHeadcount(
+            @PathVariable UUID tourId,
+            @RequestParam UUID planItemId,
+            @RequestParam UUID operationVehicleId,
+            @RequestParam int studentCount,
+            @RequestParam int teacherCount,
+            @RequestParam int parentCount,
+            @RequestPart("photo") MultipartFile photo,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Actual headcount submitted",
+                actualHeadcountService.submit(
+                        actorId(authentication),
+                        tourId,
+                        planItemId,
+                        operationVehicleId,
+                        studentCount,
+                        teacherCount,
+                        parentCount,
+                        photo));
     }
 
     @Operation(summary = "List attendance sessions for an active attendance tour")

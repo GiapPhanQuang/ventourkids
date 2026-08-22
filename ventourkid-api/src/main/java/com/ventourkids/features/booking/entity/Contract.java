@@ -17,7 +17,6 @@ import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -40,16 +39,11 @@ public class Contract {
     @JoinColumn(name = "contract_template_id")
     private ContractTemplate contractTemplate;
 
-    /** Version của template lúc sinh hợp đồng — cặp (contract_template_id, template_version) là mốc đối chiếu diff (ADR-ALT-03). */
+    /** Version của template lúc sinh hợp đồng. */
     @Column(name = "template_version")
     private Integer templateVersion;
 
-    /** Snapshot điều khoản (body còn nguyên {{placeholder}}) — nguồn để diff với template. Null = hợp đồng tự soạn/legacy. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "clauses", columnDefinition = "jsonb")
-    private List<ContractClauseSnapshot> clauses;
-
-    /** Giá trị merge từ booking/đề xuất (ten_truong, don_gia...) — render lúc xuất file, không nằm trong diff. */
+    /** Giá trị merge từ booking/đề xuất (ten_truong, don_gia...) — render lúc xuất file. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "variables", columnDefinition = "jsonb")
     private Map<String, String> variables;
@@ -172,14 +166,6 @@ public class Contract {
 
     public void setTemplateVersion(Integer templateVersion) {
         this.templateVersion = templateVersion;
-    }
-
-    public List<ContractClauseSnapshot> getClauses() {
-        return clauses;
-    }
-
-    public void setClauses(List<ContractClauseSnapshot> clauses) {
-        this.clauses = clauses;
     }
 
     public Map<String, String> getVariables() {

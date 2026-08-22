@@ -270,6 +270,55 @@ class VehicleInspectionConfirmResult {
   }
 }
 
+class ActualHeadcountView {
+  const ActualHeadcountView({
+    required this.planItemId,
+    required this.operationVehicleId,
+    required this.plannedStudentCount,
+    required this.plannedTeacherCount,
+    required this.plannedParentCount,
+    this.studentCount,
+    this.teacherCount,
+    this.parentCount,
+    this.totalCount,
+    this.photoUrl,
+    this.submittedAt,
+  });
+
+  final String planItemId;
+  final String operationVehicleId;
+  final int plannedStudentCount;
+  final int plannedTeacherCount;
+  final int plannedParentCount;
+  final int? studentCount;
+  final int? teacherCount;
+  final int? parentCount;
+  final int? totalCount;
+  final String? photoUrl;
+  final DateTime? submittedAt;
+
+  bool get submitted => submittedAt != null || studentCount != null;
+
+  factory ActualHeadcountView.fromJson(Map<String, dynamic> json) {
+    int asInt(Object? value, [int fallback = 0]) =>
+        int.tryParse(value?.toString() ?? '') ?? fallback;
+    int? asIntOrNull(Object? value) => int.tryParse(value?.toString() ?? '');
+    return ActualHeadcountView(
+      planItemId: json['planItemId']?.toString() ?? '',
+      operationVehicleId: json['operationVehicleId']?.toString() ?? '',
+      plannedStudentCount: asInt(json['plannedStudentCount']),
+      plannedTeacherCount: asInt(json['plannedTeacherCount']),
+      plannedParentCount: asInt(json['plannedParentCount']),
+      studentCount: asIntOrNull(json['studentCount']),
+      teacherCount: asIntOrNull(json['teacherCount']),
+      parentCount: asIntOrNull(json['parentCount']),
+      totalCount: asIntOrNull(json['totalCount']),
+      photoUrl: json['photoUrl']?.toString(),
+      submittedAt: _parseDate(json['submittedAt']),
+    );
+  }
+}
+
 class PreTripChecklist {
   const PreTripChecklist({
     required this.tourId,
@@ -1056,6 +1105,7 @@ class GuideTourItineraryItem {
     'LIVESTREAM' => 'Livestream',
     'ATTENDANCE' => 'Điểm danh',
     'VEHICLE_INSPECTION' => 'Kiểm tra xe',
+    'ACTUAL_HEADCOUNT' => 'Sĩ số thực tế',
     _ => itemKind,
   };
 
@@ -1070,6 +1120,8 @@ class GuideTourItineraryItem {
 
   bool get isVehicleInspection =>
       itemKind.toUpperCase() == 'VEHICLE_INSPECTION';
+
+  bool get isActualHeadcount => itemKind.toUpperCase() == 'ACTUAL_HEADCOUNT';
 
   bool get isAttendance => itemKind.toUpperCase() == 'ATTENDANCE';
 

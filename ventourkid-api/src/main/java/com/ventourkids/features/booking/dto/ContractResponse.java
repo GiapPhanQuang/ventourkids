@@ -1,11 +1,9 @@
 package com.ventourkids.features.booking.dto;
 
-import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import com.ventourkids.features.booking.entity.ContractStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 public record ContractResponse(
@@ -16,14 +14,20 @@ public record ContractResponse(
         String tourSummary,
         String desiredTourDate,
         int numberOfStudents,
-        /** Proposal-derived total (pricePerStudent × students) for cross-check. */
+        int numberOfTeachers,
+        int numberOfParents,
+        BigDecimal pricePerStudent,
+        BigDecimal pricePerTeacher,
+        BigDecimal pricePerParent,
+        BigDecimal studentAmount,
+        BigDecimal teacherAmount,
+        BigDecimal parentAmount,
+        /** Proposal-derived expected total (HS + GV + PH) for cross-check. */
         BigDecimal totalValue,
         BigDecimal proposalDepositAmount,
         ContractStatus status,
         String content,
         Integer templateVersion,
-        List<ContractClauseSnapshot> clauses,
-        List<Integer> deviatedClauseIndexes,
         UUID signedDocumentId,
         String signedFileUrl,
         String rejectionReason,

@@ -5,7 +5,6 @@ import com.ventourkids.features.booking.dto.ConfirmContractAmountsRequest;
 import com.ventourkids.features.booking.dto.ContractResponse;
 import com.ventourkids.features.booking.dto.ContractRevenueItemResponse;
 import com.ventourkids.features.booking.dto.CreateContractRequest;
-import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.service.ContractService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -95,17 +94,7 @@ public class ContractController {
         return ResponseEntity.ok(ApiResponse.success("Contract finalized and tour confirmed", response));
     }
 
-    /** Sale sửa câu chữ điều khoản khi còn DRAFT (clause editable=true) — không cần tải/upload file. */
-    @PatchMapping("/api/v1/contracts/{id}/clauses")
-    @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
-    public ResponseEntity<ApiResponse<ContractResponse>> updateClauses(@PathVariable UUID id,
-            @Valid @RequestBody UpdateContractClausesRequest req, Authentication authentication) {
-        BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.updateClauses(id, req, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Contract clauses updated", response));
-    }
-
-    /** Sales tự nguyện tái tạo DRAFT legacy để dùng template ACTIVE; không cho phép khi đã ký/gửi duyệt. */
+    /** Sales tái tạo DRAFT từ template ACTIVE; không cho phép khi đã ký. */
     @PostMapping("/api/v1/contracts/{id}/regenerate-from-active-template")
     @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
     public ResponseEntity<ApiResponse<ContractResponse>> regenerateFromActiveTemplate(@PathVariable UUID id,
