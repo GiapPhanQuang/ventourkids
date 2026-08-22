@@ -46,12 +46,13 @@ class ParentTripLinkServiceTest {
     void listPendingActivitiesBindsTourDatesBeforeParentIdentifiers() throws Exception {
         UUID accountId = UUID.randomUUID();
         UUID profileId = UUID.randomUUID();
-        String phone = "+84901234567";
-        String phoneHash = "phone-hash";
+        String email = "parent@example.com";
+        String emailHash = "email-hash";
         ResultSet resultSet = org.mockito.Mockito.mock(ResultSet.class);
         when(resultSet.getObject("parent_profile_id", UUID.class)).thenReturn(profileId);
-        when(resultSet.getString("phone_number")).thenReturn(phone);
-        when(studentIdentityService.phoneLookupHash(phone)).thenReturn(phoneHash);
+        when(resultSet.getString("phone_number")).thenReturn("+84901234567");
+        when(resultSet.getString("email")).thenReturn(email);
+        when(studentIdentityService.emailLookupHash(email)).thenReturn(emailHash);
         when(jdbcTemplate.queryForObject(
                 anyString(), ArgumentMatchers.<RowMapper>any(), eq(accountId)))
                 .thenAnswer(invocation -> ((RowMapper) invocation.getArgument(1)).mapRow(resultSet, 0));
@@ -67,6 +68,6 @@ class ParentTripLinkServiceTest {
                 eq(today),
                 eq(today),
                 eq(profileId),
-                eq(phoneHash));
+                eq(emailHash));
     }
 }

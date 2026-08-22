@@ -12,7 +12,7 @@ import {
 } from '@mui/material'
 import AddLinkOutlinedIcon from '@mui/icons-material/AddLinkOutlined'
 import EventOutlinedIcon from '@mui/icons-material/EventOutlined'
-import PhoneIphoneOutlinedIcon from '@mui/icons-material/PhoneIphoneOutlined'
+import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 
@@ -84,7 +84,7 @@ function PendingTripLinkSection({
             Hoạt động trải nghiệm đang chờ phụ huynh liên kết với học sinh
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Các hoạt động dưới đây có roster chứa số điện thoại của tài khoản hiện tại. Chọn một hoạt động để liên kết đúng học sinh bằng mã định danh hoặc thông tin fallback.
+            Các hoạt động dưới đây có roster chứa email của tài khoản hiện tại. Chọn một hoạt động để liên kết đúng học sinh bằng mã định danh hoặc thông tin fallback.
           </Typography>
         </Box>
         {activities.length > 0 && (
@@ -99,7 +99,7 @@ function PendingTripLinkSection({
 
       {activities.length === 0 ? (
         <Alert severity="info" sx={{ borderRadius: 3 }}>
-          Chưa có hoạt động trải nghiệm nào chờ liên kết theo số điện thoại trong hồ sơ phụ huynh.
+          Chưa có hoạt động trải nghiệm nào chờ liên kết theo email trong hồ sơ phụ huynh.
         </Alert>
       ) : (
         <Stack spacing={2}>
@@ -141,8 +141,8 @@ function PendingTripLinkSection({
                         <Typography variant="body2">{formatDate(activity.tourDate)}</Typography>
                       </Stack>
                       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                        <PhoneIphoneOutlinedIcon sx={{ fontSize: 16 }} />
-                        <Typography variant="body2">{activity.parentPhoneMasked || 'SĐT trong roster'}</Typography>
+                        <EmailOutlinedIcon sx={{ fontSize: 16 }} />
+                        <Typography variant="body2">{activity.parentPhoneMasked || 'Email trên roster'}</Typography>
                       </Stack>
                     </Stack>
                   </Box>

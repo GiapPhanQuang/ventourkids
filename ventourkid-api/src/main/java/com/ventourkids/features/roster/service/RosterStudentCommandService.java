@@ -115,6 +115,7 @@ public class RosterStudentCommandService {
                 row.parentPhone(),
                 identityService.parentPhoneHash(ctx.schoolId(), row.parentPhone()),
                 row.parentEmail(),
+                identityService.parentEmailHash(row.parentEmail()),
                 identityService.identityNumberHash(ctx.schoolId(), row),
                 identityService.fallbackKeyHash(ctx.plan().getId(), row),
                 row.notes(),
@@ -179,6 +180,7 @@ public class RosterStudentCommandService {
                 row.parentPhone(),
                 identityService.parentPhoneHash(ctx.schoolId(), row.parentPhone()),
                 row.parentEmail(),
+                identityService.parentEmailHash(row.parentEmail()),
                 hashes.identityNumberHash(),
                 identityService.fallbackKeyHash(ctx.plan().getId(), row),
                 // Staff must not overwrite the note on update: it is initialised at import

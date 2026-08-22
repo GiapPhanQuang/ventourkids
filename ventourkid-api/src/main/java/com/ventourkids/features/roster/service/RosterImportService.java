@@ -333,11 +333,12 @@ public class RosterImportService {
             String normalizedClassName = classNameNormalizer.normalize(row.className());
             String studentCodeHash = identityService.studentCodeHash(schoolId, row);
             String parentPhoneHash = identityService.parentPhoneHash(schoolId, row.parentPhone());
+            String parentEmailHash = identityService.parentEmailHash(row.parentEmail());
             String identityNumberHash = identityService.identityNumberHash(schoolId, row);
             String fallbackKeyHash = identityService.fallbackKeyHash(operationPlan.getId(), row);
             BookingRosterService.BookingRosterRow rosterRow = new BookingRosterService.BookingRosterRow(
                     operationPlan, schoolId, batch, row, normalizedClassName, studentCodeHash, rosterIdentityHash,
-                    parentPhoneHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
+                    parentPhoneHash, parentEmailHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
 
             rosterRows.add(rosterRow);
             incrementClassSummary(classSummary, row, normalizedClassName);

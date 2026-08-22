@@ -1092,8 +1092,8 @@ class _PendingTripLinkSection extends StatelessWidget {
         ParentSectionHeader(
           title: 'Hoạt động chờ liên kết học sinh',
           subtitle: activities.isEmpty
-              ? 'Chưa có hoạt động trải nghiệm nào chờ liên kết theo số điện thoại trong hồ sơ phụ huynh.'
-              : 'Roster khớp SĐT tài khoản của bạn. Chọn hoạt động để liên kết đúng học sinh.',
+              ? 'Chưa có hoạt động trải nghiệm nào chờ liên kết theo email trong hồ sơ phụ huynh.'
+              : 'Roster khớp email tài khoản của bạn. Chọn hoạt động để liên kết đúng học sinh.',
           trailing: activities.isEmpty
               ? null
               : Container(
@@ -1128,7 +1128,7 @@ class _PendingTripLinkSection extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Khi nhà trường có roster khớp SĐT của bạn, hoạt động sẽ hiện tại đây.',
+                      'Khi nhà trường có roster khớp email của bạn, hoạt động sẽ hiện tại đây.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppTheme.onSurfaceVariant,
                         height: 1.35,
@@ -1219,10 +1219,10 @@ class _PendingTripLinkCard extends StatelessWidget {
             _PendingMetaRow(icon: Iconsax.calendar_1, label: dateLabel),
             const SizedBox(height: 6),
             _PendingMetaRow(
-              icon: Iconsax.mobile,
+              icon: Iconsax.sms,
               label: activity.parentPhoneMasked?.trim().isNotEmpty == true
                   ? activity.parentPhoneMasked!.trim()
-                  : 'SĐT trong roster',
+                  : 'Email trên roster',
             ),
             if (activity.pendingStudentCount > 0) ...[
               const SizedBox(height: 6),

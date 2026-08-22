@@ -74,7 +74,7 @@ function LinkChildModal({
             Liên kết học sinh
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Tìm học sinh đủ điều kiện theo số điện thoại trong hồ sơ phụ huynh.
+            Tìm học sinh đủ điều kiện theo email trong hồ sơ phụ huynh.
           </Typography>
         </Box>
         <IconButton onClick={onClose} size="small">
