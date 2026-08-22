@@ -1,7 +1,6 @@
 package com.ventourkids.management.blog.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ventourkids.management.blog.dto.BlogInteractionResponse;
 import com.ventourkids.management.blog.dto.BlogPostResponse;
 import com.ventourkids.management.blog.dto.UpsertBlogPostRequest;
 import com.ventourkids.management.blog.entity.BlogPostCategory;
@@ -86,7 +85,6 @@ class BlogPostControllerSecurityTest {
                         null,
                         Instant.parse("2026-07-20T00:00:00Z"),
                         Instant.parse("2026-07-20T00:00:00Z"),
-                        new BlogInteractionResponse(0, 0, false, List.of()),
                         List.of()));
 
         mockMvc.perform(post("/api/v1/blog-posts")

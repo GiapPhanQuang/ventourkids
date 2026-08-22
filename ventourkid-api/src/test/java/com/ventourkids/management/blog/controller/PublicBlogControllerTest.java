@@ -1,6 +1,5 @@
 package com.ventourkids.management.blog.controller;
 
-import com.ventourkids.management.blog.dto.BlogInteractionResponse;
 import com.ventourkids.management.blog.dto.BlogPostResponse;
 import com.ventourkids.management.blog.entity.BlogPostCategory;
 import com.ventourkids.management.blog.entity.BlogPostStatus;
@@ -43,22 +42,12 @@ class PublicBlogControllerTest {
 
     @Test
     void findPublishedReturnsDataForAuthenticatedRequest() throws Exception {
-        BlogPostResponse response = new BlogPostResponse(
-                UUID.randomUUID(),
+        BlogPostResponse response = samplePost(
                 "lich-khoi-hanh",
                 "Lịch khởi hành",
                 "Thông tin lịch mới",
-                "<p>Nội dung</p>",
-                null,
-                "VentourKids",
-                BlogPostCategory.NEWS,
-                BlogPostStatus.PUBLISHED,
-                Instant.parse("2026-07-20T00:00:00Z"),
-                Instant.parse("2026-07-20T00:00:00Z"),
-                Instant.parse("2026-07-20T00:00:00Z"),
-                NO_INTERACTIONS,
-                List.of());
-        when(blogPostService.findPublished(BlogPostCategory.NEWS, "khoi hanh", null))
+                BlogPostCategory.NEWS);
+        when(blogPostService.findPublished(BlogPostCategory.NEWS, "khoi hanh"))
                 .thenReturn(List.of(response));
 
         mockMvc.perform(get("/api/v1/public/blog-posts")
@@ -69,27 +58,17 @@ class PublicBlogControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].slug").value("lich-khoi-hanh"));
 
-        verify(blogPostService).findPublished(BlogPostCategory.NEWS, "khoi hanh", null);
+        verify(blogPostService).findPublished(BlogPostCategory.NEWS, "khoi hanh");
     }
 
     @Test
     void findBySlugReturnsDataForAuthenticatedRequest() throws Exception {
-        BlogPostResponse response = new BlogPostResponse(
-                UUID.randomUUID(),
+        BlogPostResponse response = samplePost(
                 "thong-bao",
                 "Thông báo",
                 "Tóm tắt",
-                "<p>Nội dung</p>",
-                null,
-                "VentourKids",
-                BlogPostCategory.ANNOUNCEMENT,
-                BlogPostStatus.PUBLISHED,
-                Instant.parse("2026-07-20T00:00:00Z"),
-                Instant.parse("2026-07-20T00:00:00Z"),
-                Instant.parse("2026-07-20T00:00:00Z"),
-                NO_INTERACTIONS,
-                List.of());
-        when(blogPostService.findPublishedBySlug("thong-bao", null)).thenReturn(response);
+                BlogPostCategory.ANNOUNCEMENT);
+        when(blogPostService.findPublishedBySlug("thong-bao")).thenReturn(response);
 
         mockMvc.perform(get("/api/v1/public/blog-posts/{slug}", "thong-bao")
                         .with(user("guest")))
@@ -97,9 +76,28 @@ class PublicBlogControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.slug").value("thong-bao"));
 
-        verify(blogPostService).findPublishedBySlug("thong-bao", null);
+        verify(blogPostService).findPublishedBySlug("thong-bao");
     }
 
-    private static final BlogInteractionResponse NO_INTERACTIONS =
-            new BlogInteractionResponse(0, 0, false, List.of());
+    private static BlogPostResponse samplePost(
+            String slug,
+            String title,
+            String excerpt,
+            BlogPostCategory category) {
+        Instant now = Instant.parse("2026-07-20T00:00:00Z");
+        return new BlogPostResponse(
+                UUID.randomUUID(),
+                slug,
+                title,
+                excerpt,
+                "<p>Nội dung</p>",
+                null,
+                "VentourKids",
+                category,
+                BlogPostStatus.PUBLISHED,
+                now,
+                now,
+                now,
+                List.of());
+    }
 }

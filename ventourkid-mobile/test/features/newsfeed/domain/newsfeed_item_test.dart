@@ -21,9 +21,11 @@ void main() {
     expect(feedItem.kind, NewsfeedItemKind.blog);
     expect(feedItem.imageUrl, post.coverImageUrl);
     expect(feedItem.serverId, 'post-1');
+    expect(feedItem.interactions.likeCount, 0);
+    expect(feedItem.interactions.comments, isEmpty);
   });
 
-  test('parses per-account like state and comments from the server', () {
+  test('ignores legacy blog interactions payload from the server', () {
     final post = BlogPostPreview.fromJson({
       'id': 'post-2',
       'slug': 'da-lat',
@@ -44,22 +46,8 @@ void main() {
       },
     });
 
-    expect(post.interactions.likeCount, 3);
-    expect(post.interactions.likedByCurrentUser, isTrue);
-    expect(post.interactions.comments.single.displayAuthor, 'Phụ huynh An');
-    expect(post.toFeedItem().interactions.commentCount, 1);
-  });
-
-  test('falls back to empty interactions when the server omits them', () {
-    final post = BlogPostPreview.fromJson({
-      'id': 'post-3',
-      'slug': 'tin-tuc',
-      'title': 'Tin tức',
-    });
-
-    expect(post.interactions.likeCount, 0);
-    expect(post.interactions.likedByCurrentUser, isFalse);
-    expect(post.interactions.comments, isEmpty);
+    expect(post.toFeedItem().interactions.likeCount, 0);
+    expect(post.toFeedItem().interactions.comments, isEmpty);
   });
 
   test('comment without an author name still renders a readable label', () {

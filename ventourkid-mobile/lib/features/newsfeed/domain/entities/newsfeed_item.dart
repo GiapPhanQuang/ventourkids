@@ -103,7 +103,8 @@ class NewsfeedItem {
 
   final String id;
 
-  /// Id thật của bản ghi trên server (media id hoặc blog post id) — dùng để gọi like/comment.
+  /// Id thật của bản ghi trên server (media id hoặc blog post id).
+  /// Like/comment chỉ áp dụng cho media chuyến đi.
   final String serverId;
   final NewsfeedItemKind kind;
   final String title;
@@ -318,7 +319,6 @@ class BlogPostPreview {
     this.mediaAttachments = const [],
     this.publishedAt,
     this.createdAt,
-    this.interactions = const NewsfeedInteractions(),
   });
 
   final String id;
@@ -332,7 +332,6 @@ class BlogPostPreview {
   final List<NewsfeedMediaAttachment> mediaAttachments;
   final DateTime? publishedAt;
   final DateTime? createdAt;
-  final NewsfeedInteractions interactions;
 
   factory BlogPostPreview.fromJson(Map<String, dynamic> json) {
     final mediaRaw = json['media'] ?? json['mediaItems'] ?? json['media_items'];
@@ -375,7 +374,6 @@ class BlogPostPreview {
       createdAt: DateTime.tryParse(
         json['createdAt']?.toString() ?? json['created_at']?.toString() ?? '',
       ),
-      interactions: NewsfeedInteractions.fromJson(json['interactions']),
     );
   }
 
@@ -405,7 +403,6 @@ class BlogPostPreview {
       category: category,
       mediaAttachments: attachments,
       publishedAt: publishedAt ?? createdAt,
-      interactions: interactions,
     );
   }
 }
