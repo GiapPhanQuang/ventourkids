@@ -76,10 +76,6 @@ import BlogPostListPage from '../features/blog/pages/BlogPostListPage'
 import BlogPostEditorPage from '../features/blog/pages/BlogPostEditorPage'
 import TourGuideListPage from '../features/resource/pages/TourGuideListPage'
 import TourGuideDetailPage from '../features/resource/pages/TourGuideDetailPage'
-import TransportProviderListPage from '../features/resource/pages/TransportProviderListPage'
-import TransportProviderDetailPage from '../features/resource/pages/TransportProviderDetailPage'
-import VehicleListPage from '../features/resource/pages/VehicleListPage'
-import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
 import PublicConsentPage from '../features/consent/pages/PublicConsentPage'
 const OperationPlanQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanQueuePage'))
 const OperationPlanWorkspacePage = lazy(() => import('../features/operation-plan/pages/OperationPlanWorkspacePage'))
@@ -424,30 +420,6 @@ export const router = createBrowserRouter([
               {
                 path: '/management/tour-guides/:id',
                 element: <AccessRoute permissions={[PERMISSIONS.TOURGUIDE_VIEW]}><TourGuideDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/transport-providers',
-                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_VIEW]}><TransportProviderListPage /></AccessRoute>,
-              },
-              {
-                path: '/management/transport-providers/new',
-                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_MANAGE]}><TransportProviderDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/transport-providers/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_VIEW]}><TransportProviderDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicles',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleListPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicles/new',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_MANAGE]}><VehicleDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicles/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleDetailPage /></AccessRoute>,
               },
               // === Operation Plan (ADR-OPPLAN-state-machine-and-seed — KTBMS-OPPLAN-EDS-003) ===
               {

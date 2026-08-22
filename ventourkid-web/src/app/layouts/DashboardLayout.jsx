@@ -49,8 +49,6 @@ import NotificationBellPopover from '../../features/notification/components/Noti
 import { useNotificationBadgeStore } from '../../features/notification/store/notificationBadgeStore'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
-import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined'
-import AirportShuttleOutlinedIcon from '@mui/icons-material/AirportShuttleOutlined'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
@@ -164,8 +162,6 @@ const adminNavSections = [
     label: 'Nguồn lực',
     items: [
       { label: 'Hướng dẫn viên', path: '/management/tour-guides', icon: BadgeOutlinedIcon, permission: PERMISSIONS.TOURGUIDE_VIEW },
-      { label: 'Nhà xe đối tác', path: '/management/transport-providers', icon: ApartmentOutlinedIcon, permission: PERMISSIONS.TRANSPORT_PROVIDER_VIEW },
-      { label: 'Xe', path: '/management/vehicles', icon: AirportShuttleOutlinedIcon, permission: PERMISSIONS.VEHICLE_VIEW },
     ],
   },
 ]
@@ -193,8 +189,6 @@ const staffNavSections = [
       { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
       { label: 'Blog & tin tức', path: '/management/blog-posts', icon: ArticleOutlinedIcon, permission: PERMISSIONS.BLOG_MANAGE },
       { label: 'Hướng dẫn viên', path: '/management/tour-guides', icon: BadgeOutlinedIcon, permission: PERMISSIONS.TOURGUIDE_VIEW },
-      { label: 'Nhà xe đối tác', path: '/management/transport-providers', icon: ApartmentOutlinedIcon, permission: PERMISSIONS.TRANSPORT_PROVIDER_VIEW },
-      { label: 'Xe', path: '/management/vehicles', icon: AirportShuttleOutlinedIcon, permission: PERMISSIONS.VEHICLE_VIEW },
       { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
     ],
   },

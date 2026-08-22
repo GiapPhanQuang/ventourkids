@@ -24,13 +24,9 @@ public class OperationVehicle {
     @Column(name = "operation_plan_id", nullable = false)
     private UUID operationPlanId;
 
-    /** Seed từ booking_version_vehicles.vehicle_type (text tự do — chưa link registry). */
+    /** Seed từ booking_version_vehicles.vehicle_type (text tự do). */
     @Column(name = "vehicle_type", nullable = false, length = 100)
     private String vehicleType;
-
-    /** FK Vehicle registry (R2) khi operator chọn xe thật; null lúc seed. */
-    @Column(name = "vehicle_id")
-    private UUID vehicleId;
 
     @Column(name = "seat_capacity")
     private Integer seatCapacity;
@@ -48,7 +44,7 @@ public class OperationVehicle {
     @Column(name = "tour_guide_profile_id")
     private UUID tourGuideProfileId;
 
-    /** School bus label from roster import (e.g. "Xe số 01"); not plate / registry. */
+    /** School bus label from roster import (e.g. "Xe số 01"); not plate. */
     @Column(name = "external_label", length = 80)
     private String externalLabel;
 
@@ -95,14 +91,6 @@ public class OperationVehicle {
 
     public void setVehicleType(String vehicleType) {
         this.vehicleType = vehicleType;
-    }
-
-    public UUID getVehicleId() {
-        return vehicleId;
-    }
-
-    public void setVehicleId(UUID vehicleId) {
-        this.vehicleId = vehicleId;
     }
 
     public Integer getSeatCapacity() {

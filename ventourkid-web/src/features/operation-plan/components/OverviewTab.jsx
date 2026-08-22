@@ -20,7 +20,9 @@ function OverviewTab({
 }) {
   const assignedOnVehicles = plan.vehicles.reduce((sum, v) => sum + (v.studentCount || 0), 0)
   const unassignedStudents = Math.max(0, studentTotalActive - assignedOnVehicles)
-  const linkedVehicles = plan.vehicles.filter((v) => v.vehicleId).length
+  const vehiclesWithDriverInfo = plan.vehicles.filter(
+    (v) => v.plateNumber && v.driverName && v.driverPhone,
+  ).length
   const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE').length
   const donePrepTasks = plan.prepTasks.filter((t) => t.status === 'DONE' || t.status === 'NOT_APPLICABLE').length
   const contractedCount = resolveContractedStudentCount({ booking, proposal })
@@ -42,8 +44,12 @@ function OverviewTab({
       icon: Bus,
       label: 'Phân xe',
       value: `${plan.vehicles.length} xe`,
-      hint: `${linkedVehicles}/${plan.vehicles.length} đã gán xe registry`,
-      tone: plan.vehicles.length === 0 ? 'warning' : 'neutral',
+      hint:
+        plan.vehicles.length === 0
+          ? 'Chưa có xe'
+          : `${vehiclesWithDriverInfo}/${plan.vehicles.length} đã nhập biển số & tài xế`,
+      tone:
+        plan.vehicles.length === 0 || vehiclesWithDriverInfo < plan.vehicles.length ? 'warning' : 'success',
       tab: 'Danh sách phân xe',
     },
     {
@@ -132,6 +138,17 @@ function OverviewTab({
                   <div className="flex justify-between gap-2">
                     <dt>Học sinh</dt>
                     <dd className="font-medium tabular-nums text-slate-800">{v.studentCount ?? 0}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Biển số</dt>
+                    <dd className="truncate text-right">{v.plateNumber || '—'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Tài xế</dt>
+                    <dd className="truncate text-right">
+                      {v.driverName || '—'}
+                      {v.driverPhone ? ` · ${v.driverPhone}` : ''}
+                    </dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt>HDV</dt>

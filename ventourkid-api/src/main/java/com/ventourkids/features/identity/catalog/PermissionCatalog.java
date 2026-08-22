@@ -81,10 +81,6 @@ public final class PermissionCatalog {
         put(map, "DATA_RETENTION_MANAGE", "Manage data retention", "Configure data retention policies");
         put(map, "TOURGUIDE_VIEW", "View tour guides", "View tour guide registries");
         put(map, "TOURGUIDE_MANAGE", "Manage tour guides", "Create and update tour guide registries");
-        put(map, "TRANSPORT_PROVIDER_VIEW", "View transport providers", "View transport providers");
-        put(map, "TRANSPORT_PROVIDER_MANAGE", "Manage transport providers", "Create and update transport providers");
-        put(map, "VEHICLE_VIEW", "View vehicles", "View vehicles");
-        put(map, "VEHICLE_MANAGE", "Manage vehicles", "Create and update vehicles");
         put(map, "OPERATIONPLAN_VIEW", "View operation plans", "View operation plans and checkpoints");
         put(map, "OPERATIONPLAN_MANAGE", "Manage operation plans", "Claim and update operation plans");
         put(map, "OPERATIONPLAN_APPROVE", "Approve operation plans", "Review and approve operation plans");

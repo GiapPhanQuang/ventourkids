@@ -17,11 +17,9 @@ import {
   clearVehicleGuidePlacement,
   createOperationVehicle,
   deleteOperationVehicle,
-  linkOperationVehicleToRegistry,
   placeVehicleGuide,
   updateOperationVehicle,
 } from '../api/operationVehicleApi'
-import { listVehicles } from '../../resource/api/vehicleApi'
 import FaceEnrollmentBadge, { isFaceEnrollmentComplete } from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
 import RosterStudentFormDialog from '../../roster/components/RosterStudentFormDialog'
@@ -96,7 +94,15 @@ function VehicleCard({ vehicle, accompanying, onOpen }) {
       {vehicle.plateNumber ? (
         <p className="mt-1 text-[11px] text-neutral-500">Biển số: {vehicle.plateNumber}</p>
       ) : (
-        <p className="mt-1 text-[11px] text-amber-700">Chưa gán xe thật / biển số</p>
+        <p className="mt-1 text-[11px] text-amber-700">Chưa nhập biển số</p>
+      )}
+      {vehicle.driverName ? (
+        <p className="mt-1 text-[11px] text-neutral-500">
+          Tài xế: {vehicle.driverName}
+          {vehicle.driverPhone ? ` · ${vehicle.driverPhone}` : ''}
+        </p>
+      ) : (
+        <p className="mt-1 text-[11px] text-amber-700">Chưa nhập tài xế / SĐT</p>
       )}
 
       {guideSummary ? (
@@ -117,7 +123,6 @@ function VehicleDetail({
   accompanying = [],
   canEdit,
   reload,
-  registryVehicles,
   onBack,
 }) {
   const [draft, setDraft] = useState({
@@ -127,7 +132,6 @@ function VehicleDetail({
     driverPhone: vehicle.driverPhone || '',
   })
   const [saving, setSaving] = useState(false)
-  const [linkingVehicle, setLinkingVehicle] = useState(false)
   const [assigningGuide, setAssigningGuide] = useState(false)
   const [unassigningGuideId, setUnassigningGuideId] = useState(null)
   const [students, setStudents] = useState([])
@@ -154,12 +158,6 @@ function VehicleDetail({
     ),
     [accompanying, vehicle.id],
   )
-  const requiredSeatCount = Math.max(0, Number(vehicle.studentCount ?? 0) + accompanyingOnVehicle.length)
-  const eligibleRegistryVehicles = useMemo(
-    () => registryVehicles.filter((registryVehicle) => Number(registryVehicle.capacity) >= requiredSeatCount),
-    [registryVehicles, requiredSeatCount],
-  )
-
   const loadAuthRecords = useCallback(async () => {
     if (!plan.id) {
       setAuthRecords([])
@@ -289,21 +287,6 @@ function VehicleDetail({
     }
   }
 
-  const handleLink = async (e) => {
-    const vehicleId = e.target.value || null
-    if (!vehicleId) return
-    setLinkingVehicle(true)
-    try {
-      await linkOperationVehicleToRegistry(plan.id, vehicle.id, { vehicleId })
-      toast.success('Đã gán xe từ danh sách xe.')
-      reload()
-    } catch (error) {
-      toast.error(error?.message || 'Gán xe không thành công.')
-    } finally {
-      setLinkingVehicle(false)
-    }
-  }
-
   const handleDelete = async () => {
     if (!window.confirm('Xoá dòng xe này? Học sinh sẽ mất phân công xe.')) return
     try {
@@ -374,57 +357,14 @@ function VehicleDetail({
           </div>
         </div>
 
-        {canEdit ? (
-          <label className="mt-3 block text-xs text-neutral-500">
-            <span className="flex items-center gap-1.5">
-              Xe thật từ danh sách
-              {linkingVehicle ? <InlineSpinner size={12} /> : null}
-            </span>
-            <select
-              defaultValue=""
-              disabled={linkingVehicle}
-              onChange={handleLink}
-              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50 disabled:text-neutral-400"
-            >
-              <option value="">{linkingVehicle ? 'Đang gán xe…' : 'Gán xe thật từ danh sách...'}</option>
-              {eligibleRegistryVehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.plateNumber} — {v.vehicleTypeName} ({v.capacity} chỗ) · {v.providerName}
-                </option>
-              ))}
-            </select>
-            <span className="mt-1 block text-[11px] text-neutral-500">
-              Chỉ hiển thị xe có ít nhất {requiredSeatCount} chỗ cho {vehicle.studentCount ?? 0} học sinh và {accompanyingOnVehicle.length} người đi kèm.
-              {eligibleRegistryVehicles.length === 0 ? ' Chưa có xe phù hợp trong danh sách.' : ''}
-            </span>
-          </label>
-        ) : null}
-
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-neutral-500">
-            Sức chứa (ghế)
-            <input
-              value={draft.seatCapacity}
-              disabled={!canEdit}
-              onChange={(e) => setDraft((d) => ({ ...d, seatCapacity: e.target.value }))}
-              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-            />
-          </label>
-          <label className="text-xs text-neutral-500">
-            Biển số
-            <input
-              value={draft.plateNumber}
-              disabled={!canEdit}
-              onChange={(e) => setDraft((d) => ({ ...d, plateNumber: e.target.value }))}
-              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-            />
-          </label>
-          <label className="text-xs text-neutral-500">
-            Tài xế
+            Tên tài xế
             <input
               value={draft.driverName}
               disabled={!canEdit}
               onChange={(e) => setDraft((d) => ({ ...d, driverName: e.target.value }))}
+              placeholder="Nguyễn Văn A"
               className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
             />
           </label>
@@ -436,6 +376,25 @@ function VehicleDetail({
               disabled={!canEdit}
               onChange={(e) => setDraft((d) => ({ ...d, driverPhone: e.target.value }))}
               placeholder="0912345678"
+              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+            />
+          </label>
+          <label className="text-xs text-neutral-500">
+            Biển số xe
+            <input
+              value={draft.plateNumber}
+              disabled={!canEdit}
+              onChange={(e) => setDraft((d) => ({ ...d, plateNumber: e.target.value }))}
+              placeholder="51B-123.45"
+              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+            />
+          </label>
+          <label className="text-xs text-neutral-500">
+            Sức chứa (ghế)
+            <input
+              value={draft.seatCapacity}
+              disabled={!canEdit}
+              onChange={(e) => setDraft((d) => ({ ...d, seatCapacity: e.target.value }))}
               className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
             />
           </label>
@@ -694,9 +653,11 @@ function VehiclesTab({
   reload,
   stage = 'all',
 }) {
-  const [registryVehicles, setRegistryVehicles] = useState([])
   const [newType, setNewType] = useState('')
   const [newCapacity, setNewCapacity] = useState('45')
+  const [newPlate, setNewPlate] = useState('')
+  const [newDriverName, setNewDriverName] = useState('')
+  const [newDriverPhone, setNewDriverPhone] = useState('')
   const [creating, setCreating] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [selectedVehicleId, setSelectedVehicleId] = useState(null)
@@ -704,12 +665,6 @@ function VehiclesTab({
   const contractedCount = resolveContractedStudentCount({ booking, proposal })
   const countDiffers = rosterCountDiffers(studentTotalActive, contractedCount)
   const rosterRatio = formatImportedVsContracted(studentTotalActive, contractedCount)
-
-  useEffect(() => {
-    listVehicles({ status: 'ACTIVE' })
-      .then(setRegistryVehicles)
-      .catch(() => setRegistryVehicles([]))
-  }, [])
 
   const selectedVehicle = useMemo(
     () => (plan.vehicles || []).find((v) => v.id === selectedVehicleId) || null,
@@ -728,18 +683,33 @@ function VehiclesTab({
 
   const handleCreate = async () => {
     if (!newType.trim()) return
+    if (newDriverPhone.trim() && !isValidDriverPhone(newDriverPhone)) {
+      toast.error('SĐT tài xế không hợp lệ. Nhập ví dụ: 0912345678 hoặc +84912345678.')
+      return
+    }
     setCreating(true)
     try {
-      await createOperationVehicle(plan.id, {
+      const created = await createOperationVehicle(plan.id, {
         vehicleType: newType.trim(),
         seatCapacity: newCapacity === '' ? null : Number(newCapacity),
       })
-      toast.success('Đã thêm dòng xe.')
+      if (created?.id && (newPlate.trim() || newDriverName.trim() || newDriverPhone.trim())) {
+        await updateOperationVehicle(plan.id, created.id, {
+          seatCapacity: newCapacity === '' ? null : Number(newCapacity),
+          plateNumber: newPlate.trim() || null,
+          driverName: newDriverName.trim() || null,
+          driverPhone: newDriverPhone.trim() ? normalizeDriverPhone(newDriverPhone) : null,
+        })
+      }
+      toast.success('Đã thêm xe.')
       setNewType('')
       setNewCapacity('45')
+      setNewPlate('')
+      setNewDriverName('')
+      setNewDriverPhone('')
       reload()
     } catch (error) {
-      toast.error(error?.message || 'Thêm dòng xe không thành công.')
+      toast.error(error?.message || 'Thêm xe không thành công.')
     } finally {
       setCreating(false)
     }
@@ -754,7 +724,6 @@ function VehiclesTab({
         accompanying={accompanying}
         canEdit={canEdit}
         reload={reload}
-        registryVehicles={registryVehicles}
         onBack={() => setSelectedVehicleId(null)}
       />
     )
@@ -837,12 +806,12 @@ function VehiclesTab({
       {showSeating && canEdit ? (
         <Card className="flex flex-wrap items-end gap-3">
           <label className="text-xs text-neutral-500">
-            Loại xe (thêm thủ công)
+            Loại xe
             <input
               value={newType}
               onChange={(e) => setNewType(e.target.value)}
               placeholder="VD: Xe 45 chỗ"
-              className="mt-1 w-48 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
+              className="mt-1 w-40 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
             />
           </label>
           <label className="text-xs text-neutral-500">
@@ -850,7 +819,35 @@ function VehiclesTab({
             <input
               value={newCapacity}
               onChange={(e) => setNewCapacity(e.target.value)}
-              className="mt-1 w-24 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
+              className="mt-1 w-20 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
+            />
+          </label>
+          <label className="text-xs text-neutral-500">
+            Tên tài xế
+            <input
+              value={newDriverName}
+              onChange={(e) => setNewDriverName(e.target.value)}
+              placeholder="Nguyễn Văn A"
+              className="mt-1 w-40 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
+            />
+          </label>
+          <label className="text-xs text-neutral-500">
+            SĐT tài xế
+            <input
+              type="tel"
+              value={newDriverPhone}
+              onChange={(e) => setNewDriverPhone(e.target.value)}
+              placeholder="0912345678"
+              className="mt-1 w-36 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
+            />
+          </label>
+          <label className="text-xs text-neutral-500">
+            Biển số xe
+            <input
+              value={newPlate}
+              onChange={(e) => setNewPlate(e.target.value)}
+              placeholder="51B-123.45"
+              className="mt-1 w-32 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
             />
           </label>
           <Button size="sm" onClick={handleCreate} disabled={!newType.trim() || creating}>

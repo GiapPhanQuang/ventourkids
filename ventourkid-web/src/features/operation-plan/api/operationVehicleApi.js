@@ -1,6 +1,6 @@
 import { axiosClient, unwrap } from './operationPlanHttp'
 
-// Dòng xe trong 1 operation plan (khác registry xe ở features/resource) — KTBMS-OPPLAN-EDS-002 §7.
+// Dòng xe trong 1 operation plan — operator nhập biển số, tên tài xế và SĐT.
 export async function listOperationVehicles(planId) {
   const response = await axiosClient.get(`/v1/operation-plans/${planId}/vehicles`)
   return unwrap(response, [])
@@ -18,11 +18,6 @@ export async function updateOperationVehicle(planId, vehicleRowId, payload) {
 
 export async function deleteOperationVehicle(planId, vehicleRowId) {
   const response = await axiosClient.delete(`/v1/operation-plans/${planId}/vehicles/${vehicleRowId}`)
-  return unwrap(response)
-}
-
-export async function linkOperationVehicleToRegistry(planId, vehicleRowId, payload) {
-  const response = await axiosClient.patch(`/v1/operation-plans/${planId}/vehicles/${vehicleRowId}/link`, payload)
   return unwrap(response)
 }
 

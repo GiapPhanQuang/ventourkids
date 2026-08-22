@@ -37,52 +37,15 @@ class OperationResourceAvailabilityServiceTest {
     }
 
     @Test
-    void validateVehicle_allowsBackToBackReservations() {
+    void validateGuide_allowsBackToBackReservations() {
         UUID candidateId = UUID.randomUUID();
         UUID otherId = UUID.randomUUID();
-        UUID vehicleId = UUID.randomUUID();
-        stubOtherReservation(candidateId, otherId, vehicleId,
+        UUID guideId = UUID.randomUUID();
+        stubOtherGuideReservation(candidateId, otherId, guideId,
                 Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z"),
                 Instant.parse("2026-08-01T10:00:00Z"), Instant.parse("2026-08-01T12:00:00Z"));
 
-        assertThatCode(() -> service.validateVehicle(candidateId, vehicleId)).doesNotThrowAnyException();
-    }
-
-    @Test
-    void validateVehicle_rejectsOverlappingApprovedReservation() {
-        UUID candidateId = UUID.randomUUID();
-        UUID otherId = UUID.randomUUID();
-        UUID vehicleId = UUID.randomUUID();
-        stubOtherReservation(candidateId, otherId, vehicleId,
-                Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z"),
-                Instant.parse("2026-08-01T09:59:00Z"), Instant.parse("2026-08-01T12:00:00Z"));
-
-        assertThatThrownBy(() -> service.validateVehicle(candidateId, vehicleId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("code", "OPPLAN_RESOURCE_TIME_CONFLICT");
-    }
-
-    @Test
-    void validateVehicle_allowsCompletedOtherPlan() {
-        UUID candidateId = UUID.randomUUID();
-        UUID otherId = UUID.randomUUID();
-        UUID vehicleId = UUID.randomUUID();
-
-        OperationPlan otherPlan = new OperationPlan();
-        otherPlan.setId(otherId);
-        otherPlan.setStatus(OperationPlanStatus.COMPLETED);
-        OperationVehicle otherVehicle = new OperationVehicle();
-        otherVehicle.setId(UUID.randomUUID());
-        otherVehicle.setOperationPlanId(otherId);
-        otherVehicle.setVehicleId(vehicleId);
-
-        when(vehicleRepository.findByVehicleId(vehicleId)).thenReturn(List.of(otherVehicle));
-        when(planRepository.findById(otherId)).thenReturn(Optional.of(otherPlan));
-        when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(candidateId))
-                .thenReturn(window(candidateId,
-                        Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z")));
-
-        assertThatCode(() -> service.validateVehicle(candidateId, vehicleId)).doesNotThrowAnyException();
+        assertThatCode(() -> service.validateGuide(candidateId, guideId)).doesNotThrowAnyException();
     }
 
     @Test
@@ -90,10 +53,24 @@ class OperationResourceAvailabilityServiceTest {
         UUID candidateId = UUID.randomUUID();
         UUID otherId = UUID.randomUUID();
         UUID guideId = UUID.randomUUID();
+        stubOtherGuideReservation(candidateId, otherId, guideId,
+                Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z"),
+                Instant.parse("2026-08-01T09:59:00Z"), Instant.parse("2026-08-01T12:00:00Z"));
+
+        assertThatThrownBy(() -> service.validateGuide(candidateId, guideId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_RESOURCE_TIME_CONFLICT");
+    }
+
+    @Test
+    void validateGuide_allowsCompletedOtherPlan() {
+        UUID candidateId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        UUID guideId = UUID.randomUUID();
 
         OperationPlan otherPlan = new OperationPlan();
         otherPlan.setId(otherId);
-        otherPlan.setStatus(OperationPlanStatus.APPROVED);
+        otherPlan.setStatus(OperationPlanStatus.COMPLETED);
         OperationVehicle otherVehicle = new OperationVehicle();
         otherVehicle.setId(UUID.randomUUID());
         otherVehicle.setOperationPlanId(otherId);
@@ -104,13 +81,8 @@ class OperationResourceAvailabilityServiceTest {
         when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(candidateId))
                 .thenReturn(window(candidateId,
                         Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z")));
-        when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(otherId))
-                .thenReturn(window(otherId,
-                        Instant.parse("2026-08-01T09:00:00Z"), Instant.parse("2026-08-01T11:00:00Z")));
 
-        assertThatThrownBy(() -> service.validateGuide(candidateId, guideId))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("code", "OPPLAN_RESOURCE_TIME_CONFLICT");
+        assertThatCode(() -> service.validateGuide(candidateId, guideId)).doesNotThrowAnyException();
     }
 
     @Test
@@ -151,7 +123,47 @@ class OperationResourceAvailabilityServiceTest {
                 .hasFieldOrPropertyWithValue("code", "OPPLAN_RESOURCE_TIME_CONFLICT");
     }
 
-    private void stubOtherReservation(UUID candidateId, UUID otherId, UUID vehicleId,
+    @Test
+    void validatePlate_allowsBackToBackReservations() {
+        UUID candidateId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        stubOtherPlateReservation(candidateId, otherId, "51B-123.45", "51B12345",
+                Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z"),
+                Instant.parse("2026-08-01T10:00:00Z"), Instant.parse("2026-08-01T12:00:00Z"));
+
+        assertThatCode(() -> service.validatePlate(candidateId, "51B 123.45", UUID.randomUUID()))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validatePlate_rejectsOverlappingApprovedReservation() {
+        UUID candidateId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        stubOtherPlateReservation(candidateId, otherId, "51B12345", "51B12345",
+                Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z"),
+                Instant.parse("2026-08-01T09:59:00Z"), Instant.parse("2026-08-01T12:00:00Z"));
+
+        assertThatThrownBy(() -> service.validatePlate(candidateId, "51B-123.45", UUID.randomUUID()))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_RESOURCE_TIME_CONFLICT");
+    }
+
+    @Test
+    void validatePlate_rejectsDuplicatePlateOnSamePlan() {
+        UUID planId = UUID.randomUUID();
+        UUID otherRowId = UUID.randomUUID();
+        OperationVehicle other = new OperationVehicle();
+        other.setId(otherRowId);
+        other.setOperationPlanId(planId);
+        other.setPlateNumber("51B-123.45");
+        when(vehicleRepository.findByNormalizedPlateNumber("51B12345")).thenReturn(List.of(other));
+
+        assertThatThrownBy(() -> service.validatePlate(planId, "51B12345", UUID.randomUUID()))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_PLATE_DUPLICATE_ON_PLAN");
+    }
+
+    private void stubOtherGuideReservation(UUID candidateId, UUID otherId, UUID guideId,
             Instant candidateStart, Instant candidateEnd, Instant otherStart, Instant otherEnd) {
         OperationPlan otherPlan = new OperationPlan();
         otherPlan.setId(otherId);
@@ -159,9 +171,27 @@ class OperationResourceAvailabilityServiceTest {
         OperationVehicle otherVehicle = new OperationVehicle();
         otherVehicle.setId(UUID.randomUUID());
         otherVehicle.setOperationPlanId(otherId);
-        otherVehicle.setVehicleId(vehicleId);
+        otherVehicle.setTourGuideProfileId(guideId);
 
-        when(vehicleRepository.findByVehicleId(vehicleId)).thenReturn(List.of(otherVehicle));
+        when(vehicleRepository.findByTourGuideProfileId(guideId)).thenReturn(List.of(otherVehicle));
+        when(planRepository.findById(otherId)).thenReturn(Optional.of(otherPlan));
+        when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(candidateId))
+                .thenReturn(window(candidateId, candidateStart, candidateEnd));
+        when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(otherId))
+                .thenReturn(window(otherId, otherStart, otherEnd));
+    }
+
+    private void stubOtherPlateReservation(UUID candidateId, UUID otherId, String storedPlate, String normalized,
+            Instant candidateStart, Instant candidateEnd, Instant otherStart, Instant otherEnd) {
+        OperationPlan otherPlan = new OperationPlan();
+        otherPlan.setId(otherId);
+        otherPlan.setStatus(OperationPlanStatus.APPROVED);
+        OperationVehicle otherVehicle = new OperationVehicle();
+        otherVehicle.setId(UUID.randomUUID());
+        otherVehicle.setOperationPlanId(otherId);
+        otherVehicle.setPlateNumber(storedPlate);
+
+        when(vehicleRepository.findByNormalizedPlateNumber(normalized)).thenReturn(List.of(otherVehicle));
         when(planRepository.findById(otherId)).thenReturn(Optional.of(otherPlan));
         when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(candidateId))
                 .thenReturn(window(candidateId, candidateStart, candidateEnd));

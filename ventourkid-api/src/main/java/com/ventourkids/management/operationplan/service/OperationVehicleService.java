@@ -4,7 +4,6 @@ import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleReq
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
-import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
 import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.UpdateOperationVehicleRequest;
@@ -13,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * CRUD dòng xe trong plan + gán xe thật/HDV + xếp học sinh (EDS-002 §2/§7).
+ * CRUD dòng xe trong plan + gán HDV + xếp học sinh.
  * Vị trí realtime lấy từ GPS điện thoại HDV được gán trên xe ({@code tour_guide_profile_id}).
  */
 public interface OperationVehicleService {
@@ -26,10 +25,6 @@ public interface OperationVehicleService {
             UUID actorAccountId, boolean actorIsManagerOrAdmin);
 
     void delete(UUID planId, UUID vehicleRowId, UUID actorAccountId, boolean actorIsManagerOrAdmin);
-
-    /** Check registry R2 ACTIVE — auto điền plateNumber/seatCapacity từ Vehicle thật. */
-    OperationVehicleResponse link(UUID planId, UUID vehicleRowId, LinkVehicleRequest req, UUID actorAccountId,
-            boolean actorIsManagerOrAdmin);
 
     /** Check registry R1 ACTIVE (TDD OPPLAN-TC-132) — lỗi TGD_GUIDE_NOT_ACTIVE nếu không. Prefer placement API. */
     OperationVehicleResponse assignGuide(UUID planId, UUID vehicleRowId, AssignVehicleGuideRequest req,

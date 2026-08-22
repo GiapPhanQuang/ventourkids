@@ -1265,7 +1265,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .findById(v.getTourGuideProfileId())
                 .map(p -> p.getAccount().getFullName())
                 .orElse(null);
-        return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getVehicleId(), v.getSeatCapacity(),
+        return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getSeatCapacity(),
                 v.getPlateNumber(), v.getDriverName(), v.getDriverPhone(), v.getTourGuideProfileId(), guideName,
                 v.getExternalLabel(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
     }

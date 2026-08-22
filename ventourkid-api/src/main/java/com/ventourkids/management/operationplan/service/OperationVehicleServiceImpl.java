@@ -19,7 +19,6 @@ import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleReq
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
-import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
 import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.UpdateOperationVehicleRequest;
@@ -30,9 +29,6 @@ import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
-import com.ventourkids.management.transportsupplier.entity.Vehicle;
-import com.ventourkids.management.transportsupplier.entity.VehicleStatus;
-import com.ventourkids.management.transportsupplier.repository.VehicleRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -58,7 +54,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final OperationVehicleRepository vehicleRepository;
     private final OperationVehicleRosterRepository vehicleRosterRepository;
     private final OperationPlanRepository planRepository;
-    private final VehicleRepository registryVehicleRepository;
     private final BookingRosterStudentRepository rosterStudentRepository;
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
@@ -70,7 +65,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     public OperationVehicleServiceImpl(OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
             OperationPlanRepository planRepository,
-            VehicleRepository registryVehicleRepository,
             BookingRosterStudentRepository rosterStudentRepository,
             BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
@@ -81,7 +75,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.planRepository = planRepository;
-        this.registryVehicleRepository = registryVehicleRepository;
         this.rosterStudentRepository = rosterStudentRepository;
         this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
@@ -121,7 +114,9 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             vehicle.setSeatCapacity(req.getSeatCapacity());
         }
         if (req.getPlateNumber() != null) {
-            vehicle.setPlateNumber(req.getPlateNumber().trim());
+            String plate = req.getPlateNumber().trim();
+            vehicle.setPlateNumber(plate.isEmpty() ? null : plate);
+            resourceAvailabilityService.validatePlate(planId, vehicle.getPlateNumber(), vehicle.getId());
         }
         if (req.getDriverName() != null) {
             vehicle.setDriverName(req.getDriverName().trim());
@@ -139,42 +134,6 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     public void delete(UUID planId, UUID vehicleRowId, UUID actorAccountId, boolean actorIsManagerOrAdmin) {
         requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
         vehicleRepository.delete(getVehicleOrThrow(planId, vehicleRowId));
-    }
-
-    @Override
-    @Transactional
-    public OperationVehicleResponse link(UUID planId, UUID vehicleRowId, LinkVehicleRequest req,
-            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
-        OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
-        Vehicle registryVehicle = registryVehicleRepository.findById(req.getVehicleId())
-                .orElseThrow(() -> new AppException("VHC_VEHICLE_NOT_FOUND",
-                        "Vehicle not found", HttpStatus.NOT_FOUND));
-        if (registryVehicle.getStatus() != VehicleStatus.ACTIVE) {
-            throw new AppException("VHC_VEHICLE_NOT_ACTIVE",
-                    "Cannot link an inactive vehicle", HttpStatus.UNPROCESSABLE_ENTITY);
-        }
-        long studentCount = vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
-        long accompanyingCount = accompanyingRepository.countByOperationVehicleIdAndRosterStatus(
-                vehicle.getId(), AccompanyingRosterStatus.ACTIVE);
-        long requiredSeatCount = studentCount + accompanyingCount;
-        if (requiredSeatCount > 0
-                && (registryVehicle.getSeatCapacity() == null || registryVehicle.getSeatCapacity() < requiredSeatCount)) {
-            throw new AppException("OPPLAN_VEHICLE_INSUFFICIENT_CAPACITY",
-                    "Selected vehicle has insufficient seats for this operation vehicle",
-                    HttpStatus.UNPROCESSABLE_ENTITY);
-        }
-        if (vehicleRepository.existsByOperationPlanIdAndVehicleIdAndIdNot(
-                planId, registryVehicle.getId(), vehicle.getId())) {
-            throw new AppException("OPPLAN_VEHICLE_ALREADY_LINKED",
-                    "This vehicle is already linked to another vehicle slot in this operation plan",
-                    HttpStatus.CONFLICT);
-        }
-        resourceAvailabilityService.validateVehicle(planId, registryVehicle.getId());
-        vehicle.setVehicleId(registryVehicle.getId());
-        vehicle.setPlateNumber(registryVehicle.getPlateNumber());
-        vehicle.setSeatCapacity(registryVehicle.getSeatCapacity());
-        return toResponse(vehicleRepository.save(vehicle));
     }
 
     @Override
@@ -499,7 +458,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
                     .map(p -> p.getAccount() != null ? p.getAccount().getFullName() : null)
                     .orElse(null);
         }
-        return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getVehicleId(), v.getSeatCapacity(),
+        return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getSeatCapacity(),
                 v.getPlateNumber(), v.getDriverName(), v.getDriverPhone(), v.getTourGuideProfileId(), guideName,
                 v.getExternalLabel(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
     }

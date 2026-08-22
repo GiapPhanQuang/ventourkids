@@ -6,7 +6,6 @@ import java.util.UUID;
 public record OperationVehicleResponse(
         UUID id,
         String vehicleType,
-        UUID vehicleId,
         Integer seatCapacity,
         String plateNumber,
         String driverName,

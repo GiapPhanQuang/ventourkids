@@ -10,14 +10,20 @@ import com.ventourkids.management.operationplan.repository.OperationPlanReposito
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-/** Validates physical vehicle and tour-guide reservations against the plan's pickup-to-dropoff window. */
+/**
+ * Chặn trùng tài nguyên trên khung giờ đón–trả (PICKUP → DROPOFF).
+ * HDV: theo {@code tour_guide_profile_id}. Xe: theo biển số đã chuẩn hóa (không còn catalog vehicles).
+ * Hai kế hoạch sát nhau (giờ trả = giờ đón kế tiếp) được phép.
+ */
 @Service
 public class OperationResourceAvailabilityService {
     private static final Set<OperationPlanStatus> RESERVING_STATUSES = EnumSet.of(
@@ -35,13 +41,6 @@ public class OperationResourceAvailabilityService {
         this.checkpointRepository = checkpointRepository;
     }
 
-    public void validateVehicle(UUID planId, UUID vehicleId) {
-        Window candidate = requireWindow(planId);
-        for (OperationVehicle other : vehicleRepository.findByVehicleId(vehicleId)) {
-            rejectIfConflicting(planId, candidate, other, "vehicle", other.getPlateNumber());
-        }
-    }
-
     public void validateGuide(UUID planId, UUID tourGuideProfileId) {
         Window candidate = requireWindow(planId);
         for (OperationVehicle other : vehicleRepository.findByTourGuideProfileId(tourGuideProfileId)) {
@@ -50,20 +49,64 @@ public class OperationResourceAvailabilityService {
         }
     }
 
+    /**
+     * Cùng biển số được dùng trên nhiều kế hoạch nếu khung giờ không chồng.
+     * {@code excludeVehicleRowId} là dòng xe đang sửa (bỏ qua chính nó).
+     */
+    public void validatePlate(UUID planId, String plateNumber, UUID excludeVehicleRowId) {
+        String normalized = normalizePlate(plateNumber);
+        if (normalized == null) {
+            return;
+        }
+        List<OperationVehicle> others = vehicleRepository.findByNormalizedPlateNumber(normalized);
+        for (OperationVehicle other : others) {
+            if (excludeVehicleRowId != null && excludeVehicleRowId.equals(other.getId())) {
+                continue;
+            }
+            if (planId.equals(other.getOperationPlanId())) {
+                throw new AppException("OPPLAN_PLATE_DUPLICATE_ON_PLAN",
+                        "Biển số " + normalized + " đã được nhập trên một xe khác của cùng kế hoạch vận hành.",
+                        HttpStatus.CONFLICT);
+            }
+        }
+        Window candidate = tryWindow(planId);
+        if (candidate == null) {
+            return;
+        }
+        for (OperationVehicle other : others) {
+            if (excludeVehicleRowId != null && excludeVehicleRowId.equals(other.getId())) {
+                continue;
+            }
+            rejectIfConflicting(planId, candidate, other, "vehicle", normalized);
+        }
+    }
+
     /** Re-check when a draft begins reserving resources (APPROVED/READY). */
     public void validatePlanResources(OperationPlan plan) {
         List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
-        if (vehicles.stream().noneMatch(v -> v.getVehicleId() != null || v.getTourGuideProfileId() != null)) {
+        if (vehicles.stream().noneMatch(v -> v.getTourGuideProfileId() != null || hasPlate(v))) {
             return;
         }
         for (OperationVehicle vehicle : vehicles) {
-            if (vehicle.getVehicleId() != null) {
-                validateVehicle(plan.getId(), vehicle.getVehicleId());
-            }
             if (vehicle.getTourGuideProfileId() != null) {
                 validateGuide(plan.getId(), vehicle.getTourGuideProfileId());
             }
+            if (hasPlate(vehicle)) {
+                validatePlate(plan.getId(), vehicle.getPlateNumber(), vehicle.getId());
+            }
         }
+    }
+
+    static String normalizePlate(String plateNumber) {
+        if (!StringUtils.hasText(plateNumber)) {
+            return null;
+        }
+        String normalized = plateNumber.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s.\\-]", "");
+        return normalized.isEmpty() ? null : normalized;
+    }
+
+    private static boolean hasPlate(OperationVehicle vehicle) {
+        return normalizePlate(vehicle.getPlateNumber()) != null;
     }
 
     private void rejectIfConflicting(UUID candidatePlanId, Window candidate, OperationVehicle other,
@@ -83,6 +126,17 @@ public class OperationResourceAvailabilityService {
                     "The " + resourceType + " " + label + " is already reserved by operation plan "
                             + otherPlan.getId() + " from " + otherWindow.start() + " to " + otherWindow.end(),
                     HttpStatus.CONFLICT);
+        }
+    }
+
+    private Window tryWindow(UUID planId) {
+        try {
+            return requireWindow(planId);
+        } catch (AppException ex) {
+            if ("OPPLAN_RESOURCE_WINDOW_REQUIRED".equals(ex.getCode())) {
+                return null;
+            }
+            throw ex;
         }
     }
 

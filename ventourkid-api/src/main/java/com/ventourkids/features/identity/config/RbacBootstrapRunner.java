@@ -78,8 +78,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 // out of these features. Admin always gets full VIEW+MANAGE across the board.
                 "ACTIVITY_VIEW", "ACTIVITY_MANAGE", "DESTINATION_VIEW", "DESTINATION_MANAGE",
                 "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
-                "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "TRANSPORT_PROVIDER_MANAGE",
-                "VEHICLE_VIEW", "VEHICLE_MANAGE",
+                "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE",
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE", "OPERATIONPLAN_APPROVE",
                 "AI_CHATBOT_MANAGE", "BLOG_MANAGE", "MEDIA_MANAGE",
                 "ATTENDANCE_OPERATE",
@@ -99,8 +98,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "BOOKING_VIEW", "BOOKING_MANAGE", "CONTRACT_VIEW", "CONTRACT_MANAGE",
                 "ROSTER_VIEW",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW"));
-        // Đủ VIEW registry (V46) + full catalog quản lý (V39) + duyệt Operation Plan (V44, APPROVE
-        // không MANAGE — operator giữ MANAGE) — TM không tự tay quản lý guide/provider/vehicle.
+        // Đủ VIEW catalog + duyệt Operation Plan (V44, APPROVE không MANAGE — operator giữ MANAGE).
         grants.put(AccountRole.TOUR_MANAGER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "APPROVAL_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "TOUR_REQUEST_REVIEW", "BOOKING_VIEW",
@@ -113,9 +111,8 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE", "ROSTER_VIEW",
                 "DESTINATION_VIEW", "DESTINATION_MANAGE", "ACTIVITY_VIEW", "ACTIVITY_MANAGE",
                 "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
-                "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW",
+                "TOURGUIDE_VIEW",
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_APPROVE", "ATTENDANCE_OPERATE"));
-        // VEHICLE_MANAGE riêng cho operator (V46 — tự đăng ký xe mới không chờ admin);
         // OPERATIONPLAN_MANAGE (không APPROVE — TM giữ duyệt).
         // TOURGUIDE_MANAGE (2026-07-24): operator cần tự thêm HDV không thuộc biên chế công ty
         // (đăng ký nhanh tên+SĐT) ngay trong Operation Plan — không chờ Admin.
@@ -124,7 +121,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
                 "MEDIA_VIEW", "MEDIA_MODERATE", "MEDIA_SEARCH_ALL_STUDENTS",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
-                "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
+                "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE",
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE",
                 "ATTENDANCE_OPERATE", "INCIDENT_VIEW"));
         grants.put(AccountRole.TEACHER, union(base,

@@ -52,8 +52,6 @@ const GROUP_LABELS = {
   DESTINATION: 'Điểm đến',
   TOURPACKAGE: 'Gói tour',
   TOURGUIDE: 'Hướng dẫn viên',
-  TRANSPORT_PROVIDER: 'Nhà cung cấp vận chuyển',
-  VEHICLE: 'Phương tiện',
   OPERATIONPLAN: 'Kế hoạch vận hành',
   ATTENDANCE: 'Điểm danh',
   AI_CHATBOT: 'AI Chatbot',

@@ -15,7 +15,6 @@ import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleReq
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
-import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
 import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -25,7 +24,6 @@ import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
-import com.ventourkids.management.transportsupplier.repository.VehicleRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,8 +60,6 @@ class OperationVehicleServiceImplTest {
     @Mock
     private OperationPlanRepository planRepository;
     @Mock
-    private VehicleRepository registryVehicleRepository;
-    @Mock
     private BookingRosterStudentRepository rosterStudentRepository;
     @Mock
     private BookingRosterAccompanyingRepository accompanyingRepository;
@@ -83,7 +79,7 @@ class OperationVehicleServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
-                registryVehicleRepository, rosterStudentRepository, accompanyingRepository,
+                rosterStudentRepository, accompanyingRepository,
                 tourGuideProfileRepository, resourceAvailabilityService, accompanyingService, bookingRepository,
                 phoneNumberValidator);
     }
@@ -470,54 +466,6 @@ class OperationVehicleServiceImplTest {
         verify(adult).setOperationVehicleId(null);
         assertThat(vehicle.getTourGuideProfileId()).isNull();
         assertThat(res.tourGuideProfileId()).isNull();
-    }
-
-    @Test
-    void link_whenVehicleAlreadyLinkedInSamePlan_throwsConflict() {
-        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationVehicle slot = makeVehicle(plan.getId());
-        com.ventourkids.management.transportsupplier.entity.Vehicle registryVehicle =
-                new com.ventourkids.management.transportsupplier.entity.Vehicle();
-        registryVehicle.setId(UUID.randomUUID());
-        registryVehicle.setStatus(com.ventourkids.management.transportsupplier.entity.VehicleStatus.ACTIVE);
-        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(vehicleRepository.findById(slot.getId())).thenReturn(Optional.of(slot));
-        when(registryVehicleRepository.findById(registryVehicle.getId())).thenReturn(Optional.of(registryVehicle));
-        when(vehicleRepository.existsByOperationPlanIdAndVehicleIdAndIdNot(
-                plan.getId(), registryVehicle.getId(), slot.getId())).thenReturn(true);
-
-        LinkVehicleRequest req = new LinkVehicleRequest();
-        req.setVehicleId(registryVehicle.getId());
-
-        assertThatThrownBy(() -> service.link(plan.getId(), slot.getId(), req, UUID.randomUUID(), false))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("code", "OPPLAN_VEHICLE_ALREADY_LINKED");
-        verify(vehicleRepository, never()).save(any());
-    }
-
-    @Test
-    void link_whenRegistryVehicleCannotFitAssignedPeople_rejectsLink() {
-        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationVehicle slot = makeVehicle(plan.getId());
-        com.ventourkids.management.transportsupplier.entity.Vehicle registryVehicle =
-                new com.ventourkids.management.transportsupplier.entity.Vehicle();
-        registryVehicle.setId(UUID.randomUUID());
-        registryVehicle.setStatus(com.ventourkids.management.transportsupplier.entity.VehicleStatus.ACTIVE);
-        registryVehicle.setSeatCapacity(16);
-        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(vehicleRepository.findById(slot.getId())).thenReturn(Optional.of(slot));
-        when(registryVehicleRepository.findById(registryVehicle.getId())).thenReturn(Optional.of(registryVehicle));
-        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(slot.getId())).thenReturn(15L);
-        when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(
-                slot.getId(), AccompanyingRosterStatus.ACTIVE)).thenReturn(2L);
-
-        LinkVehicleRequest req = new LinkVehicleRequest();
-        req.setVehicleId(registryVehicle.getId());
-
-        assertThatThrownBy(() -> service.link(plan.getId(), slot.getId(), req, UUID.randomUUID(), false))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("code", "OPPLAN_VEHICLE_INSUFFICIENT_CAPACITY");
-        verify(vehicleRepository, never()).save(any());
     }
 
     // OPPLAN-TC-133 — sĩ số xe đọc qua operation_vehicle_rosters active (F2).
