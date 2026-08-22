@@ -15,8 +15,30 @@ import { useAuthStore } from '../store/authStore'
 
 const heroVideo = '/videos/home-banner.mp4'
 
+function normalizePhoneNumber(value) {
+  return value.trim().replace(/[\s().-]/g, '')
+}
+
+function isVietnamPhoneNumber(value) {
+  const normalized = normalizePhoneNumber(value)
+  return /^(0[35789]\d{8}|\+84[35789]\d{8}|84[35789]\d{8}|0084[35789]\d{8})$/.test(normalized)
+}
+
+function isEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+}
+
+function isLoginIdentifier(value) {
+  const trimmed = value.trim()
+  return isEmail(trimmed) || isVietnamPhoneNumber(trimmed)
+}
+
 const loginSchema = z.object({
-  identifier: z.string().trim().email('Email không đúng định dạng.'),
+  identifier: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập email hoặc số điện thoại.')
+    .refine(isLoginIdentifier, 'Email hoặc số điện thoại không đúng định dạng.'),
   password: z.string().min(1, 'Vui lòng nhập mật khẩu.'),
   rememberMe: z.boolean(),
 })
@@ -196,7 +218,7 @@ function LoginPage() {
 
           <div>
             <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="login-identifier">
-              Email
+              Email hoặc số điện thoại
             </label>
             <div className="relative">
               <User
@@ -212,7 +234,7 @@ function LoginPage() {
                     : 'border-neutral-300 focus:border-amber-500'
                 }`}
                 id="login-identifier"
-                placeholder="name@school.edu.vn"
+                placeholder="email@school.edu.vn hoặc 0901234567"
                 {...register('identifier')}
               />
             </div>
