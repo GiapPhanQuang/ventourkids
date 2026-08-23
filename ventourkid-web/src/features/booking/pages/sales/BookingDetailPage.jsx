@@ -62,6 +62,8 @@ function InfoSection({ icon: Icon, title, children }) {
   )
 }
 
+const SALES_DECLINABLE_STATUSES = ['PENDING', 'IN_CONSULTATION', 'PROPOSAL_SENT']
+
 function BookingDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -135,7 +137,10 @@ function BookingDetailPage() {
     Boolean(booking.salesStaffProfileId) &&
     (booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION') &&
     !activeSent
-  const canDecline = isSalesActor && Boolean(booking.salesStaffProfileId) && booking.status === 'PENDING' && !isOffline
+  const canDecline =
+    isSalesActor &&
+    Boolean(booking.salesStaffProfileId) &&
+    SALES_DECLINABLE_STATUSES.includes(booking.status)
   const canCancelOnBehalf =
     isSalesActor &&
     Boolean(booking.salesStaffProfileId) &&
@@ -170,13 +175,13 @@ function BookingDetailPage() {
   }
 
   const handleDecline = async () => {
-    if (!window.confirm('Trả booking này về hàng đợi chung? Nhân viên kinh doanh khác có thể nhận.')) return
+    if (!window.confirm('Bạn đang bận và muốn chuyển booking này cho sale khác? Hệ thống sẽ tự gán cho sale phù hợp tiếp theo.')) return
     try {
       await declineBooking(id)
-      toast.success('Đã trả booking về hàng đợi.')
+      toast.success('Đã ghi nhận bạn bận. Hệ thống sẽ chuyển booking sang sale khác.')
       navigate('/sales/bookings')
     } catch (error) {
-      toast.error(error?.message || 'Không thể trả booking về hàng đợi.')
+      toast.error(error?.message || 'Không thể chuyển booking sang sale khác.')
     }
   }
 
@@ -257,7 +262,7 @@ function BookingDetailPage() {
             ) : null}
             {canDecline ? (
               <Button variant="outline" size="sm" onClick={handleDecline}>
-                Trả hàng đợi
+                Bận / chuyển sales
               </Button>
             ) : null}
             {canCancelOnBehalf ? (

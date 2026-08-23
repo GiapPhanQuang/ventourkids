@@ -1,11 +1,14 @@
 package com.ventourkids.features.booking.service;
 
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingTransferHistory;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingTransferHistoryRepository;
+import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
+import org.springframework.http.HttpStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -91,11 +94,19 @@ public class BookingAssignmentService {
      */
     public void managerReassign(Booking booking, UUID toSalesProfileId, UUID managerAccountId, String reason) {
         SalesStaffProfile newSales = salesStaffProfileRepository.findById(toSalesProfileId)
-                .orElseThrow(() -> new com.ventourkids.common.exception.AppException(
+                .orElseThrow(() -> new AppException(
                         "BKG_SALES_NOT_FOUND", "Sales staff not found",
-                        org.springframework.http.HttpStatus.NOT_FOUND));
+                        HttpStatus.NOT_FOUND));
 
         UUID previousSalesId = booking.getSalesStaffProfileId();
+        if (newSales.getId().equals(previousSalesId)) {
+            throw new AppException("BKG_SALES_UNCHANGED",
+                    "Choose a different sales staff member", HttpStatus.CONFLICT);
+        }
+        if (newSales.getAccount() == null || newSales.getAccount().getStatus() != AccountStatus.ACTIVE) {
+            throw new AppException("BKG_SALES_INACTIVE",
+                    "Sales staff account is not active", HttpStatus.CONFLICT);
+        }
         booking.setSalesStaffProfileId(newSales.getId());
         // Cập nhật lastAssignedAt của Sales mới
         newSales.setLastAssignedAt(Instant.now());
