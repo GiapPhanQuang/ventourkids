@@ -2,11 +2,16 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../features/media/domain/entities/tour_media_item.dart';
 import '../../../../features/media/presentation/views/network_video_player_page.dart';
@@ -269,36 +274,31 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   }
 
   Future<NewsfeedItem> _sendToggleLike(NewsfeedItem item) async {
-    if (item.kind == NewsfeedItemKind.media) {
-      final media = await ref
-          .read(mediaRemoteDataSourceProvider)
-          .toggleLike(mediaId: item.serverId);
-      return item.copyWith(
-        interactions: NewsfeedInteractions.fromMedia(media.interactions),
-      );
+    if (item.kind != NewsfeedItemKind.media) {
+      return item;
     }
-    final post = await ref
-        .read(newsfeedRemoteDataSourceProvider)
-        .toggleBlogLike(postId: item.serverId);
-    return item.copyWith(interactions: post.interactions);
+    final media = await ref
+        .read(mediaRemoteDataSourceProvider)
+        .toggleLike(mediaId: item.serverId);
+    return item.copyWith(
+      interactions: NewsfeedInteractions.fromMedia(media.interactions),
+    );
   }
 
   Future<NewsfeedItem> _sendComment(NewsfeedItem item, String text) async {
-    if (item.kind == NewsfeedItemKind.media) {
-      final media = await ref
-          .read(mediaRemoteDataSourceProvider)
-          .addComment(mediaId: item.serverId, content: text);
-      return item.copyWith(
-        interactions: NewsfeedInteractions.fromMedia(media.interactions),
-      );
+    if (item.kind != NewsfeedItemKind.media) {
+      return item;
     }
-    final post = await ref
-        .read(newsfeedRemoteDataSourceProvider)
-        .addBlogComment(postId: item.serverId, content: text);
-    return item.copyWith(interactions: post.interactions);
+    final media = await ref
+        .read(mediaRemoteDataSourceProvider)
+        .addComment(mediaId: item.serverId, content: text);
+    return item.copyWith(
+      interactions: NewsfeedInteractions.fromMedia(media.interactions),
+    );
   }
 
   Future<void> _toggleLike(NewsfeedItem item) async {
+    if (item.kind != NewsfeedItemKind.media) return;
     try {
       final updated = await _sendToggleLike(item);
       if (!mounted) return;
@@ -314,19 +314,25 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   }
 
   Future<void> _downloadItem(NewsfeedItem item) async {
+    if (item.kind != NewsfeedItemKind.media) return;
     final rawUrl = item.mediaAttachments.isNotEmpty
         ? item.mediaAttachments.first.url
         : item.imageUrl;
     if (rawUrl != null && rawUrl.isNotEmpty) {
-      await downloadMediaToDevice(context, rawUrl);
+      await downloadMediaToDevice(
+        context,
+        rawUrl,
+        dio: ref.read(dioClientProvider).dio,
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bài viết không có tệp media để tải về.')),
+        const SnackBar(content: Text('Không có tệp media để tải về.')),
       );
     }
   }
 
   Future<void> _showComments(NewsfeedItem item) async {
+    if (item.kind != NewsfeedItemKind.media) return;
     final updated = await showModalBottomSheet<NewsfeedItem>(
       context: context,
       isScrollControlled: true,
@@ -791,6 +797,8 @@ class _NewsfeedCard extends StatelessWidget {
   final VoidCallback onComment;
   final VoidCallback onPlayVideo;
 
+  bool get _supportsInteractions => item.kind == NewsfeedItemKind.media;
+
   @override
   Widget build(BuildContext context) {
     final isVideo = item.mediaType?.toUpperCase() == 'VIDEO';
@@ -886,40 +894,42 @@ class _NewsfeedCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 12),
-                  _InteractionSummary(interactions: interactions),
-                  const Divider(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _InteractionButton(
-                          icon: interactions.likedByCurrentUser
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          label: 'Thích',
-                          active: interactions.likedByCurrentUser,
-                          onPressed: onLike,
+                  if (_supportsInteractions) ...[
+                    const SizedBox(height: 12),
+                    _InteractionSummary(interactions: interactions),
+                    const Divider(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _InteractionButton(
+                            icon: interactions.likedByCurrentUser
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            label: 'Thích',
+                            active: interactions.likedByCurrentUser,
+                            onPressed: onLike,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _InteractionButton(
-                          icon: Icons.mode_comment_outlined,
-                          label: 'Bình luận',
-                          onPressed: onComment,
+                        Expanded(
+                          child: _InteractionButton(
+                            icon: Icons.mode_comment_outlined,
+                            label: 'Bình luận',
+                            onPressed: onComment,
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: _InteractionButton(
-                          icon: Icons.file_download_outlined,
-                          label: 'Tải về',
-                          onPressed: onDownload,
+                        Expanded(
+                          child: _InteractionButton(
+                            icon: Icons.file_download_outlined,
+                            label: 'Tải về',
+                            onPressed: onDownload,
+                          ),
                         ),
-                      ),
+                      ],
+                    ),
+                    if (interactions.comments.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _CommentPreview(comment: interactions.comments.last),
                     ],
-                  ),
-                  if (interactions.comments.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    _CommentPreview(comment: interactions.comments.last),
                   ],
                 ],
               ),
@@ -1690,7 +1700,11 @@ String _dateLabel(DateTime? value) {
   return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
 }
 
-Future<void> downloadMediaToDevice(BuildContext context, String rawUrl) async {
+Future<void> downloadMediaToDevice(
+  BuildContext context,
+  String rawUrl, {
+  Dio? dio,
+}) async {
   final url = resolveMediaUrl(rawUrl);
   if (!isViewableMediaUrl(url)) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1698,29 +1712,226 @@ Future<void> downloadMediaToDevice(BuildContext context, String rawUrl) async {
     );
     return;
   }
+
   ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('Đang tải media về thiết bị...')),
+    const SnackBar(content: Text('Đang tải media về thư viện ảnh...')),
   );
+
+  File? tempFile;
+  var deferTempDelete = false;
   try {
-    final dio = Dio();
+    final uri = Uri.parse(url);
+    final apiHost = Uri.tryParse(AppConfig.apiBaseUrl)?.host;
+    // Presigned S3 URLs reject Authorization headers — only use app Dio for API hosts.
+    final useAuthenticatedClient =
+        dio != null && apiHost != null && uri.host == apiHost;
+    final client = useAuthenticatedClient
+        ? dio
+        : Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(minutes: 2),
+              sendTimeout: const Duration(minutes: 2),
+              headers: const {'Accept': '*/*'},
+            ),
+          );
+
     final tempDir = await getTemporaryDirectory();
     final lower = url.toLowerCase();
-    final ext = lower.contains('.mp4') || lower.contains('.mov') ? 'mp4' : 'jpg';
-    final savePath = '${tempDir.path}/ventourkid_${DateTime.now().millisecondsSinceEpoch}.$ext';
-    await dio.download(url, savePath);
+    final looksLikeVideo =
+        lower.contains('.mp4') ||
+        lower.contains('.mov') ||
+        lower.contains('.webm') ||
+        lower.contains('/video');
+    final ext = looksLikeVideo ? 'mp4' : 'jpg';
+    final savePath =
+        '${tempDir.path}/ventourkid_${DateTime.now().millisecondsSinceEpoch}.$ext';
+    tempFile = File(savePath);
+
+    final response = await client.download(
+      url,
+      savePath,
+      options: Options(
+        followRedirects: true,
+        validateStatus: (status) =>
+            status != null && status >= 200 && status < 400,
+      ),
+    );
+
+    final length = await tempFile.length();
+    if (length < 32) {
+      throw StateError('Downloaded media file is empty');
+    }
+
+    final contentType =
+        response.headers.value('content-type')?.toLowerCase() ?? '';
+    var isVideo = looksLikeVideo || contentType.startsWith('video/');
+    if (!isVideo) {
+      try {
+        final header = await tempFile.openRead(0, 12).first;
+        isVideo = _looksLikeMp4(header);
+      } catch (_) {}
+    }
+
+    final savedToGallery = await _trySaveMediaToGallery(
+      path: savePath,
+      isVideo: isVideo,
+    );
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+    if (savedToGallery) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isVideo
+                ? 'Đã lưu video vào thư viện ảnh.'
+                : 'Đã lưu ảnh vào thư viện ảnh.',
+          ),
+          backgroundColor: AppTheme.accentGreen,
+        ),
+      );
+      return;
+    }
+
+    // Plugin native chưa gắn (hot restart sau khi thêm `gal`) → mở share sheet.
+    deferTempDelete = true;
+    final mime = isVideo ? 'video/mp4' : 'image/jpeg';
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [
+          XFile(savePath, mimeType: mime, name: 'ventourkid_media.$ext'),
+        ],
+        subject: 'VentourKids media',
+        text: 'Lưu media VentourKids vào thư viện ảnh hoặc Files.',
+      ),
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Đã mở chia sẻ tệp. Chọn “Lưu vào ảnh/Files” để giữ trên máy.',
+        ),
+      ),
+    );
+  } on GalException catch (error) {
+    debugPrint('downloadMediaToDevice GalException: ${error.type}');
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_galErrorMessage(error))),
+    );
+  } on DioException catch (error) {
+    debugPrint(
+      'downloadMediaToDevice DioException: status=${error.response?.statusCode} '
+      'type=${error.type} message=${error.message} url=$url',
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_dioDownloadErrorMessage(error))),
+    );
+  } catch (error, stack) {
+    debugPrint('downloadMediaToDevice failed: $error\n$stack');
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Đã tải thành công tệp về máy ($ext)!'),
-        backgroundColor: AppTheme.accentGreen,
+        content: Text(
+          kDebugMode
+              ? 'Không thể tải media về máy: $error'
+              : 'Không thể tải media về máy. Vui lòng thử lại.',
+        ),
       ),
     );
-  } catch (_) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Không thể tải media về máy. Vui lòng thử lại.')),
-    );
+  } finally {
+    if (!deferTempDelete) {
+      final file = tempFile;
+      if (file != null && await file.exists()) {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+    }
   }
+}
+
+/// Returns `true` when saved via `gal`. Returns `false` when the native plugin
+/// is missing (needs a full app rebuild). Throws [GalException] for real gal errors.
+Future<bool> _trySaveMediaToGallery({
+  required String path,
+  required bool isVideo,
+}) async {
+  try {
+    final hasAccess = await Gal.hasAccess();
+    if (!hasAccess) {
+      final granted = await Gal.requestAccess();
+      if (!granted) {
+        throw GalException(
+          type: GalExceptionType.accessDenied,
+          platformException: PlatformException(code: 'ACCESS_DENIED'),
+          stackTrace: StackTrace.current,
+        );
+      }
+    }
+    if (isVideo) {
+      try {
+        await Gal.putVideo(path, album: 'VentourKids');
+      } on GalException {
+        await Gal.putVideo(path);
+      }
+    } else {
+      try {
+        await Gal.putImage(path, album: 'VentourKids');
+      } on GalException {
+        await Gal.putImage(path);
+      }
+    }
+    return true;
+  } on MissingPluginException catch (error) {
+    debugPrint('gal plugin missing, falling back to share: $error');
+    return false;
+  }
+}
+
+bool _looksLikeMp4(List<int> header) {
+  if (header.length < 8) return false;
+  // ISO BMFF: bytes 4..7 often "ftyp"
+  return header.length >= 8 &&
+      header[4] == 0x66 &&
+      header[5] == 0x74 &&
+      header[6] == 0x79 &&
+      header[7] == 0x70;
+}
+
+String _galErrorMessage(GalException error) {
+  return switch (error.type) {
+    GalExceptionType.accessDenied =>
+      'Ứng dụng chưa được cấp quyền lưu vào thư viện ảnh.',
+    GalExceptionType.notEnoughSpace => 'Máy không còn đủ dung lượng để lưu media.',
+    GalExceptionType.notSupportedFormat =>
+      'Định dạng media không được thư viện ảnh hỗ trợ.',
+    GalExceptionType.unexpected =>
+      'Không lưu được vào thư viện ảnh. Vui lòng thử lại.',
+  };
+}
+
+String _dioDownloadErrorMessage(DioException error) {
+  final status = error.response?.statusCode;
+  if (status == 403 || status == 401) {
+    return 'Link media đã hết hạn hoặc không có quyền tải. Mở lại bảng tin rồi thử lại.';
+  }
+  if (status == 404) {
+    return 'Không tìm thấy tệp media trên máy chủ.';
+  }
+  if (error.type == DioExceptionType.connectionTimeout ||
+      error.type == DioExceptionType.receiveTimeout ||
+      error.type == DioExceptionType.sendTimeout) {
+    return 'Tải media quá lâu. Kiểm tra mạng rồi thử lại.';
+  }
+  if (error.type == DioExceptionType.connectionError) {
+    return 'Không kết nối được máy chủ media. Kiểm tra mạng rồi thử lại.';
+  }
+  return 'Không thể tải media về máy. Vui lòng thử lại.';
 }

@@ -34,19 +34,28 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String? _accountError() {
     final value = _accountController.text.trim();
     if (value.isEmpty) {
-      return 'Vui lòng nhập email.';
+      return 'Vui lòng nhập email hoặc số điện thoại.';
     }
 
-    final isEmail = RegExp(
+    if (_isEmail(value) || _isVietnamPhoneNumber(value)) {
+      return null;
+    }
+
+    return 'Email hoặc số điện thoại chưa đúng định dạng.';
+  }
+
+  bool _isEmail(String value) {
+    return RegExp(
       r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
       caseSensitive: false,
     ).hasMatch(value);
+  }
 
-    if (!isEmail) {
-      return 'Email chưa đúng định dạng.';
-    }
-
-    return null;
+  bool _isVietnamPhoneNumber(String value) {
+    final normalized = value.replaceAll(RegExp(r'[\s().-]'), '');
+    return RegExp(
+      r'^(0[35789]\d{8}|\+84[35789]\d{8}|84[35789]\d{8}|0084[35789]\d{8})$',
+    ).hasMatch(normalized);
   }
 
   String? _passwordError() {
@@ -177,11 +186,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     const SizedBox(height: 20),
                     AuthField(
-                      label: 'Email',
+                      label: 'Email hoặc số điện thoại',
                       controller: _accountController,
-                      placeholder: 'Nhập email',
+                      placeholder: 'email hoặc 0901234567',
                       icon: Icons.person,
-                      keyboardType: TextInputType.emailAddress,
+                      keyboardType: TextInputType.text,
                       textInputAction: TextInputAction.next,
                       errorText: _visibleError('account', _accountError),
                       onChanged: (_) => _touch('account'),

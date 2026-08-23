@@ -1127,7 +1127,11 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                     final targetUrl = isVideo && _item.fileUrl.isNotEmpty
                         ? _item.fileUrl
                         : imageUrl;
-                    downloadMediaToDevice(context, targetUrl);
+                    downloadMediaToDevice(
+                      context,
+                      targetUrl,
+                      dio: ref.read(dioClientProvider).dio,
+                    );
                   },
                   icon: const Icon(Icons.file_download_outlined, color: Colors.white),
                 ),
@@ -1203,7 +1207,11 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                     final targetUrl = isVideo && _item.fileUrl.isNotEmpty
                         ? _item.fileUrl
                         : imageUrl;
-                    downloadMediaToDevice(context, targetUrl);
+                    downloadMediaToDevice(
+                      context,
+                      targetUrl,
+                      dio: ref.read(dioClientProvider).dio,
+                    );
                   },
                   icon: const Icon(Icons.file_download_outlined),
                 ),

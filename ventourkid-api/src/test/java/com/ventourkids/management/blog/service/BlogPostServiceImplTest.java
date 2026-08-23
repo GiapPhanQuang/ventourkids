@@ -20,14 +20,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,15 +36,12 @@ class BlogPostServiceImplTest {
     private AccountRepository accountRepository;
     @Mock
     private BlogHtmlSanitizer blogHtmlSanitizer;
-    @Mock
-    private com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver;
 
     private BlogPostServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new BlogPostServiceImpl(
-                repository, accountRepository, blogHtmlSanitizer, accountDisplayNameResolver);
+        service = new BlogPostServiceImpl(repository, accountRepository, blogHtmlSanitizer);
     }
 
     @Test
@@ -64,91 +58,6 @@ class BlogPostServiceImplTest {
         assertEquals("hanh-trinh-da-lat", response.slug());
         assertEquals(BlogPostStatus.DRAFT, response.status());
         assertEquals("Ban biên tập", response.authorName());
-    }
-
-    @Test
-    void likeCountsEachAccountSeparatelyAndTogglesOnlyItsOwnLike() {
-        UUID postId = UUID.randomUUID();
-        UUID firstAccount = UUID.randomUUID();
-        UUID secondAccount = UUID.randomUUID();
-        BlogPost post = publishedPost(postId);
-        when(repository.findById(postId)).thenReturn(Optional.of(post));
-        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        var afterFirst = service.toggleLike(postId, firstAccount);
-        assertEquals(1, afterFirst.interactions().likeCount());
-        assertTrue(afterFirst.interactions().likedByCurrentUser());
-
-        var afterSecond = service.toggleLike(postId, secondAccount);
-        assertEquals(2, afterSecond.interactions().likeCount());
-        assertTrue(afterSecond.interactions().likedByCurrentUser());
-
-        // Account thứ nhất bỏ thích: chỉ lượt của chính nó biến mất.
-        var afterUnlike = service.toggleLike(postId, firstAccount);
-        assertEquals(1, afterUnlike.interactions().likeCount());
-        assertFalse(afterUnlike.interactions().likedByCurrentUser());
-
-        // Người xem là account thứ hai vẫn thấy mình đang thích.
-        assertTrue(service.findPublishedBySlug(post.getSlug(), secondAccount)
-                .interactions().likedByCurrentUser());
-    }
-
-    @Test
-    void addCommentStoresAuthorAndKeepsPreviousComments() {
-        UUID postId = UUID.randomUUID();
-        UUID accountId = UUID.randomUUID();
-        BlogPost post = publishedPost(postId);
-        when(repository.findById(postId)).thenReturn(Optional.of(post));
-        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(accountDisplayNameResolver.resolve(accountId)).thenReturn("Phụ huynh An");
-
-        service.addComment(postId, accountId, "Ảnh đẹp quá");
-        var response = service.addComment(postId, accountId, "Cảm ơn cô giáo");
-
-        assertEquals(2, response.interactions().commentCount());
-        assertEquals("Phụ huynh An", response.interactions().comments().get(0).authorName());
-        assertEquals("Ảnh đẹp quá", response.interactions().comments().get(0).content());
-    }
-
-    @Test
-    void addCommentRejectsBlankContent() {
-        UUID postId = UUID.randomUUID();
-        BlogPost post = publishedPost(postId);
-        when(repository.findById(postId)).thenReturn(Optional.of(post));
-
-        AppException error = assertThrows(AppException.class,
-                () -> service.addComment(postId, UUID.randomUUID(), "   "));
-
-        assertEquals("BLOG_COMMENT_EMPTY", error.getCode());
-    }
-
-    @Test
-    void interactionsRejectedOnUnpublishedPost() {
-        UUID postId = UUID.randomUUID();
-        BlogPost post = publishedPost(postId);
-        post.setStatus(BlogPostStatus.DRAFT);
-        when(repository.findById(postId)).thenReturn(Optional.of(post));
-
-        AppException error = assertThrows(AppException.class,
-                () -> service.toggleLike(postId, UUID.randomUUID()));
-
-        assertEquals("BLOG_POST_NOT_PUBLISHED", error.getCode());
-    }
-
-    private BlogPost publishedPost(UUID postId) {
-        BlogPost post = new BlogPost();
-        post.setId(postId);
-        post.setSlug("bai-viet-mau");
-        post.setTitle("Bài viết mẫu");
-        post.setExcerpt("Tóm tắt");
-        post.setContent("<p>Nội dung</p>");
-        post.setAuthorId(UUID.randomUUID());
-        post.setAuthorName("Ban biên tập");
-        post.setCategory(BlogPostCategory.NEWS);
-        post.setStatus(BlogPostStatus.PUBLISHED);
-        lenient().when(repository.findBySlugAndStatus(post.getSlug(), BlogPostStatus.PUBLISHED))
-                .thenReturn(Optional.of(post));
-        return post;
     }
 
     @Test
@@ -256,7 +165,7 @@ class BlogPostServiceImplTest {
         when(repository.findBySlugAndStatus("ban-nhap", BlogPostStatus.PUBLISHED))
                 .thenReturn(Optional.empty());
 
-        assertThrows(AppException.class, () -> service.findPublishedBySlug("ban-nhap", null));
+        assertThrows(AppException.class, () -> service.findPublishedBySlug("ban-nhap"));
     }
 
     @Test
@@ -339,7 +248,7 @@ class BlogPostServiceImplTest {
         post.setSlug("tin-moi");
         when(repository.findBySlugAndStatus("tin-moi", BlogPostStatus.PUBLISHED)).thenReturn(Optional.of(post));
 
-        var response = service.findPublishedBySlug("tin-moi", null);
+        var response = service.findPublishedBySlug("tin-moi");
 
         assertEquals("tin-moi", response.slug());
         assertEquals(BlogPostStatus.PUBLISHED, response.status());
@@ -382,7 +291,7 @@ class BlogPostServiceImplTest {
         when(repository.findByStatusAndCategoryOrderByPublishedAtDesc(BlogPostStatus.PUBLISHED, BlogPostCategory.NEWS))
                 .thenReturn(List.of(post));
 
-        var result = service.findPublished(BlogPostCategory.NEWS, "khoi hanh", null);
+        var result = service.findPublished(BlogPostCategory.NEWS, "khoi hanh");
 
         verify(repository).findByStatusAndCategoryOrderByPublishedAtDesc(BlogPostStatus.PUBLISHED, BlogPostCategory.NEWS);
         assertEquals(1, result.size());
@@ -407,10 +316,10 @@ class BlogPostServiceImplTest {
         when(repository.findByStatusOrderByPublishedAtDesc(BlogPostStatus.PUBLISHED))
                 .thenReturn(List.of(matching));
 
-        assertEquals(1, service.findPublished(null, "khởi hành", null).size());
-        assertEquals(1, service.findPublished(null, "khoi hanh", null).size());
-        assertEquals(1, service.findPublished(null, "THONG BAO", null).size());
-        assertEquals(0, service.findPublished(null, "không tồn tại", null).size());
+        assertEquals(1, service.findPublished(null, "khởi hành").size());
+        assertEquals(1, service.findPublished(null, "khoi hanh").size());
+        assertEquals(1, service.findPublished(null, "THONG BAO").size());
+        assertEquals(0, service.findPublished(null, "không tồn tại").size());
     }
 
     private UpsertBlogPostRequest request(String title) {

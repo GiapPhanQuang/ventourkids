@@ -227,13 +227,13 @@ public class AuthService {
      */
     @Transactional
     public AuthTokensResponse login(LoginRequest request, AuthRequestContext context) {
-        String email = normalizeRequiredEmail(request.identifier());
+        LoginIdentifier identifier = normalizeLoginIdentifier(request.identifier());
         rateLimitService.check(
-                "rate:auth:login:" + context.ipAddress() + ":" + email,
+                "rate:auth:login:" + context.ipAddress() + ":" + identifier.value(),
                 authProperties.rateLimit().login(),
                 authProperties.rateLimit().windowSeconds());
 
-        Account account = accountRepository.findByEmailIgnoreCase(email)
+        Account account = findByLoginIdentifier(identifier)
                 .orElseThrow(this::badCredentials);
         if (!StringUtils.hasText(account.getPasswordHash())) {
             throw badCredentials();

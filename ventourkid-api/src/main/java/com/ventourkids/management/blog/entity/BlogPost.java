@@ -156,9 +156,8 @@ public class BlogPost {
     }
 
     /**
-     * Cùng cấu trúc với tour_media.interactions: {"likes": [{accountId, likedAt}],
-     * "comments": [{id, accountId, content, createdAt}]}. Lượt thích tính theo account,
-     * không phải cờ bật/tắt trên bài viết.
+     * Legacy jsonb column retained for schema compatibility. Blog like/comment
+     * endpoints were removed; API responses no longer expose this field.
      */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "interactions", nullable = false, columnDefinition = "jsonb")
