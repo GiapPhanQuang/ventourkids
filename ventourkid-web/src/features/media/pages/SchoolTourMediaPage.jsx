@@ -181,7 +181,7 @@ function SchoolTourMediaPage() {
         {selectedTourId ? (
           <Typography variant="body2" color="text.secondary">
             {selectedOperation ? `${selectedOperation.tourName || 'Tour'} · ` : null}
-            <Link to={`/tracking?operationPlanId=${selectedTourId}`}>Theo dõi GPS</Link>
+            <Link to={`/tracking?operationPlanId=${selectedTourId}`}>Theo dõi HDV</Link>
             {' · '}
             <Link to={`/attendance/history/${selectedTourId}`}>Lịch sử điểm danh</Link>
           </Typography>

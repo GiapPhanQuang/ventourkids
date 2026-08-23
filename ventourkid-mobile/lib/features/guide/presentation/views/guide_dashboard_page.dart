@@ -604,10 +604,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       _ActionItem(
         title: 'Theo dõi',
         subtitle: completed
-            ? 'Xem lại vị trí xe và học sinh GPS của tour'
+            ? 'Xem lại vị trí điện thoại HDV đã ghi nhận'
             : upcoming
-            ? 'Khóa đến ngày đi — GPS khi tour đang chạy'
-            : 'Xe đang đi đâu · học sinh GPS trên bản đồ',
+            ? 'Khóa đến ngày đi — GPS điện thoại HDV khi tour chạy'
+            : 'Điện thoại HDV đang cầm — không phải vị trí xe hay học sinh',
         icon: Iconsax.location,
         accent: const Color(0xFF0F766E),
         onTap: () {

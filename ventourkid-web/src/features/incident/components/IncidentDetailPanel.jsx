@@ -7,7 +7,6 @@ import {
   REPORTER_ROLE_LABELS,
 } from '../types/incident.types'
 import { incidentTheme as t } from '../incidentTheme'
-import Map4dMapPanel from '../../tracking/components/Map4dMapPanel'
 
 /**
  * IncidentDetailPanel — Right-side slide-in panel for full incident detail.
@@ -209,22 +208,22 @@ function OperationalContext({ context }) {
   const attendance = context.lastAttendance || {}
   const vehicle = context.vehicleAssignment || {}
   const vehicleLocation = context.vehicleLocation || {}
-  const trail = context.personalTrackerTrail || {}
-  const points = Array.isArray(trail.points) ? trail.points : []
+  const lastFix = vehicleLocation.lastLocation || {}
+  const hasGuideFix = vehicleLocation.status === 'FOUND' && (lastFix.latitude != null || lastFix.lat != null)
   return (
     <div style={styles.section}>
-      <p style={styles.sectionTitle}>Dấu vết vận hành khi báo cáo</p>
+      <p style={styles.sectionTitle}>Ngữ cảnh vận hành khi báo cáo</p>
       <p style={styles.contextLine}>Xe/nhóm: {vehicle.label || 'Chưa phân xe'}</p>
       <p style={styles.contextLine}>Điểm danh cuối: {attendance.checkpointName || 'Không có dữ liệu'}</p>
-      <p style={styles.contextLine}>GPS điện thoại HDV: {vehicleLocation.status === 'FOUND' || points.length > 0 ? 'Có dữ liệu — vị trí HDV/xe, không phải vị trí học sinh' : 'Không có dữ liệu'}</p>
-      {points.length > 0 ? (
-        <div style={styles.trailBox}>
-          <strong>Lộ trình GPS điện thoại HDV — 60 phút trước báo cáo</strong>
-          <p style={styles.contextLine}>Có {points.length} điểm GPS. Điểm cuối: {new Date(points[points.length - 1].recordedAt).toLocaleString('vi-VN')}.</p>
-          <Map4dMapPanel trail={points} style={{ height: 260, marginTop: 10 }} />
-          <p style={styles.contextHint}>Lộ trình là GPS điện thoại HDV, không khẳng định tuyệt đối vị trí học sinh.</p>
-        </div>
-      ) : <p style={styles.contextLine}>Không có lịch sử GPS điện thoại HDV.</p>}
+      <p style={styles.contextLine}>
+        Vị trí HDV lúc báo cáo:{' '}
+        {hasGuideFix
+          ? `${lastFix.latitude ?? lastFix.lat}, ${lastFix.longitude ?? lastFix.lng}`
+          : 'Không có dữ liệu'}
+      </p>
+      <p style={styles.contextHint}>
+        Không có GPS học sinh. Vị trí HDV chỉ cho biết nhóm/xe lúc báo cáo, không dùng làm lộ trình tìm em.
+      </p>
     </div>
   )
 }

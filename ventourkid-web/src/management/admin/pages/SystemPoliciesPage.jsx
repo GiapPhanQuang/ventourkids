@@ -30,7 +30,7 @@ const CATEGORY_META = {
     accent: 'border-l-rose-500',
   },
   TRACKING: {
-    label: 'Theo dõi GPS',
+    label: 'Theo dõi HDV',
     icon: MapPin,
     chip: 'bg-sky-50 text-sky-800 border-sky-200',
     accent: 'border-l-sky-500',
@@ -410,7 +410,7 @@ function SystemPoliciesPage() {
           { label: 'Chính sách hệ thống' },
         ]}
         title="Chính sách hệ thống"
-        description="Cấu hình tham số toàn cục cho bảo mật, theo dõi GPS, AI, media và thông báo. Mỗi thay đổi được ghi audit."
+        description="Cấu hình tham số toàn cục cho bảo mật, theo dõi vị trí HDV, AI, media và thông báo. Mỗi thay đổi được ghi audit."
         onRefresh={refresh}
         refreshing={refreshing}
       />

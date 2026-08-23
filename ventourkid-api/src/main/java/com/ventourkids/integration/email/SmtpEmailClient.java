@@ -55,7 +55,7 @@ public class SmtpEmailClient implements EmailClient {
                 + " trong chuyến " + tourName + ": " + consentUrl;
         String html = "<div style=\"font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#173042\">"
                 + "<h2 style=\"color:#0c5757\">Xác nhận đồng thuận dữ liệu</h2><p>Kính gửi phụ huynh,</p>"
-                + "<p>Vui lòng xác nhận <strong>điều khoản vận hành bắt buộc</strong> (GPS xe, media nội bộ) "
+                + "<p>Vui lòng xác nhận <strong>điều khoản vận hành bắt buộc</strong> (GPS điện thoại HDV, media nội bộ) "
                 + "và lựa chọn đồng ý <strong>điểm danh khuôn mặt</strong> cho <strong>" + escapeHtml(studentName)
                 + "</strong> trong chuyến <strong>" + escapeHtml(tourName) + "</strong>.</p>"
                 + "<p><a href=\"" + escapeHtml(consentUrl) + "\" style=\"display:inline-block;background:#0c5757;color:white;padding:12px 20px;border-radius:8px;text-decoration:none\">Mở trang đồng thuận</a></p>"

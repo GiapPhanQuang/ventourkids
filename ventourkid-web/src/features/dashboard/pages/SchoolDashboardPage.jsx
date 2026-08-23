@@ -163,7 +163,7 @@ function SchoolDashboardPage() {
               Tạo yêu cầu
             </Button>
             <Button variant="outline" onClick={() => navigate('/tracking')}>
-              Theo dõi GPS
+              Theo dõi HDV
             </Button>
             <Button variant="outline" onClick={() => navigate('/school-rep/media')}>
               Ảnh tour

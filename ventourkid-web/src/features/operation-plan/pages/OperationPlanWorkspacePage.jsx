@@ -333,7 +333,7 @@ function OperationPlanWorkspacePage() {
         <OpPlanAlertBanner variant="ops" title="Vận hành thời gian thực">
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link className="font-medium text-blue-700 underline-offset-2 hover:underline" to={`/tracking?operationPlanId=${plan.id}`}>
-              Tracking GPS
+              Theo dõi HDV
             </Link>
             {showClosing ? (
               <button

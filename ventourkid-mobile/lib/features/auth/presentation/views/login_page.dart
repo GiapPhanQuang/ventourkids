@@ -306,7 +306,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               const SizedBox(height: 22),
               const TrustNote(
                 text:
-                    'Dữ liệu vị trí của trẻ được bảo vệ theo quyền riêng tư gia đình.',
+                    'Hệ thống không định vị từng học sinh. GPS chỉ lấy từ điện thoại HDV khi tour chạy.',
               ),
               const SizedBox(height: 16),
               Wrap(

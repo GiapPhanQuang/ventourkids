@@ -412,7 +412,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    _isParent ? 'Xe / HDV của con' : 'Hướng dẫn viên (GPS điện thoại)',
+                    _isParent
+                        ? 'Điện thoại HDV nhóm của con'
+                        : 'Hướng dẫn viên (GPS điện thoại đang cầm)',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: AppTheme.ink,
@@ -423,8 +425,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
                         _isParent
-                            ? 'Con bạn chưa được phân vào xe trên tour này.'
-                            : 'Chưa có vị trí hướng dẫn viên.',
+                            ? 'Chưa có tín hiệu điện thoại HDV của nhóm con được phân.'
+                            : 'Chưa có vị trí điện thoại HDV.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppTheme.onSurfaceVariant,
                         ),

@@ -367,8 +367,8 @@ function TourOperatorDashboardPage() {
               icon: PlaylistAddCheckOutlinedIcon,
             },
             {
-              label: 'Theo dõi GPS',
-              hint: 'Xe & điểm dừng',
+              label: 'Theo dõi HDV',
+              hint: 'Điện thoại HDV & điểm dừng',
               to: '/tracking',
               icon: LocationOnOutlinedIcon,
             },
@@ -510,7 +510,7 @@ function TourOperatorDashboardPage() {
                       startIcon={<LocationOnOutlinedIcon />}
                       onClick={() => navigate(`/tracking?operationPlanId=${plan.id}`)}
                     >
-                      GPS
+                      HDV
                     </Button>
                   </>
                 }

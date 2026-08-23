@@ -38,6 +38,8 @@ import {
   cancelBooking,
   recordRejection,
 } from '../../api/bookingApi'
+import { getOperationPlanByBooking } from '../../../operation-plan/api/operationPlanApi'
+import HeadcountSettlementCard from '../../../operation-plan/components/HeadcountSettlementCard'
 import { getUserRole, USER_ROLES } from '../../../auth/accessControl'
 import { useAuthStore } from '../../../auth/store/authStore'
 import { bookingStatusLabel } from '../../constants'
@@ -73,6 +75,7 @@ function BookingDetailPage() {
   const [versions, setVersions] = useState([])
   const [contract, setContract] = useState(null)
   const [history, setHistory] = useState([])
+  const [operationPlan, setOperationPlan] = useState(null)
   const [tab, setTab] = useState('Thông tin')
   const [recordingReject, setRecordingReject] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
@@ -99,12 +102,14 @@ function BookingDetailPage() {
         setProposal(null)
         setContract(null)
       }
-      const [vers, hist] = await Promise.all([
+      const [vers, hist, plan] = await Promise.all([
         listProposalVersions(id).catch(() => []),
         getBookingHistory(id).catch(() => []),
+        getOperationPlanByBooking(id).catch(() => null),
       ])
       setVersions(vers)
       setHistory(hist)
+      setOperationPlan(plan)
     } catch (error) {
       toast.error(error?.message || 'Không tải được booking.')
     }
@@ -476,6 +481,7 @@ function BookingDetailPage() {
         )}
 
         {tab === 'Hợp đồng' && (
+          <div className="space-y-4">
           <Card>
             {contract ? (
               <div className="space-y-4">
@@ -542,6 +548,8 @@ function BookingDetailPage() {
               />
             )}
           </Card>
+          {operationPlan?.id ? <HeadcountSettlementCard planId={operationPlan.id} /> : null}
+          </div>
         )}
 
         {tab === 'Lịch sử' && (

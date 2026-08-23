@@ -623,7 +623,7 @@ function VehicleDetail({
         )}
         <p className="mt-2 text-[11px] text-neutral-400">
           Cột Khuôn mặt = dữ liệu enroll (Đủ/Thiếu), khác trạng thái consent do phụ huynh tự xác nhận.
-          Mỗi xe cần HDV phụ trách; vị trí realtime lấy từ GPS điện thoại HDV được phân công.
+          Mỗi xe cần HDV phụ trách. Vị trí realtime là GPS điện thoại HDV đang cầm — không phải GPS gắn xe hay học sinh. Hết pin, mất mạng, hoặc HDV rời xe thì chấm trên bản đồ không còn là xe.
           {bookingLabel(booking) ? ` Booking: ${bookingLabel(booking)}.` : ''}
         </p>
       </Card>

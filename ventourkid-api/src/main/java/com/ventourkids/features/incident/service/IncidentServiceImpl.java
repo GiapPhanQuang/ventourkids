@@ -435,7 +435,8 @@ public class IncidentServiceImpl implements IncidentService {
         }
         Object type = tracker.get("locationType");
         if (type != null && "GUIDE_PHONE".equalsIgnoreCase(type.toString())) {
-            return "GUIDE_PHONE";
+            // Guide-phone is not a student tracker; do not treat it as search telemetry.
+            return "NONE";
         }
         return "VEHICLE_GPS";
     }

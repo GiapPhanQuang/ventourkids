@@ -321,8 +321,8 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              '${pendingTrackers.length} hướng dẫn viên chưa có tín hiệu vị trí.\n'
-              'Vị trí sẽ hiện trên bản đồ khi GPS điện thoại HDV gửi tọa độ.',
+              '${pendingTrackers.length} điện thoại HDV chưa có tín hiệu.\n'
+              'Chấm trên bản đồ là máy HDV đang cầm, không phải xe hay học sinh.',
               textAlign: TextAlign.center,
             ),
           ),

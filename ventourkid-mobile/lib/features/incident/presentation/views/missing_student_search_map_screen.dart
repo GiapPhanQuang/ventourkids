@@ -6,8 +6,8 @@ import '../../../tracking/presentation/widgets/marker_generator.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 
-/// Search map for a missing-student incident using guide-phone GPS
-/// (vehicleLocation / GUIDE_PHONE trail).
+/// Search map for a missing-student incident: checkpoints, reporter, last HDV fix.
+/// Guide-phone history is not treated as the student's path.
 class MissingStudentSearchMapScreen extends StatefulWidget {
   const MissingStudentSearchMapScreen({
     super.key,
@@ -49,37 +49,15 @@ class _MissingStudentSearchMapScreenState
     if (!mounted) return;
     setState(() {
       _dotBitmaps
-        ..['student-trail'] = bitmaps[0]
-        ..['student-latest'] = bitmaps[1]
+        ..['guide-fix'] = bitmaps[1]
         ..['reporter'] = bitmaps[2]
         ..['destination'] = bitmaps[3];
     });
   }
 
-  List<_TrailPoint> get _guidePhoneTrail {
-    // Prefer GUIDE_PHONE trail (may still arrive under personalTrackerTrail key).
-    final trailMap = widget.snapshot['personalTrackerTrail'] as Map?;
-    final trailType = trailMap?['locationType']?.toString().toUpperCase();
-    final points = trailMap?['points'] as List?;
-    final fromTrail = (points ?? const [])
-        .whereType<Map>()
-        .map(_trailPointFromMap)
-        .whereType<_TrailPoint>()
-        .toList(growable: false);
-    if (fromTrail.isNotEmpty &&
-        (trailType == null ||
-            trailType == 'GUIDE_PHONE' ||
-            trailType == 'TOUR_GUIDE' ||
-            trailType.isEmpty)) {
-      return fromTrail;
-    }
-
-    // Prefer vehicleLocation (guide-phone on the assigned vehicle).
+  _TrailPoint? get _lastGuideFix {
     final vehicle = widget.snapshot['vehicleLocation'] as Map?;
-    final vehicleLatest = _lastLocationPoint(vehicle);
-    if (vehicleLatest != null) return [vehicleLatest];
-
-    return const [];
+    return _lastLocationPoint(vehicle);
   }
 
   _TrailPoint? _lastLocationPoint(Map? source) {
@@ -88,25 +66,6 @@ class _MissingStudentSearchMapScreenState
     if (location is Map) return _trailPointFromMap(location);
     // Some payloads put lat/lng on the root.
     return _trailPointFromMap(source);
-  }
-
-  _TrailPoint? get _latestGuideLocation {
-    final trail = _guidePhoneTrail;
-    return trail.isEmpty ? null : trail.last;
-  }
-
-  Set<MFPolyline> get _trailPolylines {
-    final trail = _guidePhoneTrail;
-    if (trail.length < 2) return const <MFPolyline>{};
-    return {
-      MFPolyline(
-        polylineId: const MFPolylineId('missing-student-gps-trail'),
-        points: trail.map((point) => point.position).toList(growable: false),
-        color: Colors.red.withValues(alpha: 0.72),
-        width: 4,
-        zIndex: 8,
-      ),
-    };
   }
 
   _CheckpointPoint? get _destinationCheckpoint {
@@ -183,23 +142,19 @@ class _MissingStudentSearchMapScreenState
 
   Set<MFMarker> get _markers {
     final markers = <MFMarker>{};
-    final trail = _guidePhoneTrail;
-    for (var index = 0; index < trail.length; index++) {
-      final point = trail[index];
-      final latest = index == trail.length - 1;
+    final lastGuide = _lastGuideFix;
+    if (lastGuide != null) {
       markers.add(MFMarker(
-        markerId: MFMarkerId('missing-student-trail-$index'),
-        position: point.position,
-        icon: _dotBitmaps[latest ? 'student-latest' : 'student-trail'] ??
-            MFBitmap.defaultIcon,
-        zIndex: latest ? 30 : 12,
+        markerId: const MFMarkerId('last-guide-fix'),
+        position: lastGuide.position,
+        icon: _dotBitmaps['guide-fix'] ?? MFBitmap.defaultIcon,
+        zIndex: 30,
         consumeTapEvents: true,
         infoWindow: MFInfoWindow(
-          title: latest
-              ? 'GPS HDV mới nhất: ${_formatTime(point.receivedAt ?? point.recordedAt)}'
-              : 'GPS HDV gửi đến máy chủ: ${_formatTime(point.receivedAt ?? point.recordedAt)}',
+          title:
+              'HDV lúc báo cáo: ${_formatTime(lastGuide.receivedAt ?? lastGuide.recordedAt)}',
         ),
-        onTap: () => setState(() => _selectedStudentLocation = point),
+        onTap: () => setState(() => _selectedStudentLocation = lastGuide),
       ));
     }
     final destination = _destinationCheckpoint;
@@ -236,10 +191,10 @@ class _MissingStudentSearchMapScreenState
 
   @override
   Widget build(BuildContext context) {
-    final guideFix = _latestGuideLocation;
+    final lastGuide = _lastGuideFix;
     final reporter = _reporterLocation;
     final destination = _destinationCheckpoint;
-    final mapTarget = guideFix?.position ??
+    final mapTarget = lastGuide?.position ??
         reporter ??
         destination?.position ??
         const MFLatLng(21.0285, 105.8048);
@@ -254,22 +209,14 @@ class _MissingStudentSearchMapScreenState
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
-            color: guideFix == null
-                ? AppTheme.errorContainer
-                : AppTheme.primarySoft,
+            color: AppTheme.primarySoft,
             child: Text(
-              guideFix == null
-                  ? 'Chưa có vị trí GPS điện thoại HDV (xe) được ghi nhận.'
-                  : 'Các chấm đỏ là GPS điện thoại HDV trong 60 phút (theo thứ tự máy chủ nhận). Chấm xanh là người báo cáo; ghim cam là checkpoint điểm đến. Đây không phải vị trí học sinh.',
+              'Bản đồ hỗ trợ: checkpoint lịch trình, vị trí người báo cáo, và vị trí HDV lúc báo cáo (nếu có). Không có lộ trình GPS học sinh.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.4),
             ),
           ),
           Expanded(
-            child: guideFix == null
-                ? const Center(
-                    child: Text('Chưa có vị trí GPS HDV để hiển thị.'),
-                  )
-                : kIsWeb
+            child: kIsWeb
                     ? const _MapFallback()
                     : Stack(
                         children: [
@@ -281,7 +228,7 @@ class _MissingStudentSearchMapScreenState
                             buildingsEnabled: false,
                             markers: _markers,
                             circles: const <MFCircle>{},
-                            polylines: _trailPolylines,
+                            polylines: const <MFPolyline>{},
                           ),
                           if (_selectedStudentLocation != null)
                             Positioned(
@@ -323,7 +270,7 @@ class _MissingStudentSearchMapScreenState
               spacing: 14,
               runSpacing: 8,
               children: [
-                const _Legend(color: Colors.red, label: 'GPS điện thoại HDV (60 phút)'),
+                const _Legend(color: Colors.red, label: 'Vị trí HDV lúc báo cáo'),
                 const _Legend(color: AppTheme.primary, label: 'Vị trí người báo cáo'),
                 const _Legend(
                   color: AppTheme.accentOrange,

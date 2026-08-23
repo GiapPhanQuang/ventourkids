@@ -19,6 +19,7 @@ import {
   getTourClosingReadyCheck,
 } from '../api/tourClosingApi'
 import { getActiveProposal } from '../../booking/api/bookingApi'
+import HeadcountSettlementCard from './HeadcountSettlementCard'
 import { CHECKPOINT_KIND_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 import { OP_PLAN_UI } from './opPlanUi'
@@ -520,6 +521,8 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
           </div>
         )}
       </Card>
+
+      <HeadcountSettlementCard planId={plan.id} />
 
       {isCompleted && canManage ? (
         <Card className={`${OP_PLAN_UI.surface} space-y-3 p-4`}>

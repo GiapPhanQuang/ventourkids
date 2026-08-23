@@ -48,16 +48,6 @@ public class ContractController {
         return ResponseEntity.ok(ApiResponse.success("Signed contract file attached successfully", response));
     }
 
-    @PostMapping("/api/v1/contracts/{id}/extract-amounts")
-    @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
-    public ResponseEntity<ApiResponse<ContractResponse>> extractAmounts(@PathVariable UUID id,
-            Authentication authentication) {
-        BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.extractAmounts(id, actor.profileId(), actor.roles(),
-                actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Contract amounts extracted", response));
-    }
-
     @PatchMapping("/api/v1/contracts/{id}/confirm-amounts")
     @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
     public ResponseEntity<ApiResponse<ContractResponse>> confirmAmounts(@PathVariable UUID id,

@@ -81,26 +81,6 @@ public class Contract {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** OCR suggestion — not authoritative. */
-    @Column(name = "ocr_total_amount", precision = 14, scale = 2)
-    private BigDecimal ocrTotalAmount;
-
-    @Column(name = "ocr_deposit_amount", precision = 14, scale = 2)
-    private BigDecimal ocrDepositAmount;
-
-    @Column(name = "ocr_currency", length = 8)
-    private String ocrCurrency;
-
-    @Column(name = "ocr_confidence", precision = 5, scale = 4)
-    private BigDecimal ocrConfidence;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "ocr_raw_json", columnDefinition = "jsonb")
-    private Map<String, Object> ocrRawJson;
-
-    @Column(name = "ocr_extracted_at")
-    private Instant ocrExtractedAt;
-
     /** Sales-confirmed amounts — source of truth for revenue. */
     @Column(name = "confirmed_total_amount", precision = 14, scale = 2)
     private BigDecimal confirmedTotalAmount;
@@ -238,54 +218,6 @@ public class Contract {
 
     public Instant getUpdatedAt() {
         return updatedAt;
-    }
-
-    public BigDecimal getOcrTotalAmount() {
-        return ocrTotalAmount;
-    }
-
-    public void setOcrTotalAmount(BigDecimal ocrTotalAmount) {
-        this.ocrTotalAmount = ocrTotalAmount;
-    }
-
-    public BigDecimal getOcrDepositAmount() {
-        return ocrDepositAmount;
-    }
-
-    public void setOcrDepositAmount(BigDecimal ocrDepositAmount) {
-        this.ocrDepositAmount = ocrDepositAmount;
-    }
-
-    public String getOcrCurrency() {
-        return ocrCurrency;
-    }
-
-    public void setOcrCurrency(String ocrCurrency) {
-        this.ocrCurrency = ocrCurrency;
-    }
-
-    public BigDecimal getOcrConfidence() {
-        return ocrConfidence;
-    }
-
-    public void setOcrConfidence(BigDecimal ocrConfidence) {
-        this.ocrConfidence = ocrConfidence;
-    }
-
-    public Map<String, Object> getOcrRawJson() {
-        return ocrRawJson;
-    }
-
-    public void setOcrRawJson(Map<String, Object> ocrRawJson) {
-        this.ocrRawJson = ocrRawJson;
-    }
-
-    public Instant getOcrExtractedAt() {
-        return ocrExtractedAt;
-    }
-
-    public void setOcrExtractedAt(Instant ocrExtractedAt) {
-        this.ocrExtractedAt = ocrExtractedAt;
     }
 
     public BigDecimal getConfirmedTotalAmount() {

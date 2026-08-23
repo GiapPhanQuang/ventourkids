@@ -60,7 +60,6 @@ public class ContractServiceImpl implements ContractService {
     private final ContractTemplateService contractTemplateService;
     private final ContractExportService contractExportService;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
-    private final ContractAmountOcrService contractAmountOcrService;
     /** Ngưỡng tổng giá trị bắt buộc TM duyệt (BR-ALT-06) — mặc định 100 triệu, chờ stakeholder chốt. */
     private final BigDecimal reviewThreshold;
 
@@ -74,7 +73,6 @@ public class ContractServiceImpl implements ContractService {
             ContractTemplateService contractTemplateService,
             ContractExportService contractExportService,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
-            ContractAmountOcrService contractAmountOcrService,
             @Value("${booking.contract.review-threshold:100000000}") BigDecimal reviewThreshold) {
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -86,7 +84,6 @@ public class ContractServiceImpl implements ContractService {
         this.contractTemplateService = contractTemplateService;
         this.contractExportService = contractExportService;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
-        this.contractAmountOcrService = contractAmountOcrService;
         this.reviewThreshold = reviewThreshold;
     }
 
@@ -191,31 +188,6 @@ public class ContractServiceImpl implements ContractService {
         contract.setConfirmedCurrency(null);
         contract.setRevenueRecognizedAt(null);
 
-        return toResponse(contractRepository.save(contract));
-    }
-
-    @Override
-    @Transactional
-    public ContractResponse extractAmounts(UUID contractId, UUID actorProfileId, Set<String> actorRoles,
-            UUID actorAccountId) {
-        Contract contract = getOrThrow(contractId);
-        assertCanAccessContract(contract, actorProfileId, actorRoles);
-        if (contract.getSignedDocumentId() == null) {
-            throw new AppException("BKG_CONTRACT_NOT_SIGNED",
-                    "Attach signed PDF before extracting amounts", HttpStatus.CONFLICT);
-        }
-        BookingVersion version = contract.getBookingVersion();
-        byte[] pdf = contractStorageService.download(contract.getSignedDocumentId());
-        ContractAmountOcrService.ExtractionResult result = contractAmountOcrService.extract(
-                pdf,
-                version != null ? totalValue(version) : null,
-                version != null ? version.getDepositAmount() : null);
-        contract.setOcrTotalAmount(result.totalAmount());
-        contract.setOcrDepositAmount(result.depositAmount());
-        contract.setOcrCurrency(result.currency());
-        contract.setOcrConfidence(result.confidence());
-        contract.setOcrRawJson(result.rawJson());
-        contract.setOcrExtractedAt(Instant.now());
         return toResponse(contractRepository.save(contract));
     }
 
@@ -462,11 +434,6 @@ public class ContractServiceImpl implements ContractService {
                 contract.getReviewedAt(),
                 contract.getCreatedAt(),
                 contract.getUpdatedAt(),
-                contract.getOcrTotalAmount(),
-                contract.getOcrDepositAmount(),
-                contract.getOcrCurrency(),
-                contract.getOcrConfidence(),
-                contract.getOcrExtractedAt(),
                 contract.getConfirmedTotalAmount(),
                 contract.getConfirmedDepositAmount(),
                 contract.getConfirmedCurrency(),

@@ -87,7 +87,7 @@ class TrackerLocationViewModel {
     }
     return vehicleLabel?.trim().isNotEmpty == true
         ? vehicleLabel!.trim()
-        : 'Xe tour';
+        : 'Nhóm HDV';
   }
 
   factory TrackerLocationViewModel.fromJson(Map<String, dynamic> json) {
