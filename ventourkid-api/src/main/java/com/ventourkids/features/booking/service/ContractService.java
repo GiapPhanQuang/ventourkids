@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * Vòng đời hợp đồng rút gọn:
- * shell (APPROVED_FOR_SIGNING) → attachSignedFile → extract/confirm amounts → finalize.
+ * shell (APPROVED_FOR_SIGNING) → attachSignedFile → confirm amounts → finalize.
  * API legacy template/submitReview/approve vẫn giữ cho dữ liệu cũ.
  */
 public interface ContractService {
@@ -30,10 +30,6 @@ public interface ContractService {
     /** Đính bản scan đã ký (PDF ≤10MB) → SIGNED. Cho phép DRAFT / PENDING_REVIEW / APPROVED_FOR_SIGNING. */
     ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
             java.util.Set<String> actorRoles, UUID actorAccountId);
-
-    /** VietOCR local assist — đọc tổng/cọc từ PDF đã ký (gợi ý, chưa ghi doanh thu). */
-    ContractResponse extractAmounts(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,
-            UUID actorAccountId);
 
     /** Sales xác nhận số tiền — nguồn sự thật trước finalize. */
     ContractResponse confirmAmounts(UUID contractId, ConfirmContractAmountsRequest request, UUID salesProfileId,

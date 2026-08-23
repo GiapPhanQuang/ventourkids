@@ -1,7 +1,6 @@
 package com.ventourkids;
 
 import com.ventourkids.features.aiassistant.config.AiProperties;
-import com.ventourkids.features.booking.config.ContractOcrProperties;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.integration.email.EmailProperties;
 import com.ventourkids.integration.map4d.Map4dProperties;
@@ -19,7 +18,6 @@ import org.springframework.scheduling.annotation.EnableAsync;
 @EnableAsync
 @EnableConfigurationProperties({
                 AiProperties.class,
-                ContractOcrProperties.class,
                 AuthProperties.class,
                 EmailProperties.class,
                 OpenAiProperties.class,

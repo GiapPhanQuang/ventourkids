@@ -46,7 +46,7 @@ const passwordRules = [
 const termsSections = [
   {
     title: '1. Phạm vi dịch vụ',
-    body: 'VentourKids hỗ trợ phụ huynh, nhà trường và đội ngũ vận hành quản lý tour trẻ em, bao gồm đăng ký tour, hồ sơ, đồng ý, điểm danh, theo dõi GPS/LBS, sự cố, hình ảnh, thông báo và báo cáo sau tour.',
+    body: 'VentourKids hỗ trợ phụ huynh, nhà trường và đội ngũ vận hành quản lý tour trẻ em, bao gồm đăng ký tour, hồ sơ, đồng ý, điểm danh, vị trí điện thoại HDV, sự cố, hình ảnh, thông báo và báo cáo sau tour.',
   },
   {
     title: '2. Tài khoản người dùng',
@@ -54,11 +54,11 @@ const termsSections = [
   },
   {
     title: '3. Dữ liệu cá nhân và dữ liệu trẻ em',
-    body: 'Ứng dụng có thể xử lý họ tên, số điện thoại, email, liên kết phụ huynh-học sinh, hồ sơ, trạng thái đồng ý, điểm danh, vị trí thiết bị, hình ảnh/video, thông tin sự cố, thông báo và nhật ký hệ thống cho mục đích tổ chức tour, bảo vệ an toàn, hỗ trợ người dùng và lập báo cáo.',
+    body: 'Ứng dụng có thể xử lý họ tên, số điện thoại, email, liên kết phụ huynh-học sinh, hồ sơ, trạng thái đồng ý, điểm danh, vị trí điện thoại hướng dẫn viên, hình ảnh/video, thông tin sự cố, thông báo và nhật ký hệ thống cho mục đích tổ chức tour, bảo vệ an toàn, hỗ trợ người dùng và lập báo cáo.',
   },
   {
     title: '4. Đồng thuận khuôn mặt và điều khoản chuyến',
-    body: 'Điểm danh bằng khuôn mặt cần đồng ý riêng của phụ huynh/người giám hộ và có thể rút lại. GPS xe và ảnh/video nội bộ (không quảng cáo) là điều kiện tham gia chuyến đi, được thông báo trong điều khoản chuyến. Việc rút đồng ý khuôn mặt có thể làm điểm danh chuyển sang hình thức thủ công.',
+    body: 'Điểm danh bằng khuôn mặt cần đồng ý riêng của phụ huynh/người giám hộ và có thể rút lại. GPS điện thoại HDV (vị trí người cầm máy, không phải xe hay học sinh) và ảnh/video nội bộ (không quảng cáo) là điều kiện tham gia chuyến đi, được thông báo trong điều khoản chuyến. Việc rút đồng ý khuôn mặt có thể làm điểm danh chuyển sang hình thức thủ công.',
   },
   {
     title: '5. Hình ảnh và nội dung tải lên',
@@ -70,7 +70,7 @@ const termsSections = [
   },
   {
     title: '7. An toàn và giới hạn dịch vụ',
-    body: 'VentourKids là công cụ hỗ trợ giám sát và vận hành, không thay thế trách nhiệm chăm sóc trực tiếp của nhà trường, đơn vị tổ chức tour, giáo viên hoặc hướng dẫn viên. Dữ liệu vị trí/thiết bị có thể chậm trễ, thiếu chính xác hoặc gián đoạn do mạng, pin, thiết bị hoặc điều kiện môi trường.',
+    body: 'VentourKids là công cụ hỗ trợ giám sát và vận hành, không thay thế trách nhiệm chăm sóc trực tiếp của nhà trường, đơn vị tổ chức tour, giáo viên hoặc hướng dẫn viên. Dữ liệu vị trí điện thoại HDV có thể chậm trễ, thiếu chính xác hoặc gián đoạn do mạng, pin, HDV rời xe hoặc điều kiện môi trường.',
   },
   {
     title: '8. Quyền của người dùng',

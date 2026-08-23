@@ -220,7 +220,7 @@ function BookingDetailPage() {
         <Card className="mt-4">
           <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Giám sát chuyến đi</p>
           <p className="mt-1 text-sm text-neutral-600">
-            Xem GPS (kèm checkpoint), ảnh đã duyệt, lịch sử điểm danh và sự cố của tour trường.
+            Xem vị trí điện thoại HDV (kèm checkpoint), ảnh đã duyệt, lịch sử điểm danh và sự cố. Không có GPS học sinh hay GPS gắn xe.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
@@ -229,7 +229,7 @@ function BookingDetailPage() {
               icon={<MapPin size={14} />}
               onClick={() => navigate(`/tracking?operationPlanId=${operationPlan.id}`)}
             >
-              Theo dõi GPS
+              Theo dõi HDV
             </Button>
             <Button
               size="sm"

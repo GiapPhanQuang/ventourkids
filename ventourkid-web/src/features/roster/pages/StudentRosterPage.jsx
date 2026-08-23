@@ -206,7 +206,7 @@ function StudentRosterPage() {
         description={
           isSchoolRepresentative
             ? 'Chọn booking có gói tour và ngày diễn ra của trường để import danh sách / theo dõi phân xe.'
-            : 'Import danh sách và theo dõi học sinh theo từng xe. Việc điều phối xe, HDV và thiết bị do operator thực hiện.'
+            : 'Import danh sách và theo dõi học sinh theo từng xe. Điều phối xe và HDV do operator thực hiện.'
         }
         action={
           <span data-i18n-ignore="true">

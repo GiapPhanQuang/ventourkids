@@ -3,7 +3,7 @@ import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTi
 import { sendTripConsentOtp, submitTripConsents } from '../../api/parentDashboardApi'
 
 const DEFAULT_MANDATORY_TERMS =
-  'Tham gia chuyến đi bao gồm xử lý bắt buộc: GPS xe và ảnh/video nội bộ (không quảng cáo).'
+  'Tham gia chuyến đi bao gồm xử lý bắt buộc: GPS điện thoại HDV (không phải xe/học sinh) và ảnh/video nội bộ (không quảng cáo).'
 
 export default function TripConsentDialog({ open, child, tour, onClose, onSaved }) {
   const [faceAuthorized, setFaceAuthorized] = useState(false)
@@ -53,7 +53,7 @@ export default function TripConsentDialog({ open, child, tour, onClose, onSaved 
       </Alert>
       <FormControlLabel
         control={<Checkbox checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />}
-        label="Tôi chấp nhận điều khoản GPS / media nội bộ của chuyến đi."
+        label="Tôi chấp nhận điều khoản GPS điện thoại HDV / media nội bộ."
       />
       <FormControlLabel
         control={<Checkbox checked={faceAuthorized} onChange={(e) => setFaceAuthorized(e.target.checked)} />}

@@ -16,7 +16,7 @@ class PublicConsentPage extends ConsumerStatefulWidget {
 class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
   static const _defaultMandatoryTerms =
       'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
-      '1) Định vị GPS của xe trong thời gian diễn ra chuyến đi.\n'
+      '1) Định vị GPS từ điện thoại hướng dẫn viên đang cầm máy. Đây không phải vị trí xe hay từng học sinh; tín hiệu có thể mất khi hết pin, mất mạng, hoặc HDV rời xe.\n'
       '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
       'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.';
 
@@ -241,7 +241,7 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
                       setState(() => acceptedTerms = value ?? false),
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const Text(
-                    'Tôi chấp nhận điều khoản GPS / media nội bộ.',
+                    'Tôi chấp nhận điều khoản GPS điện thoại HDV / media nội bộ.',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),

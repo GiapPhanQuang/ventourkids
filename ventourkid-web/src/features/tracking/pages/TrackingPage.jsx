@@ -125,7 +125,7 @@ function TrackerRow({ location, selected, onSelect }) {
 
 function LocationDetails({ location }) {
   if (!location) {
-    return <Typography variant="body2" color="text.secondary">Chọn một xe để xem dữ liệu gần nhất.</Typography>
+    return <Typography variant="body2" color="text.secondary">Chọn một HDV để xem vị trí điện thoại gần nhất.</Typography>
   }
   const details = [
     ['Vị trí', location.latitude == null || location.longitude == null ? 'Chưa nhận dữ liệu GPS' : `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`],
@@ -149,7 +149,7 @@ function LocationDetails({ location }) {
 function checkpointStatusLabel(checkpoint) {
   const status = String(checkpoint.progressStatus || '').toUpperCase()
   if (status === 'COMPLETED') return { label: 'Đã hoàn thành', color: 'success' }
-  if (status === 'ARRIVED') return { label: 'Xe đã đến', color: 'warning' }
+  if (status === 'ARRIVED') return { label: 'HDV đã đến (theo điện thoại)', color: 'warning' }
   if (status === 'CURRENT') return { label: 'Đang hướng tới', color: 'info' }
   if (checkpoint.candidate) return { label: `Chờ xác nhận ${checkpoint.candidate}`, color: 'warning' }
   return null
@@ -384,7 +384,7 @@ export default function TrackingPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 112px)' }}>
       <AppPageHeader
         title="Theo dõi an toàn chuyến đi"
-        description="Vị trí xe, các điểm dừng và cảnh báo của kế hoạch bạn phụ trách."
+        description="Chấm trên bản đồ là điện thoại HDV đang cầm máy — không phải vị trí xe hay học sinh. Tín hiệu mất khi hết pin, mất mạng, hoặc HDV rời xe."
         action={operationPlanId && !requiresManagerClaim && (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Chip icon={connection.icon} label={connection.label} color={connection.color} variant="outlined" size="small" />
@@ -463,7 +463,7 @@ export default function TrackingPage() {
         <>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, borderBlock: '1px solid', borderColor: 'divider', mb: 1.5 }}>
             {[
-              [<DirectionsBusOutlinedIcon />, 'HDV/Xe đang theo dõi', stats.vehicles],
+              [<DirectionsBusOutlinedIcon />, 'Điện thoại HDV đang theo dõi', stats.vehicles],
               [<GpsFixedOutlinedIcon />, 'Trực tiếp', stats.online],
               [<SignalWifiOffOutlinedIcon />, 'Cũ / chưa có tín hiệu', stats.offline],
               [<WarningAmberOutlinedIcon />, 'Cảnh báo mở', stats.alerts],

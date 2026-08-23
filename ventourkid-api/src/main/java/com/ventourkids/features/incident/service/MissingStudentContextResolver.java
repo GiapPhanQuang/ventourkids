@@ -6,7 +6,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.Duration;
 import java.sql.Timestamp;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +30,7 @@ public class MissingStudentContextResolver {
 
     public Map<String, Object> resolve(UUID operationPlanId, UUID rosterStudentId) {
         Map<String, Object> context = new LinkedHashMap<>();
-        context.put("snapshotVersion", 1);
+        context.put("snapshotVersion", 2);
         context.put("capturedAt", Instant.now().toString());
         context.put("operationPlanId", operationPlanId);
         context.put("rosterStudentId", rosterStudentId);
@@ -47,10 +46,11 @@ public class MissingStudentContextResolver {
         context.put("lastAttendance", loadLastAttendance(operationPlanId, rosterStudentId));
         context.put("checkpoints", loadCheckpoints(operationPlanId));
         context.put("vehicleLocation", loadVehicleLocation(operationPlanId, vehicleId));
-        Map<String, Object> studentTracker = loadStudentTrackerLocation(operationPlanId, rosterStudentId);
-        context.put("studentTrackerLocation", studentTracker);
-        context.put("personalTrackerTrail",
-                loadGuidePhoneTrail(operationPlanId, studentTracker, capturedAt(context)));
+        // No per-student GPS. Guide-phone history is not a search trail for the child.
+        context.put("studentTrackerLocation", mapOf(
+                "status", "NOT_AVAILABLE",
+                "locationType", "NONE",
+                "reason", "STUDENT_GPS_RETIRED"));
         context.put("companions", vehicleId == null ? List.of() : loadCompanions(operationPlanId, vehicleId, rosterStudentId));
         return context;
     }
@@ -93,21 +93,6 @@ public class MissingStudentContextResolver {
             return mapOf("status", "NOT_AVAILABLE", "locationType", "GUIDE_PHONE");
         }
         return loadGuidePhoneLocation(planId, vehicleId, "GUIDE_PHONE");
-    }
-
-    /**
-     * Personal student GPS hardware is retired. Snapshot uses the assigned vehicle's guide-phone
-     * telemetry ({@code operation_vehicles.tour_guide_profile_id} + {@code telemetry_events}).
-     */
-    private Map<String, Object> loadStudentTrackerLocation(UUID planId, UUID studentId) {
-        Map<String, Object> vehicle = loadVehicle(planId, studentId);
-        UUID vehicleId = vehicle.get("operationVehicleId") instanceof UUID id ? id : null;
-        if (vehicleId == null) {
-            return mapOf("status", "NOT_AVAILABLE", "locationType", "GUIDE_PHONE");
-        }
-        Map<String, Object> result = loadGuidePhoneLocation(planId, vehicleId, "GUIDE_PHONE");
-        result.put("operationVehicleId", vehicleId);
-        return result;
     }
 
     private Map<String, Object> loadGuidePhoneLocation(UUID planId, UUID vehicleId, String locationType) {
@@ -159,44 +144,6 @@ public class MissingStudentContextResolver {
                     "operationVehicleId", vehicleId,
                     "lastLocation", lastLocation);
         }, vehicleId, planId);
-    }
-
-    /**
-     * Last hour of guide-phone positions for the student's vehicle guide, in receive order.
-     */
-    private Map<String, Object> loadGuidePhoneTrail(
-            UUID planId, Map<String, Object> tracker, Instant capturedAt) {
-        UUID guideId = tracker.get("tourGuideId") instanceof UUID id ? id : null;
-        if (guideId == null) {
-            return mapOf("status", "NOT_AVAILABLE", "locationType", "GUIDE_PHONE", "points", List.of());
-        }
-        Instant from = capturedAt.minus(Duration.ofMinutes(60));
-        List<Map<String, Object>> points = jdbcTemplate.query("""
-                SELECT COALESCE(filtered_latitude, latitude), COALESCE(filtered_longitude, longitude),
-                       recorded_at, received_at
-                FROM telemetry_events
-                WHERE operation_plan_id = ?
-                  AND tour_guide_id = ?
-                  AND received_at >= ? AND received_at <= ?
-                  AND event_type = 'POSITION'
-                  AND COALESCE(filtered_latitude, latitude) IS NOT NULL
-                  AND COALESCE(filtered_longitude, longitude) IS NOT NULL
-                ORDER BY received_at ASC, recorded_at ASC
-                LIMIT 720
-                """, (rs, row) -> {
-                    Timestamp recordedAt = rs.getTimestamp(3);
-                    Timestamp receivedAt = rs.getTimestamp(4);
-                    return mapOf("latitude", rs.getBigDecimal(1), "longitude", rs.getBigDecimal(2),
-                            "recordedAt", recordedAt == null ? null : recordedAt.toInstant(),
-                            "receivedAt", receivedAt == null ? null : receivedAt.toInstant());
-                },
-                planId, guideId, Timestamp.from(from), Timestamp.from(capturedAt));
-        return mapOf("status", points.isEmpty() ? "NOT_AVAILABLE" : "FOUND", "locationType", "GUIDE_PHONE",
-                "windowMinutes", 60, "tourGuideId", guideId, "points", points);
-    }
-
-    private Instant capturedAt(Map<String, Object> context) {
-        return Instant.parse((String) context.get("capturedAt"));
     }
 
     private List<Map<String, Object>> loadCompanions(UUID planId, UUID vehicleId, UUID missingStudentId) {

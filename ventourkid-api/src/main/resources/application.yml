@@ -306,20 +306,6 @@ ai:
     auto-threshold: ${AI_VECTOR_STORE_AUTO_THRESHOLD:500}
     snapshot-fallback: ${AI_VECTOR_STORE_SNAPSHOT_FALLBACK:true}
 
-booking:
-  contract:
-    ocr:
-      # vietocr = internal VietOCR microservice; off = prefill from proposal only
-      engine: ${CONTRACT_OCR_ENGINE:vietocr}
-      base-url: ${VIETOCR_BASE_URL:http://localhost:8089}
-      docker-base-url: ${VIETOCR_DOCKER_BASE_URL:http://vietocr:8089}
-      fallback-base-urls: ${VIETOCR_FALLBACK_BASE_URLS:http://host.docker.internal:${VIETOCR_PORT:-8089},http://localhost:${VIETOCR_PORT:-8089}}
-      api-key: ${VIETOCR_API_KEY:}
-      timeout-seconds: ${VIETOCR_TIMEOUT_SECONDS:120}
-      max-pages: ${CONTRACT_OCR_MAX_PAGES:2}
-      min-text-chars: ${CONTRACT_OCR_MIN_TEXT_CHARS:80}
-      render-dpi: ${CONTRACT_OCR_RENDER_DPI:144}
-
 openai:
   api-key: ${OPENAI_API_KEY:}
   base-url: ${OPENAI_BASE_URL:https://api.openai.com}

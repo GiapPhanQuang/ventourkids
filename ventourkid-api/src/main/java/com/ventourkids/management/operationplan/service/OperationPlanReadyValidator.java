@@ -247,10 +247,6 @@ public class OperationPlanReadyValidator {
         List<OperationPrepTaskItem> importantTasks = plan.getPrepTasks().stream()
                 .filter(OperationPrepTaskItem::isImportant)
                 .toList();
-        if (importantTasks.isEmpty()) {
-            return ReadyGateResult.of("G-PREP", false,
-                    "Chưa có việc chuẩn bị quan trọng trên kế hoạch.");
-        }
         List<OperationPrepTaskStatus> excluded = List.of(
                 OperationPrepTaskStatus.DONE, OperationPrepTaskStatus.NOT_APPLICABLE);
         List<OperationPrepTaskItem> pendingImportant = importantTasks.stream()

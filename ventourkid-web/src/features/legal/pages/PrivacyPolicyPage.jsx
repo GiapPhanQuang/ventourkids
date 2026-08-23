@@ -38,7 +38,7 @@ function PrivacyPolicyPage() {
       icon={<ShieldOutlinedIcon sx={{ fontSize: 64 }} />}
       noticeItems={[
         'Dữ liệu sinh trắc học và định vị chỉ được xử lý trong phạm vi được phép.',
-        'Phụ huynh quản lý đồng ý riêng cho khuôn mặt, ảnh/video, phát sóng trực tiếp và thiết bị theo dõi cá nhân.',
+        'Phụ huynh quản lý đồng ý riêng cho khuôn mặt, ảnh/video và phát sóng trực tiếp. Định vị là GPS điện thoại HDV, không phải thiết bị gắn học sinh.',
         'Sau tour: khuôn mặt khoảng 24 giờ xóa cứng; ảnh/video và định vị khoảng 30 ngày; danh sách học sinh được khử nhận dạng.',
         'VentourKids không bán dữ liệu cá nhân.',
       ]}
@@ -49,7 +49,7 @@ function PrivacyPolicyPage() {
     >
       <Section id="privacy-scope" title="1. Phạm vi áp dụng">
         <Typography component="p">
-          Chính sách này áp dụng khi bạn sử dụng VentourKids (cổng web, dịch vụ máy chủ, ứng dụng hiện trường và thiết bị theo dõi được cấp phép), bao gồm phụ huynh hoặc người giám hộ, học sinh, nhân sự nhà trường, hướng dẫn viên và đội ngũ vận hành tour.
+          Chính sách này áp dụng khi bạn sử dụng VentourKids (cổng web, dịch vụ máy chủ, ứng dụng hiện trường), bao gồm phụ huynh hoặc người giám hộ, học sinh, nhân sự nhà trường, hướng dẫn viên và đội ngũ vận hành tour.
         </Typography>
         <Typography component="p">
           VentourKids xử lý dữ liệu để phục vụ tour trải nghiệm học đường theo thỏa thuận với nhà trường hoặc đơn vị tổ chức. Bản đầy đủ nội bộ dự án: tài liệu VK-PDP-001 trong kho chính sách dự án.
@@ -71,7 +71,7 @@ function PrivacyPolicyPage() {
               <Typography color="#0D1B2A" variant="subtitle2" sx={{ fontWeight: 700 }}>Sinh trắc học, vị trí, ảnh và video</Typography>
             </Stack>
             <Typography component="p" sx={{ mb: '0 !important', mt: 0.75 }} variant="body2">
-              Ảnh đăng ký khuôn mặt và đặc trưng khuôn mặt (khi có đồng ý); vị trí xe đoàn và thiết bị theo dõi cá nhân (nếu được gán); ảnh/video tour, phát sóng nội bộ; điểm danh, sự cố và nhật ký kiểm toán.
+              Ảnh đăng ký khuôn mặt và đặc trưng khuôn mặt (khi có đồng ý); vị trí điện thoại hướng dẫn viên (không phải vị trí xe hay từng học sinh); ảnh/video tour, phát sóng nội bộ; điểm danh, sự cố và nhật ký kiểm toán.
             </Typography>
           </Paper>
         </Stack>
@@ -81,7 +81,7 @@ function PrivacyPolicyPage() {
         <Typography component="p">Dữ liệu chỉ được dùng cho:</Typography>
         <Typography component="ul" sx={{ pl: 2 }}>
           <li>Cung cấp dịch vụ đặt chỗ, danh sách học sinh, kế hoạch và điểm danh tour;</li>
-          <li>Bảo đảm an toàn (theo dõi đoàn/xe, hỗ trợ điểm danh, ảnh/video và phát sóng giám sát, xử lý sự cố y tế);</li>
+          <li>Bảo đảm an toàn (theo dõi điện thoại HDV của đoàn, hỗ trợ điểm danh, ảnh/video và phát sóng giám sát, xử lý sự cố y tế);</li>
           <li>Liên lạc và thông báo tới phụ huynh, nhà trường, điều hành trong phạm vi phân quyền;</li>
           <li>Tuân thủ pháp luật, lưu vết kiểm toán; thống kê đã khử nhận dạng để cải thiện vận hành.</li>
         </Typography>
@@ -99,7 +99,7 @@ function PrivacyPolicyPage() {
             ['Khuôn mặt', 'Đăng ký khuôn mặt và hỗ trợ điểm danh'],
             ['Ảnh và video', 'Xuất hiện hoặc gắn nhận diện trên ảnh, video tour'],
             ['Phát sóng trực tiếp', 'Xuất hiện trên phát sóng nội bộ phục vụ giám sát'],
-            ['Thiết bị theo dõi cá nhân', 'Gán thiết bị theo dõi cho học sinh được chọn lọc'],
+            ['Vị trí điện thoại HDV', 'Định vị máy HDV đang cầm trong thời gian chuyến — không gắn lên học sinh hay xe'],
           ].map(([ten, moTa]) => (
             <Paper key={ten} elevation={0} sx={{ bgcolor: '#F5F3F4', border: '1px solid', borderColor: 'divider', px: 2, py: 1.25 }}>
               <Typography variant="body2"><strong>{ten}</strong> — {moTa}</Typography>
@@ -117,7 +117,7 @@ function PrivacyPolicyPage() {
                 Dưới 7 tuổi: đồng ý của cha mẹ hoặc người giám hộ. Từ 7 đến dưới 16 tuổi: cần đồng ý của người học và cha mẹ hoặc người giám hộ khi thu thập trực tiếp từ người học. Từ 16 tuổi: người học tự quyết định (tour do trường tổ chức vẫn có thể yêu cầu xác nhận phụ huynh cho ủy quyền tham gia).
               </Typography>
               <Typography component="p" sx={{ mb: '0 !important' }} variant="body2">
-                Với tour tiểu học và trung học cơ sở trên VentourKids, ủy quyền hoặc đồng ý của phụ huynh là điều kiện mặc định trước khi bật khuôn mặt, ảnh/video, phát sóng trực tiếp hoặc thiết bị theo dõi cá nhân.
+                Với tour tiểu học và trung học cơ sở trên VentourKids, ủy quyền hoặc đồng ý của phụ huynh là điều kiện mặc định trước khi bật khuôn mặt, ảnh/video hoặc phát sóng trực tiếp.
               </Typography>
             </Box>
           </Stack>

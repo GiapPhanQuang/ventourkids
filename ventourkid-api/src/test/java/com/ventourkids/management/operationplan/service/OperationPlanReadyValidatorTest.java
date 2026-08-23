@@ -291,7 +291,7 @@ class OperationPlanReadyValidatorTest {
     }
 
     @Test
-    void check_onlyRegularPrepTaskPending_failsBecauseNoImportantTask() {
+    void check_onlyRegularPrepTaskPending_doesNotFailGPrep() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationPrepTaskItem regular = new OperationPrepTaskItem();
@@ -302,8 +302,7 @@ class OperationPlanReadyValidatorTest {
 
         ReadyCheckResponse result = validator.check(plan);
 
-        assertThat(gate(result, "G-PREP").passed()).isFalse();
-        assertThat(gate(result, "G-PREP").message()).containsIgnoringCase("quan trọng");
+        assertThat(gate(result, "G-PREP").passed()).isTrue();
     }
 
     @Test

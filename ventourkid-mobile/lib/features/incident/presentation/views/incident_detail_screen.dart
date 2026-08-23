@@ -370,20 +370,22 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     final attendance = snapshot['lastAttendance'] as Map?;
     final vehicle = snapshot['vehicleAssignment'] as Map?;
     final vehicleLocation = snapshot['vehicleLocation'] as Map?;
-    final trail = snapshot['personalTrackerTrail'] as Map?;
-    final points = (trail?['points'] as List? ?? const []);
+    final lastFix = vehicleLocation?['lastLocation'] as Map?;
+    final hasGuideFix = vehicleLocation?['status'] == 'FOUND' && lastFix != null;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const _SectionLabel('Dấu vết vận hành khi báo cáo'),
+      const _SectionLabel('Ngữ cảnh vận hành khi báo cáo'),
       const SizedBox(height: 8),
       ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Xe/nhóm: ${vehicle?['label'] ?? 'Chưa phân xe'}'),
         Text('Điểm danh cuối: ${attendance?['checkpointName'] ?? 'Không có dữ liệu'}'),
         Text(
-          'GPS điện thoại HDV: ${vehicleLocation?['status'] == 'FOUND' || points.isNotEmpty ? 'Có dữ liệu' : 'Không có dữ liệu'}',
+          hasGuideFix
+              ? 'Vị trí HDV lúc báo cáo: ${lastFix['latitude']}, ${lastFix['longitude']}'
+              : 'Vị trí HDV lúc báo cáo: không có dữ liệu',
         ),
         const SizedBox(height: 6),
         const Text(
-          'Vị trí HDV/xe không phải vị trí học sinh.',
+          'Không có GPS học sinh. Vị trí HDV chỉ cho biết nhóm lúc báo cáo, không phải lộ trình tìm em.',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ])),
@@ -399,31 +401,8 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
           },
         ),
         icon: const Icon(Icons.map_outlined),
-        label: Text(points.isEmpty ? 'Mở bản đồ tìm kiếm' : 'Xem dấu vết GPS HDV trên bản đồ'),
+        label: const Text('Mở bản đồ (checkpoint / người báo cáo)'),
       ),
-      const SizedBox(height: 10),
-      if (points.isEmpty)
-        const Text('Không có lịch sử GPS điện thoại HDV.')
-      else
-        ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text(
-            'Lộ trình GPS điện thoại HDV — 60 phút trước báo cáo',
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 6),
-          ...points.reversed.take(8).map((point) {
-            final item = point as Map;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 5),
-              child: Text('• ${item['recordedAt'] ?? ''} — ${item['latitude']}, ${item['longitude']}'),
-            );
-          }),
-          const SizedBox(height: 4),
-          const Text(
-            'Đây là lộ trình GPS điện thoại HDV, không khẳng định tuyệt đối vị trí học sinh.',
-            style: TextStyle(fontSize: 12),
-          ),
-        ])),
     ]);
   }
 

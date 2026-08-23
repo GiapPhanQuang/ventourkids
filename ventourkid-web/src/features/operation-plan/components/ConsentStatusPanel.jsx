@@ -12,7 +12,7 @@ const DEFAULT_DESCRIPTIONS = {
 }
 const DEFAULT_MANDATORY_TOUR_TERMS =
   'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
-  + '1) Định vị GPS điện thoại hướng dẫn viên trong thời gian diễn ra chuyến đi.\n'
+  + '1) Định vị GPS từ điện thoại hướng dẫn viên đang cầm máy. Đây không phải vị trí xe hay từng học sinh; tín hiệu có thể mất khi hết pin, mất mạng, hoặc HDV rời xe.\n'
   + '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
   + 'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.'
 const STATUS = {
@@ -150,7 +150,7 @@ export default function ConsentStatusPanel({
             Thu thập đồng thuận phụ huynh
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            GPS điện thoại HDV/media là điều khoản chuyến bắt buộc. Điểm danh khuôn mặt chỉ do phụ huynh phản hồi qua link;
+            GPS điện thoại HDV và media là điều khoản chuyến bắt buộc (không định vị từng học sinh). Điểm danh khuôn mặt chỉ do phụ huynh phản hồi qua link;
             hết hạn mà chưa trả lời thì hệ thống tự ghi nhận từ chối khuôn mặt.
           </p>
         </div>

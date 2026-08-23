@@ -41,11 +41,11 @@ public class ParentConsentInvitationService {
     private static final String PARENT_EMAIL_REGEX = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$";
     private static final String OTP_PREFIX = "public-consent:otp:";
     private static final String ATTEMPT_PREFIX = "public-consent:attempt:";
-    /** Only face is parental opt-in; GPS/media are mandatory tour terms. */
+    /** Only face is parental opt-in; guide-phone GPS/media are mandatory tour terms. */
     private static final Set<String> OPT_IN_SCOPES = Set.of("FACE_ATTENDANCE");
     static final String DEFAULT_MANDATORY_TOUR_TERMS =
             "Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n"
-                    + "1) Định vị GPS của xe trong thời gian diễn ra chuyến đi.\n"
+                    + "1) Định vị GPS từ điện thoại hướng dẫn viên đang cầm máy. Đây không phải vị trí xe hay từng học sinh; tín hiệu có thể mất khi hết pin, mất mạng, hoặc HDV rời xe.\n"
                     + "2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n"
                     + "Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.";
 

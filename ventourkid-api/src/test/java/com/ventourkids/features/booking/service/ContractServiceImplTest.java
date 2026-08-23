@@ -82,7 +82,6 @@ class ContractServiceImplTest {
         contractService = new ContractServiceImpl(bookingVersionRepository, contractRepository,
                 contractTemplateRepository, bookingRepository, contractStorageService, bookingStateMachine,
                 operationPlanService, contractTemplateService, contractExportService, schoolRepresentativeProfileRepository,
-                Mockito.mock(ContractAmountOcrService.class),
                 REVIEW_THRESHOLD);
     }
 

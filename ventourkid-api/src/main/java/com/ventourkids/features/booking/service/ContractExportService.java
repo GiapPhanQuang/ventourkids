@@ -54,15 +54,28 @@ public class ContractExportService {
      * Chuyển các thành phần mẫu được hỗ trợ (heading, đoạn, chữ đậm/nghiêng/gạch chân, bảng) sang OOXML.
      */
     public byte[] renderDocx(Contract contract) {
+        return renderDocxFromHtml(renderHtml(contract));
+    }
+
+    public byte[] renderDocFromHtml(String html) {
+        byte[] body = html.getBytes(StandardCharsets.UTF_8);
+        byte[] bom = { (byte) 0xEF, (byte) 0xBB, (byte) 0xBF };
+        byte[] out = new byte[bom.length + body.length];
+        System.arraycopy(bom, 0, out, 0, bom.length);
+        System.arraycopy(body, 0, out, bom.length, body.length);
+        return out;
+    }
+
+    public byte[] renderDocxFromHtml(String html) {
         try (XWPFDocument document = new XWPFDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            org.jsoup.nodes.Document html = Jsoup.parse(renderHtml(contract));
-            for (Element element : html.body().children()) {
+            org.jsoup.nodes.Document parsed = Jsoup.parse(html == null ? "" : html);
+            for (Element element : parsed.body().children()) {
                 appendBlock(document, element);
             }
             document.write(output);
             return output.toByteArray();
         } catch (IOException exception) {
-            throw new UncheckedIOException("Không thể tạo tệp DOCX hợp đồng", exception);
+            throw new UncheckedIOException("Không thể tạo tệp DOCX", exception);
         }
     }
 

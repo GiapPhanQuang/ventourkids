@@ -51,7 +51,8 @@ String parentQuickActionSubtitle(ParentQuickActionKind kind) {
     ParentQuickActionKind.postTourHistory => 'Lịch sử sau khi tour đóng',
     ParentQuickActionKind.media => 'Timeline ảnh và video của con',
     ParentQuickActionKind.newsfeed => 'Bảng tin hoạt động chuyến đi',
-    ParentQuickActionKind.trackingMap => 'Xe đang đi đâu · bản đồ theo dõi',
+    ParentQuickActionKind.trackingMap =>
+      'Điện thoại HDV trên bản đồ — không phải vị trí con',
     ParentQuickActionKind.aiAssistant => 'Hỏi đáp với trợ lý VentourKid',
     ParentQuickActionKind.faceEnroll => 'Đăng ký khuôn mặt điểm danh',
   };

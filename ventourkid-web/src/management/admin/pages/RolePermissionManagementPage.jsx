@@ -36,7 +36,7 @@ const GROUP_LABELS = {
   APPROVAL: 'Phê duyệt',
   AUDIT_LOG: 'Nhật ký audit',
   TOUR: 'Tour',
-  TRACKING: 'Theo dõi GPS',
+  TRACKING: 'Theo dõi HDV',
   TOUR_REQUEST: 'Yêu cầu tour',
   BOOKING: 'Booking',
   CONTRACT: 'Hợp đồng',

@@ -323,7 +323,7 @@ class IncidentServiceImplTest {
 
     @SuppressWarnings("unchecked")
 
-    void handleMissingStudent_attachesGuidePhoneSnapshotWhenFound() throws Exception {
+    void handleMissingStudent_doesNotTreatGuidePhoneAsStudentTracker() throws Exception {
 
         MissingStudentRequest request = new MissingStudentRequest();
 
@@ -335,15 +335,12 @@ class IncidentServiceImplTest {
 
         request.setTrackerType("GUIDE_PHONE");
 
-        UUID guideId = UUID.fromString("33333333-3333-3333-3333-333333333333");
-
         when(missingStudentContextResolver.resolve(any(), any())).thenReturn(Map.of(
                 "lastAttendance", Map.of("status", "NOT_AVAILABLE"),
                 "studentTrackerLocation", Map.of(
-                        "status", "FOUND",
-                        "locationType", "GUIDE_PHONE",
-                        "tourGuideId", guideId,
-                        "lastLocation", Map.of("latitude", 10.1, "longitude", 106.2))));
+                        "status", "NOT_AVAILABLE",
+                        "locationType", "NONE",
+                        "reason", "STUDENT_GPS_RETIRED")));
 
         when(tourContextResolver.resolve(TOUR_ID, null))
 
@@ -369,7 +366,7 @@ class IncidentServiceImplTest {
 
         verify(eventPublisher).publishEvent(eventCaptor.capture());
 
-        assertThat(eventCaptor.getValue().trackerType()).isEqualTo("GUIDE_PHONE");
+        assertThat(eventCaptor.getValue().trackerType()).isEqualTo("NONE");
 
         Map<String, Object> snapshot = new ObjectMapper().readValue(
 
@@ -377,8 +374,8 @@ class IncidentServiceImplTest {
 
                 Map.class);
 
-        assertThat(snapshot).containsEntry("status", "FOUND");
-        assertThat(snapshot).containsEntry("locationType", "GUIDE_PHONE");
+        assertThat(snapshot).containsEntry("status", "NOT_AVAILABLE");
+        assertThat(snapshot).containsEntry("locationType", "NONE");
 
     }
 

@@ -2598,7 +2598,7 @@ class _ParentDrawer extends StatelessWidget {
                   const ParentBanner(
                     icon: Iconsax.shield_tick,
                     text:
-                        'Dữ liệu vị trí và media của con được bảo vệ theo ủy quyền của bạn.',
+                        'Không có GPS học sinh. Bản đồ (nếu có) là điện thoại HDV; ảnh tour theo điều khoản chuyến.',
                     tone: ParentBannerTone.info,
                   ),
                   const SizedBox(height: 8),

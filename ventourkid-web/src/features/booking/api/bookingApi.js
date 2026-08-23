@@ -175,15 +175,9 @@ export async function submitContractReview(contractId) {
 
 // Hoàn tất hợp đồng ĐÃ KÝ (SIGNED). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
 // (contract-as-acceptance) → booking ACCEPTED rồi CONFIRMED + tạo operation plan.
-// Yêu cầu đã confirm amounts (OCR + Sales xác nhận).
+// Yêu cầu Sales đã xác nhận số tiền trên đề xuất/HĐ.
 export async function finalizeContract(contractId) {
   const response = await axiosClient.patch(`/v1/contracts/${contractId}/finalize`)
-  return unwrap(response)
-}
-
-/** VietOCR local service — gợi ý tổng/cọc từ PDF đã ký. */
-export async function extractContractAmounts(contractId) {
-  const response = await axiosClient.post(`/v1/contracts/${contractId}/extract-amounts`)
   return unwrap(response)
 }
 
