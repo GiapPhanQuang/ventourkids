@@ -24,6 +24,7 @@ import {
 } from '../api/notificationApi'
 import { useNotificationBadgeStore } from '../store/notificationBadgeStore'
 import { parseUnreadCount } from '../utils/parseUnreadCount'
+import { resolveNotificationActionPath } from '../utils/resolveNotificationActionPath'
 
 const FILTERS = [
   { value: 'ALL', label: 'Tất cả' },
@@ -162,7 +163,7 @@ function NotificationsPage() {
         toast.error(error?.message || 'Không đánh dấu đã đọc được.')
       }
     }
-    const actionPath = item.payload?.actionPath
+    const actionPath = resolveNotificationActionPath(item.payload)
     if (actionPath && actionPath !== '/notifications') {
       navigate(actionPath)
     }

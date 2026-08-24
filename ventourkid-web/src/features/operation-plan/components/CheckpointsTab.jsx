@@ -12,6 +12,7 @@ import {
 } from '../api/operationPlanApi'
 import { CHECKPOINT_KIND_LABELS, PLAN_ITEM_KIND_LABELS } from '../constants'
 import Map4dCoordinatePicker from './Map4dCoordinatePicker'
+import { ActualHeadcountEvidence } from './ActualHeadcountEvidence'
 
 const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
@@ -479,47 +480,6 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
           )}
         </div>
       )}
-    </div>
-  )
-}
-
-function vehicleLabel(vehicles, vehicleId) {
-  const vehicle = (vehicles || []).find((row) => row.id === vehicleId)
-  if (!vehicle) return vehicleId
-  return vehicle.externalLabel || vehicle.plateNumber || vehicle.vehicleType || vehicleId
-}
-
-function ActualHeadcountEvidence({ config, vehicles }) {
-  const confirmations = config?.confirmations && typeof config.confirmations === 'object'
-    ? Object.entries(config.confirmations)
-    : []
-  if (confirmations.length === 0) {
-    return (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
-        Chưa có xe nào gửi sĩ số thực tế. HDV chụp ảnh giấy xác nhận (chữ ký HDV + giáo viên) trên app
-        và gửi về vận hành để tính tiền.
-      </div>
-    )
-  }
-  return (
-    <div className="space-y-2">
-      <p className="text-xs font-semibold text-slate-700">Sĩ số HDV đã gửi (dùng để tính tiền)</p>
-      {confirmations.map(([vehicleId, row]) => (
-        <div key={vehicleId} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
-          <p className="font-medium">{vehicleLabel(vehicles, vehicleId)}</p>
-          <p className="mt-0.5 tabular-nums">
-            HS {row.studentCount ?? '—'} · GV {row.teacherCount ?? '—'} · PH {row.parentCount ?? '—'}
-            {row.totalCount != null ? ` · Tổng ${row.totalCount}` : ''}
-          </p>
-          {row.photoUrl ? (
-            <a href={row.photoUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sky-700 underline">
-              Xem ảnh giấy xác nhận
-            </a>
-          ) : (
-            <p className="mt-1 text-slate-400">Chưa có URL ảnh</p>
-          )}
-        </div>
-      ))}
     </div>
   )
 }

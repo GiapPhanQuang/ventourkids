@@ -48,7 +48,7 @@ function DashboardPage() {
     return (
       <ModulePlaceholderPage
         title={`Không gian ${ROLE_LABELS[role]}`}
-        description="Tài khoản đã đăng nhập thành công. Dashboard nghiệp vụ cho vai trò này đang được hoàn thiện."
+        description="Tài khoản đã đăng nhập thành công. Bảng điều khiển nghiệp vụ cho vai trò này đang được hoàn thiện."
       />
     )
   }

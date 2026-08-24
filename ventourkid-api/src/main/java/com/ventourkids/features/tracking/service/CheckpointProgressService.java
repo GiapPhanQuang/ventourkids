@@ -277,6 +277,8 @@ public class CheckpointProgressService {
         }
         try {
             closing.syncHandoverAfterDropoff(tourId, operationVehicleId, actorId, dropoffCheckpointId);
+            // After this (outer) TX commits so DEPARTURE is visible — not from the handover REQUIRES_NEW TX.
+            closing.requestAutoCompleteAfterCommit(tourId, actorId);
         } catch (RuntimeException ex) {
             // Checkpoint completion must not roll back if closing sync fails — Guide can still open checklist.
             log.warn("WF5 closing handover sync after DROPOFF failed for tour={} vehicle={}: {}",

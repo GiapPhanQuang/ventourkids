@@ -183,7 +183,7 @@ function InsuranceTab({ plan, canEdit, canVerify = false }) {
   return (
     <div className="space-y-4">
       <p className="text-xs text-neutral-500">
-        Tải scan/PDF bảo hiểm cả đoàn. Gate G16 cần ít nhất một file ở trạng thái <b>VERIFIED</b> (Tour Manager xác nhận).
+        Tải scan/PDF bảo hiểm cả đoàn. Cần ít nhất một file đã xác nhận (quản lý tour xác nhận).
         {hasVerified ? <span className="ml-1 text-emerald-700">Đã có bản VERIFIED.</span> : null}
       </p>
 

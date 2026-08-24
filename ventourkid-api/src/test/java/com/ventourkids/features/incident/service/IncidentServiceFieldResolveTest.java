@@ -56,6 +56,8 @@ class IncidentServiceFieldResolveTest {
     private MissingStudentContextResolver missingStudentContextResolver;
     @Mock
     private RosterStudentNameResolver rosterStudentNameResolver;
+    @Mock
+    private MissingStudentPhoneTreeResolver missingStudentPhoneTreeResolver;
 
     private IncidentServiceImpl service;
 
@@ -70,7 +72,8 @@ class IncidentServiceFieldResolveTest {
                 mediaStorageService,
                 accessPolicy,
                 missingStudentContextResolver,
-                rosterStudentNameResolver);
+                rosterStudentNameResolver,
+                missingStudentPhoneTreeResolver);
     }
 
     @Test

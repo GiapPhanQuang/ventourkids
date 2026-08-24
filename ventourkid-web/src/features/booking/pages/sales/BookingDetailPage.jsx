@@ -543,7 +543,7 @@ function BookingDetailPage() {
               />
             )}
           </Card>
-          {operationPlan?.id ? <HeadcountSettlementCard planId={operationPlan.id} /> : null}
+          {operationPlan?.id ? <HeadcountSettlementCard planId={operationPlan.id} plan={operationPlan} /> : null}
           </div>
         )}
 

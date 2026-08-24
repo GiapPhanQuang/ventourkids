@@ -29,7 +29,7 @@ export const ROLE_LABELS = Object.freeze({
   [USER_ROLES.SCHOOL_REPRESENTATIVE]: 'Đại diện nhà trường',
   [USER_ROLES.TEACHER]: 'Giáo viên',
   [USER_ROLES.TOUR_MANAGER]: 'Quản lý tour',
-  [USER_ROLES.TOUR_OPERATOR_STAFF]: 'Nhân viên điều hành tour',
+  [USER_ROLES.TOUR_OPERATOR_STAFF]: 'Nhân viên vận hành tour',
   [USER_ROLES.PARENT]: 'Phụ huynh',
   [USER_ROLES.TOUR_GUIDE]: 'Hướng dẫn viên',
 })

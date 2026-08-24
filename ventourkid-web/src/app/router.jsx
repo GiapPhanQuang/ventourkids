@@ -265,7 +265,17 @@ export const router = createBrowserRouter([
                 ),
               },
               // === Incident Management (Epic 17) ===
-              { path: '/tour-manager/incidents', element: requirePerm(<IncidentManagementPage />, PERMISSIONS.INCIDENT_MANAGE) },
+              {
+                path: '/tour-manager/incidents',
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.TOUR_MANAGER, USER_ROLES.TOUR_OPERATOR_STAFF, USER_ROLES.ADMIN]}
+                    permissions={[PERMISSIONS.INCIDENT_VIEW, PERMISSIONS.INCIDENT_MANAGE]}
+                  >
+                    <IncidentManagementPage />
+                  </AccessRoute>
+                ),
+              },
               { path: '/tour-manager/incidents/statistics', element: requirePerm(<IncidentStatisticsPage />, PERMISSIONS.INCIDENT_MANAGE) },
               {
                 path: '/tracking',

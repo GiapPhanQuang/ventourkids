@@ -124,14 +124,7 @@ public class ActualHeadcountService {
             }
             Map<String, Object> row = new LinkedHashMap<>();
             confirmation.forEach((k, v) -> row.put(String.valueOf(k), v));
-            Object photoId = row.get("photoDocumentId");
-            if (photoId != null && !photoId.toString().isBlank()) {
-                try {
-                    row.put("photoUrl", mediaStorageService.generatePresignedGetUrl(UUID.fromString(photoId.toString())));
-                } catch (RuntimeException ignored) {
-                    // keep document id even if URL generation fails
-                }
-            }
+            attachPhotoUrl(row);
             enriched.put(String.valueOf(entry.getKey()), row);
         }
         copy.put("confirmations", enriched);
@@ -148,6 +141,7 @@ public class ActualHeadcountService {
                 """,
                 (rs, rowNum) -> rs.getString(1),
                 operationPlanId);
+        Map<String, String> vehicleLabels = vehicleLabels(operationPlanId);
         List<Map<String, Object>> out = new ArrayList<>();
         for (String raw : configs) {
             Map<String, Object> config = readConfig(raw);
@@ -160,12 +154,52 @@ public class ActualHeadcountService {
                     continue;
                 }
                 Map<String, Object> row = new LinkedHashMap<>();
-                row.put("operationVehicleId", String.valueOf(entry.getKey()));
+                String vehicleId = String.valueOf(entry.getKey());
+                row.put("operationVehicleId", vehicleId);
                 confirmation.forEach((k, v) -> row.put(String.valueOf(k), v));
+                attachPhotoUrl(row);
+                String label = vehicleLabels.get(vehicleId);
+                if (StringUtils.hasText(label)) {
+                    row.put("vehicleLabel", label);
+                }
                 out.add(row);
             }
         }
         return out;
+    }
+
+    private void attachPhotoUrl(Map<String, Object> row) {
+        Object photoId = row.get("photoDocumentId");
+        if (photoId == null || photoId.toString().isBlank()) {
+            return;
+        }
+        try {
+            row.put("photoUrl", mediaStorageService.generatePresignedGetUrl(UUID.fromString(photoId.toString())));
+        } catch (RuntimeException ignored) {
+            // keep document id even if URL generation fails
+        }
+    }
+
+    private Map<String, String> vehicleLabels(UUID operationPlanId) {
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                    SELECT id::text AS id,
+                           COALESCE(NULLIF(btrim(external_label), ''), NULLIF(btrim(plate_number), ''), vehicle_type) AS label
+                    FROM operation_vehicles
+                    WHERE operation_plan_id = ?
+                    """, operationPlanId);
+            Map<String, String> labels = new LinkedHashMap<>();
+            for (Map<String, Object> row : rows) {
+                Object id = row.get("id");
+                Object label = row.get("label");
+                if (id != null && label != null && StringUtils.hasText(label.toString())) {
+                    labels.put(id.toString(), label.toString());
+                }
+            }
+            return labels;
+        } catch (RuntimeException ex) {
+            return Map.of();
+        }
     }
 
     private ActualHeadcountViewResponse toView(
@@ -177,15 +211,12 @@ public class ActualHeadcountService {
         Integer teachers = intOrNull(confirmation.get("teacherCount"));
         Integer parents = intOrNull(confirmation.get("parentCount"));
         Integer total = students == null ? null : students + (teachers == null ? 0 : teachers) + (parents == null ? 0 : parents);
-        String photoUrl = null;
-        Object photoId = confirmation.get("photoDocumentId");
-        if (photoId != null && !photoId.toString().isBlank()) {
-            try {
-                photoUrl = mediaStorageService.generatePresignedGetUrl(UUID.fromString(photoId.toString()));
-            } catch (RuntimeException ignored) {
-                photoUrl = null;
-            }
+        Map<String, Object> photoRow = new LinkedHashMap<>();
+        if (confirmation.get("photoDocumentId") != null) {
+            photoRow.put("photoDocumentId", confirmation.get("photoDocumentId"));
+            attachPhotoUrl(photoRow);
         }
+        String photoUrl = photoRow.get("photoUrl") instanceof String url ? url : null;
         Instant submittedAt = null;
         Object submittedRaw = confirmation.get("submittedAt");
         if (submittedRaw != null) {

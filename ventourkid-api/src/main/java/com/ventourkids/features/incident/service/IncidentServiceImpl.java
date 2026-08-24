@@ -62,6 +62,7 @@ public class IncidentServiceImpl implements IncidentService {
     private final IncidentAccessPolicyService accessPolicy;
     private final MissingStudentContextResolver missingStudentContextResolver;
     private final RosterStudentNameResolver rosterStudentNameResolver;
+    private final MissingStudentPhoneTreeResolver missingStudentPhoneTreeResolver;
 
     public IncidentServiceImpl(IncidentReportRepository incidentRepository,
             ApplicationEventPublisher eventPublisher,
@@ -71,7 +72,8 @@ public class IncidentServiceImpl implements IncidentService {
             MediaStorageService mediaStorageService,
             IncidentAccessPolicyService accessPolicy,
             MissingStudentContextResolver missingStudentContextResolver,
-            RosterStudentNameResolver rosterStudentNameResolver) {
+            RosterStudentNameResolver rosterStudentNameResolver,
+            MissingStudentPhoneTreeResolver missingStudentPhoneTreeResolver) {
         this.incidentRepository = incidentRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
@@ -81,6 +83,7 @@ public class IncidentServiceImpl implements IncidentService {
         this.accessPolicy = accessPolicy;
         this.missingStudentContextResolver = missingStudentContextResolver;
         this.rosterStudentNameResolver = rosterStudentNameResolver;
+        this.missingStudentPhoneTreeResolver = missingStudentPhoneTreeResolver;
     }
 
     @Override
@@ -176,6 +179,7 @@ public class IncidentServiceImpl implements IncidentService {
     @Override
     @Transactional
     public IncidentReportResponse handleMissingStudent(MissingStudentRequest req, UUID actorId) {
+        requireMissingStudentSop(req);
         TourContext tour = tourContextResolver.resolve(req.getTourId(), null);
         accessPolicy.assertCanCreateReportOnTour(actorId, tour);
 
@@ -198,6 +202,9 @@ public class IncidentServiceImpl implements IncidentService {
                 tour.operationPlanId(), req.getMissingStudentId()));
         report.setLocationText(resolveLastSeenLocation(req.getLastSeenDescription(), operationalContext));
         operationalContext.put("reporterLocation", reporterLocationSnapshot(req));
+        operationalContext.put("fieldSop", buildFieldSop(req));
+        operationalContext.put("phoneTree", missingStudentPhoneTreeResolver.resolve(tour.operationPlanId()));
+        operationalContext.put("searchMapAllowed", true);
         report.setOperationalContextSnapshot(operationalContext);
         report.setLastCheckpointId(resolveSnapshotCheckpoint(operationalContext, req.getLastCheckpointId()));
         report.setLastTrackerSnapshot(writeSnapshot(operationalContext.get("studentTrackerLocation")));
@@ -265,52 +272,27 @@ public class IncidentServiceImpl implements IncidentService {
         IncidentReport report = getReportOrThrow(incidentId);
         accessPolicy.assertCanViewIncident(actorId, report);
         boolean includeLiveContext = true;
+        boolean parentViewer = accessPolicy.isParentRestrictedViewer();
+        boolean schoolViewer = accessPolicy.isSchoolTourViewer(
+                actorId, report.getTourInstanceId(), report.getTourId());
         if (report.getIncidentType() == IncidentType.LOST_STUDENT
                 && report.getOperationalContextSnapshot() != null
                 && !report.getOperationalContextSnapshot().isEmpty()) {
             if (accessPolicy.canViewActiveMissingStudentContext(actorId, report)) {
                 includeLiveContext = true;
-            } else if (accessPolicy.isSchoolTourViewer(
-                    actorId, report.getTourInstanceId(), report.getTourId())) {
-                // School observers may view the report but not live missing-student context.
+            } else if (schoolViewer || parentViewer) {
                 includeLiveContext = false;
             } else {
                 accessPolicy.assertCanViewActiveMissingStudentContext(actorId, report);
             }
         }
         IncidentReportResponse response = toDetailResponse(report);
+        if (parentViewer) {
+            return response.withoutCoordinates(
+                    null, "Đoàn đang xác minh. Nhà trường sẽ liên hệ phụ huynh theo cây điện thoại.");
+        }
         if (!includeLiveContext) {
-            return new IncidentReportResponse(
-                    response.id(),
-                    response.tourId(),
-                    response.tourInstanceId(),
-                    response.reporterId(),
-                    response.reporterRole(),
-                    response.tourName(),
-                    response.schoolName(),
-                    response.reporterName(),
-                    response.incidentType(),
-                    response.severity(),
-                    response.status(),
-                    response.title(),
-                    response.description(),
-                    response.incidentTime(),
-                    response.locationText(),
-                    response.latitude(),
-                    response.longitude(),
-                    response.affectedStudentIds(),
-                    response.affectedStudents(),
-                    response.lastCheckpointId(),
-                    response.acknowledgedBy(),
-                    response.acknowledgedAt(),
-                    response.resolvedBy(),
-                    response.resolvedAt(),
-                    response.resolutionNote(),
-                    response.offlineCreated(),
-                    response.evidences(),
-                    null,
-                    response.createdAt(),
-                    response.updatedAt());
+            return response.withoutCoordinates(schoolSummarySnapshot(report), response.locationText());
         }
         return response;
     }
@@ -515,6 +497,49 @@ public class IncidentServiceImpl implements IncidentService {
         }
         return Map.of("status", "SHARED", "latitude", req.getReporterLatitude(),
                 "longitude", req.getReporterLongitude(), "capturedAt", Instant.now().toString());
+    }
+
+    private static void requireMissingStudentSop(MissingStudentRequest req) {
+        if (req.getLastSeenDescription() == null || req.getLastSeenDescription().isBlank()) {
+            throw new AppException("INC_SOP_LAST_SEEN_REQUIRED",
+                    "Phải ghi chỗ nhìn thấy học sinh lần cuối", HttpStatus.BAD_REQUEST);
+        }
+        if (req.getWitnessName() == null || req.getWitnessName().isBlank()) {
+            throw new AppException("INC_SOP_WITNESS_REQUIRED",
+                    "Phải ghi người chứng kiến / ai thấy lần cuối", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private static Map<String, Object> buildFieldSop(MissingStudentRequest req) {
+        Instant now = Instant.now();
+        Map<String, Object> sop = new LinkedHashMap<>();
+        sop.put("lastSeenPlace", req.getLastSeenDescription().trim());
+        sop.put("witnessName", req.getWitnessName().trim());
+        sop.put("schoolCalled", req.isSchoolCalled());
+        sop.put("schoolCalledAt", req.isSchoolCalled() ? now.toString() : null);
+        sop.put("parentsCalled", req.isParentsCalled());
+        sop.put("parentsCalledAt", req.isParentsCalled() ? now.toString() : null);
+        return sop;
+    }
+
+    private static Map<String, Object> schoolSummarySnapshot(IncidentReport report) {
+        Map<String, Object> snapshot = report.getOperationalContextSnapshot();
+        if (snapshot == null || snapshot.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> summary = new LinkedHashMap<>();
+        Object sop = snapshot.get("fieldSop");
+        if (sop != null) {
+            summary.put("fieldSop", sop);
+        }
+        if (snapshot.get("studentDisplayName") != null) {
+            summary.put("studentDisplayName", snapshot.get("studentDisplayName"));
+        }
+        if (snapshot.get("rosterStudentId") != null) {
+            summary.put("rosterStudentId", snapshot.get("rosterStudentId"));
+        }
+        summary.put("searchMapAllowed", false);
+        return summary;
     }
 
     private static String resolveLastSeenLocation(String reportedDescription, Map<String, Object> snapshot) {

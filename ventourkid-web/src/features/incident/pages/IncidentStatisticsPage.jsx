@@ -39,10 +39,10 @@ export default function IncidentStatisticsPage() {
       {/* ── Header ──────────────────────────────────────────────────── */}
       <div style={styles.header}>
         <div>
-          <p style={styles.eyebrow}>Quản lý tour</p>
+          <p style={styles.eyebrow}>Vận hành</p>
           <h1 style={styles.title}>Thống kê sự cố</h1>
           <p style={styles.subtitle}>
-            Tổng quan về các sự cố xảy ra trong chuyến tham quan (UC-INC-06)
+            Tổng quan về các sự cố xảy ra trong chuyến tham quan
           </p>
         </div>
       </div>

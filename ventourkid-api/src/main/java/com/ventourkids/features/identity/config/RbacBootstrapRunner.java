@@ -123,7 +123,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
                 "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE",
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE",
-                "ATTENDANCE_OPERATE", "INCIDENT_VIEW"));
+                "ATTENDANCE_OPERATE", "INCIDENT_VIEW", "INCIDENT_MANAGE"));
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "DOCUMENT_REVIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",

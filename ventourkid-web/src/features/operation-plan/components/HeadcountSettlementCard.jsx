@@ -6,6 +6,7 @@ import Card from '../../../shared/components/ui/Card'
 import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
 import { getTourSettlement, saveTourSettlement, downloadSettlementAppendix } from '../api/tourSettlementApi'
+import { ActualHeadcountEvidence } from './ActualHeadcountEvidence'
 import { OP_PLAN_UI } from './opPlanUi'
 
 function money(value) {
@@ -24,7 +25,7 @@ const OUTCOME_LABEL = {
   APPENDIX_DECREASE: 'Phụ lục giảm / hoàn (ít hơn HĐ)',
 }
 
-export default function HeadcountSettlementCard({ planId }) {
+export default function HeadcountSettlementCard({ planId, plan }) {
   const user = useAuthStore((s) => s.user)
   const canEdit = hasAnyPermission(user, [
     PERMISSIONS.OPERATIONPLAN_MANAGE,
@@ -177,6 +178,13 @@ export default function HeadcountSettlementCard({ planId }) {
           </tbody>
         </table>
       </div>
+
+      <ActualHeadcountEvidence
+        plan={plan}
+        extraRows={data.evidence}
+        hideWhenEmpty={!data.hasActualHeadcount}
+        emptyMessage="Đã có sĩ số HDV nhưng chưa có ảnh giấy xác nhận."
+      />
 
       <div className="grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
         <p>Cọc đã ghi nhận: <strong>{money(data.contracted?.depositAmount)}</strong></p>

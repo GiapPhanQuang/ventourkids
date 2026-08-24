@@ -123,7 +123,7 @@ function CompletedTourReportDetailPage() {
         <Card className={`${OP_PLAN_UI.surface} space-y-3 p-4`}>
           <h4 className="text-sm font-semibold text-slate-900">Báo cáo vận hành</h4>
           {snapshot ? (
-            <ClosingReportView snapshot={snapshot} />
+            <ClosingReportView snapshot={snapshot} plan={plan} />
           ) : (
             <p className="text-xs text-slate-500">
               Chưa có snapshot báo cáo. Operator có thể regenerate từ workspace đóng tour.
