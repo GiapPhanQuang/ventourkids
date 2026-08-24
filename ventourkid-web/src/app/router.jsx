@@ -56,6 +56,7 @@ import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/Book
 import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
 import ReviewOperationPlanPage from '../features/booking/pages/schoolRep/ReviewOperationPlanPage'
 import SchoolTourMediaPage from '../features/media/pages/SchoolTourMediaPage'
+import StaffTourMediaPage from '../features/media/pages/StaffTourMediaPage'
 import SchoolTourIncidentsPage from '../features/incident/pages/SchoolTourIncidentsPage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
@@ -346,6 +347,14 @@ export const router = createBrowserRouter([
                     <MediaReviewPage />
                   </AccessRoute>
                 ),
+              },
+              {
+                path: '/staff/media',
+                element: requirePerm(<StaffTourMediaPage />, PERMISSIONS.MEDIA_VIEW),
+              },
+              {
+                path: '/staff/tours/:tourId/media',
+                element: requirePerm(<StaffTourMediaPage />, PERMISSIONS.MEDIA_VIEW),
               },
               {
                 path: '/management/ai-knowledge-chunks',

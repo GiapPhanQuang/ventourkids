@@ -94,7 +94,30 @@ public class S3MediaStorageService implements MediaStorageService {
         DocumentMetadata metadata = documentMetadataRepository.findById(documentMetadataId)
                 .orElseThrow(() -> new IllegalArgumentException("Media file metadata not found"));
         if ("URL".equalsIgnoreCase(metadata.getStorageProvider())) {
-            throw new IllegalArgumentException("URL-backed media cannot be downloaded through S3 storage");
+            String url = metadata.getObjectKey();
+            if (url == null || !url.startsWith("http")) {
+                throw new IllegalArgumentException("URL-backed media has no fetchable URL");
+            }
+            try {
+                java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                        .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                        .connectTimeout(java.time.Duration.ofSeconds(15))
+                        .build();
+                java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
+                        .uri(java.net.URI.create(url))
+                        .timeout(java.time.Duration.ofSeconds(60))
+                        .GET()
+                        .build();
+                java.net.http.HttpResponse<byte[]> response = client.send(
+                        request, java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+                if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    throw new IllegalStateException("HTTP " + response.statusCode());
+                }
+                return response.body();
+            } catch (Exception exception) {
+                throw new IllegalStateException("Unable to download URL-backed media: " + exception.getMessage(),
+                        exception);
+            }
         }
         GetObjectRequest request = GetObjectRequest.builder()
                 .bucket(metadata.getBucketName())

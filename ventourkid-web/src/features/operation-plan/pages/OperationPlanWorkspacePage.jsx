@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FileText, Flag, Play } from 'lucide-react'
+import { FileText, Flag, Image as ImageIcon, Play } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
@@ -55,6 +55,7 @@ function OperationPlanWorkspacePage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const canVerifyInsurance = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE])
+  const canViewTourMedia = hasAnyPermission(user, [PERMISSIONS.MEDIA_VIEW])
   const [tab, setTab] = useState('Tiến độ')
   const [resourceTab, setResourceTab] = useState('vehicles')
   const [plan, setPlan] = useState(null)
@@ -335,6 +336,15 @@ function OperationPlanWorkspacePage() {
             <Link className="font-medium text-blue-700 underline-offset-2 hover:underline" to={`/tracking?operationPlanId=${plan.id}`}>
               Theo dõi HDV
             </Link>
+            {canViewTourMedia ? (
+              <Link
+                className="inline-flex items-center gap-1 font-medium text-blue-700 underline-offset-2 hover:underline"
+                to={`/staff/tours/${plan.id}/media`}
+              >
+                <ImageIcon size={14} />
+                Xem ảnh tour
+              </Link>
+            ) : null}
             {showClosing ? (
               <button
                 type="button"

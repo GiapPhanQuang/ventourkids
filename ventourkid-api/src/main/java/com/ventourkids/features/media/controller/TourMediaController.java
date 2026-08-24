@@ -127,6 +127,24 @@ public class TourMediaController {
         return ApiResponse.success("Media retrieved", response);
     }
 
+    @Operation(summary = "Download approved media file (authenticated proxy; avoids S3 CORS)")
+    @GetMapping("/{mediaId}/download")
+    public org.springframework.http.ResponseEntity<byte[]> downloadMedia(
+            @PathVariable UUID mediaId,
+            Authentication authentication) {
+        var payload = tourMediaService.downloadApprovedMedia(
+                actorId(authentication), authorities(authentication), mediaId);
+        String safeName = payload.filename() == null
+                ? "tour-media.bin"
+                : payload.filename().replaceAll("[\\r\\n\"]", "_");
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + safeName + "\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType(payload.contentType()))
+                .contentLength(payload.bytes().length)
+                .body(payload.bytes());
+    }
+
     @Operation(summary = "Update media metadata")
     @PatchMapping("/{mediaId}")
     public ApiResponse<MediaItemResponse> updateMedia(

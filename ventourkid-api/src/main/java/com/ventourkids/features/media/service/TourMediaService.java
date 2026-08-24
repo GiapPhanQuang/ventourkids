@@ -4,6 +4,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
 import com.ventourkids.features.media.dto.MediaCommentRequest;
+import com.ventourkids.features.media.dto.MediaDownloadPayload;
 import com.ventourkids.features.media.dto.MediaItemResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
@@ -472,6 +473,91 @@ public class TourMediaService {
             throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
         }
         return toItemResponse(media, actorId, authorities);
+    }
+
+    /**
+     * Stream approved media bytes through the API so the browser can save the file
+     * without hitting S3 CORS limits on cross-origin {@code fetch}.
+     */
+    @Transactional(readOnly = true)
+    public MediaDownloadPayload downloadApprovedMedia(UUID actorId, Set<String> authorities, UUID mediaId) {
+        TourMedia media = findMedia(mediaId);
+        accessPolicyService.assertCanViewTourMedia(actorId, authorities, media.getTourId());
+        if (media.getStatus() != MediaStatus.APPROVED) {
+            throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
+        }
+        if (media.getDocumentMetadataId() == null) {
+            throw new AppException("MED-030", "Media file is not available for download", HttpStatus.NOT_FOUND);
+        }
+        DocumentMetadata metadata = findDocumentMetadata(media.getDocumentMetadataId());
+        if (metadata == null) {
+            throw new AppException("MED-030", "Media file metadata not found", HttpStatus.NOT_FOUND);
+        }
+        byte[] bytes;
+        try {
+            bytes = mediaStorageService.download(media.getDocumentMetadataId());
+        } catch (RuntimeException exception) {
+            log.warn("Direct storage download failed for media {}: {}", mediaId, exception.getMessage());
+            String fallbackUrl = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
+            bytes = fetchBytesFromUrl(fallbackUrl);
+        }
+        if (bytes == null || bytes.length == 0) {
+            throw new AppException("MED-030", "Media file is empty or unavailable", HttpStatus.NOT_FOUND);
+        }
+        String filename = StringUtils.hasText(metadata.getOriginalFilename())
+                ? metadata.getOriginalFilename()
+                : "tour-media-" + mediaId + guessExtension(metadata.getMimeType());
+        String contentType = StringUtils.hasText(metadata.getMimeType())
+                ? metadata.getMimeType()
+                : "application/octet-stream";
+        return new MediaDownloadPayload(bytes, filename, contentType);
+    }
+
+    private byte[] fetchBytesFromUrl(String url) {
+        if (!StringUtils.hasText(url)) {
+            throw new AppException("MED-030", "Media file URL is missing", HttpStatus.NOT_FOUND);
+        }
+        try {
+            java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                    .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                    .connectTimeout(java.time.Duration.ofSeconds(15))
+                    .build();
+            java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create(url))
+                    .timeout(java.time.Duration.ofSeconds(60))
+                    .GET()
+                    .build();
+            java.net.http.HttpResponse<byte[]> response = client.send(
+                    request, java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new AppException(
+                        "MED-030",
+                        "Unable to fetch media file (HTTP " + response.statusCode() + ")",
+                        HttpStatus.BAD_GATEWAY);
+            }
+            return response.body();
+        } catch (AppException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new AppException(
+                    "MED-030",
+                    "Unable to fetch media file: " + exception.getMessage(),
+                    HttpStatus.BAD_GATEWAY);
+        }
+    }
+
+    private static String guessExtension(String mimeType) {
+        if (!StringUtils.hasText(mimeType)) {
+            return ".jpg";
+        }
+        String lower = mimeType.toLowerCase(Locale.ROOT);
+        if (lower.contains("png")) return ".png";
+        if (lower.contains("webp")) return ".webp";
+        if (lower.contains("gif")) return ".gif";
+        if (lower.contains("mp4")) return ".mp4";
+        if (lower.contains("webm")) return ".webm";
+        if (lower.contains("jpeg") || lower.contains("jpg")) return ".jpg";
+        return ".bin";
     }
 
     @Transactional
