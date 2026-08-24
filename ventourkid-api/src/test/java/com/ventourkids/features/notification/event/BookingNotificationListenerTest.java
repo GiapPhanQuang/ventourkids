@@ -2,10 +2,15 @@ package com.ventourkids.features.notification.event;
 
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingTransferHistory;
 import com.ventourkids.features.booking.event.BookingStatusChangedEvent;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.booking.service.BookingAssignedEvent;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
+import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.features.identity.entity.SalesStaffProfile;
+import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
@@ -53,37 +58,118 @@ class BookingNotificationListenerTest {
     private TourPackageRepository tourPackageRepository;
     @Mock
     private OperationPlanRepository operationPlanRepository;
+    @Mock
+    private SalesStaffProfileRepository salesStaffProfileRepository;
 
     @InjectMocks
     private BookingNotificationListener listener;
 
+    /**
+     * ADR-ALT-ASSIGN: Khi Trường submit booking ONLINE (DRAFT→PENDING, salesStaffProfileId=null),
+     * BookingNotificationListener bỏ qua việc gửi notification "hàng đợi" (booking.submitted_unclaimed).
+     * Thay vào đó, BookingAssignmentService sẽ auto-assign ngay lập tức và bắn BookingAssignedEvent
+     * để gửi notification cho Sale được gán và Trường.
+     */
     @Test
-    void schoolSubmit_notifiesAllSalesNotSchool() {
+    void schoolSubmit_online_skipsUnclaimedQueueNotification_becauseAutoAssignHandlesIt() {
         Booking booking = unclaimedPending();
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(recipientResolver.findActiveAccountIdsByRoleTypes(Set.of("SALES_STAFF")))
-                .thenReturn(Set.of(SALES_A, SALES_B, SCHOOL_ACCOUNT));
 
         listener.onBookingStatusChanged(new BookingStatusChangedEvent(
                 BOOKING_ID, BookingStatus.DRAFT, BookingStatus.PENDING,
                 BookingTransitionEvent.SUBMIT, SCHOOL_ACCOUNT, Instant.now()));
 
-        ArgumentCaptor<Set<UUID>> recipients = ArgumentCaptor.forClass(Set.class);
-        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(notificationService).createInApp(
+        verify(notificationService, never()).createInApp(any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void autoAssignClaim_skipsDuplicateClaimNotifications() {
+        Booking booking = unclaimedPending();
+        booking.setSalesStaffProfileId(UUID.randomUUID());
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        listener.onBookingStatusChanged(new BookingStatusChangedEvent(
+                BOOKING_ID, BookingStatus.PENDING, BookingStatus.IN_CONSULTATION,
+                BookingTransitionEvent.CLAIM, SALES_A, Instant.now(), "AUTO_ASSIGN"));
+
+        verify(notificationService, never()).createInApp(any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void firstAssign_notifiesSchoolAsAssignedNotChanged() {
+        UUID salesProfileId = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        Booking booking = unclaimedPending();
+        booking.setSalesStaffProfileId(salesProfileId);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(salesStaffProfileRepository.findById(salesProfileId)).thenReturn(Optional.of(salesProfile(salesProfileId, SALES_A, "Nguyễn Văn A")));
+        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, false))
+                .thenReturn(Set.of(SCHOOL_ACCOUNT));
+
+        listener.onBookingAssigned(new BookingAssignedEvent(
+                BOOKING_ID, null, salesProfileId,
+                BookingTransferHistory.AssignmentType.AUTO_ASSIGN, null));
+
+        ArgumentCaptor<String> titles = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
+        verify(notificationService, org.mockito.Mockito.atLeastOnce()).createInApp(
                 eq(NotificationType.BOOKING_UPDATE),
-                eq(NotificationPriority.HIGH),
-                eq(NotificationCategory.ACTIVITY),
-                eq("Yêu cầu booking mới cần nhận"),
                 any(),
+                eq(NotificationCategory.ACTIVITY),
+                titles.capture(),
+                bodies.capture(),
                 eq(BOOKING_ID),
                 eq("BOOKING"),
-                payload.capture(),
-                eq("booking.submitted_unclaimed"),
-                recipients.capture());
-        assertThat(recipients.getValue()).containsExactlyInAnyOrder(SALES_A, SALES_B);
-        assertThat(payload.getValue().get("actionPath")).isEqualTo("/sales/bookings");
-        verify(recipientResolver, never()).findBookingStakeholderAccountIds(any(), eq(true), eq(true));
+                any(),
+                any(),
+                any());
+        assertThat(titles.getAllValues()).contains("Đã phân công nhân viên tư vấn");
+        assertThat(titles.getAllValues()).doesNotContain("Nhân viên tư vấn của bạn đã thay đổi");
+        assertThat(bodies.getAllValues()).anyMatch(body -> body.contains("đã được phân công cho Nguyễn Văn A"));
+    }
+
+    @Test
+    void laterAssign_notifiesSchoolThatSalesChanged() {
+        UUID oldSales = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        UUID newSales = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        Booking booking = unclaimedPending();
+        booking.setSalesStaffProfileId(newSales);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(salesStaffProfileRepository.findById(oldSales)).thenReturn(Optional.of(salesProfile(oldSales, SALES_A, "Sale A")));
+        when(salesStaffProfileRepository.findById(newSales)).thenReturn(Optional.of(salesProfile(newSales, SALES_B, "Sale B")));
+        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, false))
+                .thenReturn(Set.of(SCHOOL_ACCOUNT));
+
+        listener.onBookingAssigned(new BookingAssignedEvent(
+                BOOKING_ID, oldSales, newSales,
+                BookingTransferHistory.AssignmentType.MANAGER_REASSIGN, SCHOOL_ACCOUNT));
+
+        ArgumentCaptor<String> titles = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
+        verify(notificationService, org.mockito.Mockito.atLeastOnce()).createInApp(
+                eq(NotificationType.BOOKING_UPDATE),
+                any(),
+                eq(NotificationCategory.ACTIVITY),
+                titles.capture(),
+                bodies.capture(),
+                eq(BOOKING_ID),
+                eq("BOOKING"),
+                any(),
+                any(),
+                any());
+        assertThat(titles.getAllValues()).contains("Nhân viên tư vấn của bạn đã thay đổi");
+        assertThat(bodies.getAllValues()).anyMatch(body -> body.contains("hiện do Sale B phụ trách"));
+    }
+
+    private static SalesStaffProfile salesProfile(UUID profileId, UUID accountId, String fullName) {
+        Account account = new Account();
+        account.setId(accountId);
+        account.setFullName(fullName);
+        SalesStaffProfile profile = new SalesStaffProfile();
+        profile.setId(profileId);
+        profile.setAccount(account);
+        return profile;
     }
 
     @Test

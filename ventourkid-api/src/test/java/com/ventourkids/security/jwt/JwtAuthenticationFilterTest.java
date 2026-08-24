@@ -102,7 +102,7 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void createsTeacherAuthoritiesForMobileFaceMediaLivestreamIncidentAndAttendance() throws Exception {
+    void createsTeacherAuthoritiesForMobileFaceMediaIncidentAndAttendance() throws Exception {
         UUID accountId = UUID.randomUUID();
         JwtTokenProvider jwtTokenProvider = mock(JwtTokenProvider.class);
         JwtBlacklistService jwtBlacklistService = mock(JwtBlacklistService.class);
@@ -121,7 +121,7 @@ class JwtAuthenticationFilterTest {
         when(jwtBlacklistService.isBlacklisted("jti-teacher")).thenReturn(false);
         when(roleAssignmentRepository.findRoleCodesByAccountId(accountId)).thenReturn(List.of("TEACHER"));
         when(permissionRepository.findPermissionCodesByAccountId(accountId))
-                .thenReturn(List.of("FACE_ENROLLMENT_CAPTURE", "MEDIA_UPLOAD", "MEDIA_VIEW", "LIVESTREAM_VIEW",
+                .thenReturn(List.of("FACE_ENROLLMENT_CAPTURE", "MEDIA_UPLOAD", "MEDIA_VIEW",
                         "INCIDENT_REPORT", "INCIDENT_VIEW", "ATTENDANCE_OPERATE"));
 
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -136,8 +136,6 @@ class JwtAuthenticationFilterTest {
                 .anyMatch(authority -> authority.getAuthority().equals("FACE_ENROLLMENT_CAPTURE")));
         assertTrue(authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("MEDIA_UPLOAD")));
-        assertTrue(authentication.getAuthorities().stream()
-                .anyMatch(authority -> authority.getAuthority().equals("LIVESTREAM_VIEW")));
         assertTrue(authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("INCIDENT_REPORT")));
         assertTrue(authentication.getAuthorities().stream()

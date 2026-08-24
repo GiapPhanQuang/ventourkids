@@ -50,6 +50,9 @@ public class AuthorizationRecordService {
     /**
      * Paper / Ops / school FACE consent recording is retired.
      * Consent is parent-link or deadline auto-decline only.
+     * LEGACY (SRS audit 2026-08-15): removed from use case list as UC-94 "Record Staff
+     * Authorization" — both write paths below unconditionally throw. Only the read (list)
+     * endpoint on AuthorizationRecordController remains live.
      */
     @Transactional
     public List<AuthorizationRecordResponse> recordByStaff(

@@ -81,11 +81,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Authorization entry was removed from parent dashboard (dev hide).
-    expect(find.text('Ủy quyền'), findsNothing);
-    expect(find.text('Trạng thái ủy quyền'), findsNothing);
-
-    expect(find.text('Livestream'), findsOneWidget);
+    expect(find.text('Livestream'), findsNothing);
     expect(find.text('Đăng ký khuôn mặt'), findsOneWidget);
     expect(find.text('Hồ sơ con'), findsOneWidget);
   });

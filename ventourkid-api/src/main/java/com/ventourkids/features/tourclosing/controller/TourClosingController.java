@@ -7,7 +7,6 @@ import com.ventourkids.features.tourclosing.dto.CompleteTourResponse;
 import com.ventourkids.features.tourclosing.dto.ConfirmFinalAttendanceRequest;
 import com.ventourkids.features.tourclosing.dto.ConfirmHandoverRequest;
 import com.ventourkids.features.tourclosing.dto.RejectReportRequest;
-import com.ventourkids.features.tourclosing.dto.ReturnDevicesRequest;
 import com.ventourkids.features.tourclosing.dto.SubmitFeedbackRequest;
 import com.ventourkids.features.tourclosing.dto.TourClosingChecklistResponse;
 import com.ventourkids.features.tourclosing.service.TourClosingService;
@@ -74,6 +73,10 @@ public class TourClosingController {
                 tourClosingService.confirmFinalAttendance(operationPlanId, actorId, request)));
     }
 
+    // LEGACY (SRS audit 2026-08-15): removed from use case list as UC-78 "Tour Closing Confirm
+    // Handover" — no web or mobile screen calls this endpoint; handover is computed
+    // automatically from DROPOFF checkpoint/attendance events instead. Kept live for direct
+    // API consumers.
     @PostMapping("/handover")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE') "
             + "or hasAnyRole('TEACHER', 'TOUR_GUIDE')")
@@ -84,27 +87,6 @@ public class TourClosingController {
         OperationPlanActor actor = operationPlanActorResolver.resolve(authentication);
         return ResponseEntity.ok(ApiResponse.success("Handover confirmed",
                 tourClosingService.confirmHandover(operationPlanId, actor.accountId(), actor.isManagerOrAdmin(), request)));
-    }
-
-    @PostMapping("/devices/return")
-    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE') or hasRole('TOUR_GUIDE')")
-    public ResponseEntity<ApiResponse<TourClosingChecklistResponse>> returnDevices(
-            @PathVariable UUID operationPlanId,
-            @RequestBody ReturnDevicesRequest request,
-            Authentication authentication) {
-        OperationPlanActor actor = operationPlanActorResolver.resolve(authentication);
-        return ResponseEntity.ok(ApiResponse.success("Devices returned",
-                tourClosingService.returnDevices(operationPlanId, actor.accountId(), actor.isManagerOrAdmin(), request)));
-    }
-
-    @PostMapping("/devices/inspect")
-    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
-    public ResponseEntity<ApiResponse<TourClosingChecklistResponse>> inspectDevices(
-            @PathVariable UUID operationPlanId,
-            Authentication authentication) {
-        UUID actorId = resolveAccountId(authentication);
-        return ResponseEntity.ok(ApiResponse.success("Devices inspected",
-                tourClosingService.inspectDevices(operationPlanId, actorId)));
     }
 
     @PostMapping("/incidents/refresh")

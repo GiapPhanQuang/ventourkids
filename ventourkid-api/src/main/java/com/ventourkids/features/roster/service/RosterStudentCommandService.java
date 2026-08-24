@@ -92,15 +92,7 @@ public class RosterStudentCommandService {
         RosterRow row = toRosterRow(nextRowNumber(ctx.plan().getId()), request);
         validateRowOrThrow(row);
 
-        BookingVersion acceptedVersion = bookingVersionRepository.findByBooking_IdAndStatus(ctx.booking().getId(), BookingVersionStatus.ACCEPTED)
-                .orElse(null);
-        if (acceptedVersion != null) {
-            long currentStudents = studentRepository.countByOperationPlan_IdAndRosterStatus(ctx.plan().getId(), RosterStatus.ACTIVE);
-            if (currentStudents >= acceptedVersion.getNumberOfStudents()) {
-                throw new AppException(RosterErrorCode.ROSTER_CONTRACT_STUDENT_COUNT_MISMATCH.name(),
-                        "Số lượng học sinh vượt quá giới hạn trên hợp đồng", HttpStatus.CONFLICT);
-            }
-        }
+
 
         String identityHash = identityService.rosterIdentityHash(ctx.plan().getId(), ctx.schoolId(), row);
         assertNoDuplicate(ctx.plan().getId(), identityHash, null);
@@ -123,6 +115,7 @@ public class RosterStudentCommandService {
                 row.parentPhone(),
                 identityService.parentPhoneHash(ctx.schoolId(), row.parentPhone()),
                 row.parentEmail(),
+                identityService.parentEmailHash(row.parentEmail()),
                 identityService.identityNumberHash(ctx.schoolId(), row),
                 identityService.fallbackKeyHash(ctx.plan().getId(), row),
                 row.notes(),
@@ -187,6 +180,7 @@ public class RosterStudentCommandService {
                 row.parentPhone(),
                 identityService.parentPhoneHash(ctx.schoolId(), row.parentPhone()),
                 row.parentEmail(),
+                identityService.parentEmailHash(row.parentEmail()),
                 hashes.identityNumberHash(),
                 identityService.fallbackKeyHash(ctx.plan().getId(), row),
                 // Staff must not overwrite the note on update: it is initialised at import

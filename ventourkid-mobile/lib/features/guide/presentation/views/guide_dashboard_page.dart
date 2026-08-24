@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
@@ -545,23 +546,23 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           operational: true,
           availableWhenUpcoming: true,
         ),
-      _ActionItem(
-        title: 'Quản lý lịch trình',
-        subtitle: completed
-            ? 'Tour đã hoàn tất — thao tác lịch trình đã khóa'
-            : upcoming
-            ? 'Xem kế hoạch trước ngày đi (chưa điểm danh / chốt)'
-            : 'Đưa đón, điểm dừng và tiến độ',
-        icon: Iconsax.map,
-        accent: AppTheme.primary,
-        onTap: () => _openTourScopedRoute(
-          context,
-          '/guide/itinerary',
-          prep: upcoming,
+      if (_tab != _TourListTab.active)
+        _ActionItem(
+          title: 'Xem lịch trình',
+          subtitle: completed
+              ? 'Xem lại đưa đón, điểm dừng và tiến độ đã chạy'
+              : 'Xem kế hoạch trước ngày đi (chưa điểm danh / chốt)',
+          icon: Iconsax.map,
+          accent: AppTheme.primary,
+          onTap: () => _openTourScopedRoute(
+            context,
+            '/guide/itinerary',
+            prep: upcoming,
+          ),
+          operational: false,
+          availableWhenUpcoming: true,
+          availableWhenCompleted: true,
         ),
-        operational: true,
-        availableWhenUpcoming: true,
-      ),
       _ActionItem(
         title: 'Ảnh chuyến đi',
         subtitle: completed
@@ -603,10 +604,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       _ActionItem(
         title: 'Theo dõi',
         subtitle: completed
-            ? 'Xem lại vị trí xe và học sinh GPS của tour'
+            ? 'Xem lại vị trí điện thoại HDV đã ghi nhận'
             : upcoming
-            ? 'Khóa đến ngày đi — GPS khi tour đang chạy'
-            : 'Xe đang đi đâu · học sinh GPS trên bản đồ',
+            ? 'Khóa đến ngày đi — GPS điện thoại HDV khi tour chạy'
+            : 'Điện thoại HDV đang cầm — không phải vị trí xe hay học sinh',
         icon: Iconsax.location,
         accent: const Color(0xFF0F766E),
         onTap: () {
@@ -779,52 +780,45 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     if (_tours.length <= 1) return;
     final selected = await showModalBottomSheet<AttendanceTour>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppTheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) {
+        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.7;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Chọn tour',
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                    color: AppTheme.ink,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Thao tác nghiệp vụ sẽ theo tour bạn chọn.',
-                  style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
-                    color: AppTheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.5,
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: _tours.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) {
-                      final tour = _tours[index];
-                      final selected = tour.tourId == _activeTourId;
-                      final meta = [
-                        if (tour.schoolName != null) tour.schoolName!,
-                        if (tour.tourDate != null)
-                          '${tour.tourDate!.day}/${tour.tourDate!.month}/${tour.tourDate!.year}',
-                      ].join(' · ');
-                      return Material(
-                        color: selected
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Chọn tour',
+                      style: Theme.of(sheetContext).textTheme.titleLarge
+                          ?.copyWith(
+                            color: AppTheme.ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Thao tác nghiệp vụ sẽ theo tour bạn chọn.',
+                      style: Theme.of(sheetContext).textTheme.bodySmall
+                          ?.copyWith(
+                            color: AppTheme.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final tour in _tours) ...[
+                      if (tour != _tours.first) const SizedBox(height: 8),
+                      Material(
+                        color: tour.tourId == _activeTourId
                             ? AppTheme.primarySoft.withValues(alpha: 0.55)
                             : AppTheme.neutral100,
                         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -834,7 +828,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                               AppTheme.radiusMd,
                             ),
                             side: BorderSide(
-                              color: selected
+                              color: tour.tourId == _activeTourId
                                   ? AppTheme.primary
                                   : AppTheme.neutral200,
                             ),
@@ -846,15 +840,24 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          subtitle: meta.isEmpty
+                          subtitle: [
+                            if (tour.schoolName != null) tour.schoolName!,
+                            if (tour.tourDate != null)
+                              '${tour.tourDate!.day}/${tour.tourDate!.month}/${tour.tourDate!.year}',
+                          ].isEmpty
                               ? null
                               : Text(
-                                  meta,
+                                  [
+                                    if (tour.schoolName != null)
+                                      tour.schoolName!,
+                                    if (tour.tourDate != null)
+                                      '${tour.tourDate!.day}/${tour.tourDate!.month}/${tour.tourDate!.year}',
+                                  ].join(' · '),
                                   style: const TextStyle(
                                     color: AppTheme.onSurfaceVariant,
                                   ),
                                 ),
-                          trailing: selected
+                          trailing: tour.tourId == _activeTourId
                               ? const Icon(
                                   Icons.check_circle,
                                   color: AppTheme.primary,
@@ -862,11 +865,11 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                               : null,
                           onTap: () => Navigator.of(sheetContext).pop(tour),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
@@ -976,14 +979,17 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     AttendanceTour tour,
   ) async {
     try {
+      // Full managed roster with enrollment status, NOT just the ones still missing a face —
+      // already-enrolled students stay visible with a note + can be tapped to re-capture (calls
+      // updateMultiAngle instead of enrollMultiAngle; see _openFaceEnrollForStudent).
       final students = await ref
           .read(faceRemoteDataSourceProvider)
-          .listStudentsNeedingEnroll(tour.tourId);
+          .listStudentsForFaceEnroll(tour.tourId);
       if (!context.mounted) return;
       if (students.isEmpty) {
         _showMessage(
           context,
-          'Không còn học sinh nào trên xe bạn đã đồng thuận nhưng chưa có khuôn mặt.',
+          'Chưa có học sinh nào trên xe bạn đã đồng thuận điểm danh khuôn mặt.',
         );
         return;
       }
@@ -997,26 +1003,34 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 if (s.vehicleLabel != null && s.vehicleLabel!.trim().isNotEmpty)
                   s.vehicleLabel!.trim(),
               ];
+              final base = parts.isEmpty ? null : parts.join(' · ');
               return _FaceEnrollPickItem(
                 rosterStudentId: s.rosterStudentId,
                 fullName: s.fullName,
-                subtitle: parts.isEmpty
-                    ? 'Cần đăng ký khuôn mặt'
-                    : parts.join(' · '),
+                alreadyEnrolled: s.alreadyEnrolled,
+                subtitle: s.alreadyEnrolled
+                    ? 'Đã lấy khuôn mặt — chạm để lấy lại'
+                    : (base ?? 'Cần đăng ký khuôn mặt'),
               );
             })
             .toList(growable: false),
-        title: 'Còn thiếu khuôn mặt (${students.length})',
+        title: 'Học sinh trên xe (${students.length})',
       );
       if (!context.mounted || selected == null) return;
       _openFaceEnrollForStudent(context, tour, selected);
     } on Object catch (error) {
+      debugPrint('[FaceEnroll] listStudentsForFaceEnroll failed: $error');
       if (!context.mounted) return;
-      final text = error.toString();
-      if (text.contains('FACE-TEACHER-SCOPE-001')) {
+      // Was `error.toString().contains('FACE-TEACHER-SCOPE-001')` — never matched, because
+      // DioClient's error interceptor (see dio_client.dart) rewraps every failure into a
+      // DioException whose .message is JUST the human-readable text ("Teachers may enroll faces
+      // only within their assigned tour"); the error CODE only survives on the wrapped
+      // ApiException in DioException.error, not in the message/toString(). Confirmed on-device:
+      // this scope error was silently falling through to the generic message below every time.
+      if (ApiException.maybeFrom(error)?.code == 'FACE-TEACHER-SCOPE-001') {
         _showMessage(
           context,
-          'Bạn chưa được phân quyền đăng ký khuôn mặt trên tour này.',
+          'Bạn chưa được phân quyền đăng ký khuôn mặt trên tour này (có thể quyền đã hết hạn — thử chọn tour khác hoặc liên hệ điều phối).',
         );
         return;
       }
@@ -1052,7 +1066,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
             }
             final student = students[index - 1];
             return ListTile(
-              leading: const Icon(Icons.face_retouching_natural_rounded),
+              leading: Icon(
+                student.alreadyEnrolled
+                    ? Icons.check_circle_rounded
+                    : Icons.face_retouching_natural_rounded,
+                color: student.alreadyEnrolled ? AppTheme.accentGreen : null,
+              ),
               title: Text(student.fullName),
               subtitle: Text(student.subtitle),
               onTap: () => Navigator.of(sheetContext).pop(student),
@@ -1075,6 +1094,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         'schoolId': tour.schoolId ?? '',
         'operationPlanId': tour.tourId,
         'studentName': student.fullName,
+        'isUpdate': student.alreadyEnrolled,
       },
     );
   }
@@ -1144,11 +1164,16 @@ class _FaceEnrollPickItem {
     required this.rosterStudentId,
     required this.fullName,
     required this.subtitle,
+    this.alreadyEnrolled = false,
   });
 
   final String rosterStudentId;
   final String fullName;
   final String subtitle;
+
+  /// When true, tapping this item opens the enroll page in re-capture mode (updateMultiAngle)
+  /// instead of first-time enroll — see _openFaceEnrollForStudent.
+  final bool alreadyEnrolled;
 }
 
 class _PrimaryActionTile extends StatelessWidget {

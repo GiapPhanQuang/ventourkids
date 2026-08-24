@@ -5,7 +5,6 @@ enum ParentQuickActionKind {
   tripInfo,
   incidents,
   mediaUpload,
-  livestream,
   postTourHistory,
   media,
   newsfeed,
@@ -18,7 +17,7 @@ enum ParentAlertKind { confirmed, warning, location }
 
 enum ParentDocumentStatusKind { ready, pending, missing }
 
-enum ParentAuthorizationKind { face, media, livestream, tracker }
+enum ParentAuthorizationKind { face, media, tracker }
 
 enum ParentAuthorizationStatus {
   authorized,
@@ -214,7 +213,6 @@ class ParentTripInfo {
     required this.attendanceLabel,
     required this.attendanceTime,
     required this.approvedMediaCount,
-    required this.livestreamActive,
     required this.contacts,
     required this.schedule,
     required this.rosterCount,
@@ -231,7 +229,6 @@ class ParentTripInfo {
   final String attendanceLabel;
   final String attendanceTime;
   final int approvedMediaCount;
-  final bool livestreamActive;
   final List<String> contacts;
   final List<ParentScheduleItem> schedule;
   final int rosterCount;

@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface OperationVehicleRepository extends JpaRepository<OperationVehicle, UUID> {
@@ -13,36 +14,22 @@ public interface OperationVehicleRepository extends JpaRepository<OperationVehic
 
     List<OperationVehicle> findByOperationPlanIdOrderByCreatedAtAsc(UUID operationPlanId);
 
-    List<OperationVehicle> findByVehicleId(UUID vehicleId);
-
-    List<OperationVehicle> findByTrackerDeviceCodeIgnoreCase(String trackerDeviceCode);
-
     List<OperationVehicle> findByTourGuideProfileId(UUID tourGuideProfileId);
 
-    boolean existsByOperationPlanIdAndVehicleIdAndIdNot(UUID operationPlanId, UUID vehicleId, UUID id);
+    Optional<OperationVehicle> findByOperationPlanIdAndTourGuideProfileId(
+            UUID operationPlanId, UUID tourGuideProfileId);
 
     boolean existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
             UUID operationPlanId, UUID tourGuideProfileId, UUID id);
 
-    @Query("""
-            select count(ov) > 0
-            from OperationVehicle ov
-            where ov.operationPlanId = :operationPlanId
-              and lower(ov.trackerDeviceCode) = lower(:trackerDeviceCode)
-              and ov.id <> :id
-            """)
-    boolean existsOtherByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
-            @Param("operationPlanId") UUID operationPlanId,
-            @Param("trackerDeviceCode") String trackerDeviceCode,
-            @Param("id") UUID id);
+    boolean existsByOperationPlanIdAndTourGuideProfileId(UUID operationPlanId, UUID tourGuideProfileId);
 
-    @Query("""
-            select count(ov) > 0
-            from OperationVehicle ov
-            where ov.operationPlanId = :operationPlanId
-              and lower(ov.trackerDeviceCode) = lower(:trackerDeviceCode)
-            """)
-    boolean existsByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
-            @Param("operationPlanId") UUID operationPlanId,
-            @Param("trackerDeviceCode") String trackerDeviceCode);
+    @Query(value = """
+            SELECT *
+            FROM operation_vehicles
+            WHERE plate_number IS NOT NULL
+              AND btrim(plate_number) <> ''
+              AND regexp_replace(upper(btrim(plate_number)), '[\\s.\\-]', '', 'g') = :normalized
+            """, nativeQuery = true)
+    List<OperationVehicle> findByNormalizedPlateNumber(@Param("normalized") String normalized);
 }

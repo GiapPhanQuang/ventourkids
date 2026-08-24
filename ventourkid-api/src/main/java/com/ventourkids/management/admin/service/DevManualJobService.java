@@ -62,8 +62,8 @@ public class DevManualJobService {
                                 "Xóa dữ liệu khuôn mặt. Có chọn tour: ép chạy tour đó; không chọn: chỉ plan đã đến hạn."),
                         new ManualJobCatalogResponse.ManualJobDescriptor(
                                 JOB_MEDIA,
-                                "Media / GPS / livestream",
-                                "Xóa media, GPS, livestream. Có chọn tour: ép chạy tour đó; không chọn: chỉ plan đến hạn."),
+                                "Media / GPS",
+                                "Xóa media và GPS. Có chọn tour: ép chạy tour đó; không chọn: chỉ plan đến hạn."),
                         new ManualJobCatalogResponse.ManualJobDescriptor(
                                 JOB_ROSTER,
                                 "Ẩn danh danh sách học sinh",
@@ -123,11 +123,11 @@ public class DevManualJobService {
             case JOB_MEDIA -> fromCategory(
                     JOB_MEDIA,
                     operationPlanId == null
-                            ? postTourRetentionJob.runMediaTelemetryLivestream()
-                            : postTourRetentionJob.runMediaTelemetryLivestreamForPlan(operationPlanId),
+                            ? postTourRetentionJob.runMediaTelemetry()
+                            : postTourRetentionJob.runMediaTelemetryForPlan(operationPlanId),
                     operationPlanId == null
-                            ? "Đã chạy lưu trữ media / GPS / livestream (các plan đến hạn)"
-                            : "Đã ép chạy lưu trữ media / GPS / livestream cho tour đã chọn");
+                            ? "Đã chạy lưu trữ media / GPS (các plan đến hạn)"
+                            : "Đã ép chạy lưu trữ media / GPS cho tour đã chọn");
             case JOB_ROSTER -> fromCategory(
                     JOB_ROSTER,
                     operationPlanId == null

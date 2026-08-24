@@ -41,6 +41,11 @@ export async function getBookingHistory(bookingId) {
   return unwrap(response, [])
 }
 
+export async function listBookingTransferHistory() {
+  const response = await axiosClient.get('/v1/bookings/transfer-history')
+  return unwrap(response, [])
+}
+
 export async function claimBooking(bookingId) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/claim`)
   return unwrap(response)
@@ -61,9 +66,14 @@ export async function assignBooking(bookingId, salesStaffProfileId) {
   return unwrap(response)
 }
 
-// Sale trả booking PENDING về hàng đợi chung (chưa nhận / chưa CLAIM).
-export async function declineBooking(bookingId) {
-  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`)
+export async function reassignBooking(bookingId, toSalesProfileId, reason) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/reassign`, { toSalesProfileId, reason })
+  return unwrap(response)
+}
+
+// Sale báo bận/từ chối phụ trách booking; backend tự gán sang sale phù hợp tiếp theo.
+export async function declineBooking(bookingId, reason) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`, { reason })
   return unwrap(response)
 }
 
@@ -163,24 +173,11 @@ export async function submitContractReview(contractId) {
   return unwrap(response)
 }
 
-// Sửa câu chữ điều khoản khi hợp đồng còn DRAFT (chỉ clause editable=true) — thay tải Word về sửa
-// tay rồi upload lại; clauseBodies khớp thứ tự với contract.clauses hiện có.
-export async function updateContractClauses(contractId, clauseBodies) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/clauses`, { clauseBodies })
-  return unwrap(response)
-}
-
 // Hoàn tất hợp đồng ĐÃ KÝ (SIGNED). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
 // (contract-as-acceptance) → booking ACCEPTED rồi CONFIRMED + tạo operation plan.
-// Yêu cầu đã confirm amounts (OCR + Sales xác nhận).
+// Yêu cầu Sales đã xác nhận số tiền trên đề xuất/HĐ.
 export async function finalizeContract(contractId) {
   const response = await axiosClient.patch(`/v1/contracts/${contractId}/finalize`)
-  return unwrap(response)
-}
-
-/** VietOCR local service — gợi ý tổng/cọc từ PDF đã ký. */
-export async function extractContractAmounts(contractId) {
-  const response = await axiosClient.post(`/v1/contracts/${contractId}/extract-amounts`)
   return unwrap(response)
 }
 

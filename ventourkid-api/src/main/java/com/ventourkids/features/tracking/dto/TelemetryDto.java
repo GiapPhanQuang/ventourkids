@@ -1,5 +1,6 @@
 package com.ventourkids.features.tracking.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -17,31 +18,19 @@ public class TelemetryDto {
     @AllArgsConstructor
     @Builder
     public static class TelemetryIngestRequest {
-        private String deviceCode;
-        private String credentialRef;
-        private Integer protocolVersion;
-        private String ingestionSource; // REST, MQTT
+        private UUID operationPlanId;
+        private String ingestionSource; // REST
         private String sourceType; // GPS, LBS
-        private String eventType; // POSITION, HEARTBEAT, SOS
+        private String eventType; // POSITION, HEARTBEAT
         private UUID eventId;
         private BigDecimal latitude;
         private BigDecimal longitude;
+        @JsonAlias("accuracy")
         private BigDecimal accuracyMeters;
         private BigDecimal headingDegrees;
         private BigDecimal altitudeMeters;
         private Integer batteryLevel;
-        private Integer signalQuality;
-        private Long sequenceNo;
-        private UUID bootId;
-        private String firmwareVersion;
-        private Boolean buffered;
         private Instant recordedAt;
-        private Integer cellMcc;
-        private Integer cellMnc;
-        private Long cellTac;
-        private Long cellId;
-        private String nonce;
-        private String signature;
     }
 
     @Data
@@ -58,9 +47,6 @@ public class TelemetryDto {
     @Builder
     public static class TelemetryIngestResponse {
         private UUID eventId;
-        private UUID deviceId;
-        private UUID assignmentId;
-        private String signalStatus;
         private String status;
         private String message;
         private Instant receivedAt;

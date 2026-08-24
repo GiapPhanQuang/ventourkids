@@ -102,7 +102,7 @@ function PostTourFeedbackPanel({ planId, bookingStatus }) {
       <Card>
         <h3 className="text-sm font-semibold text-neutral-900">Đánh giá sau tour</h3>
         <p className="mt-1 text-xs text-neutral-500">
-          Gửi nhận xét cho VentourKids sau khi chuyến tham quan kết thúc (BR-107). Bạn có thể cập nhật lại
+          Gửi nhận xét cho VentourKids sau khi chuyến tham quan kết thúc. Bạn có thể cập nhật lại
           nếu cần.
         </p>
         <form className="mt-4 space-y-4" onSubmit={handleSubmit}>

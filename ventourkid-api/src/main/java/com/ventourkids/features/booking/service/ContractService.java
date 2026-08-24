@@ -3,7 +3,6 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.features.booking.dto.ConfirmContractAmountsRequest;
 import com.ventourkids.features.booking.dto.ContractResponse;
 import com.ventourkids.features.booking.dto.ContractRevenueItemResponse;
-import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -11,7 +10,7 @@ import java.util.UUID;
 
 /**
  * Vòng đời hợp đồng rút gọn:
- * shell (APPROVED_FOR_SIGNING) → attachSignedFile → extract/confirm amounts → finalize.
+ * shell (APPROVED_FOR_SIGNING) → attachSignedFile → confirm amounts → finalize.
  * API legacy template/submitReview/approve vẫn giữ cho dữ liệu cũ.
  */
 public interface ContractService {
@@ -32,10 +31,6 @@ public interface ContractService {
     ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
             java.util.Set<String> actorRoles, UUID actorAccountId);
 
-    /** VietOCR local assist — đọc tổng/cọc từ PDF đã ký (gợi ý, chưa ghi doanh thu). */
-    ContractResponse extractAmounts(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,
-            UUID actorAccountId);
-
     /** Sales xác nhận số tiền — nguồn sự thật trước finalize. */
     ContractResponse confirmAmounts(UUID contractId, ConfirmContractAmountsRequest request, UUID salesProfileId,
             UUID actorAccountId);
@@ -49,13 +44,6 @@ public interface ContractService {
 
     /** Doanh thu từ hợp đồng đã finalize (revenue_recognized_at not null). */
     List<ContractRevenueItemResponse> listRecognizedRevenue();
-
-    /**
-     * Sale sửa câu chữ điều khoản (chỉ khi DRAFT, chỉ clause editable=true) — thay cho việc tải file
-     * Word về sửa tay rồi upload lại, giữ được cơ chế so khớp mẫu chuẩn (computeDeviatedIndexes).
-     */
-    ContractResponse updateClauses(UUID contractId, UpdateContractClausesRequest request, UUID salesProfileId,
-            UUID actorAccountId);
 
     /** Chỉ DRAFT: thay snapshot legacy bằng HTML của template ACTIVE và dữ liệu booking hiện tại. */
     ContractResponse regenerateFromActiveTemplate(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,

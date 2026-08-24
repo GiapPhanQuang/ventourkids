@@ -24,18 +24,10 @@ import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
 import ContactPage from '../shared/landing/pages/ContactPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
-import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
-import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
-import ReplayHistoryPage from '../features/livestream/pages/ReplayHistoryPage'
-import ReplayPlayerPage from '../features/livestream/pages/ReplayPlayerPage'
-import ParentVodPickerPage from '../features/livestream/pages/ParentVodPickerPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
 import DevToolsPage from '../management/admin/pages/DevToolsPage'
-import GpsDeviceAssignmentPage from '../management/admin/pages/GpsDeviceAssignmentPage'
-import GpsDeviceManagementPage from '../management/admin/pages/GpsDeviceManagementPage'
-import GpsDeviceReplacementPage from '../management/admin/pages/GpsDeviceReplacementPage'
 import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
@@ -55,6 +47,7 @@ import UploadContractPage from '../features/booking/pages/sales/UploadContractPa
 import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPage'
 import ContractRevenuePage from '../features/booking/pages/sales/ContractRevenuePage'
 import ContractTemplatePage from '../features/booking/pages/manager/ContractTemplatePage'
+import SalesWorkloadPage from '../features/booking/pages/manager/SalesWorkloadPage'
 import SalesAnalyticsPage from '../features/analytics/pages/SalesAnalyticsPage'
 import TourManagerAnalyticsPage from '../features/analytics/pages/TourManagerAnalyticsPage'
 import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
@@ -63,7 +56,7 @@ import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/Book
 import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
 import ReviewOperationPlanPage from '../features/booking/pages/schoolRep/ReviewOperationPlanPage'
 import SchoolTourMediaPage from '../features/media/pages/SchoolTourMediaPage'
-import SchoolLivestreamPage from '../features/livestream/pages/SchoolLivestreamPage'
+import StaffTourMediaPage from '../features/media/pages/StaffTourMediaPage'
 import SchoolTourIncidentsPage from '../features/incident/pages/SchoolTourIncidentsPage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
@@ -84,12 +77,6 @@ import BlogPostListPage from '../features/blog/pages/BlogPostListPage'
 import BlogPostEditorPage from '../features/blog/pages/BlogPostEditorPage'
 import TourGuideListPage from '../features/resource/pages/TourGuideListPage'
 import TourGuideDetailPage from '../features/resource/pages/TourGuideDetailPage'
-import TransportProviderListPage from '../features/resource/pages/TransportProviderListPage'
-import TransportProviderDetailPage from '../features/resource/pages/TransportProviderDetailPage'
-import VehicleListPage from '../features/resource/pages/VehicleListPage'
-import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
-import TrackerListPage from '../features/resource/pages/TrackerListPage'
-import TrackerDetailPage from '../features/resource/pages/TrackerDetailPage'
 import PublicConsentPage from '../features/consent/pages/PublicConsentPage'
 const OperationPlanQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanQueuePage'))
 const OperationPlanWorkspacePage = lazy(() => import('../features/operation-plan/pages/OperationPlanWorkspacePage'))
@@ -210,10 +197,6 @@ export const router = createBrowserRouter([
                 element: <ParentTourHistoryDetailPage />,
               },
               {
-                path: '/parent/vod',
-                element: <ParentVodPickerPage />,
-              },
-              {
                 path: '/schedule',
                 element: schoolOnly(<ModulePlaceholderPage title="Lịch trình" description="Theo dõi lịch tour, sự kiện và các hạn chót của nhà trường." />, PERMISSIONS.TOUR_VIEW),
               },
@@ -236,8 +219,6 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings/:id/plan', element: schoolOnly(<ReviewOperationPlanPage />) },
               { path: '/school-rep/media', element: schoolOnly(<SchoolTourMediaPage />) },
               { path: '/school-rep/tours/:tourId/media', element: schoolOnly(<SchoolTourMediaPage />) },
-              { path: '/school-rep/livestream', element: schoolOnly(<SchoolLivestreamPage />) },
-              { path: '/school-rep/tours/:tourId/livestream', element: schoolOnly(<SchoolLivestreamPage />) },
               { path: '/school-rep/incidents', element: schoolOnly(<SchoolTourIncidentsPage />) },
               { path: '/school-rep/tours/:tourId/incidents', element: schoolOnly(<SchoolTourIncidentsPage />) },
               // === Booking feature (MF02) — Sales Staff ===
@@ -272,20 +253,33 @@ export const router = createBrowserRouter([
                 ),
               },
               { path: '/tour-manager/contract-templates', element: requirePerm(<ContractTemplatePage />, PERMISSIONS.CONTRACT_APPROVE) },
+              {
+                path: '/tour-manager/sales-workload',
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN]}
+                    permissions={[PERMISSIONS.BOOKING_VIEW, PERMISSIONS.BOOKING_MANAGE]}
+                  >
+                    <SalesWorkloadPage />
+                  </AccessRoute>
+                ),
+              },
               // === Incident Management (Epic 17) ===
-              { path: '/tour-manager/incidents', element: requirePerm(<IncidentManagementPage />, PERMISSIONS.INCIDENT_MANAGE) },
+              {
+                path: '/tour-manager/incidents',
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.TOUR_MANAGER, USER_ROLES.TOUR_OPERATOR_STAFF, USER_ROLES.ADMIN]}
+                    permissions={[PERMISSIONS.INCIDENT_VIEW, PERMISSIONS.INCIDENT_MANAGE]}
+                  >
+                    <IncidentManagementPage />
+                  </AccessRoute>
+                ),
+              },
               { path: '/tour-manager/incidents/statistics', element: requirePerm(<IncidentStatisticsPage />, PERMISSIONS.INCIDENT_MANAGE) },
               {
                 path: '/tracking',
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
-              },
-              {
-                path: '/operations/gps-assignments',
-                element: requirePerm(<GpsDeviceAssignmentPage />, PERMISSIONS.TRACKING_ASSIGN),
-              },
-              {
-                path: '/operations/gps-replacements',
-                element: requirePerm(<GpsDeviceReplacementPage />, PERMISSIONS.TRACKING_REPLACE),
               },
 
               {
@@ -365,6 +359,14 @@ export const router = createBrowserRouter([
                 ),
               },
               {
+                path: '/staff/media',
+                element: requirePerm(<StaffTourMediaPage />, PERMISSIONS.MEDIA_VIEW),
+              },
+              {
+                path: '/staff/tours/:tourId/media',
+                element: requirePerm(<StaffTourMediaPage />, PERMISSIONS.MEDIA_VIEW),
+              },
+              {
                 path: '/management/ai-knowledge-chunks',
                 element: adminOnly(<AiKnowledgeChunksPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
               },
@@ -377,11 +379,6 @@ export const router = createBrowserRouter([
                 element: adminOnly(<DevToolsPage />, PERMISSIONS.DATA_RETENTION_MANAGE),
               },
               // === Catalog management (ADR-05: permission-only gating, no roles prop —
-              // any role the admin grants the permission to can use these screens) ===
-              {
-                path: '/management/gps-devices',
-                element: adminOnly(<GpsDeviceManagementPage />, PERMISSIONS.GPS_DEVICE_MANAGE),
-              },
               {
                 path: '/management/destinations',
                 element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationListPage /></AccessRoute>,
@@ -443,42 +440,6 @@ export const router = createBrowserRouter([
                 path: '/management/tour-guides/:id',
                 element: <AccessRoute permissions={[PERMISSIONS.TOURGUIDE_VIEW]}><TourGuideDetailPage /></AccessRoute>,
               },
-              {
-                path: '/management/transport-providers',
-                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_VIEW]}><TransportProviderListPage /></AccessRoute>,
-              },
-              {
-                path: '/management/transport-providers/new',
-                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_MANAGE]}><TransportProviderDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/transport-providers/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_VIEW]}><TransportProviderDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicles',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleListPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicles/new',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_MANAGE]}><VehicleDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicles/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/trackers',
-                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_VIEW]}><TrackerListPage /></AccessRoute>,
-              },
-              {
-                path: '/management/trackers/new',
-                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_MANAGE]}><TrackerDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/trackers/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_VIEW]}><TrackerDetailPage /></AccessRoute>,
-              },
               // === Operation Plan (ADR-OPPLAN-state-machine-and-seed — KTBMS-OPPLAN-EDS-003) ===
               {
                 path: '/operator/operation-plans',
@@ -507,26 +468,6 @@ export const router = createBrowserRouter([
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },
               { path: '/profile', element: <ProfilePage /> },
-              {
-                path: '/operations/live',
-                element: (
-                  <AccessRoute permissions={[PERMISSIONS.LIVESTREAM_VIEW]}>
-                    <LiveOperationsPage />
-                  </AccessRoute>
-                ),
-              },
-              {
-                path: '/tours/:tourId/livestream',
-                element: <LivestreamViewerPage />,
-              },
-              {
-                path: '/tours/:tourId/livestream/history',
-                element: <ReplayHistoryPage />,
-              },
-              {
-                path: '/tours/:tourId/livestream/sessions/:sessionId/replay',
-                element: <ReplayPlayerPage />,
-              },
             ],
           },
 

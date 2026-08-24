@@ -34,6 +34,10 @@ public class SalesStaffProfile {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** ADR-ALT-ASSIGN: Thời điểm cuối cùng được giao booking. Tiebreaker khi 2 Sale có cùng số booking. */
+    @Column(name = "last_assigned_at")
+    private Instant lastAssignedAt;
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();
@@ -73,5 +77,13 @@ public class SalesStaffProfile {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Instant getLastAssignedAt() {
+        return lastAssignedAt;
+    }
+
+    public void setLastAssignedAt(Instant lastAssignedAt) {
+        this.lastAssignedAt = lastAssignedAt;
     }
 }

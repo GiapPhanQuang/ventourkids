@@ -11,18 +11,10 @@ import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
-import com.ventourkids.features.tracking.service.TrackerAssignmentService;
-import com.ventourkids.management.gpsdevice.entity.Tracker;
-import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
-import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
-import com.ventourkids.management.gpsdevice.service.TrackerService;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
-import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
-import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
 import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -32,7 +24,6 @@ import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
-import com.ventourkids.management.transportsupplier.repository.VehicleRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,9 +46,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests per KTBMS-OPPLAN-TDD-002 §Nhóm D (TC-131/132/133) + TC-115 (BR-36) — rewritten for the
- * operation_groups → operation_vehicles merge: guide/tracker now live on OperationVehicle directly,
+ * operation_groups → operation_vehicles merge: guide lives on OperationVehicle directly,
  * and student assignment is tracked via OperationVehicleRoster (active-row history, plan-scoped
- * lookup) instead of a direct FK on the roster row.
+ * lookup) instead of a direct FK on the roster row. Dedicated GPS hardware assignment is retired.
  */
 @ExtendWith(MockitoExtension.class)
 class OperationVehicleServiceImplTest {
@@ -69,21 +60,11 @@ class OperationVehicleServiceImplTest {
     @Mock
     private OperationPlanRepository planRepository;
     @Mock
-    private VehicleRepository registryVehicleRepository;
-    @Mock
     private BookingRosterStudentRepository rosterStudentRepository;
     @Mock
     private BookingRosterAccompanyingRepository accompanyingRepository;
     @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
-    @Mock
-    private TrackerRepository trackerRepository;
-    @Mock
-    private TrackerService trackerService;
-    @Mock
-    private TrackerAssignmentRepository trackerAssignmentRepository;
-    @Mock
-    private TrackerAssignmentService trackerAssignmentService;
     @Mock
     private OperationResourceAvailabilityService resourceAvailabilityService;
     @Mock
@@ -98,9 +79,8 @@ class OperationVehicleServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
-                registryVehicleRepository, rosterStudentRepository, accompanyingRepository,
-                tourGuideProfileRepository, trackerRepository, trackerService, trackerAssignmentRepository,
-                trackerAssignmentService, resourceAvailabilityService, accompanyingService, bookingRepository,
+                rosterStudentRepository, accompanyingRepository,
+                tourGuideProfileRepository, resourceAvailabilityService, accompanyingService, bookingRepository,
                 phoneNumberValidator);
     }
 
@@ -486,150 +466,6 @@ class OperationVehicleServiceImplTest {
         verify(adult).setOperationVehicleId(null);
         assertThat(vehicle.getTourGuideProfileId()).isNull();
         assertThat(res.tourGuideProfileId()).isNull();
-    }
-
-    // Gán tracker không AVAILABLE → chặn (mirror TC-132 cho R3).
-    @Test
-    void assignTracker_whenNotAvailable_throws() {
-        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationVehicle vehicle = makeVehicle(plan.getId());
-        Tracker tracker = new Tracker();
-        tracker.setDeviceCode("VTK-0001");
-        tracker.setStatus(TrackerStatus.MAINTENANCE);
-        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
-        when(trackerRepository.findByDeviceCode("VTK-0001")).thenReturn(Optional.of(tracker));
-        AssignVehicleTrackerRequest req = new AssignVehicleTrackerRequest();
-        req.setDeviceCode("vtk-0001");
-
-        assertThatThrownBy(() -> service.assignTracker(plan.getId(), vehicle.getId(), req, UUID.randomUUID(), false))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("code", "TRK_DEVICE_NOT_AVAILABLE");
-    }
-
-    @Test
-    void link_whenVehicleAlreadyLinkedInSamePlan_throwsConflict() {
-        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationVehicle slot = makeVehicle(plan.getId());
-        com.ventourkids.management.transportsupplier.entity.Vehicle registryVehicle =
-                new com.ventourkids.management.transportsupplier.entity.Vehicle();
-        registryVehicle.setId(UUID.randomUUID());
-        registryVehicle.setStatus(com.ventourkids.management.transportsupplier.entity.VehicleStatus.ACTIVE);
-        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(vehicleRepository.findById(slot.getId())).thenReturn(Optional.of(slot));
-        when(registryVehicleRepository.findById(registryVehicle.getId())).thenReturn(Optional.of(registryVehicle));
-        when(vehicleRepository.existsByOperationPlanIdAndVehicleIdAndIdNot(
-                plan.getId(), registryVehicle.getId(), slot.getId())).thenReturn(true);
-
-        LinkVehicleRequest req = new LinkVehicleRequest();
-        req.setVehicleId(registryVehicle.getId());
-
-        assertThatThrownBy(() -> service.link(plan.getId(), slot.getId(), req, UUID.randomUUID(), false))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("code", "OPPLAN_VEHICLE_ALREADY_LINKED");
-        verify(vehicleRepository, never()).save(any());
-    }
-
-    @Test
-    void link_whenRegistryVehicleCannotFitAssignedPeople_rejectsLink() {
-        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationVehicle slot = makeVehicle(plan.getId());
-        com.ventourkids.management.transportsupplier.entity.Vehicle registryVehicle =
-                new com.ventourkids.management.transportsupplier.entity.Vehicle();
-        registryVehicle.setId(UUID.randomUUID());
-        registryVehicle.setStatus(com.ventourkids.management.transportsupplier.entity.VehicleStatus.ACTIVE);
-        registryVehicle.setSeatCapacity(16);
-        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(vehicleRepository.findById(slot.getId())).thenReturn(Optional.of(slot));
-        when(registryVehicleRepository.findById(registryVehicle.getId())).thenReturn(Optional.of(registryVehicle));
-        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(slot.getId())).thenReturn(15L);
-        when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(
-                slot.getId(), AccompanyingRosterStatus.ACTIVE)).thenReturn(2L);
-
-        LinkVehicleRequest req = new LinkVehicleRequest();
-        req.setVehicleId(registryVehicle.getId());
-
-        assertThatThrownBy(() -> service.link(plan.getId(), slot.getId(), req, UUID.randomUUID(), false))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("code", "OPPLAN_VEHICLE_INSUFFICIENT_CAPACITY");
-        verify(vehicleRepository, never()).save(any());
-    }
-
-    @Test
-    void assignTracker_whenTrackerAlreadyReservedInSamePlan_throwsConflict() {
-        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationVehicle slot = makeVehicle(plan.getId());
-        Tracker tracker = new Tracker();
-        tracker.setDeviceCode("VTK-0001");
-        tracker.setStatus(TrackerStatus.AVAILABLE);
-        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(vehicleRepository.findById(slot.getId())).thenReturn(Optional.of(slot));
-        when(trackerRepository.findByDeviceCode("VTK-0001")).thenReturn(Optional.of(tracker));
-        when(vehicleRepository.existsOtherByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
-                plan.getId(), "VTK-0001", slot.getId())).thenReturn(true);
-
-        AssignVehicleTrackerRequest req = new AssignVehicleTrackerRequest();
-        req.setDeviceCode("vtk-0001");
-
-        assertThatThrownBy(() -> service.assignTracker(plan.getId(), slot.getId(), req, UUID.randomUUID(), false))
-                .isInstanceOf(AppException.class)
-                .hasFieldOrPropertyWithValue("code", "OPPLAN_TRACKER_ALREADY_ASSIGNED");
-        verify(vehicleRepository, never()).save(any());
-    }
-
-    @Test
-    void assignTracker_whenOrphanedInUse_healsAndAssigns() {
-        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationVehicle vehicle = makeVehicle(plan.getId());
-        Tracker tracker = new Tracker();
-        UUID trackerId = UUID.randomUUID();
-        tracker.setId(trackerId);
-        tracker.setDeviceCode("VTK-0001");
-        tracker.setStatus(TrackerStatus.IN_USE);
-        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
-        when(trackerRepository.findByDeviceCode("VTK-0001")).thenReturn(Optional.of(tracker));
-        when(trackerAssignmentRepository.findByDeviceIdAndActiveTrue(trackerId)).thenReturn(Optional.empty());
-        when(trackerRepository.findById(trackerId)).thenAnswer(inv -> {
-            tracker.setStatus(TrackerStatus.AVAILABLE);
-            return Optional.of(tracker);
-        });
-        when(vehicleRepository.existsOtherByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
-                plan.getId(), "VTK-0001", vehicle.getId())).thenReturn(false);
-        when(vehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId()))
-                .thenReturn(0L);
-        lenient().when(trackerAssignmentRepository.findByOperationVehicleIdAndActiveTrue(vehicle.getId()))
-                .thenReturn(List.of());
-
-        AssignVehicleTrackerRequest req = new AssignVehicleTrackerRequest();
-        req.setDeviceCode("vtk-0001");
-        OperationVehicleResponse res = service.assignTracker(plan.getId(), vehicle.getId(), req,
-                UUID.randomUUID(), false);
-
-        assertThat(res.trackerDeviceCode()).isEqualTo("VTK-0001");
-        verify(trackerService).markAvailableAfterRelease(trackerId);
-        verify(resourceAvailabilityService).validateTracker(plan.getId(), "VTK-0001");
-    }
-
-    @Test
-    void deactivatePlanTrackers_unassignsAllActivePlanAssignments() {
-        UUID planId = UUID.randomUUID();
-        UUID a1 = UUID.randomUUID();
-        UUID a2 = UUID.randomUUID();
-        com.ventourkids.features.tracking.entity.TrackerAssignment first =
-                com.ventourkids.features.tracking.entity.TrackerAssignment.builder()
-                        .id(a1).deviceId(UUID.randomUUID()).operationPlanId(planId).active(true).build();
-        com.ventourkids.features.tracking.entity.TrackerAssignment second =
-                com.ventourkids.features.tracking.entity.TrackerAssignment.builder()
-                        .id(a2).deviceId(UUID.randomUUID()).operationPlanId(planId).active(true).build();
-        when(trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(planId))
-                .thenReturn(List.of(first, second));
-
-        service.deactivatePlanTrackers(planId);
-
-        verify(trackerAssignmentService).unassignTracker(a1);
-        verify(trackerAssignmentService).unassignTracker(a2);
     }
 
     // OPPLAN-TC-133 — sĩ số xe đọc qua operation_vehicle_rosters active (F2).

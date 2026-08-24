@@ -50,7 +50,7 @@ import java.util.UUID;
  * in {@code booking_roster_accompanying}.
  *
  * <p>After account provisioning, seeds {@code trip_field_grants} with:
- * LIVESTREAM_VIEW, LIVESTREAM_PUBLISH, ATTENDANCE_OPERATE, MEDIA_UPLOAD, FACE_ENROLLMENT_CAPTURE.</p>
+ * ATTENDANCE_OPERATE, MEDIA_UPLOAD, FACE_ENROLLMENT_CAPTURE.</p>
  *
  * <p>Sets {@code booking_roster_accompanying.account_id}, {@code user_profile_id},
  * and {@code account_provision_status} upon success.</p>
@@ -72,9 +72,9 @@ public class AccompanyingFieldInvitationService {
     );
 
     private static final String DEFAULT_FIELD_CAPABILITIES =
-            "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
+            "[\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
     private static final String HOMEROOM_FIELD_CAPABILITIES =
-            "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
+            "[\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
 
     private final InvitationAuthorizationService authorizationService;
     private final AccountRepository accountRepository;

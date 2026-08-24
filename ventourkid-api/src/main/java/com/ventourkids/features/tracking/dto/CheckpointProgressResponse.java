@@ -23,6 +23,7 @@ public record CheckpointProgressResponse(
             int sortOrder,
             String kind,
             String name,
+            UUID destinationId,
             String status,
             Instant arrivedAt,
             Instant completedAt) {

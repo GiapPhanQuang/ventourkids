@@ -1127,7 +1127,11 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                     final targetUrl = isVideo && _item.fileUrl.isNotEmpty
                         ? _item.fileUrl
                         : imageUrl;
-                    downloadMediaToDevice(context, targetUrl);
+                    downloadMediaToDevice(
+                      context,
+                      targetUrl,
+                      dio: ref.read(dioClientProvider).dio,
+                    );
                   },
                   icon: const Icon(Icons.file_download_outlined, color: Colors.white),
                 ),
@@ -1203,7 +1207,11 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                     final targetUrl = isVideo && _item.fileUrl.isNotEmpty
                         ? _item.fileUrl
                         : imageUrl;
-                    downloadMediaToDevice(context, targetUrl);
+                    downloadMediaToDevice(
+                      context,
+                      targetUrl,
+                      dio: ref.read(dioClientProvider).dio,
+                    );
                   },
                   icon: const Icon(Icons.file_download_outlined),
                 ),
@@ -1612,8 +1620,6 @@ class _MediaTile extends StatelessWidget {
                     Text(
                       item.caption?.isNotEmpty == true
                           ? item.caption!
-                          : item.livestreamSessionId?.isNotEmpty == true
-                          ? 'Bản ghi livestream'
                           : item.mediaType == 'VIDEO'
                           ? 'Video chuyến đi'
                           : 'Ảnh chuyến đi',
@@ -1623,9 +1629,7 @@ class _MediaTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      item.livestreamSessionId?.isNotEmpty == true
-                          ? 'Bản ghi livestream'
-                          : bestMatch == null
+                      bestMatch == null
                           ? _faceStatusLabel(item.faceProcessingStatus)
                           : '${bestMatch.studentDisplayName ?? bestMatch.studentId} ${(bestMatch.confidence * 100).round()}%',
                       maxLines: 1,

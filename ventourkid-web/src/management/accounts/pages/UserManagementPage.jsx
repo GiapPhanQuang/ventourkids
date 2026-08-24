@@ -1,34 +1,33 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Box,
-  Typography,
+  Button,
+  Chip,
+  IconButton,
+  MenuItem,
   Paper,
+  Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TableRow,
   TablePagination,
-  Chip,
-  IconButton,
-  Button,
+  TableRow,
   TextField,
-  MenuItem,
-  Grid,
-  Tooltip
+  Tooltip,
+  Typography,
 } from '@mui/material'
-import { Lock, Unlock, ShieldAlert, UserPlus } from 'lucide-react'
+import { Lock, ShieldAlert, Unlock, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 
 import {
-  getAccounts,
+  changeRole,
   createStaffAccount,
+  getAccounts,
   lockAccount,
   unlockAccount,
-  changeRole
 } from '../api/accountAdminApi'
-
 import AccountActionDialog from '../components/AccountActionDialog'
 import ChangeRoleDialog from '../components/ChangeRoleDialog'
 import CreateStaffAccountDialog from '../components/CreateStaffAccountDialog'
@@ -39,9 +38,22 @@ const ACCOUNT_ROLES = [
   { value: 'SCHOOL_REPRESENTATIVE', label: 'Đại diện trường' },
   { value: 'SALES_STAFF', label: 'Nhân viên kinh doanh' },
   { value: 'TOUR_MANAGER', label: 'Quản lý tour' },
-  { value: 'TOUR_OPERATOR_STAFF', label: 'Điều hành tour' },
+  { value: 'TOUR_OPERATOR_STAFF', label: 'Vận hành tour' },
   { value: 'TEACHER', label: 'Giáo viên' },
-  { value: 'TOUR_GUIDE', label: 'Hướng dẫn viên' }
+  { value: 'TOUR_GUIDE', label: 'Hướng dẫn viên' },
+]
+
+const ACCOUNT_STATUSES = [
+  { value: 'ACTIVE', label: 'Hoạt động' },
+  { value: 'LOCKED', label: 'Đã khóa' },
+  { value: 'SUSPENDED', label: 'Tạm đình chỉ' },
+  { value: 'DEACTIVATED', label: 'Vô hiệu hóa' },
+  { value: 'ANONYMIZED', label: 'Đã ẩn danh' },
+  { value: 'PENDING_SCHOOL_REVIEW', label: 'Chờ trường duyệt' },
+  { value: 'PHONE_VERIFICATION_PENDING', label: 'Chờ xác thực SĐT' },
+  { value: 'ADMIN_APPROVAL_PENDING', label: 'Chờ duyệt' },
+  { value: 'REVISION_REQUIRED', label: 'Cần sửa đổi' },
+  { value: 'FINAL_REJECTED', label: 'Bị từ chối' },
 ]
 
 export default function UserManagementPage() {
@@ -49,16 +61,19 @@ export default function UserManagementPage() {
   const [totalElements, setTotalElements] = useState(0)
   const [loading, setLoading] = useState(false)
 
-  // Pagination & Filters
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
-  const [filters, setFilters] = useState({
+  const [draftFilters, setDraftFilters] = useState({
     status: '',
     role: '',
-    keyword: ''
+    keyword: '',
+  })
+  const [appliedFilters, setAppliedFilters] = useState({
+    status: '',
+    role: '',
+    keyword: '',
   })
 
-  // Modals state
   const [actionConfig, setActionConfig] = useState({ open: false, type: null, accountId: null })
   const [roleDialogConfig, setRoleDialogConfig] = useState({ open: false, account: null })
   const [createStaffOpen, setCreateStaffOpen] = useState(false)
@@ -70,14 +85,14 @@ export default function UserManagementPage() {
       const data = await getAccounts({
         page,
         size: rowsPerPage,
-        status: filters.status || undefined,
-        role: filters.role || undefined,
-        keyword: filters.keyword || undefined
+        status: appliedFilters.status || undefined,
+        role: appliedFilters.role || undefined,
+        keyword: appliedFilters.keyword.trim() || undefined,
       })
-      setAccounts(data.content)
-      setTotalElements(data.totalElements)
+      setAccounts(data.content ?? [])
+      setTotalElements(data.totalElements ?? 0)
     } catch (error) {
-      toast.error('Lỗi khi tải danh sách người dùng')
+      toast.error(error.message || 'Lỗi khi tải danh sách người dùng')
       console.error(error)
     } finally {
       setLoading(false)
@@ -85,18 +100,27 @@ export default function UserManagementPage() {
   }
 
   useEffect(() => {
-     
     fetchAccounts()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, rowsPerPage, filters.status, filters.role])
+  }, [page, rowsPerPage, appliedFilters.status, appliedFilters.role, appliedFilters.keyword])
 
-  const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value })
+  const updateDraftFilter = (name, value) => {
+    setDraftFilters((current) => ({ ...current, [name]: value }))
   }
 
-  const applyFilters = () => {
+  const applyFilters = (nextFilters = draftFilters) => {
+    setAppliedFilters({
+      status: nextFilters.status,
+      role: nextFilters.role,
+      keyword: nextFilters.keyword.trim(),
+    })
     setPage(0)
-    fetchAccounts()
+  }
+
+  const handleStatusOrRoleChange = (name, value) => {
+    const nextFilters = { ...draftFilters, [name]: value }
+    setDraftFilters(nextFilters)
+    applyFilters(nextFilters)
   }
 
   const getStatusChip = (status) => {
@@ -110,18 +134,17 @@ export default function UserManagementPage() {
       PHONE_VERIFICATION_PENDING: { label: 'Chờ xác thực SĐT', color: 'info' },
       ADMIN_APPROVAL_PENDING: { label: 'Chờ duyệt', color: 'warning' },
       REVISION_REQUIRED: { label: 'Cần sửa đổi', color: 'info' },
-      FINAL_REJECTED: { label: 'Bị từ chối', color: 'error' }
+      FINAL_REJECTED: { label: 'Bị từ chối', color: 'error' },
     }
     const st = config[status] || { label: status, color: 'default' }
     return <Chip label={st.label} color={st.color} size="small" />
   }
 
   const getRoleLabel = (roleCode) => {
-    const roleObj = ACCOUNT_ROLES.find(r => r.value === roleCode)
+    const roleObj = ACCOUNT_ROLES.find((r) => r.value === roleCode)
     return roleObj ? roleObj.label : roleCode
   }
 
-  // Actions
   const openActionDialog = (type, accountId) => {
     setActionConfig({ open: true, type, accountId })
   }
@@ -152,7 +175,7 @@ export default function UserManagementPage() {
   const handleConfirmRoleChange = async (newRole) => {
     setIsSubmitting(true)
     try {
-      await changeRole(roleDialogConfig.account.accountId, newRole)
+      await changeRole(roleDialogConfig.account.id ?? roleDialogConfig.account.accountId, newRole)
       toast.success('Cập nhật phân quyền thành công')
       setRoleDialogConfig({ open: false, account: null })
       fetchAccounts()
@@ -187,7 +210,7 @@ export default function UserManagementPage() {
           confirmText: 'Khóa',
           confirmColor: 'error',
           requireInput: true,
-          inputLabel: 'Lý do khóa'
+          inputLabel: 'Lý do khóa',
         }
       case 'unlock':
         return {
@@ -196,7 +219,7 @@ export default function UserManagementPage() {
           confirmText: 'Mở khóa',
           confirmColor: 'success',
           requireInput: true,
-          inputLabel: 'Lý do mở khóa'
+          inputLabel: 'Lý do mở khóa',
         }
       default:
         return {}
@@ -209,68 +232,72 @@ export default function UserManagementPage() {
         <Typography variant="h4" sx={{ fontWeight: 'bold' }}>
           Quản lý người dùng
         </Typography>
-        <Button
-          variant="contained"
-          startIcon={<UserPlus size={18} />}
-          onClick={() => setCreateStaffOpen(true)}
-        >
+        <Button variant="contained" startIcon={<UserPlus size={18} />} onClick={() => setCreateStaffOpen(true)}>
           Tạo nhân sự
         </Button>
       </Box>
 
       <Paper sx={{ p: 2, mb: 3, borderRadius: 2 }}>
-        <Grid container spacing={2} sx={{ alignItems: 'center' }}>
-          <Grid item xs={12} sm={3}>
-            <TextField
-              fullWidth
-              label="Tìm kiếm (Tên, Email, SĐT)"
-              name="keyword"
-              value={filters.keyword}
-              onChange={handleFilterChange}
-              size="small"
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') applyFilters()
-              }}
-            />
-          </Grid>
-          <Grid item xs={12} sm={3}>
-            <TextField
-              select
-              fullWidth
-              label="Trạng thái"
-              name="status"
-              value={filters.status}
-              onChange={handleFilterChange}
-              size="small"
-            >
-              <MenuItem value="">Tất cả</MenuItem>
-              <MenuItem value="ACTIVE">Hoạt động</MenuItem>
-              <MenuItem value="LOCKED">Đã khóa</MenuItem>
-              <MenuItem value="SUSPENDED">Tạm đình chỉ</MenuItem>
-            </TextField>
-          </Grid>
-          <Grid item xs={12} sm={3}>
-            <TextField
-              select
-              fullWidth
-              label="Vai trò"
-              name="role"
-              value={filters.role}
-              onChange={handleFilterChange}
-              size="small"
-            >
-              <MenuItem value="">Tất cả</MenuItem>
-              {ACCOUNT_ROLES.map((r) => (
-                <MenuItem key={r.value} value={r.value}>{r.label}</MenuItem>
-              ))}
-            </TextField>
-          </Grid>
-          <Grid item xs={12} sm={3}>
-            <Button variant="contained" onClick={applyFilters} fullWidth>
-              Tìm kiếm
-            </Button>
-          </Grid>
-        </Grid>
+        <Stack
+          direction={{ xs: 'column', md: 'row' }}
+          spacing={2}
+          sx={{ alignItems: { xs: 'stretch', md: 'center' } }}
+        >
+          <TextField
+            fullWidth
+            label="Tìm kiếm (Tên, Email, SĐT)"
+            name="keyword"
+            value={draftFilters.keyword}
+            onChange={(event) => updateDraftFilter('keyword', event.target.value)}
+            size="small"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') applyFilters()
+            }}
+          />
+          <TextField
+            select
+            label="Trạng thái"
+            name="status"
+            value={draftFilters.status}
+            onChange={(event) => handleStatusOrRoleChange('status', event.target.value)}
+            size="small"
+            slotProps={{
+              select: { displayEmpty: true },
+              inputLabel: { shrink: true },
+            }}
+            sx={{ minWidth: { xs: '100%', md: 200 }, flexShrink: 0 }}
+          >
+            <MenuItem value="">Tất cả</MenuItem>
+            {ACCOUNT_STATUSES.map((status) => (
+              <MenuItem key={status.value} value={status.value}>
+                {status.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Vai trò"
+            name="role"
+            value={draftFilters.role}
+            onChange={(event) => handleStatusOrRoleChange('role', event.target.value)}
+            size="small"
+            slotProps={{
+              select: { displayEmpty: true },
+              inputLabel: { shrink: true },
+            }}
+            sx={{ minWidth: { xs: '100%', md: 220 }, flexShrink: 0 }}
+          >
+            <MenuItem value="">Tất cả</MenuItem>
+            {ACCOUNT_ROLES.map((role) => (
+              <MenuItem key={role.value} value={role.value}>
+                {role.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Button variant="contained" onClick={() => applyFilters()} sx={{ flexShrink: 0, minWidth: 120 }}>
+            Tìm kiếm
+          </Button>
+        </Stack>
       </Paper>
 
       <TableContainer component={Paper} sx={{ borderRadius: 2 }}>
@@ -298,8 +325,10 @@ export default function UserManagementPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              accounts.map((row) => (
-                <TableRow key={row.accountId} hover>
+              accounts.map((row) => {
+                const accountId = row.id ?? row.accountId
+                return (
+                <TableRow key={accountId} hover>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: '500' }}>{row.fullName}</Typography>
                   </TableCell>
@@ -308,8 +337,8 @@ export default function UserManagementPage() {
                     <Typography variant="caption" color="text.secondary">{row.phoneNumber}</Typography>
                   </TableCell>
                   <TableCell>
-                    {row.roles && row.roles.map(r => (
-                      <Chip key={r} label={getRoleLabel(r)} size="small" sx={{ mr: 0.5, mb: 0.5 }} />
+                    {row.roles?.map((role) => (
+                      <Chip key={role} label={getRoleLabel(role)} size="small" sx={{ mr: 0.5, mb: 0.5 }} />
                     ))}
                   </TableCell>
                   <TableCell>
@@ -318,8 +347,8 @@ export default function UserManagementPage() {
                   <TableCell align="center">
                     <Tooltip title="Đổi phân quyền">
                       <span>
-                        <IconButton 
-                          color="primary" 
+                        <IconButton
+                          color="primary"
                           onClick={() => openRoleDialog(row)}
                           disabled={row.status === 'ANONYMIZED'}
                         >
@@ -330,21 +359,22 @@ export default function UserManagementPage() {
 
                     {row.status === 'ACTIVE' && (
                       <Tooltip title="Khóa tài khoản">
-                        <IconButton color="error" onClick={() => openActionDialog('lock', row.accountId)}>
+                        <IconButton color="error" onClick={() => openActionDialog('lock', accountId)}>
                           <Lock size={20} />
                         </IconButton>
                       </Tooltip>
                     )}
                     {row.status === 'LOCKED' && (
                       <Tooltip title="Mở khóa tài khoản">
-                        <IconButton color="success" onClick={() => openActionDialog('unlock', row.accountId)}>
+                        <IconButton color="success" onClick={() => openActionDialog('unlock', accountId)}>
                           <Unlock size={20} />
                         </IconButton>
                       </Tooltip>
                     )}
                   </TableCell>
                 </TableRow>
-              ))
+                )
+              })
             )}
           </TableBody>
         </Table>
@@ -354,9 +384,9 @@ export default function UserManagementPage() {
           count={totalElements}
           rowsPerPage={rowsPerPage}
           page={page}
-          onPageChange={(e, newPage) => setPage(newPage)}
-          onRowsPerPageChange={(e) => {
-            setRowsPerPage(parseInt(e.target.value, 10))
+          onPageChange={(event, newPage) => setPage(newPage)}
+          onRowsPerPageChange={(event) => {
+            setRowsPerPage(parseInt(event.target.value, 10))
             setPage(0)
           }}
           labelRowsPerPage="Số dòng:"

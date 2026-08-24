@@ -19,6 +19,8 @@ import {
   getTourClosingReadyCheck,
 } from '../api/tourClosingApi'
 import { getActiveProposal } from '../../booking/api/bookingApi'
+import HeadcountSettlementCard from './HeadcountSettlementCard'
+import { ActualHeadcountEvidence } from './ActualHeadcountEvidence'
 import { CHECKPOINT_KIND_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 import { OP_PLAN_UI } from './opPlanUi'
@@ -27,7 +29,6 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 const GATE_LABELS = {
   finalAttendance: 'Điểm danh cuối',
   handover: 'Bàn giao học sinh',
-  devices: 'Thu hồi GPS',
   incidents: 'Sự cố đã chốt',
 }
 
@@ -113,14 +114,13 @@ function InfoTable({ rows }) {
 }
 
 /** Readable report layout mirroring the Word export sections. */
-export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTotalAmount }) {
+export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTotalAmount, plan }) {
   if (!snapshot) return null
 
   const tour = snapshot.tour || {}
   const checkpoints = Array.isArray(snapshot.checkpoints) ? snapshot.checkpoints : []
   const incidents = Array.isArray(snapshot.incidentsDetail) ? snapshot.incidentsDetail : []
   const handover = snapshot.handover || {}
-  const devices = snapshot.devices || {}
   const finalAttendance = snapshot.finalAttendance || {}
   const incidentsGate = snapshot.incidents || {}
 
@@ -166,12 +166,54 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
             ['Gói tour', dash(tour.tourPackageName)],
             ['Ngày kế hoạch', formatDate(tour.plannedDate)],
             ['Tổng số học sinh', dash(studentCount)],
+            ['Số giáo viên', dash(tour.teacherCount)],
+            ['Số phụ huynh', dash(tour.parentCount)],
             ['Tổng tiền tour', formatMoney(totalAmount)],
+            [
+              'Nguồn sĩ số tính tiền',
+              tour.billingSource === 'ACTUAL_HEADCOUNT' ? 'Sĩ số thực tế HDV gửi' : 'Dự kiến / danh sách',
+            ],
             ['Mã operation plan', dash(tour.operationPlanId || snapshot.operationPlanId)],
             ['Thời điểm sinh báo cáo', formatDateTime(snapshot.generatedAt)],
           ]}
         />
       </section>
+
+      {Array.isArray(tour.actualHeadcounts) && tour.actualHeadcounts.length > 0 ? (
+        <section>
+          <h4 className="mb-2 text-sm font-semibold text-slate-900">Sĩ số thực tế theo xe</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] border-collapse text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-left text-slate-700">
+                  <th className="border border-slate-200 px-2 py-2">Xe</th>
+                  <th className="border border-slate-200 px-2 py-2">HS</th>
+                  <th className="border border-slate-200 px-2 py-2">GV</th>
+                  <th className="border border-slate-200 px-2 py-2">PH</th>
+                  <th className="border border-slate-200 px-2 py-2">Tổng</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tour.actualHeadcounts.map((row) => (
+                  <tr key={row.operationVehicleId || `${row.submittedAt}-${row.studentCount}`}>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.operationVehicleId)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.studentCount)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.teacherCount)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.parentCount)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(row.totalCount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      <ActualHeadcountEvidence
+        plan={plan}
+        extraRows={tour.actualHeadcounts}
+        hideWhenEmpty
+      />
 
       <section>
         <h4 className="mb-2 text-sm font-semibold text-slate-900">
@@ -236,10 +278,6 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
             [
               'Bàn giao học sinh',
               `${gateLabel(handover)} · ${dash(handover.confirmedCount)}/${dash(handover.vehicleCount)} xe`,
-            ],
-            [
-              'Thu hồi GPS',
-              `${gateLabel(devices)} · ${dash(devices.returnedCount)}/${dash(devices.deviceCount)} thiết bị`,
             ],
             [
               'Sự cố đã chốt',
@@ -324,6 +362,18 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
       booking?.pricePerStudent ??
       0,
   )
+  const fallbackPriceTeacher = Number(
+    proposal?.pricePerTeacher ??
+      booking?.acceptedVersion?.pricePerTeacher ??
+      booking?.currentVersion?.pricePerTeacher ??
+      0,
+  )
+  const fallbackPriceParent = Number(
+    proposal?.pricePerParent ??
+      booking?.acceptedVersion?.pricePerParent ??
+      booking?.currentVersion?.pricePerParent ??
+      0,
+  )
   const fallbackStudentsForMoney = Number(
     proposal?.numberOfStudents ??
       booking?.acceptedVersion?.numberOfStudents ??
@@ -333,10 +383,22 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
       studentTotalActive ??
       0,
   )
+  const fallbackTeachersForMoney = Number(
+    proposal?.numberOfTeachers ??
+      booking?.acceptedVersion?.numberOfTeachers ??
+      booking?.currentVersion?.numberOfTeachers ??
+      0,
+  )
+  const fallbackParentsForMoney = Number(
+    proposal?.numberOfParents ??
+      booking?.acceptedVersion?.numberOfParents ??
+      booking?.currentVersion?.numberOfParents ??
+      0,
+  )
   const fallbackTotalAmount =
-    fallbackPrice > 0 && fallbackStudentsForMoney > 0
-      ? fallbackPrice * fallbackStudentsForMoney
-      : null
+    fallbackPrice * fallbackStudentsForMoney
+    + fallbackPriceTeacher * fallbackTeachersForMoney
+    + fallbackPriceParent * fallbackParentsForMoney || null
 
   const load = useCallback(async () => {
     try {
@@ -383,7 +445,6 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
   const hardGates = ready?.hardGates || {
     finalAttendance: checklist.gates?.finalAttendance?.ok,
     handover: checklist.gates?.handover?.ok,
-    devices: checklist.gates?.devices?.ok,
     incidents: checklist.gates?.incidents?.ok,
   }
   const isReady = ready?.ready ?? Object.values(hardGates).every(Boolean)
@@ -391,12 +452,6 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
   const vehicles = checklist.gates?.handover?.byVehicle || []
   const feedbacks = checklist.feedbacks || []
   const confirmedVehicles = vehicles.filter((v) => v.confirmedSource === 'DROPOFF').length
-  const deviceEntries = checklist.gates?.devices?.byDevice || []
-  const expectedCodes = checklist.gates?.devices?.expectedCodes || []
-  const returnedDeviceCount = deviceEntries.length
-    ? deviceEntries.filter((d) => d.returned).length
-    : (checklist.gates?.devices?.returnedCodes || []).length
-  const totalDeviceCount = deviceEntries.length || expectedCodes.length
   const displayGates = [
     {
       code: 'finalAttendance',
@@ -410,13 +465,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
         ? `Tự xanh khi mọi Guide xong DROPOFF · ${confirmedVehicles}/${vehicles.length} xe DROPOFF`
         : 'Tự xanh khi mọi Guide hoàn thành DROPOFF + điểm danh xe mình',
     },
-    {
-      code: 'devices',
-      ok: Boolean(hardGates.devices),
-      subtitle: totalDeviceCount
-        ? `Guide quét QR / nhập mã · ${returnedDeviceCount}/${totalDeviceCount} thiết bị đã thu hồi`
-        : 'Không có GPS trên tour — gate tự đạt',
-    },
+
     { code: 'incidents', ok: Boolean(hardGates.incidents) },
   ]
 
@@ -480,6 +529,8 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
         )}
       </Card>
 
+      <HeadcountSettlementCard planId={plan.id} plan={plan} />
+
       {isCompleted && canManage ? (
         <Card className={`${OP_PLAN_UI.surface} space-y-3 p-4`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -514,6 +565,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
               snapshot={checklist.reportSnapshot}
               fallbackStudentCount={fallbackStudentCount}
               fallbackTotalAmount={fallbackTotalAmount}
+              plan={plan}
             />
           ) : (
             <p className="text-xs text-slate-500">
@@ -555,7 +607,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
       <ConfirmDialog
         open={completeDialogOpen}
         title="Hoàn tất chuyến?"
-        description="Bạn sắp đóng tour. Hệ thống sẽ kiểm tra lại điểm danh cuối, bàn giao học sinh, thu hồi GPS và các sự cố trước khi hoàn tất. Báo cáo sau tour sẽ được tạo sau đó."
+        description="Bạn sắp đóng tour. Hệ thống sẽ kiểm tra lại điểm danh cuối, bàn giao học sinh, và các sự cố trước khi hoàn tất. Báo cáo sau tour sẽ được tạo sau đó."
         confirmText="Hoàn tất chuyến"
         cancelText="Quay lại"
         onClose={() => setCompleteDialogOpen(false)}

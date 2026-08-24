@@ -43,7 +43,11 @@ List<GuideTourItineraryItem> itemsForAnchor(
   List<GuideTourItineraryItem> planItems,
 ) {
   final items = planItems
-      .where((item) => item.checkpointId == checkpointId)
+      .where(
+        (item) =>
+            item.checkpointId == checkpointId &&
+            item.itemKind.toUpperCase() != 'LIVESTREAM',
+      )
       .toList()
     ..sort((a, b) {
       final order = a.sortOrder.compareTo(b.sortOrder);
@@ -77,24 +81,6 @@ List<GuideTourItineraryItem> itemsForAnchor(
     picked.add(item);
   }
   return picked;
-}
-
-List<GuideTourItineraryItem> livestreamForActivity(
-  String? activityId,
-  List<String> checkpointIds,
-  List<GuideTourItineraryItem> planItems,
-) {
-  return planItems
-      .where(
-        (item) =>
-            item.itemKind.toUpperCase() == 'LIVESTREAM' &&
-            (item.activityId == activityId ||
-                (item.activityId == null &&
-                    item.checkpointId != null &&
-                    checkpointIds.contains(item.checkpointId))),
-      )
-      .toList()
-    ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 }
 
 List<GuideItineraryTreeNode> buildGuideItineraryTree(

@@ -125,7 +125,6 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 45 chỗ");
         vehicle.setSeatCapacity(45);
         vehicle.setTourGuideProfileId(guideProfileId);
-        vehicle.setTrackerDeviceCode("VTK-0001");
 
         OperationCheckpoint checkpoint = new OperationCheckpoint();
         checkpoint.setId(UUID.randomUUID());
@@ -193,7 +192,6 @@ class OperationPlanReadyValidatorTest {
         assertThat(gate(result, "G11-group").passed()).isFalse();
         assertThat(gate(result, "G11-vehicle").passed()).isFalse();
         assertThat(gate(result, "G11-guide").passed()).isFalse();
-        assertThat(gate(result, "G11-tracker").passed()).isFalse();
         assertThat(gate(result, "G17-meal").passed()).isFalse();
     }
 
@@ -206,7 +204,6 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 30 chỗ");
         vehicle.setSeatCapacity(30);
         vehicle.setTourGuideProfileId(guideProfileId);
-        vehicle.setTrackerDeviceCode("VTK-0001");
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
         when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(35L);
 
@@ -264,32 +261,12 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 1");
         vehicle.setSeatCapacity(null);
         vehicle.setTourGuideProfileId(guideProfileId);
-        vehicle.setTrackerDeviceCode("VTK-0001");
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
         when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(10L);
 
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G11-vehicle").passed()).isFalse();
-    }
-
-    @Test
-    void check_loadedVehicleWithoutTracker_failsG11Tracker() {
-        OperationPlan plan = makePlan();
-        stubAllPassing(plan);
-        OperationVehicle vehicle = new OperationVehicle();
-        vehicle.setId(vehicleId);
-        vehicle.setVehicleType("Xe 45 chỗ");
-        vehicle.setSeatCapacity(45);
-        vehicle.setTourGuideProfileId(guideProfileId);
-        vehicle.setTrackerDeviceCode(null);
-        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
-
-        ReadyCheckResponse result = validator.check(plan);
-
-        assertThat(result.ready()).isFalse();
-        assertThat(gate(result, "G11-tracker").passed()).isFalse();
-        assertThat(gate(result, "G11-tracker").message()).containsIgnoringCase("GPS");
     }
 
     @Test
@@ -314,7 +291,7 @@ class OperationPlanReadyValidatorTest {
     }
 
     @Test
-    void check_onlyRegularPrepTaskPending_failsBecauseNoImportantTask() {
+    void check_onlyRegularPrepTaskPending_doesNotFailGPrep() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationPrepTaskItem regular = new OperationPrepTaskItem();
@@ -325,40 +302,7 @@ class OperationPlanReadyValidatorTest {
 
         ReadyCheckResponse result = validator.check(plan);
 
-        assertThat(gate(result, "G-PREP").passed()).isFalse();
-        assertThat(gate(result, "G-PREP").message()).containsIgnoringCase("quan trọng");
-    }
-
-    @Test
-    void check_livestreamSelectedAudienceWithoutVehicles_failsExecutionGate() {
-        OperationPlan plan = makePlan();
-        stubAllPassing(plan);
-        OperationVehicle vehicle = new OperationVehicle();
-        vehicle.setId(vehicleId);
-        vehicle.setVehicleType("Xe 45 chỗ");
-        vehicle.setSeatCapacity(45);
-        vehicle.setTourGuideProfileId(guideProfileId);
-        vehicle.setTrackerDeviceCode("VTK-0001");
-        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
-                .thenReturn(List.of(vehicle));
-
-        OperationPlanItem item = new OperationPlanItem();
-        item.setId(UUID.randomUUID());
-        item.setOperationPlanId(plan.getId());
-        item.setItemKind("LIVESTREAM");
-        item.setTitle("Live tại bảo tàng");
-        item.setAnchorCheckpointId(UUID.randomUUID());
-        item.setOperationVehicleId(vehicle.getId());
-        item.setPlannedStart(Instant.now());
-        item.setLivestreamConfig("{\"audienceScope\":\"SELECTED_VEHICLES\",\"audienceVehicleIds\":[]}");
-        when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
-                .thenReturn(List.of(item));
-
-        ReadyCheckResponse result = validator.check(plan);
-
-        assertThat(gate(result, "G-EXECUTION-ITEMS").passed()).isFalse();
-        assertThat(gate(result, "G-EXECUTION-ITEMS").message())
-                .contains("chưa chọn xe đối tượng livestream");
+        assertThat(gate(result, "G-PREP").passed()).isTrue();
     }
 
     @Test

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, ExternalLink, FileText, ScanSearch } from 'lucide-react'
+import { CheckCircle2, ExternalLink, FileText } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -10,7 +10,6 @@ import StatusPill from '../../../../shared/components/ui/StatusPill'
 import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import {
   confirmContractAmounts,
-  extractContractAmounts,
   finalizeContract,
   getBooking,
   getContract,
@@ -106,15 +105,14 @@ function SubmitApprovalPage() {
   const [booking, setBooking] = useState(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [extracting, setExtracting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [justFinalized, setJustFinalized] = useState(false)
   const [totalInput, setTotalInput] = useState('')
   const [depositInput, setDepositInput] = useState('')
 
   const syncAmountInputs = (data) => {
-    const total = data?.confirmedTotalAmount ?? data?.ocrTotalAmount ?? data?.totalValue
-    const deposit = data?.confirmedDepositAmount ?? data?.ocrDepositAmount ?? data?.proposalDepositAmount
+    const total = data?.confirmedTotalAmount ?? data?.totalValue
+    const deposit = data?.confirmedDepositAmount ?? data?.proposalDepositAmount
     setTotalInput(total != null ? String(total) : '')
     setDepositInput(deposit != null ? String(deposit) : '')
   }
@@ -144,33 +142,6 @@ function SubmitApprovalPage() {
     void reload()
   }, [contractId])
 
-  useEffect(() => {
-    if (!contract || contract.ocrExtractedAt || contract.amountsConfirmedAt || contract.status !== 'SIGNED') {
-      return undefined
-    }
-    let cancelled = false
-    ;(async () => {
-      setExtracting(true)
-      try {
-        const updated = await extractContractAmounts(contractId)
-        if (!cancelled) {
-          setContract(updated)
-          syncAmountInputs(updated)
-          toast.success('Đã quét số tiền từ hợp đồng (gợi ý — hãy xác nhận).')
-        }
-      } catch (error) {
-        if (!cancelled) {
-          toast.warning(error?.message || 'Không quét được VietOCR — nhập tay tổng giá trị.')
-        }
-      } finally {
-        if (!cancelled) setExtracting(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [contractId, contract?.id, contract?.status, contract?.ocrExtractedAt, contract?.amountsConfirmedAt])
-
   if (loading || !contract) {
     return <SalesBookingDetailSkeleton />
   }
@@ -178,20 +149,6 @@ function SubmitApprovalPage() {
   const tourConfirmed = justFinalized || booking?.status === 'CONFIRMED' || !!contract.revenueRecognizedAt
   const amountsConfirmed = !!contract.amountsConfirmedAt && contract.confirmedTotalAmount != null
   const canFinalize = contract.status === 'SIGNED' && amountsConfirmed && !tourConfirmed
-
-  const handleExtract = async () => {
-    setExtracting(true)
-    try {
-      const updated = await extractContractAmounts(contractId)
-      setContract(updated)
-      syncAmountInputs(updated)
-      toast.success('Đã quét lại số tiền từ PDF.')
-    } catch (error) {
-      toast.error(error?.message || 'Quét VietOCR thất bại.')
-    } finally {
-      setExtracting(false)
-    }
-  }
 
   const handleConfirmAmounts = async () => {
     const total = Number(totalInput)
@@ -254,7 +211,7 @@ function SubmitApprovalPage() {
         description={
           tourConfirmed
             ? 'Booking đã chuyển sang vận hành. Doanh thu đã ghi nhận theo tổng giá trị HĐ đã xác nhận.'
-            : 'Quét / xác nhận số tiền trên hợp đồng, rồi hoàn tất để xác nhận chuyến.'
+            : 'Xác nhận số tiền theo đề xuất (có thể sửa), rồi hoàn tất để xác nhận chuyến.'
         }
         actions={booking ? <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} /> : null}
       />
@@ -275,26 +232,14 @@ function SubmitApprovalPage() {
 
           {contract.status === 'SIGNED' && !tourConfirmed ? (
             <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">Số tiền hợp đồng</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    VietOCR (nội bộ) chỉ là gợi ý. Giá trị đề xuất: tổng {formatMoney(contract.totalValue)} · cọc{' '}
-                    {formatMoney(contract.proposalDepositAmount)}.
-                  </p>
-                </div>
-                <Button size="sm" variant="outline" icon={<ScanSearch size={14} />} disabled={extracting} onClick={handleExtract}>
-                  {extracting ? 'Đang quét…' : 'Quét VietOCR'}
-                </Button>
-              </div>
-              {contract.ocrExtractedAt ? (
-                <p className="text-[11px] text-slate-500">
-                  VietOCR: tổng {formatMoney(contract.ocrTotalAmount)} · cọc {formatMoney(contract.ocrDepositAmount)}
-                  {contract.ocrConfidence != null ? ` · tin cậy ${(Number(contract.ocrConfidence) * 100).toFixed(0)}%` : ''}
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Số tiền hợp đồng</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Prefill từ đề xuất: HS {formatMoney(contract.studentAmount)} · GV{' '}
+                  {formatMoney(contract.teacherAmount)} · PH {formatMoney(contract.parentAmount)} · tổng{' '}
+                  {formatMoney(contract.totalValue)} · cọc {formatMoney(contract.proposalDepositAmount)}.
                 </p>
-              ) : extracting ? (
-                <p className="text-[11px] text-sky-700">Đang quét số tiền từ PDF…</p>
-              ) : null}
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs font-medium text-slate-700">
                   Tổng giá trị HĐ (VND)

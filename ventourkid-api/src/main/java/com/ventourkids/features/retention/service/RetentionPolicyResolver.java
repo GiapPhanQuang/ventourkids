@@ -29,8 +29,6 @@ public class RetentionPolicyResolver {
             new RetentionWindow(Duration.ofDays(30), ExpirationAction.HARD_DELETE),
             RetentionCategory.LOCATION_TELEMETRY,
             new RetentionWindow(Duration.ofDays(30), ExpirationAction.HARD_DELETE),
-            RetentionCategory.LIVESTREAM_RECORDINGS,
-            new RetentionWindow(Duration.ofDays(30), ExpirationAction.HARD_DELETE),
             RetentionCategory.TOUR_HISTORY,
             new RetentionWindow(Duration.ofDays(1825), ExpirationAction.ARCHIVE),
             RetentionCategory.INCIDENT_RECORDS,

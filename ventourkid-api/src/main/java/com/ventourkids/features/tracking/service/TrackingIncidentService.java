@@ -3,9 +3,7 @@ package com.ventourkids.features.tracking.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.tracking.dto.OpsDto.*;
 import com.ventourkids.features.tracking.entity.IncidentReport;
-import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.TrackingIncidentReportRepository;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -14,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -24,7 +21,6 @@ import java.util.stream.Collectors;
 public class TrackingIncidentService {
 
     private final TrackingIncidentReportRepository incidentReportRepository;
-    private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final ObjectMapper objectMapper;
 
     @Transactional
@@ -35,18 +31,6 @@ public class TrackingIncidentService {
         }
 
         List<Object> snapshotObjects = new ArrayList<>();
-        if (request.getOperationPlanId() != null) {
-            List<TrackerAssignment> assignments = trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(request.getOperationPlanId());
-            for (TrackerAssignment a : assignments) {
-                if (a.getLastLocation() != null) {
-                    try {
-                        snapshotObjects.add(objectMapper.readValue(a.getLastLocation(), Object.class));
-                    } catch (Exception ignored) {
-                        snapshotObjects.add(Map.of("raw", a.getLastLocation()));
-                    }
-                }
-            }
-        }
 
         String snapshotsJson = "[]";
         try {

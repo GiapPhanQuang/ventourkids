@@ -5,7 +5,10 @@ import com.ventourkids.features.booking.dto.AssignBookingRequest;
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingCancellationRequest;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
+import com.ventourkids.features.booking.dto.BookingTransferHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
+import com.ventourkids.features.booking.dto.DeclineBookingRequest;
+import com.ventourkids.features.booking.dto.ReassignBookingRequest;
 import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 import com.ventourkids.features.booking.service.BookingService;
 import jakarta.validation.Valid;
@@ -64,6 +67,15 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Assignable operators retrieved", response));
     }
 
+    @GetMapping("/transfer-history")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
+    public ResponseEntity<ApiResponse<List<BookingTransferHistoryResponse>>> listTransferHistory(
+            Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        List<BookingTransferHistoryResponse> response = bookingService.findTransferHistory(actor.roles());
+        return ResponseEntity.ok(ApiResponse.success("Booking transfer history retrieved", response));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<BookingResponse>> findById(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -79,6 +91,11 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Booking history retrieved successfully", response));
     }
 
+    // Correction (2026-08-20): the SRS-audit comment previously here claimed no FE button calls
+    // this directly — that's wrong. `claimBooking()` in bookingApi.js is called directly from
+    // both BookingDetailPage.jsx and BookingQueuePage.jsx (Sales "nhận booking" action). This is
+    // a live, user-facing use case, not internal-only — do not re-mark it legacy without
+    // re-verifying against the FE call sites above.
     @PatchMapping("/{id}/claim")
     @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<BookingResponse>> claim(@PathVariable UUID id, Authentication authentication) {
@@ -97,12 +114,24 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Booking assigned successfully", response));
     }
 
+    /** ADR-ALT-ASSIGN: Manager chủ động chuyển booking sang Sale khác (override round-robin). */
+    @PatchMapping("/{id}/reassign")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
+    public ResponseEntity<ApiResponse<BookingResponse>> reassign(@PathVariable UUID id,
+            @Valid @RequestBody ReassignBookingRequest req, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        BookingResponse response = bookingService.reassign(id, req.getToSalesProfileId(),
+                actor.accountId(), req.getReason(), actor.roles());
+        return ResponseEntity.ok(ApiResponse.success("Booking reassigned successfully", response));
+    }
+
     @PatchMapping("/{id}/decline")
     @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
-    public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID id, Authentication authentication) {
+    public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID id,
+            @Valid @RequestBody DeclineBookingRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
-        BookingResponse response = bookingService.decline(id, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Booking returned to the unclaimed queue", response));
+        BookingResponse response = bookingService.decline(id, actor.profileId(), actor.accountId(), req.getReason());
+        return ResponseEntity.ok(ApiResponse.success("Booking transferred to another sales staff", response));
     }
 
     /** Kênh OFFLINE — sale ghi nhận hộ việc trường từ chối đề xuất (ADR-ALT-02). */

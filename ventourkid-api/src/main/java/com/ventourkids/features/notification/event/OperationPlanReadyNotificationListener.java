@@ -103,32 +103,68 @@ public class OperationPlanReadyNotificationListener {
         OperationPlan plan = operationPlanRepository.findById(planId).orElse(null);
         String tourName = resolveTourName(plan);
         LocalDate tourDate = resolveTourDate(plan);
-        Set<UUID> recipients = new LinkedHashSet<>(parentRecipientResolver.findParentAccountIdsForTour(planId));
+
+        Set<UUID> parentIds = new LinkedHashSet<>(parentRecipientResolver.findParentAccountIdsForTour(planId));
+        Set<UUID> guideIds = new LinkedHashSet<>(guideRecipientResolver.findAssignedGuideAccountIds(planId));
+        Set<UUID> otherIds = new LinkedHashSet<>();
         if (plan != null && plan.getBookingId() != null) {
-            recipients.addAll(recipientResolver.findBookingStakeholderAccountIds(plan.getBookingId(), true, false));
+            otherIds.addAll(recipientResolver.findBookingStakeholderAccountIds(plan.getBookingId(), true, false));
         }
-        // Guides also need START/COMPLETE push (Ready already notifies them separately).
-        recipients.addAll(guideRecipientResolver.findAssignedGuideAccountIds(planId));
-        if (recipients.isEmpty()) {
+        parentIds.removeAll(guideIds);
+        otherIds.removeAll(parentIds);
+        otherIds.removeAll(guideIds);
+        if (parentIds.isEmpty() && guideIds.isEmpty() && otherIds.isEmpty()) {
             log.info("[OpPlanNotification] No recipients for plan {} lifecycle started={}", planId, started);
             return;
         }
 
         String title = started ? "Tour đã bắt đầu" : "Tour đã hoàn tất";
         String body = started
-                ? tourName + " đã bắt đầu. Bạn có thể theo dõi lịch trình và livestream trong ứng dụng."
+                ? tourName + " đã bắt đầu. Bạn có thể theo dõi lịch trình trong ứng dụng."
                 : tourName + " đã hoàn tất. Cảm ơn bạn đã đồng hành cùng VentourKids.";
+        NotificationPriority priority = started ? NotificationPriority.HIGH : NotificationPriority.NORMAL;
+        String sourceEvent = started ? "operation_plan.started" : "operation_plan.completed";
+        String webPath = "/tracking?operationPlanId=" + planId;
+        String completedPath = "/notifications";
+
+        sendLifecycle(
+                planId, tourName, tourDate, title, body, priority, sourceEvent, webPath,
+                started ? "/guide/itinerary?tourId=" + planId : completedPath,
+                guideIds);
+        sendLifecycle(
+                planId, tourName, tourDate, title, body, priority, sourceEvent, webPath,
+                started ? "/parent/dashboard?tourId=" + planId : completedPath,
+                parentIds);
+        sendLifecycle(
+                planId, tourName, tourDate, title, body, priority, sourceEvent, webPath,
+                completedPath,
+                otherIds);
+    }
+
+    private void sendLifecycle(
+            UUID planId,
+            String tourName,
+            LocalDate tourDate,
+            String title,
+            String body,
+            NotificationPriority priority,
+            String sourceEvent,
+            String actionPath,
+            String mobileActionPath,
+            Set<UUID> recipients) {
+        if (recipients.isEmpty()) {
+            return;
+        }
         notificationService.createInApp(
                 NotificationType.TOUR_STATUS_UPDATE,
-                started ? NotificationPriority.HIGH : NotificationPriority.NORMAL,
+                priority,
                 NotificationCategory.ACTIVITY,
                 title,
                 body,
                 planId,
                 "OPERATION_PLAN",
-                planPayload(planId, tourName, tourDate, "/tracking?operationPlanId=" + planId,
-                        started ? "/guide/itinerary?tourId=" + planId : "/notifications"),
-                started ? "operation_plan.started" : "operation_plan.completed",
+                planPayload(planId, tourName, tourDate, actionPath, mobileActionPath),
+                sourceEvent,
                 recipients);
     }
 

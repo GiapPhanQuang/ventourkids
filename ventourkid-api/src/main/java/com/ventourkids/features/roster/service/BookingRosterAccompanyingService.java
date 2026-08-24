@@ -1,8 +1,6 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.booking.entity.BookingVersion;
-import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
@@ -10,7 +8,6 @@ import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
 import com.ventourkids.features.roster.dto.AccompanyingRow;
-import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.AddPlanGuideRequest;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.AccompanyingProvisionStatus;
@@ -102,32 +99,11 @@ public class BookingRosterAccompanyingService {
     /**
      * Thêm 1 người lớn đi kèm nhập tay (HDV không thuộc biên chế công ty, hoặc GV/PH bổ sung
      * ngoài file import) — không gắn với batch import nào (V55, {@code importBatch = null}).
+     * Số lượng GV/PH không bị trần hợp đồng; sau khi chốt danh sách API từ chối thêm tay.
      */
     public BookingRosterAccompanying createManual(OperationPlan operationPlan, UUID schoolId,
             LocalDate desiredTourDate, AccompanyingParticipantRole participantRole, String fullName, String phone,
             String email, String assignedClassName, UUID operationVehicleId) {
-        BookingVersion acceptedVersion = bookingVersionRepository.findByBooking_IdAndStatus(operationPlan.getBookingId(), BookingVersionStatus.ACCEPTED)
-                .orElse(null);
-        if (acceptedVersion != null) {
-            if (participantRole == AccompanyingParticipantRole.TEACHER || participantRole == AccompanyingParticipantRole.HOMEROOM_TEACHER) {
-                long currentTeachers = accompanyingRepository.countByOperationPlan_IdAndParticipantRoleAndRosterStatus(
-                        operationPlan.getId(), AccompanyingParticipantRole.TEACHER, AccompanyingRosterStatus.ACTIVE)
-                        + accompanyingRepository.countByOperationPlan_IdAndParticipantRoleAndRosterStatus(
-                        operationPlan.getId(), AccompanyingParticipantRole.HOMEROOM_TEACHER, AccompanyingRosterStatus.ACTIVE);
-                if (currentTeachers >= acceptedVersion.getNumberOfTeachers()) {
-                    throw new AppException(RosterErrorCode.ROSTER_CONTRACT_TEACHER_COUNT_MISMATCH.name(),
-                            "Số lượng giáo viên vượt quá giới hạn trên hợp đồng", HttpStatus.CONFLICT);
-                }
-            } else if (participantRole == AccompanyingParticipantRole.ACCOMPANYING_PARENT) {
-                long currentParents = accompanyingRepository.countByOperationPlan_IdAndParticipantRoleAndRosterStatus(
-                        operationPlan.getId(), AccompanyingParticipantRole.ACCOMPANYING_PARENT, AccompanyingRosterStatus.ACTIVE);
-                if (currentParents >= acceptedVersion.getNumberOfParents()) {
-                    throw new AppException(RosterErrorCode.ROSTER_CONTRACT_PARENT_COUNT_MISMATCH.name(),
-                            "Số lượng phụ huynh đi cùng vượt quá giới hạn trên hợp đồng", HttpStatus.CONFLICT);
-                }
-            }
-        }
-
         fullName = fullName.trim();
         phone = blankToNull(phone);
         email = blankToNull(email);

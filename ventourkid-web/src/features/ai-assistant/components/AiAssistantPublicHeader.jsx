@@ -9,8 +9,8 @@ import { BRAND_MARK_SRC } from '../../../shared/branding/brandAssets'
 function AiAssistantPublicHeader() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const actionHref = isAuthenticated ? '/dashboard' : '/login'
-  const actionLabel = isAuthenticated ? 'Vào dashboard' : 'Đăng nhập'
-  const portalLabel = isAuthenticated ? 'Dashboard' : 'Cổng thông tin'
+  const actionLabel = isAuthenticated ? 'Vào bảng điều khiển' : 'Đăng nhập'
+  const portalLabel = isAuthenticated ? 'Bảng điều khiển' : 'Cổng thông tin'
 
   return (
     <Box

@@ -4,18 +4,16 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.ConfirmContractAmountsRequest;
 import com.ventourkids.features.booking.dto.ContractResponse;
 import com.ventourkids.features.booking.dto.ContractRevenueItemResponse;
-import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.Contract;
-import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.entity.ContractTemplate;
-import com.ventourkids.features.booking.entity.ContractTemplateClause;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
+import com.ventourkids.features.booking.pricing.ProposalMoney;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
@@ -32,7 +30,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,7 +60,6 @@ public class ContractServiceImpl implements ContractService {
     private final ContractTemplateService contractTemplateService;
     private final ContractExportService contractExportService;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
-    private final ContractAmountOcrService contractAmountOcrService;
     /** Ngưỡng tổng giá trị bắt buộc TM duyệt (BR-ALT-06) — mặc định 100 triệu, chờ stakeholder chốt. */
     private final BigDecimal reviewThreshold;
 
@@ -76,7 +73,6 @@ public class ContractServiceImpl implements ContractService {
             ContractTemplateService contractTemplateService,
             ContractExportService contractExportService,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
-            ContractAmountOcrService contractAmountOcrService,
             @Value("${booking.contract.review-threshold:100000000}") BigDecimal reviewThreshold) {
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -88,7 +84,6 @@ public class ContractServiceImpl implements ContractService {
         this.contractTemplateService = contractTemplateService;
         this.contractExportService = contractExportService;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
-        this.contractAmountOcrService = contractAmountOcrService;
         this.reviewThreshold = reviewThreshold;
     }
 
@@ -125,16 +120,13 @@ public class ContractServiceImpl implements ContractService {
                 throw new AppException("BKG_TEMPLATE_NOT_ACTIVE",
                         "Only an ACTIVE contract template can be used", HttpStatus.CONFLICT);
             }
-            List<ContractClauseSnapshot> clauses = contractTemplateService.snapshotClauses(template);
             Map<String, String> variables = contractTemplateService.resolveVariables(version);
             contract.setStatus(ContractStatus.DRAFT);
             contract.setContractTemplate(template);
             contract.setTemplateVersion(template.getVersion());
-            contract.setClauses(clauses);
             contract.setVariables(variables);
-            contract.setContent(template.getContent() != null && !template.getContent().isBlank()
-                    ? contractTemplateService.renderHtml(template.getContent(), variables)
-                    : contractTemplateService.renderPlainText(clauses, variables));
+            String html = template.getContent() != null ? template.getContent() : "";
+            contract.setContent(contractTemplateService.renderHtml(html, variables));
         }
 
         return toResponse(contractRepository.save(contract));
@@ -154,8 +146,7 @@ public class ContractServiceImpl implements ContractService {
         }
 
         Booking booking = contract.getBookingVersion().getBooking();
-        boolean needsReview = !computeDeviatedIndexes(contract).isEmpty()
-                || totalValue(contract.getBookingVersion()).compareTo(reviewThreshold) > 0
+        boolean needsReview = totalValue(contract.getBookingVersion()).compareTo(reviewThreshold) > 0
                 || booking.getChannel() == BookingChannel.OFFLINE;
 
         contract.setSubmittedAt(Instant.now());
@@ -197,31 +188,6 @@ public class ContractServiceImpl implements ContractService {
         contract.setConfirmedCurrency(null);
         contract.setRevenueRecognizedAt(null);
 
-        return toResponse(contractRepository.save(contract));
-    }
-
-    @Override
-    @Transactional
-    public ContractResponse extractAmounts(UUID contractId, UUID actorProfileId, Set<String> actorRoles,
-            UUID actorAccountId) {
-        Contract contract = getOrThrow(contractId);
-        assertCanAccessContract(contract, actorProfileId, actorRoles);
-        if (contract.getSignedDocumentId() == null) {
-            throw new AppException("BKG_CONTRACT_NOT_SIGNED",
-                    "Attach signed PDF before extracting amounts", HttpStatus.CONFLICT);
-        }
-        BookingVersion version = contract.getBookingVersion();
-        byte[] pdf = contractStorageService.download(contract.getSignedDocumentId());
-        ContractAmountOcrService.ExtractionResult result = contractAmountOcrService.extract(
-                pdf,
-                version != null ? totalValue(version) : null,
-                version != null ? version.getDepositAmount() : null);
-        contract.setOcrTotalAmount(result.totalAmount());
-        contract.setOcrDepositAmount(result.depositAmount());
-        contract.setOcrCurrency(result.currency());
-        contract.setOcrConfidence(result.confidence());
-        contract.setOcrRawJson(result.rawJson());
-        contract.setOcrExtractedAt(Instant.now());
         return toResponse(contractRepository.save(contract));
     }
 
@@ -324,52 +290,6 @@ public class ContractServiceImpl implements ContractService {
                 contract.getAmountsConfirmedAt());
     }
 
-    /**
-     * Sale sửa câu chữ điều khoản khi còn DRAFT — thay tải-Word-sửa-tay-upload-lại (ADR-ALT-03 mở
-     * rộng). Chỉ ghi đè clause {@code editable=true} và CHỈ khi nội dung sale gửi lên thật sự khác
-     * bản đã resolve hiện tại (tránh việc gọi lại API với nguyên văn cũ tự nhiên bị coi là "lệch
-     * mẫu"). Một khi đã sửa, clause đó thoát khỏi placeholder — render sau này giữ nguyên chữ sale
-     * gõ (so khớp lệch mẫu → luôn cần TM duyệt, đúng tinh thần ADR-ALT-02: đã tùy biến thì phải qua
-     * người duyệt).
-     */
-    @Override
-    @Transactional
-    public ContractResponse updateClauses(UUID contractId, UpdateContractClausesRequest request,
-            UUID salesProfileId, UUID actorAccountId) {
-        Contract contract = getOrThrow(contractId);
-        Booking booking = contract.getBookingVersion() != null ? contract.getBookingVersion().getBooking() : null;
-        if (booking == null || salesProfileId == null || !salesProfileId.equals(booking.getSalesStaffProfileId())) {
-            throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this contract", HttpStatus.FORBIDDEN);
-        }
-        if (contract.getStatus() != ContractStatus.DRAFT) {
-            throw new AppException("BKG_CONTRACT_NOT_DRAFT",
-                    "Contract clauses can only be edited while DRAFT", HttpStatus.CONFLICT);
-        }
-        List<ContractClauseSnapshot> clauses = contract.getClauses();
-        List<String> bodies = request.getClauseBodies();
-        if (clauses == null || bodies == null || clauses.size() != bodies.size()) {
-            throw new AppException("BKG_CONTRACT_CLAUSE_MISMATCH",
-                    "Clause list does not match the contract's current clauses", HttpStatus.BAD_REQUEST);
-        }
-        Map<String, String> variables = contract.getVariables() == null ? Map.of() : contract.getVariables();
-        for (int i = 0; i < clauses.size(); i++) {
-            ContractClauseSnapshot clause = clauses.get(i);
-            String submitted = bodies.get(i);
-            String currentRendered = ContractTemplateService.resolvePlaceholders(clause.getBody(), variables);
-            if (submitted == null || normalize(submitted).equals(normalize(currentRendered))) {
-                continue;
-            }
-            if (!clause.isEditable()) {
-                throw new AppException("BKG_CONTRACT_CLAUSE_NOT_EDITABLE",
-                        "Clause \"" + clause.getHeading() + "\" is not editable", HttpStatus.BAD_REQUEST);
-            }
-            clause.setBody(submitted);
-        }
-        contract.setClauses(clauses);
-        contract.setContent(contractTemplateService.renderPlainText(clauses, variables));
-        return toResponse(contractRepository.save(contract));
-    }
-
     @Override
     @Transactional
     public ContractResponse regenerateFromActiveTemplate(UUID contractId, UUID actorProfileId, Set<String> actorRoles,
@@ -389,11 +309,9 @@ public class ContractServiceImpl implements ContractService {
         Map<String, String> variables = contractTemplateService.resolveVariables(contract.getBookingVersion());
         contract.setContractTemplate(template);
         contract.setTemplateVersion(template.getVersion());
-        contract.setClauses(contractTemplateService.snapshotClauses(template));
         contract.setVariables(variables);
-        contract.setContent(template.getContent() != null && !template.getContent().isBlank()
-                ? contractTemplateService.renderHtml(template.getContent(), variables)
-                : contractTemplateService.renderPlainText(contract.getClauses(), variables));
+        String html = template.getContent() != null ? template.getContent() : "";
+        contract.setContent(contractTemplateService.renderHtml(html, variables));
         return toResponse(contractRepository.save(contract));
     }
 
@@ -475,38 +393,7 @@ public class ContractServiceImpl implements ContractService {
     }
 
     private BigDecimal totalValue(BookingVersion version) {
-        BigDecimal price = version.getPricePerStudent() != null ? version.getPricePerStudent() : BigDecimal.ZERO;
-        return price.multiply(BigDecimal.valueOf(version.getNumberOfStudents()));
-    }
-
-    /**
-     * Diff điều khoản với template gốc (ADR-ALT-03 §4): so sánh equality (normalize whitespace)
-     * từng clause body — body còn nguyên placeholder nên merge dữ liệu KHÔNG tính là lệch.
-     * Hợp đồng không có clause snapshot (tự soạn/legacy) → coi là lệch toàn bộ (index -1).
-     */
-    private List<Integer> computeDeviatedIndexes(Contract contract) {
-        List<Integer> deviated = new ArrayList<>();
-        List<ContractClauseSnapshot> clauses = contract.getClauses();
-        if (clauses == null || contract.getContractTemplate() == null) {
-            deviated.add(-1);
-            return deviated;
-        }
-        List<ContractTemplateClause> templateClauses =
-                contractTemplateService.getClauses(contract.getContractTemplate().getId());
-        if (clauses.size() != templateClauses.size()) {
-            deviated.add(-1);
-        }
-        for (int i = 0; i < clauses.size(); i++) {
-            if (i >= templateClauses.size()
-                    || !normalize(clauses.get(i).getBody()).equals(normalize(templateClauses.get(i).getBody()))) {
-                deviated.add(i);
-            }
-        }
-        return deviated;
-    }
-
-    private static String normalize(String s) {
-        return s == null ? "" : s.trim().replaceAll("\\s+", " ");
+        return version.expectedTotalAmount();
     }
 
     private ContractResponse toResponse(Contract contract) {
@@ -517,23 +404,8 @@ public class ContractServiceImpl implements ContractService {
         String signedFileUrl = contract.getSignedDocumentId() != null
                 ? contractStorageService.generatePresignedGetUrl(contract.getSignedDocumentId())
                 : null;
-        // Chỉ tính diff khi có clause snapshot — màn TM highlight điều khoản lệch.
-        List<Integer> deviated = contract.getClauses() != null && contract.getContractTemplate() != null
-                ? computeDeviatedIndexes(contract)
-                : List.of();
         Map<String, String> storedVars = contract.getVariables() == null ? Map.of() : contract.getVariables();
-        // Shell upload-only không snapshot template/variables — resolve từ đề xuất để UI (drawer) có
-        // tên trường / lịch trình / ngày khởi hành.
         Map<String, String> displayVars = displayVariables(version, storedVars);
-        List<ContractClauseSnapshot> renderedClauses = contract.getClauses() == null ? null : contract.getClauses()
-                .stream()
-                .map(clause -> new ContractClauseSnapshot(
-                        clause.getSortOrder(),
-                        clause.getHeading(),
-                        ContractTemplateService.resolvePlaceholders(clause.getBody(), displayVars),
-                        clause.isEditable(),
-                        clause.isRequired()))
-                .toList();
         return new ContractResponse(
                 contract.getId(),
                 bookingVersionId,
@@ -542,13 +414,19 @@ public class ContractServiceImpl implements ContractService {
                 blankToNull(displayVars.get("danh_sach_hoat_dong")),
                 blankToNull(displayVars.get("ngay_tham_quan")),
                 version != null ? version.getNumberOfStudents() : 0,
+                version != null ? version.getNumberOfTeachers() : 0,
+                version != null ? version.getNumberOfParents() : 0,
+                version != null ? ProposalMoney.nz(version.getPricePerStudent()) : BigDecimal.ZERO,
+                version != null ? ProposalMoney.nz(version.getPricePerTeacher()) : BigDecimal.ZERO,
+                version != null ? ProposalMoney.nz(version.getPricePerParent()) : BigDecimal.ZERO,
+                version != null ? ProposalMoney.line(version.getNumberOfStudents(), version.getPricePerStudent()) : BigDecimal.ZERO,
+                version != null ? ProposalMoney.line(version.getNumberOfTeachers(), version.getPricePerTeacher()) : BigDecimal.ZERO,
+                version != null ? ProposalMoney.line(version.getNumberOfParents(), version.getPricePerParent()) : BigDecimal.ZERO,
                 version != null ? totalValue(version) : BigDecimal.ZERO,
                 version != null ? version.getDepositAmount() : null,
                 contract.getStatus(),
-                contract.getContent(),
+                ContractTemplateService.resolvePlaceholders(contract.getContent(), displayVars),
                 contract.getTemplateVersion(),
-                renderedClauses,
-                deviated,
                 contract.getSignedDocumentId(),
                 signedFileUrl,
                 contract.getRejectionReason(),
@@ -556,11 +434,6 @@ public class ContractServiceImpl implements ContractService {
                 contract.getReviewedAt(),
                 contract.getCreatedAt(),
                 contract.getUpdatedAt(),
-                contract.getOcrTotalAmount(),
-                contract.getOcrDepositAmount(),
-                contract.getOcrCurrency(),
-                contract.getOcrConfidence(),
-                contract.getOcrExtractedAt(),
                 contract.getConfirmedTotalAmount(),
                 contract.getConfirmedDepositAmount(),
                 contract.getConfirmedCurrency(),
@@ -568,21 +441,16 @@ public class ContractServiceImpl implements ContractService {
                 contract.getRevenueRecognizedAt());
     }
 
-    /** Ưu tiên biến đã lưu trên contract; thiếu thì suy từ booking version (đường upload-only). */
+    /** Ghép biến đã lưu với giá/sĩ số hiện tại trên đề xuất (HS + GV + PH). */
     private Map<String, String> displayVariables(BookingVersion version, Map<String, String> storedVars) {
-        boolean missingDisplay = isBlank(storedVars.get("ten_truong"))
-                || isBlank(storedVars.get("danh_sach_hoat_dong"))
-                || isBlank(storedVars.get("ngay_tham_quan"));
-        if (version == null || !missingDisplay) {
-            return storedVars;
-        }
-        Map<String, String> resolved = new java.util.HashMap<>(contractTemplateService.resolveVariables(version));
-        storedVars.forEach((key, value) -> {
-            if (!isBlank(value)) {
-                resolved.put(key, value);
+        Map<String, String> out = storedVars == null ? new HashMap<>() : new HashMap<>(storedVars);
+        if (version != null) {
+            Map<String, String> live = contractTemplateService.resolveVariables(version);
+            if (live != null) {
+                out.putAll(live);
             }
-        });
-        return resolved;
+        }
+        return out;
     }
 
     private static boolean isBlank(String value) {

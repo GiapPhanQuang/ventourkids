@@ -265,6 +265,31 @@ class BookingVersionServiceImplTest {
 
         assertThat(response.depositAmount()).isEqualByComparingTo(new BigDecimal("20400000.00"));
         assertThat(response.depositPercent()).isEqualByComparingTo(new BigDecimal("30"));
+        assertThat(response.expectedTotalAmount()).isEqualByComparingTo(new BigDecimal("68000000"));
+        assertThat(response.pricePerTeacher()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(response.pricePerParent()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void createProposal_shouldIncludeTeacherAndParentPricesInDepositAndExpectedTotal() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        CreateProposalRequest req = validRequest();
+        req.setNumberOfTeachers(2);
+        req.setNumberOfParents(5);
+        req.setPricePerTeacher(new BigDecimal("100000"));
+        req.setPricePerParent(new BigDecimal("200000"));
+
+        BookingVersionResponse response = bookingVersionService.createProposal(BOOKING_ID, req,
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.expectedTotalAmount()).isEqualByComparingTo(new BigDecimal("69200000"));
+        assertThat(response.depositAmount()).isEqualByComparingTo(new BigDecimal("20760000.00"));
     }
 
     /** Xe / HDV / tracker không còn thuộc proposal Sales — luôn lưu 0/rỗng; Ops xử lý sau. */

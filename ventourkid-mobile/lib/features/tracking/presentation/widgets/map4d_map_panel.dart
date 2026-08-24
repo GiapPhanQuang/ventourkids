@@ -14,14 +14,14 @@ class Map4dMapPanel extends StatefulWidget {
     super.key,
     required this.locations,
     this.checkpoints = const [],
-    this.selectedAssignmentId,
-    this.onSelectAssignment,
+    this.selectedLocationId,
+    this.onSelectLocation,
   });
 
   final List<TrackerLocationViewModel> locations;
   final List<TrackingCheckpointViewModel> checkpoints;
-  final String? selectedAssignmentId;
-  final ValueChanged<String>? onSelectAssignment;
+  final String? selectedLocationId;
+  final ValueChanged<String>? onSelectLocation;
 
   @override
   State<Map4dMapPanel> createState() => _Map4dMapPanelState();
@@ -52,17 +52,12 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
 
   String _markerSnippet(TrackerLocationViewModel location) {
     final parts = <String>[
-      if (!location.hasLiveSignal)
-        location.hasCoordinates
-            ? location.signalStatus
-            : 'Chưa có tín hiệu'
-      else
-        location.signalStatus,
-      if (location.deviceCode != null && location.deviceCode!.trim().isNotEmpty)
-        location.deviceCode!.trim(),
+      location.freshnessLabel,
+      if (location.vehicleLabel != null &&
+          location.vehicleLabel!.trim().isNotEmpty &&
+          location.isGuide)
+        location.vehicleLabel!.trim(),
       if (location.showsBattery) 'Pin ${location.batteryLevel}%',
-      if (location.isVehicleProxy && location.vehicleLabel != null)
-        'Xe ${location.vehicleLabel}',
     ];
     return parts.join(' · ');
   }
@@ -98,8 +93,8 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         color = const Color(0xFF64748B);
       } else {
         final status = lastCheckpoint.locationStatus?.toUpperCase() ?? '';
-        if (status == 'COMPLETED') color = const Color(0xFF2E7D32);
-        else if (status == 'ARRIVED') color = const Color(0xFFED6C02);
+        if (status == 'COMPLETED' || status == 'ARRIVED') color = const Color(0xFF2E7D32);
+        else if (status == 'CURRENT') color = const Color(0xFFED6C02);
         else if (status == 'CURRENT') color = const Color(0xFF0288D1);
         else color = Colors.red;
       }
@@ -120,19 +115,20 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       final location = widget.locations[index];
       if (!location.hasCoordinates) continue;
 
-      final isStudent = location.isStudent;
-      final labelText = isStudent ? 'H' : 'X${index + 1}';
-      final selected = location.assignmentId == widget.selectedAssignmentId;
+      final isGuide = location.isGuide;
+      final labelText = isGuide ? 'HDV' : 'X${index + 1}';
+      final selected = location.matchesKey(widget.selectedLocationId);
 
       Color color = const Color(0xFF1976D2);
-      if (location.signalStatus.contains('Mất tín hiệu')) color = Colors.grey;
-      else if (location.signalStatus.contains('Cảnh báo')) color = Colors.red;
+      final freshness = location.effectiveFreshness;
+      if (freshness == 'STALE') color = Colors.grey;
+      else if (freshness == 'UNKNOWN') color = Colors.blueGrey;
 
-      final cacheKey = 'loc_${location.assignmentId}_${labelText}_${color.value}_$selected';
+      final cacheKey = 'loc_${location.locationKey}_${labelText}_${color.value}_$selected';
       if (!_markerBitmaps.containsKey(cacheKey)) {
         _markerBitmaps[cacheKey] = await createCustomMarkerBitmap(
           labelText,
-          isStudent ? Icons.person : Icons.directions_bus,
+          isGuide ? Icons.person : Icons.directions_bus,
           color,
           size: selected ? 120.0 : 96.0,
         );
@@ -172,8 +168,8 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       else if (types.contains('DROPOFF')) { color = const Color(0xFF64748B); }
       else {
         final status = lastCheckpoint.locationStatus?.toUpperCase() ?? '';
-        if (status == 'COMPLETED') color = const Color(0xFF2E7D32);
-        else if (status == 'ARRIVED') color = const Color(0xFFED6C02);
+        if (status == 'COMPLETED' || status == 'ARRIVED') color = const Color(0xFF2E7D32);
+        else if (status == 'CURRENT') color = const Color(0xFFED6C02);
         else if (status == 'CURRENT') color = const Color(0xFF0288D1);
         else color = Colors.red;
       }
@@ -197,18 +193,19 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       final location = widget.locations[index];
       if (!location.hasCoordinates) continue;
       
-      final isStudent = location.isStudent;
-      final labelText = isStudent ? 'H' : 'X${index + 1}';
-      final selected = location.assignmentId == widget.selectedAssignmentId;
+      final isGuide = location.isGuide;
+      final labelText = isGuide ? 'HDV' : 'X${index + 1}';
+      final selected = location.matchesKey(widget.selectedLocationId);
 
       Color color = const Color(0xFF1976D2);
-      if (location.signalStatus.contains('Mất tín hiệu')) color = Colors.grey;
-      else if (location.signalStatus.contains('Cảnh báo')) color = Colors.red;
+      final freshness = location.effectiveFreshness;
+      if (freshness == 'STALE') color = Colors.grey;
+      else if (freshness == 'UNKNOWN') color = Colors.blueGrey;
 
-      final cacheKey = 'loc_${location.assignmentId}_${labelText}_${color.value}_$selected';
+      final cacheKey = 'loc_${location.locationKey}_${labelText}_${color.value}_$selected';
 
       markers.add(MFMarker(
-        markerId: MFMarkerId('tracker-${location.assignmentId}'),
+        markerId: MFMarkerId('tracker-${location.locationKey}'),
         position: MFLatLng(location.latitude!, location.longitude!),
         zIndex: (selected ? 200 : 100) + index.toDouble(),
         consumeTapEvents: true,
@@ -219,7 +216,7 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         ),
         onTap: () {
           setState(() => _selectedLocation = location);
-          widget.onSelectAssignment?.call(location.assignmentId);
+          widget.onSelectLocation?.call(location.locationKey);
         },
       ));
     }
@@ -231,7 +228,7 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.locations != widget.locations ||
         oldWidget.checkpoints != widget.checkpoints ||
-        oldWidget.selectedAssignmentId != widget.selectedAssignmentId) {
+        oldWidget.selectedLocationId != widget.selectedLocationId) {
       _generateBitmaps();
     }
     if (oldWidget.locations != widget.locations ||
@@ -240,11 +237,11 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         (_) => _focusSelectedOrFitAll(),
       );
     }
-    if (widget.selectedAssignmentId != null &&
-        widget.selectedAssignmentId != oldWidget.selectedAssignmentId) {
+    if (widget.selectedLocationId != null &&
+        widget.selectedLocationId != oldWidget.selectedLocationId) {
       TrackerLocationViewModel? match;
       for (final location in widget.locations) {
-        if (location.assignmentId == widget.selectedAssignmentId) {
+        if (location.matchesKey(widget.selectedLocationId)) {
           match = location;
           break;
         }
@@ -260,10 +257,10 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
   }
 
   TrackerLocationViewModel? get _selectedTracker {
-    final selectedAssignmentId = widget.selectedAssignmentId;
-    if (selectedAssignmentId == null) return null;
+    final selectedLocationId = widget.selectedLocationId;
+    if (selectedLocationId == null) return null;
     for (final location in widget.locations) {
-      if (location.assignmentId == selectedAssignmentId) return location;
+      if (location.matchesKey(selectedLocationId)) return location;
     }
     return null;
   }
@@ -324,8 +321,8 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              'Đã gán ${pendingTrackers.length} thiết bị GPS nhưng chưa có tín hiệu vị trí.\n'
-              'Thiết bị sẽ hiện trên bản đồ khi bắt đầu gửi tọa độ.',
+              '${pendingTrackers.length} điện thoại HDV chưa có tín hiệu.\n'
+              'Chấm trên bản đồ là máy HDV đang cầm, không phải xe hay học sinh.',
               textAlign: TextAlign.center,
             ),
           ),
@@ -381,18 +378,11 @@ class _LocationPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final code = location.deviceCode?.trim();
+    final vehicle = location.vehicleLabel?.trim();
     final statusParts = <String>[
-      if (!location.hasLiveSignal)
-        location.hasCoordinates
-            ? location.signalStatus
-            : 'Chưa có tín hiệu vị trí'
-      else
-        location.signalStatus,
-      if (code != null && code.isNotEmpty) code,
+      location.freshnessLabel,
+      if (vehicle != null && vehicle.isNotEmpty && location.isGuide) vehicle,
       if (location.showsBattery) 'Pin ${location.batteryLevel}%',
-      if (location.isVehicleProxy && location.vehicleLabel != null)
-        'Xe ${location.vehicleLabel}',
     ];
 
     return Material(
@@ -404,7 +394,7 @@ class _LocationPanel extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              location.isStudent ? Iconsax.profile_2user : Iconsax.bus,
+              location.isGuide ? Iconsax.profile_2user : Iconsax.bus,
               color: AppTheme.primary,
             ),
             const SizedBox(width: 10),
@@ -468,17 +458,15 @@ class _WebFallback extends StatelessWidget {
           ...locations.map(
             (item) => ListTile(
               leading: Icon(
-                item.isStudent
+                item.isGuide
                     ? Icons.person_pin_circle_outlined
                     : Icons.directions_bus_outlined,
               ),
               title: Text(item.displayTitle),
               subtitle: Text(
                 item.hasCoordinates
-                    ? '${item.latitude}, ${item.longitude}'
-                    : (item.deviceCode != null && item.deviceCode!.trim().isNotEmpty
-                        ? 'Chưa có tín hiệu vị trí · ${item.deviceCode}'
-                        : 'Chưa có tín hiệu vị trí'),
+                    ? '${item.freshnessLabel} · ${item.latitude}, ${item.longitude}'
+                    : item.freshnessLabel,
               ),
             ),
           ),

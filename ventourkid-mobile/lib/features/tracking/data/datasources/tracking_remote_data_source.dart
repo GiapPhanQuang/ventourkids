@@ -63,10 +63,6 @@ class TrackingRemoteDataSource {
     );
   }
 
-  Future<Response<dynamic>> getTargetLocation(String assignmentId) {
-    return _dioClient.dio.get('/v1/tracking/locations/$assignmentId');
-  }
-
   Future<Response<dynamic>> getRawLocation() {
     return _dioClient.dio.get(
       '/v1/tracking/raw-telemetry',
@@ -146,43 +142,23 @@ class TrackingRemoteDataSource {
     );
   }
 
-  Future<Map<String, dynamic>> previewReplacement(
-    String assignmentId,
-    String qrPayload,
+  Future<void> postTelemetry(
+    String operationPlanId,
+    double lat,
+    double lng,
+    double accuracyMeters,
+    double batteryLevel,
   ) async {
-    final response = await _dioClient.dio.post(
-      '/v1/tracking/assignments/$assignmentId/replacement-preview',
-      data: {'newDeviceQrPayload': qrPayload},
-    );
-    final data = _unwrap(response.data);
-    if (data is! Map) {
-      throw const FormatException('Phản hồi xem trước thay thiết bị không hợp lệ');
-    }
-    return Map<String, dynamic>.from(data);
-  }
-
-  Future<void> replaceDevice({
-    required String assignmentId,
-    required String qrPayload,
-    required String reason,
-  }) async {
     await _dioClient.dio.post(
-      '/v1/tracking/assignments/$assignmentId/replace-device',
-      data: {'newDeviceQrPayload': qrPayload, 'reason': reason},
+      '/v1/tracking/telemetry',
+      data: {
+        'operationPlanId': operationPlanId,
+        'latitude': lat,
+        'longitude': lng,
+        'accuracyMeters': accuracyMeters,
+        'batteryLevel': batteryLevel,
+        'recordedAt': DateTime.now().toUtc().toIso8601String(),
+      },
     );
   }
-
-  Future<List<Map<String, dynamic>>> getMyBackupDevices(String operationPlanId) async {
-    final response = await _dioClient.dio.get(
-      '/v1/tracking/assignments/operations/$operationPlanId/my-backup-custody',
-    );
-    final data = _unwrap(response.data);
-    if (data is! List) return const [];
-    return data.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(growable: false);
-  }
-
-  Future<void> syncOfflineCommands(List<Map<String, dynamic>> commands) async {
-    await _dioClient.dio.post('/v1/offline/sync', data: {'commands': commands});
-  }
-
 }

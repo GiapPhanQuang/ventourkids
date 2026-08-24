@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FileText, Flag, Play } from 'lucide-react'
+import { FileText, Flag, Image as ImageIcon, Play } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
@@ -43,7 +43,6 @@ import ConsentStatusPanel from '../components/ConsentStatusPanel'
 const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
 const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
 const GuideAssignmentTab = lazy(() => import('../components/GuideAssignmentTab'))
-const BackupGpsCustodyTab = lazy(() => import('../components/BackupGpsCustodyTab'))
 const AccompanyingTab = lazy(() => import('../components/AccompanyingTab'))
 const NotesTab = lazy(() => import('../components/NotesTab'))
 const PrepTasksTab = lazy(() => import('../components/PrepTasksTab'))
@@ -56,6 +55,7 @@ function OperationPlanWorkspacePage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const canVerifyInsurance = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE])
+  const canViewTourMedia = hasAnyPermission(user, [PERMISSIONS.MEDIA_VIEW])
   const [tab, setTab] = useState('Tiến độ')
   const [resourceTab, setResourceTab] = useState('vehicles')
   const [plan, setPlan] = useState(null)
@@ -334,11 +334,17 @@ function OperationPlanWorkspacePage() {
         <OpPlanAlertBanner variant="ops" title="Vận hành thời gian thực">
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link className="font-medium text-blue-700 underline-offset-2 hover:underline" to={`/tracking?operationPlanId=${plan.id}`}>
-              Tracking GPS
+              Theo dõi HDV
             </Link>
-            <Link className="font-medium text-blue-700 underline-offset-2 hover:underline" to={`/tours/${plan.id}/livestream`}>
-              Livestream
-            </Link>
+            {canViewTourMedia ? (
+              <Link
+                className="inline-flex items-center gap-1 font-medium text-blue-700 underline-offset-2 hover:underline"
+                to={`/staff/tours/${plan.id}/media`}
+              >
+                <ImageIcon size={14} />
+                Xem ảnh tour
+              </Link>
+            ) : null}
             {showClosing ? (
               <button
                 type="button"
@@ -372,9 +378,8 @@ function OperationPlanWorkspacePage() {
               <div className="space-y-6">
                 <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Tài nguyên tour">
                   {[
-                    ['vehicles', 'Xe & tracker'],
+                    ['vehicles', 'Xe di chuyển'],
                     ['guides', 'Hướng dẫn viên'],
-                    ['backup', 'GPS dự phòng'],
                   ].map(([value, label]) => (
                     <button key={value} type="button" role="tab" aria-selected={resourceTab === value}
                       onClick={() => setResourceTab(value)}
@@ -385,7 +390,6 @@ function OperationPlanWorkspacePage() {
                 </div>
                 {resourceTab === 'vehicles' && <VehiclesTab {...tabProps} stage="resources" />}
                 {resourceTab === 'guides' && <GuideAssignmentTab {...tabProps} />}
-                {resourceTab === 'backup' && <BackupGpsCustodyTab {...tabProps} />}
               </div>
             )}
             {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}

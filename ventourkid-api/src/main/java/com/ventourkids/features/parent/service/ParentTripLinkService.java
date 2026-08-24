@@ -71,6 +71,7 @@ public class ParentTripLinkService {
     @Transactional(readOnly = true)
     public List<ParentTripLinkActivityResponse> listPendingActivities(UUID parentAccountId) {
         ParentContext parent = parentContext(parentAccountId, true);
+        String emailMasked = maskEmail(parent.email());
         return jdbcTemplate.query("""
                 SELECT op.id AS operation_plan_id,
                        b.id AS booking_id,
@@ -92,7 +93,7 @@ public class ParentTripLinkService {
                    AND ptl.roster_student_id = brs.id
                    AND ptl.status = 'ACTIVE'
                    AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                WHERE brs.parent_phone_hash = ?
+                WHERE brs.parent_email_hash = ?
                   AND ptl.id IS NULL
                   AND brs.roster_status = 'ACTIVE'
                   AND brs.anonymized_at IS NULL
@@ -108,14 +109,14 @@ public class ParentTripLinkService {
                         rs.getString("school_name"),
                         rs.getString("tour_name"),
                         rs.getDate("tour_date") == null ? null : rs.getDate("tour_date").toLocalDate(),
-                        rs.getString("parent_phone_masked"),
+                        emailMasked,
                         rs.getLong("pending_student_count"),
                         rs.getBoolean("link_allowed"),
                         rs.getString("blocking_reason")),
                 java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)),
                 java.sql.Date.valueOf(LocalDate.now(TripLinkExpiryPolicy.VIETNAM_ZONE)),
                 parent.profileId(),
-                parent.phoneHash());
+                parent.emailHash());
     }
 
     @Transactional(readOnly = true)
@@ -368,7 +369,7 @@ public class ParentTripLinkService {
                       AND ptl.status = 'ACTIVE'
                       AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
                 WHERE brs.id = ?
-                  AND brs.parent_phone_hash = ?
+                  AND brs.parent_email_hash = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND brs.anonymized_at IS NULL
                   AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
@@ -386,9 +387,9 @@ public class ParentTripLinkService {
                         rs.getString("link_status")),
                 parent.profileId(),
                 rosterStudentId,
-                parent.phoneHash());
+                parent.emailHash());
         if (rows.isEmpty()) {
-            throw new AppException("PAR_TRIP_CANDIDATE_NOT_FOUND", "No pending trip candidate matches this parent phone number", HttpStatus.FORBIDDEN);
+            throw new AppException("PAR_TRIP_CANDIDATE_NOT_FOUND", "No pending trip candidate matches this parent email", HttpStatus.FORBIDDEN);
         }
         CandidateRow candidate = rows.get(0);
         requireLinkAllowed(candidate.tourDate());
@@ -415,7 +416,7 @@ public class ParentTripLinkService {
                     operationPlanId,
                     request.fullName(),
                     request.dateOfBirth(),
-                    parent.phoneNumber());
+                    parent.email());
             if (!StringUtils.hasText(fallbackKeyHash)) {
                 throw new AppException("PAR_TRIP_FALLBACK_REQUIRED", "Student full name and date of birth are required when identity number is missing", HttpStatus.BAD_REQUEST);
             }
@@ -442,7 +443,7 @@ public class ParentTripLinkService {
                       AND ptl.status = 'ACTIVE'
                       AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
                 WHERE op.id = ?
-                  AND brs.parent_phone_hash = ?
+                  AND brs.parent_email_hash = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND brs.anonymized_at IS NULL
                   AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
@@ -461,7 +462,7 @@ public class ParentTripLinkService {
                         rs.getString("link_status")),
                 parent.profileId(),
                 operationPlanId,
-                parent.phoneHash(),
+                parent.emailHash(),
                 identityNumberHash,
                 fallbackKeyHash);
         if (rows.isEmpty()) {
@@ -497,7 +498,7 @@ public class ParentTripLinkService {
                       AND ptl.status = 'ACTIVE'
                       AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
                 WHERE op.id = ?
-                  AND brs.parent_phone_hash = ?
+                  AND brs.parent_email_hash = ?
                   AND ptl.id IS NULL
                   AND brs.roster_status = 'ACTIVE'
                   AND brs.anonymized_at IS NULL
@@ -514,9 +515,9 @@ public class ParentTripLinkService {
                         rs.getDate("tour_date") == null ? null : rs.getDate("tour_date").toLocalDate()),
                 parent.profileId(),
                 operationPlanId,
-                parent.phoneHash());
+                parent.emailHash());
         if (rows.isEmpty()) {
-            throw new AppException("PAR_TRIP_ACTIVITY_NOT_FOUND", "No pending activity matches this parent phone number", HttpStatus.FORBIDDEN);
+            throw new AppException("PAR_TRIP_ACTIVITY_NOT_FOUND", "No pending activity matches this parent email", HttpStatus.FORBIDDEN);
         }
         return rows.get(0);
     }
@@ -537,7 +538,7 @@ public class ParentTripLinkService {
         }
     }
 
-    private ParentContext parentContext(UUID accountId, boolean requirePhoneHash) {
+    private ParentContext parentContext(UUID accountId, boolean requireEmailHash) {
         try {
             ParentContext parent = jdbcTemplate.queryForObject("""
                     SELECT pp.id AS parent_profile_id,
@@ -548,16 +549,17 @@ public class ParentTripLinkService {
                     """,
                     (rs, rowNum) -> {
                         String phoneNumber = rs.getString("phone_number");
+                        String email = rs.getString("email");
                         return new ParentContext(
                                 accountId,
                                 rs.getObject("parent_profile_id", UUID.class),
                                 phoneNumber,
-                                rs.getString("email"),
-                                studentIdentityService.phoneLookupHash(phoneNumber));
+                                email,
+                                studentIdentityService.emailLookupHash(email));
                     },
                     accountId);
-            if (parent == null || (requirePhoneHash && !StringUtils.hasText(parent.phoneHash()))) {
-                throw new AppException("PAR-013", "Parent account phone number is required for trip linking", HttpStatus.FORBIDDEN);
+            if (parent == null || (requireEmailHash && !StringUtils.hasText(parent.emailHash()))) {
+                throw new AppException("PAR-013", "Parent account email is required for trip linking", HttpStatus.FORBIDDEN);
             }
             return parent;
         } catch (EmptyResultDataAccessException exception) {
@@ -635,7 +637,7 @@ public class ParentTripLinkService {
         return parts[0].length() <= 2 ? "***@" + parts[1] : parts[0].substring(0, 2) + "***@" + parts[1];
     }
 
-    private record ParentContext(UUID accountId, UUID profileId, String phoneNumber, String email, String phoneHash) {
+    private record ParentContext(UUID accountId, UUID profileId, String phoneNumber, String email, String emailHash) {
     }
 
     private record ParentTourPackageRow(UUID tourPackageId, String tourName) {

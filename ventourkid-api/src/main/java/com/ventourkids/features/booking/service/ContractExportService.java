@@ -1,7 +1,6 @@
 package com.ventourkids.features.booking.service;
 
 import com.ventourkids.features.booking.entity.Contract;
-import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
@@ -20,6 +19,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +31,12 @@ import java.util.Map;
 public class ContractExportService {
 
     private static final String BLANK = "................";
+
+    private final ContractTemplateService contractTemplateService;
+
+    public ContractExportService(ContractTemplateService contractTemplateService) {
+        this.contractTemplateService = contractTemplateService;
+    }
 
     /** Byte content của file .doc (UTF-8 + BOM để Word đọc đúng tiếng Việt có dấu). */
     public byte[] renderDoc(Contract contract) {
@@ -48,15 +54,28 @@ public class ContractExportService {
      * Chuyển các thành phần mẫu được hỗ trợ (heading, đoạn, chữ đậm/nghiêng/gạch chân, bảng) sang OOXML.
      */
     public byte[] renderDocx(Contract contract) {
+        return renderDocxFromHtml(renderHtml(contract));
+    }
+
+    public byte[] renderDocFromHtml(String html) {
+        byte[] body = html.getBytes(StandardCharsets.UTF_8);
+        byte[] bom = { (byte) 0xEF, (byte) 0xBB, (byte) 0xBF };
+        byte[] out = new byte[bom.length + body.length];
+        System.arraycopy(bom, 0, out, 0, bom.length);
+        System.arraycopy(body, 0, out, bom.length, body.length);
+        return out;
+    }
+
+    public byte[] renderDocxFromHtml(String html) {
         try (XWPFDocument document = new XWPFDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            org.jsoup.nodes.Document html = Jsoup.parse(renderHtml(contract));
-            for (Element element : html.body().children()) {
+            org.jsoup.nodes.Document parsed = Jsoup.parse(html == null ? "" : html);
+            for (Element element : parsed.body().children()) {
                 appendBlock(document, element);
             }
             document.write(output);
             return output.toByteArray();
         } catch (IOException exception) {
-            throw new UncheckedIOException("Không thể tạo tệp DOCX hợp đồng", exception);
+            throw new UncheckedIOException("Không thể tạo tệp DOCX", exception);
         }
     }
 
@@ -155,8 +174,7 @@ public class ContractExportService {
     }
 
     String renderHtml(Contract contract) {
-        Map<String, String> vars = contract.getVariables();
-        List<ContractClauseSnapshot> clauses = contract.getClauses();
+        Map<String, String> vars = variablesFor(contract);
 
         // Rich templates are authored by Tour Manager in TinyMCE and snapshotted on the contract.
         // They already contain the full document layout, including signature blocks when desired.
@@ -203,17 +221,7 @@ public class ContractExportService {
                 .append("</tr></table>")
                 .append("<p>Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:</p>");
 
-        // Điều khoản
-        if (clauses != null && !clauses.isEmpty()) {
-            int index = 1;
-            for (ContractClauseSnapshot clause : clauses) {
-                sb.append("<h3><b>ĐIỀU ").append(index++).append(". ")
-                        .append(escape(clause.getHeading())).append("</b></h3>");
-                String body = ContractTemplateService.resolvePlaceholders(clause.getBody(), vars);
-                sb.append("<p>").append(escape(body).replace("\n", "<br>")).append("</p>");
-            }
-        } else if (contract.getContent() != null) {
-            // Hợp đồng legacy/tự soạn — không có clause, in nguyên văn.
+        if (contract.getContent() != null) {
             sb.append("<p>").append(escape(contract.getContent()).replace("\n", "<br>")).append("</p>");
         }
 
@@ -225,6 +233,20 @@ public class ContractExportService {
 
         sb.append("</body></html>");
         return sb.toString();
+    }
+
+    private Map<String, String> variablesFor(Contract contract) {
+        Map<String, String> vars = new HashMap<>();
+        if (contract.getVariables() != null) {
+            vars.putAll(contract.getVariables());
+        }
+        if (contract.getBookingVersion() != null) {
+            Map<String, String> live = contractTemplateService.resolveVariables(contract.getBookingVersion());
+            if (live != null) {
+                vars.putAll(live);
+            }
+        }
+        return vars;
     }
 
     private static String value(Map<String, String> vars, String key) {

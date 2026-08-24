@@ -44,7 +44,7 @@ function ContractDrawer({ open, onClose, bookingVersionId }) {
   }, [open, bookingVersionId])
 
   const hasSignedPdf = Boolean(contract?.signedFileUrl)
-  const hasTextContent = Boolean(contract?.content?.trim()) || (contract?.clauses?.length > 0)
+  const hasTextContent = Boolean(contract?.content?.trim())
   const canExportWord = hasTextContent
 
   return (
@@ -78,12 +78,19 @@ function ContractDrawer({ open, onClose, bookingVersionId }) {
             </div>
             <div>
               <p>Sĩ số</p>
-              <p className="mt-0.5 font-medium text-neutral-900">{contract.numberOfStudents ?? '—'}</p>
-            </div>
-            <div className="col-span-2">
-              <p>Giá trị</p>
               <p className="mt-0.5 font-medium text-neutral-900">
-                {contract.totalValue != null ? `${Number(contract.totalValue).toLocaleString('vi-VN')} đ` : '—'}
+                {contract.numberOfStudents ?? 0} HS · {contract.numberOfTeachers ?? 0} GV · {contract.numberOfParents ?? 0} PH
+              </p>
+            </div>
+            <div className="col-span-2 space-y-1">
+              <p>Giá trị dự kiến</p>
+              <p className="font-medium text-neutral-900">
+                HS: {Number(contract.studentAmount || 0).toLocaleString('vi-VN')} đ
+                {' · '}GV: {Number(contract.teacherAmount || 0).toLocaleString('vi-VN')} đ
+                {' · '}PH: {Number(contract.parentAmount || 0).toLocaleString('vi-VN')} đ
+              </p>
+              <p className="font-medium text-neutral-900">
+                Tổng {contract.totalValue != null ? `${Number(contract.totalValue).toLocaleString('vi-VN')} đ` : '—'}
               </p>
             </div>
           </div>
@@ -133,17 +140,6 @@ function ContractDrawer({ open, onClose, bookingVersionId }) {
                   onError={() => setPdfFailed(true)}
                 />
               )}
-            </div>
-          ) : contract.clauses?.length > 0 ? (
-            <div className="space-y-3">
-              {contract.clauses.map((clause, i) => (
-                <div key={i} className="rounded-xl border border-neutral-200 p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                    Điều {i + 1}. {clause.heading}
-                  </p>
-                  <p className="mt-1.5 whitespace-pre-wrap text-sm text-neutral-700">{clause.body}</p>
-                </div>
-              ))}
             </div>
           ) : hasTextContent ? (
             <pre className="whitespace-pre-wrap rounded-xl border border-neutral-200 bg-neutral-50/60 p-3 text-sm text-neutral-700">

@@ -10,6 +10,7 @@ import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../data/models/notification_models.dart';
 import '../controllers/notification_realtime_controller.dart';
+import '../notification_tap_path.dart';
 
 class NotificationsPage extends ConsumerStatefulWidget {
   const NotificationsPage({super.key});
@@ -90,23 +91,15 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     }
 
     if (!mounted) return;
-    final path = item.mobileActionPath;
-    if (path != null && path.startsWith('/') && !path.startsWith('http')) {
-      if (path.startsWith('/guide/') ||
-          path.startsWith('/livestream/') ||
-          path.startsWith('/attendance/') ||
-          path.startsWith('/incident') ||
-          path.startsWith('/tracking')) {
-        context.push(path);
-        await _load();
-        return;
-      }
-    }
-    if (item.tourId != null && item.tourId!.isNotEmpty) {
-      context.push('/guide/itinerary?tourId=${item.tourId}');
-      await _load();
-      return;
-    }
+    final role = await ref.read(routeGuardsProvider).userRole;
+    if (!mounted) return;
+    context.push(
+      resolveNotificationTapPath(
+        role: role,
+        mobileActionPath: item.mobileActionPath,
+        tourId: item.tourId,
+      ),
+    );
     await _load();
   }
 

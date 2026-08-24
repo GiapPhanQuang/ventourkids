@@ -99,7 +99,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
       final rosterTourId = incident.tourInstanceId ?? incident.tourId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _loadRosterIfNeeded(rosterTourId);
-        if (incident.incidentType.name == 'lostStudent') {
+        if (incident.incidentType.name == 'lostStudent' && !widget.readOnly) {
           _loadMissingStudentSnapshot(incident.id);
         }
       });
@@ -202,7 +202,8 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                         value: incident.locationText ?? 'Không rõ',
                       ),
                       if (incident.latitude != null &&
-                          incident.longitude != null)
+                          incident.longitude != null &&
+                          !widget.readOnly)
                         _InfoRow(
                           label: incident.incidentType.name == 'lostStudent'
                               ? 'GPS người báo cáo'
@@ -225,7 +226,8 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                   const SizedBox(height: 16),
                   _buildStudentsSection(incident),
                   if (incident.incidentType.name == 'lostStudent' &&
-                      _missingStudentSnapshot != null) ...[
+                      _missingStudentSnapshot != null &&
+                      !widget.readOnly) ...[
                     const SizedBox(height: 16),
                     _buildMissingStudentTrail(incident, _missingStudentSnapshot!),
                   ],
@@ -259,7 +261,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                     const SizedBox(height: 24),
                     const ParentBanner(
                       text:
-                          'Sự cố mức khẩn cấp. Tiếp tục theo dõi và chờ hướng dẫn từ Tour Manager.',
+                          'Sự cố mức khẩn cấp. Tiếp tục theo dõi và chờ hướng dẫn từ bên vận hành.',
                       icon: Icons.warning_amber_rounded,
                       tone: ParentBannerTone.danger,
                     ),
@@ -370,18 +372,48 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     final attendance = snapshot['lastAttendance'] as Map?;
     final vehicle = snapshot['vehicleAssignment'] as Map?;
     final vehicleLocation = snapshot['vehicleLocation'] as Map?;
-    final trail = snapshot['personalTrackerTrail'] as Map?;
-    final points = (trail?['points'] as List? ?? const []);
+    final lastFix = vehicleLocation?['lastLocation'] as Map?;
+    final hasGuideFix = vehicleLocation?['status'] == 'FOUND' && lastFix != null;
+    final sop = snapshot['fieldSop'] as Map?;
+    final phoneTree = snapshot['phoneTree'] as Map?;
+    final teachers = phoneTree?['teachers'] as List? ?? const [];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const _SectionLabel('Dấu vết vận hành khi báo cáo'),
+      const _SectionLabel('SOP hiện trường (không phải bản đồ)'),
       const SizedBox(height: 8),
       ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (sop != null) ...[
+          Text('Chỗ thấy lần cuối: ${sop['lastSeenPlace'] ?? '—'}'),
+          Text('Người chứng kiến: ${sop['witnessName'] ?? '—'}'),
+          Text('Đã gọi trường: ${sop['schoolCalled'] == true ? 'Có (${sop['schoolCalledAt'] ?? ''})' : 'Chưa'}'),
+          Text('Đã gọi PH: ${sop['parentsCalled'] == true ? 'Có (${sop['parentsCalledAt'] ?? ''})' : 'Chưa'}'),
+          const SizedBox(height: 8),
+        ],
         Text('Xe/nhóm: ${vehicle?['label'] ?? 'Chưa phân xe'}'),
         Text('Điểm danh cuối: ${attendance?['checkpointName'] ?? 'Không có dữ liệu'}'),
-        Text('GPS xe: ${vehicleLocation?['status'] == 'FOUND' ? 'Có dữ liệu' : 'Không có dữ liệu'}'),
+        Text(
+          hasGuideFix
+              ? 'Vị trí HDV lúc báo cáo: ${lastFix['latitude']}, ${lastFix['longitude']}'
+              : 'Vị trí HDV lúc báo cáo: không có dữ liệu',
+        ),
         const SizedBox(height: 6),
-        const Text('Vị trí xe không phải vị trí học sinh.', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text(
+          'Không có GPS học sinh. Hô, chia khu, gọi trường/PH — app không thay cây điện thoại.',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
       ])),
+      if (phoneTree != null) ...[
+        const SizedBox(height: 10),
+        ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Cây điện thoại (TM gọi, không chờ push 30 phút)',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text('${phoneTree['reminder'] ?? ''}'),
+          Text('Trường: ${(phoneTree['school'] as Map?)?['name'] ?? '—'} · ${(phoneTree['school'] as Map?)?['phone'] ?? '—'}'),
+          Text('Đại diện trường: ${(phoneTree['schoolRep'] as Map?)?['name'] ?? '—'} · ${(phoneTree['schoolRep'] as Map?)?['phone'] ?? '—'}'),
+          for (final teacher in teachers.whereType<Map>())
+            Text('GV đoàn: ${teacher['name'] ?? '—'} · ${teacher['phone'] ?? '—'}'),
+        ])),
+      ],
       const SizedBox(height: 10),
       FilledButton.icon(
         onPressed: () => context.push(
@@ -394,25 +426,8 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
           },
         ),
         icon: const Icon(Icons.map_outlined),
-        label: Text(points.isEmpty ? 'Mở bản đồ tìm kiếm' : 'Xem các dấu vết GPS trên bản đồ'),
+        label: const Text('Mở bản đồ (checkpoint / người báo cáo)'),
       ),
-      const SizedBox(height: 10),
-      if (points.isEmpty)
-        const Text('Không có lịch sử vị trí thiết bị cá nhân.')
-      else
-        ParentCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Lộ trình thiết bị cá nhân — 60 phút trước báo cáo', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          ...points.reversed.take(8).map((point) {
-            final item = point as Map;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 5),
-              child: Text('• ${item['recordedAt'] ?? ''} — ${item['latitude']}, ${item['longitude']}'),
-            );
-          }),
-          const SizedBox(height: 4),
-          const Text('Đây là lộ trình thiết bị, không khẳng định tuyệt đối vị trí học sinh.', style: TextStyle(fontSize: 12)),
-        ])),
     ]);
   }
 

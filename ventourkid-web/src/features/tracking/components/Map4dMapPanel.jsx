@@ -3,7 +3,7 @@ import { Box, IconButton, Tooltip, Typography } from '@mui/material'
 import MyLocationOutlinedIcon from '@mui/icons-material/MyLocationOutlined'
 
 import { env } from '../../../core/config/env'
-import { getStateMeta } from '../utils/trackerState'
+import { getStateMeta, locationKey } from '../utils/trackerState'
 
 const DEFAULT_CENTER = { lat: 21.028511, lng: 105.804817 }
 const MAP4D_SDK_ID = 'map4d-web-sdk'
@@ -221,22 +221,20 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
       })
 
       validLocations.forEach((location, index) => {
-        const state = getStateMeta(location.signalStatus)
-        const isStudent = location.targetType === 'SELECTED_STUDENT'
-        const labelText = isStudent ? 'H' : `X${index + 1}`
-        const selected = location.assignmentId === selectedId
+        const state = getStateMeta(location.freshness)
+        const labelText = `HDV${index + 1}`
+        const selected = locationKey(location) === selectedId
         const color = state.color || '#1976d2'
+        const title = location.guideName || location.vehicleLabel || 'Hướng dẫn viên'
         
-        const iconSvg = isStudent 
-          ? `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="${color}" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5.5 21v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2"/></svg>`
-          : `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="${color}" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2" fill="white"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2" fill="white"/></svg>`
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="${color}" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5.5 21v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2"/></svg>`
           
         const iconView = `<div style="display: flex; flex-direction: column; align-items: center; filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.4)); cursor: pointer; transform: scale(${selected ? 1.25 : 1}); transition: transform 0.2s;">${iconSvg}<span style="font-size: 13px; font-weight: 800; color: ${color}; text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff; margin-top: -2px;">${labelText}</span></div>`
         
         const marker = new map4d.Marker({
           map,
           position: coordinateOf(location),
-          title: `${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
+          title: `${title} | ${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
           iconView,
           zIndex: (selected ? 200 : 100) + index,
         })
@@ -249,7 +247,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
         polyline.setMap?.(map)
         overlaysRef.current.push(polyline)
         const last = validTrail[validTrail.length - 1]
-        const marker = new map4d.Marker({ map, position: coordinateOf(last), title: `Vị trí thiết bị ghi nhận gần nhất: ${timeLabel(last.recordedAt)}`, zIndex: 200 })
+        const marker = new map4d.Marker({ map, position: coordinateOf(last), title: `GPS điện thoại HDV gần nhất: ${timeLabel(last.recordedAt)}`, zIndex: 200 })
         marker.setMap?.(map)
         overlaysRef.current.push(marker)
       }
@@ -262,7 +260,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
 
   useEffect(() => {
     if (!mapReady || !selectedId) return
-    const selected = validLocations.find((location) => location.assignmentId === selectedId)
+    const selected = validLocations.find((location) => locationKey(location) === selectedId)
     const coordinate = coordinateOf(selected)
     if (!coordinate) return
     // Marker redraw calls map.resize() after its delay. Focus afterwards,

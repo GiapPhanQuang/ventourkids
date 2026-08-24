@@ -38,16 +38,17 @@ public class OperationPlanExecutionService {
             }
             return PlanItemExecutionSummary.notStarted(0);
         }
-        return summarizeLivestream(item);
+        if ("ACTUAL_HEADCOUNT".equals(item.getItemKind())) {
+            return summarizeActualHeadcount(item);
+        }
+        return PlanItemExecutionSummary.notStarted(0);
     }
 
     @Transactional(readOnly = true)
     public boolean hasRuntimeSessions(UUID planItemId) {
         Long count = jdbcTemplate.queryForObject("""
-                SELECT
-                    (SELECT count(*) FROM attendance_sessions WHERE operation_plan_item_id = ?)
-                  + (SELECT count(*) FROM livestream_sessions WHERE operation_plan_item_id = ?)
-                """, Long.class, planItemId, planItemId);
+                SELECT count(*) FROM attendance_sessions WHERE operation_plan_item_id = ?
+                """, Long.class, planItemId);
         return count != null && count > 0;
     }
 
@@ -132,33 +133,6 @@ public class OperationPlanExecutionService {
                 scheduleWarning(item.getPlannedStart(), item.getPlannedEnd(), latest.startedAt()));
     }
 
-    private PlanItemExecutionSummary summarizeLivestream(OperationPlanItem item) {
-        List<SessionAggregate> sessions = jdbcTemplate.query("""
-                SELECT id, status, started_at, ended_at, operation_vehicle_id
-                FROM livestream_sessions
-                WHERE operation_plan_item_id = ?
-                ORDER BY started_at DESC NULLS LAST, created_at DESC
-                """, (rs, rowNum) -> new SessionAggregate(
-                rs.getObject("id", UUID.class),
-                rs.getString("status"),
-                toInstant(rs.getTimestamp("started_at")),
-                toInstant(rs.getTimestamp("ended_at")),
-                rs.getObject("operation_vehicle_id", UUID.class)), item.getId());
-        if (sessions.isEmpty()) {
-            return PlanItemExecutionSummary.notStarted(item.getOperationVehicleId() == null ? 0 : 1);
-        }
-        SessionAggregate latest = sessions.get(0);
-        String status = switch (latest.status()) {
-            case "LIVE", "PENDING" -> "IN_PROGRESS";
-            case "ENDED" -> "COMPLETED";
-            default -> "FAILED";
-        };
-        return new PlanItemExecutionSummary(
-                status, "COMPLETED".equals(status) ? 1 : 0, 1, latest.id(),
-                latest.startedAt(), latest.endedAt(),
-                scheduleWarning(item.getPlannedStart(), item.getPlannedEnd(), latest.startedAt()));
-    }
-
     private static Instant toInstant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
     }
@@ -172,6 +146,9 @@ public class OperationPlanExecutionService {
         if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
             return guideVehicleInspectionStatus(planItemId, itemVehicleId, myVehicleIds);
         }
+        if ("ACTUAL_HEADCOUNT".equalsIgnoreCase(itemKind)) {
+            return guideActualHeadcountStatus(planItemId, itemVehicleId, myVehicleIds);
+        }
         List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
         if (scope.isEmpty()) {
             return "NOT_STARTED";
@@ -179,7 +156,7 @@ public class OperationPlanExecutionService {
         if ("ATTENDANCE".equalsIgnoreCase(itemKind)) {
             return guideAttendanceStatus(planItemId, scope);
         }
-        return guideLivestreamStatus(planItemId, scope);
+        return "NOT_STARTED";
     }
 
     private String guideVehicleInspectionStatus(
@@ -197,12 +174,64 @@ public class OperationPlanExecutionService {
         }
         List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
         if (scope.isEmpty()) {
-            // Teacher-facing / no vehicle scope: any confirmation completes the item.
             return isVehicleInspectionConfirmed(configJson, itemVehicleId) ? "COMPLETED" : "WAITING_TEACHER";
         }
         boolean allConfirmed = scope.stream()
                 .allMatch(vehicleId -> isVehicleInspectionConfirmed(configJson, vehicleId));
         return allConfirmed ? "COMPLETED" : "WAITING_TEACHER";
+    }
+
+    private String guideActualHeadcountStatus(
+            UUID planItemId,
+            UUID itemVehicleId,
+            List<UUID> myVehicleIds) {
+        String configJson;
+        try {
+            configJson = jdbcTemplate.queryForObject(
+                    "SELECT actual_headcount_config::text FROM operation_plan_items WHERE id = ?",
+                    String.class,
+                    planItemId);
+        } catch (Exception ex) {
+            return "NOT_STARTED";
+        }
+        List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
+        if (scope.isEmpty()) {
+            return isVehicleInspectionConfirmed(configJson, itemVehicleId) ? "COMPLETED" : "NOT_STARTED";
+        }
+        boolean allConfirmed = scope.stream()
+                .allMatch(vehicleId -> isVehicleInspectionConfirmed(configJson, vehicleId));
+        return allConfirmed ? "COMPLETED" : "NOT_STARTED";
+    }
+
+    private PlanItemExecutionSummary summarizeActualHeadcount(OperationPlanItem item) {
+        Long total = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM operation_vehicles
+                WHERE operation_plan_id = ?
+                """, Long.class, item.getOperationPlanId());
+        int totalVehicles = total == null ? 0 : Math.toIntExact(total);
+        int completed = confirmationCount(item.getActualHeadcountConfig());
+        if (completed <= 0) {
+            return PlanItemExecutionSummary.notStarted(totalVehicles);
+        }
+        String status = totalVehicles > 0 && completed >= totalVehicles ? "COMPLETED" : "PARTIAL";
+        return new PlanItemExecutionSummary(
+                status, completed, Math.max(totalVehicles, 1), null, null, null, null);
+    }
+
+    private int confirmationCount(String configJson) {
+        if (!StringUtils.hasText(configJson)) {
+            return 0;
+        }
+        try {
+            Map<String, Object> config = objectMapper.readValue(configJson, new TypeReference<>() {});
+            Object raw = config.get("confirmations");
+            if (raw instanceof Map<?, ?> confirmations) {
+                return confirmations.size();
+            }
+        } catch (Exception ignored) {
+            return 0;
+        }
+        return 0;
     }
 
     private boolean isVehicleInspectionConfirmed(String configJson, UUID operationVehicleId) {
@@ -271,32 +300,6 @@ public class OperationPlanExecutionService {
             return "IN_PROGRESS";
         }
         return "NOT_STARTED";
-    }
-
-    private String guideLivestreamStatus(UUID planItemId, List<UUID> vehicleIds) {
-        String placeholders = vehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", "));
-        List<Object> args = new ArrayList<>();
-        args.add(planItemId);
-        args.addAll(vehicleIds);
-
-        List<String> statuses = jdbcTemplate.query("""
-                SELECT s.status
-                FROM livestream_sessions s
-                WHERE s.operation_plan_item_id = ?
-                  AND s.operation_vehicle_id IN (%s)
-                ORDER BY s.started_at DESC NULLS LAST, s.created_at DESC
-                LIMIT 1
-                """.formatted(placeholders),
-                (rs, rowNum) -> rs.getString("status"),
-                args.toArray());
-        if (statuses.isEmpty()) {
-            return "NOT_STARTED";
-        }
-        return switch (statuses.get(0).toUpperCase(java.util.Locale.ROOT)) {
-            case "ENDED" -> "COMPLETED";
-            case "LIVE", "PENDING" -> "IN_PROGRESS";
-            default -> "FAILED";
-        };
     }
 
     private record SessionAggregate(

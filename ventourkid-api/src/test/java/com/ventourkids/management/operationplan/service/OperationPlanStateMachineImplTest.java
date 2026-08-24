@@ -48,8 +48,6 @@ class OperationPlanStateMachineImplTest {
     private BookingStateMachine bookingStateMachine;
     @Mock
     private TripFieldGrantService tripFieldGrantService;
-    @Mock
-    private OperationVehicleService operationVehicleService;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -60,7 +58,7 @@ class OperationPlanStateMachineImplTest {
     void setUp() {
         stateMachine = new OperationPlanStateMachineImpl(
                 auditLogRepository, bookingRepository, bookingStateMachine, tripFieldGrantService,
-                operationVehicleService, eventPublisher);
+                eventPublisher);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -200,13 +198,12 @@ class OperationPlanStateMachineImplTest {
     }
 
     @Test
-    void transition_cancelReadyPlan_releasesActiveTrackerAssignments() {
+    void transition_cancelReadyPlan_succeedsWithoutHardwareTrackerRelease() {
         OperationPlan plan = makePlan(OperationPlanStatus.READY);
 
         stateMachine.transition(plan, OperationPlanTransitionEvent.CANCEL, UUID.randomUUID(), "Huỷ kế hoạch");
 
         assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.CANCELLED);
-        verify(operationVehicleService).deactivatePlanTrackers(plan.getId());
     }
 
     @Test

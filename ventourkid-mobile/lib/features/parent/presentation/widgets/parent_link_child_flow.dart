@@ -260,7 +260,7 @@ class _ActivityListPanel extends StatelessWidget {
         icon: Iconsax.calendar_remove,
         title: 'Chưa có hoạt động chờ liên kết',
         description:
-            'Chưa có hoạt động trải nghiệm nào chờ liên kết theo số điện thoại trong hồ sơ phụ huynh.',
+            'Chưa có hoạt động trải nghiệm nào chờ liên kết theo email trong hồ sơ phụ huynh.',
       );
     }
 
@@ -358,8 +358,8 @@ class _ActivityCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           _MetaRow(
-            icon: Iconsax.mobile,
-            label: activity.parentPhoneMasked ?? 'SĐT trong roster',
+            icon: Iconsax.sms,
+            label: activity.parentPhoneMasked ?? 'Email trên roster',
           ),
         ],
       ),

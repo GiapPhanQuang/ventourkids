@@ -40,7 +40,7 @@ class RbacBootstrapRunnerTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(admin.getPermissions())
-                .contains("ACCOUNT_MANAGE", "APPROVAL_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW");
+                .contains("ACCOUNT_MANAGE", "APPROVAL_VIEW", "MEDIA_VIEW");
 
         Role parent = roleCaptor.getAllValues().stream()
                 .filter(role -> AccountRole.PARENT.name().equals(role.getCode()))
@@ -48,14 +48,14 @@ class RbacBootstrapRunnerTest {
                 .orElseThrow();
         assertThat(parent.getPermissions())
                 .contains("MEDIA_UPLOAD", "MEDIA_VIEW", "INCIDENT_REPORT", "INCIDENT_VIEW_CHILD",
-                        "ATTENDANCE_OPERATE", "LIVESTREAM_VIEW");
+                        "ATTENDANCE_OPERATE");
 
         Role teacher = roleCaptor.getAllValues().stream()
                 .filter(role -> AccountRole.TEACHER.name().equals(role.getCode()))
                 .findFirst()
                 .orElseThrow();
         assertThat(teacher.getPermissions())
-                .contains("FACE_ENROLLMENT_CAPTURE", "MEDIA_UPLOAD", "MEDIA_VIEW", "LIVESTREAM_VIEW",
+                .contains("FACE_ENROLLMENT_CAPTURE", "MEDIA_UPLOAD", "MEDIA_VIEW",
                         "INCIDENT_REPORT", "INCIDENT_VIEW", "ATTENDANCE_OPERATE");
 
         Role tourGuide = roleCaptor.getAllValues().stream()
@@ -63,15 +63,14 @@ class RbacBootstrapRunnerTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(tourGuide.getPermissions())
-                .contains("LIVESTREAM_MANAGE", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
-                        "INCIDENT_REPORT", "INCIDENT_VIEW");
+                .contains("ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW");
 
         Role schoolRep = roleCaptor.getAllValues().stream()
                 .filter(role -> AccountRole.SCHOOL_REPRESENTATIVE.name().equals(role.getCode()))
                 .findFirst()
                 .orElseThrow();
         assertThat(schoolRep.getPermissions())
-                .contains("TRACKING_VIEW", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
+                .contains("TRACKING_VIEW", "ATTENDANCE_OPERATE",
                         "MEDIA_VIEW", "MEDIA_SEARCH_ALL_STUDENTS", "INCIDENT_VIEW");
     }
 

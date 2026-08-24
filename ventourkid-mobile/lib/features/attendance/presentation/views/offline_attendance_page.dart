@@ -843,6 +843,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   Future<void> _onOfflineFaceCaptured(
     XFile file,
     MobileFaceDetectionResult detection,
+    DateTime stableDetectedAt,
   ) async {
     final session = _activeSession;
     if (!mounted || _processingFace) return;
@@ -1943,7 +1944,11 @@ class _OfflineFaceModeView extends StatelessWidget {
   final int templateCount;
   final AttendanceStudent? student;
   final XFile? imageFile;
-  final void Function(XFile file, MobileFaceDetectionResult detection)
+  final void Function(
+    XFile file,
+    MobileFaceDetectionResult detection,
+    DateTime stableDetectedAt,
+  )
   onCaptured;
   final VoidCallback onNext;
 

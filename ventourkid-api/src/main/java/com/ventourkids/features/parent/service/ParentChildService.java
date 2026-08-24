@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.event.MedicalNoteChangedEvent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.service.AuthorizationRecordService;
@@ -36,6 +37,7 @@ import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -83,6 +85,7 @@ public class ParentChildService {
     private final CheckpointProgressService checkpointProgressService;
     private final MediaRetentionStatusService mediaRetentionStatusService;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
@@ -97,7 +100,8 @@ public class ParentChildService {
             ParentTripLinkService parentTripLinkService,
             CheckpointProgressService checkpointProgressService,
             MediaRetentionStatusService mediaRetentionStatusService,
-            BookingRosterStudentRepository bookingRosterStudentRepository) {
+            BookingRosterStudentRepository bookingRosterStudentRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -110,6 +114,7 @@ public class ParentChildService {
         this.checkpointProgressService = checkpointProgressService;
         this.mediaRetentionStatusService = mediaRetentionStatusService;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -124,7 +129,7 @@ public class ParentChildService {
     public ParentLinkPrerequisiteResponse getLinkPrerequisites(UUID parentId) {
         List<ParentLinkPrerequisiteResponse> rows = jdbcTemplate.query("""
                 SELECT pp.id IS NOT NULL AS has_parent_profile,
-                       a.phone_number IS NOT NULL AND a.phone_number <> '' AS has_phone_number
+                       a.email IS NOT NULL AND a.email <> '' AS has_email
                 FROM accounts a
                 LEFT JOIN user_profiles pp ON pp.account_id = a.id AND pp.role_type = 'PARENT'
                 WHERE a.id = ?
@@ -132,14 +137,14 @@ public class ParentChildService {
                 """,
                 (rs, rowNum) -> {
                     boolean hasParentProfile = rs.getBoolean("has_parent_profile");
-                    boolean hasPhoneNumber = rs.getBoolean("has_phone_number");
+                    boolean hasEmail = rs.getBoolean("has_email");
                     String message = null;
                     if (!hasParentProfile) {
                         message = "Tài khoản chưa có hồ sơ phụ huynh. Vui lòng cập nhật hồ sơ trước khi liên kết học sinh.";
-                    } else if (!hasPhoneNumber) {
-                        message = "Tài khoản chưa có số điện thoại. Vui lòng cập nhật số điện thoại trong hồ sơ trước khi liên kết học sinh.";
+                    } else if (!hasEmail) {
+                        message = "Tài khoản chưa có email. Vui lòng cập nhật email trong hồ sơ trước khi liên kết học sinh.";
                     }
-                    return new ParentLinkPrerequisiteResponse(hasParentProfile, hasPhoneNumber, message);
+                    return new ParentLinkPrerequisiteResponse(hasParentProfile, hasEmail, message);
                 },
                 parentId);
         if (rows.isEmpty()) {
@@ -164,8 +169,8 @@ public class ParentChildService {
         int limit = Math.max(1, Math.min(size, 25));
 
         List<Object> whereArgs = new ArrayList<>();
-        StringBuilder where = new StringBuilder("WHERE brs.parent_phone_hash = ?");
-        whereArgs.add(parent.phoneHash());
+        StringBuilder where = new StringBuilder("WHERE brs.parent_email_hash = ?");
+        whereArgs.add(parent.emailHash());
         if (StringUtils.hasText(rawQuery) && !StringUtils.hasText(identifier) && !StringUtils.hasText(nameTerm)) {
             UUID uuid = tryParseUuid(rawQuery);
             if (uuid != null) {
@@ -427,7 +432,7 @@ public class ParentChildService {
     private record ExistingLinkRow(UUID id, String status) {
     }
 
-    private record ParentContext(UUID accountId, UUID profileId, String phoneNumber, String phoneHash) {
+    private record ParentContext(UUID accountId, UUID profileId, String email, String emailHash) {
     }
 
     private record ParentTripCandidate(
@@ -513,6 +518,13 @@ public class ParentChildService {
                         "Roster student not found", HttpStatus.NOT_FOUND));
         student.updateNotes(note);
         bookingRosterStudentRepository.save(student);
+        // Notify the other trip stakeholders (guide + teacher) once the update commits.
+        eventPublisher.publishEvent(new MedicalNoteChangedEvent(
+                access.rosterStudentId(),
+                student.getOperationPlanId(),
+                student.getFullNameMasked(),
+                parentId,
+                "PARENT"));
         return getChildProfile(parentId, rosterStudentId);
     }
 
@@ -678,7 +690,7 @@ public class ParentChildService {
         }
         if (!Boolean.TRUE.equals(request.acceptedMandatoryTerms())) {
             throw new AppException("CONSENT_TERMS_REQUIRED",
-                    "Mandatory tour terms (GPS, media, livestream) must be accepted", HttpStatus.BAD_REQUEST);
+                    "Mandatory tour terms (GPS, media) must be accepted", HttpStatus.BAD_REQUEST);
         }
         if (request.scopes() == null || !request.scopes().containsKey("FACE_ATTENDANCE") || request.scopes().size() != 1) {
             throw new AppException("CONSENT_SCOPES_INVALID",
@@ -938,10 +950,10 @@ public class ParentChildService {
                             SELECT peer.id
                             FROM booking_roster_students selected
                             JOIN booking_roster_students peer
-                              ON peer.parent_phone_hash = selected.parent_phone_hash
+                              ON peer.parent_email_hash = selected.parent_email_hash
                              AND peer.full_name_masked = selected.full_name_masked
                             WHERE selected.id = ?
-                              AND selected.parent_phone_hash IS NOT NULL
+                              AND selected.parent_email_hash IS NOT NULL
                               AND selected.full_name_masked IS NOT NULL
                         )
                   )
@@ -1077,10 +1089,10 @@ public class ParentChildService {
                             SELECT peer.id
                             FROM booking_roster_students selected
                             JOIN booking_roster_students peer
-                              ON peer.parent_phone_hash = selected.parent_phone_hash
+                              ON peer.parent_email_hash = selected.parent_email_hash
                              AND peer.full_name_masked = selected.full_name_masked
                             WHERE selected.id = ?
-                              AND selected.parent_phone_hash IS NOT NULL
+                              AND selected.parent_email_hash IS NOT NULL
                               AND selected.full_name_masked IS NOT NULL
                         )
                   )
@@ -1412,26 +1424,26 @@ public class ParentChildService {
         return rows.stream().findFirst();
     }
 
-    private ParentContext parentContext(UUID accountId, boolean requirePhoneHash) {
+    private ParentContext parentContext(UUID accountId, boolean requireEmailHash) {
         try {
             ParentContext parent = jdbcTemplate.queryForObject("""
                     SELECT pp.id AS parent_profile_id,
-                           a.phone_number
+                           a.email
                     FROM user_profiles pp
                     JOIN accounts a ON a.id = pp.account_id
                     WHERE pp.account_id = ? AND pp.role_type = 'PARENT'
                     """,
                     (rs, rowNum) -> {
-                        String phoneNumber = rs.getString("phone_number");
+                        String email = rs.getString("email");
                         return new ParentContext(
                                 accountId,
                                 rs.getObject("parent_profile_id", UUID.class),
-                                phoneNumber,
-                                studentIdentityService.phoneLookupHash(phoneNumber));
+                                email,
+                                studentIdentityService.emailLookupHash(email));
                     },
                     accountId);
-            if (parent == null || (requirePhoneHash && !StringUtils.hasText(parent.phoneHash()))) {
-                throw new AppException("PAR-013", "Parent account phone number is required for trip linking", HttpStatus.FORBIDDEN);
+            if (parent == null || (requireEmailHash && !StringUtils.hasText(parent.emailHash()))) {
+                throw new AppException("PAR-013", "Parent account email is required for trip linking", HttpStatus.FORBIDDEN);
             }
             return parent;
         } catch (EmptyResultDataAccessException exception) {
@@ -1442,7 +1454,7 @@ public class ParentChildService {
     private ParentTripCandidate findLinkableTripCandidate(UUID parentId, UUID operationPlanId, UUID rosterStudentId) {
         ParentContext parent = parentContext(parentId, true);
         List<Object> args = new ArrayList<>();
-        args.add(parent.phoneHash());
+        args.add(parent.emailHash());
         String filter = "";
         if (operationPlanId != null) {
             filter += " AND op.id = ? ";
@@ -1466,7 +1478,7 @@ public class ParentChildService {
                 JOIN schools sch ON sch.id = brs.school_id
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
-                WHERE brs.parent_phone_hash = ?
+                WHERE brs.parent_email_hash = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
@@ -1485,7 +1497,7 @@ public class ParentChildService {
                         rs.getString("class_name")),
                 args.toArray());
         if (rows.isEmpty()) {
-            throw new AppException("PAR-015", "No linkable trip matches this parent phone number", HttpStatus.FORBIDDEN);
+            throw new AppException("PAR-015", "No linkable trip matches this parent email", HttpStatus.FORBIDDEN);
         }
         return rows.get(0);
     }

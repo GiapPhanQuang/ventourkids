@@ -333,11 +333,12 @@ public class RosterImportService {
             String normalizedClassName = classNameNormalizer.normalize(row.className());
             String studentCodeHash = identityService.studentCodeHash(schoolId, row);
             String parentPhoneHash = identityService.parentPhoneHash(schoolId, row.parentPhone());
+            String parentEmailHash = identityService.parentEmailHash(row.parentEmail());
             String identityNumberHash = identityService.identityNumberHash(schoolId, row);
             String fallbackKeyHash = identityService.fallbackKeyHash(operationPlan.getId(), row);
             BookingRosterService.BookingRosterRow rosterRow = new BookingRosterService.BookingRosterRow(
                     operationPlan, schoolId, batch, row, normalizedClassName, studentCodeHash, rosterIdentityHash,
-                    parentPhoneHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
+                    parentPhoneHash, parentEmailHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
 
             rosterRows.add(rosterRow);
             incrementClassSummary(classSummary, row, normalizedClassName);
@@ -536,25 +537,6 @@ public class RosterImportService {
                                                             BookingVersion acceptedVersion,
                                                             String targetGrade) {
         List<RosterRowError> errors = new ArrayList<>();
-        if (rows.size() > acceptedVersion.getNumberOfStudents()) {
-            errors.add(new RosterRowError(0, "students", RosterErrorCode.ROSTER_CONTRACT_STUDENT_COUNT_MISMATCH,
-                    "Số lượng học sinh trong file vượt quá số lượng trên hợp đồng"));
-        }
-        long teacherCount = accompanyingRows.stream()
-                .filter(row -> row.participantRole() == AccompanyingParticipantRole.TEACHER
-                        || row.participantRole() == AccompanyingParticipantRole.HOMEROOM_TEACHER)
-                .count();
-        if (teacherCount > acceptedVersion.getNumberOfTeachers()) {
-            errors.add(new RosterRowError(0, "teachers", RosterErrorCode.ROSTER_CONTRACT_TEACHER_COUNT_MISMATCH,
-                    "Số lượng giáo viên trong file vượt quá số lượng trên hợp đồng"));
-        }
-        long parentCount = accompanyingRows.stream()
-                .filter(row -> row.participantRole() == AccompanyingParticipantRole.ACCOMPANYING_PARENT)
-                .count();
-        if (parentCount > acceptedVersion.getNumberOfParents()) {
-            errors.add(new RosterRowError(0, "parents", RosterErrorCode.ROSTER_CONTRACT_PARENT_COUNT_MISMATCH,
-                    "Số lượng phụ huynh trong file vượt quá số lượng trên hợp đồng"));
-        }
         if (targetGrade != null && !targetGrade.isBlank()) {
             rows.stream()
                     .filter(row -> !belongsToTargetGrade(row.className(), targetGrade))
@@ -588,7 +570,7 @@ public class RosterImportService {
                 accompanyingRows, 0, accompanyingRows, 0, 0, 0,
                 List.of(), List.of(), errors, List.of());
         auditService.record(completed, response);
-        throw new RosterImportException("Danh sách học sinh không khớp với số lượng trên hợp đồng", HttpStatus.CONFLICT, response);
+        throw new RosterImportException("Danh sách học sinh không khớp khối lớp đã đăng ký", HttpStatus.CONFLICT, response);
     }
 
     private void incrementRoleSummary(Map<String, RoleImportSummary> roleSummary, AccompanyingRow row) {

@@ -26,7 +26,6 @@ public class PostTourRetentionJob {
     private final FaceRetentionService faceRetentionService;
     private final MediaRetentionService mediaRetentionService;
     private final TelemetryRetentionService telemetryRetentionService;
-    private final LivestreamRetentionService livestreamRetentionService;
     private final RosterRetentionService rosterRetentionService;
 
     public PostTourRetentionJob(
@@ -34,13 +33,11 @@ public class PostTourRetentionJob {
             FaceRetentionService faceRetentionService,
             MediaRetentionService mediaRetentionService,
             TelemetryRetentionService telemetryRetentionService,
-            LivestreamRetentionService livestreamRetentionService,
             RosterRetentionService rosterRetentionService) {
         this.completedPlanRetentionQuery = completedPlanRetentionQuery;
         this.faceRetentionService = faceRetentionService;
         this.mediaRetentionService = mediaRetentionService;
         this.telemetryRetentionService = telemetryRetentionService;
-        this.livestreamRetentionService = livestreamRetentionService;
         this.rosterRetentionService = rosterRetentionService;
     }
 
@@ -50,10 +47,10 @@ public class PostTourRetentionJob {
         runFaceRetention();
     }
 
-    /** Media / telemetry / livestream: daily 03:00. */
+    /** Media / telemetry: daily 03:00. */
     @Scheduled(cron = "${ventourkids.retention.media-cron:0 0 3 * * *}")
-    public void processMediaTelemetryLivestream() {
-        runMediaTelemetryLivestream();
+    public void processMediaTelemetry() {
+        runMediaTelemetry();
     }
 
     /** Roster PII anonymization (existing RosterRetentionService). */
@@ -73,29 +70,34 @@ public class PostTourRetentionJob {
         return purgeOne(operationPlanId, faceRetentionService::purgeByOperationPlan);
     }
 
-    /** Manual / scheduled entry: media, telemetry, livestream. */
-    public CategoryRunResult runMediaTelemetryLivestream() {
+    /** Manual / scheduled entry: media and telemetry. */
+    public CategoryRunResult runMediaTelemetry() {
         CategoryRunResult media = processCategory(RetentionCategory.MEDIA, mediaRetentionService::purgeByOperationPlan);
         CategoryRunResult telemetry = processCategory(
                 RetentionCategory.LOCATION_TELEMETRY, telemetryRetentionService::purgeByOperationPlan);
-        CategoryRunResult livestream = processCategory(
-                RetentionCategory.LIVESTREAM_RECORDINGS, livestreamRetentionService::purgeByOperationPlan);
-        int livestreamGlobal = livestreamRetentionService.purgeGloballyExpired(Instant.now());
-        if (livestreamGlobal > 0) {
-            log.info("Livestream global retention purged {} recordings", livestreamGlobal);
-        }
-        int due = media.duePlanCount() + telemetry.duePlanCount() + livestream.duePlanCount();
-        int processed = media.processedCount() + telemetry.processedCount() + livestream.processedCount() + livestreamGlobal;
+        int due = media.duePlanCount() + telemetry.duePlanCount();
+        int processed = media.processedCount() + telemetry.processedCount();
         return new CategoryRunResult(due, processed);
     }
 
-    /** Force media/telemetry/livestream purge for one plan (dev tools). */
-    public CategoryRunResult runMediaTelemetryLivestreamForPlan(UUID operationPlanId) {
+    /** Force media/telemetry purge for one plan (dev tools). */
+    public CategoryRunResult runMediaTelemetryForPlan(UUID operationPlanId) {
         int processed = 0;
         processed += Math.max(0, mediaRetentionService.purgeByOperationPlan(operationPlanId));
         processed += Math.max(0, telemetryRetentionService.purgeByOperationPlan(operationPlanId));
-        processed += Math.max(0, livestreamRetentionService.purgeByOperationPlan(operationPlanId));
         return new CategoryRunResult(1, processed);
+    }
+
+    /** @deprecated use {@link #runMediaTelemetry()} */
+    @Deprecated
+    public CategoryRunResult runMediaTelemetryLivestream() {
+        return runMediaTelemetry();
+    }
+
+    /** @deprecated use {@link #runMediaTelemetryForPlan(UUID)} */
+    @Deprecated
+    public CategoryRunResult runMediaTelemetryLivestreamForPlan(UUID operationPlanId) {
+        return runMediaTelemetryForPlan(operationPlanId);
     }
 
     /** Manual / scheduled entry: roster anonymize. */

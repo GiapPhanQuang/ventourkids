@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/network/dio_client.dart';
@@ -14,15 +16,8 @@ import '../features/auth/domain/repositories/auth_repository.dart';
 import '../features/auth/presentation/viewmodels/auth_view_model.dart';
 import '../features/auth/presentation/viewmodels/auth_view_state.dart';
 import '../features/attendance/data/datasources/offline_attendance_data_source.dart';
-import '../features/tracking/data/services/tracking_offline_outbox.dart';
 import '../features/face_attendance/data/datasources/face_remote_data_source.dart';
 import '../features/face_attendance/data/services/mobile_face_embedding_service.dart';
-import '../features/livestream/data/datasources/livestream_remote_data_source.dart';
-import '../features/livestream/data/datasources/livestream_remote_data_source_impl.dart';
-import '../features/livestream/data/repositories/livestream_repository_impl.dart';
-import '../features/livestream/domain/repositories/livestream_repository.dart';
-import '../features/livestream/presentation/viewmodels/livestream_view_model.dart';
-import '../features/livestream/presentation/viewmodels/livestream_view_state.dart';
 import '../features/media/data/datasources/media_remote_data_source.dart';
 import '../features/newsfeed/data/datasources/newsfeed_remote_data_source.dart';
 
@@ -51,6 +46,8 @@ import '../features/notification/data/datasources/notification_remote_data_sourc
 import '../features/notification/data/datasources/notification_remote_data_source_impl.dart';
 import '../features/notification/data/services/push_notification_service.dart';
 import '../features/notification/presentation/controllers/notification_realtime_controller.dart';
+import '../features/tracking/data/datasources/tracking_remote_data_source.dart';
+import '../features/tracking/data/services/guide_location_tracking_service.dart';
 import '../shared/i18n/app_language.dart';
 import 'route_guards.dart';
 
@@ -99,14 +96,17 @@ final authViewModelProvider =
 /// route change.
 Future<void> _resetAccountScopedState(Ref ref) async {
   await ref.read(notificationRealtimeProvider.notifier).stop();
+  await ref.read(guideLocationTrackingServiceProvider).stop();
   await AttendanceLocalDataSourceImpl.clearPersistedData();
-  await TrackingOfflineOutbox.clearPersistedData();
 
   ref.invalidate(parentDashboardViewModelProvider);
-  ref.invalidate(livestreamViewModelProvider);
   ref.invalidate(incidentViewModelProvider);
   ref.invalidate(aiAssistantViewModelProvider);
   ref.invalidate(notificationRealtimeProvider);
+
+  if (await ref.read(routeGuardsProvider).isAuthenticated) {
+    await ref.read(guideLocationTrackingServiceProvider).sync();
+  }
 }
 
 final profileRemoteDataSourceProvider = Provider<ProfileRemoteDataSource>((ref) {
@@ -133,7 +133,6 @@ final parentDashboardRepositoryProvider = Provider<ParentDashboardRepository>((
   return ParentDashboardRepositoryImpl(
     localDataSource: ref.watch(parentDashboardLocalDataSourceProvider),
     remoteDataSource: ref.watch(parentDashboardRemoteDataSourceProvider),
-    livestreamRemoteDataSource: ref.watch(livestreamRemoteDataSourceProvider),
     parentLinkRemoteDataSource: ref.watch(parentLinkRemoteDataSourceProvider),
   );
 });
@@ -165,23 +164,6 @@ final parentLinkViewModelProvider =
         return ParentLinkViewModel(ref.watch(parentLinkRepositoryProvider));
       },
     );
-
-final livestreamRemoteDataSourceProvider = Provider<LivestreamRemoteDataSource>(
-  (ref) {
-    return LivestreamRemoteDataSourceImpl(ref.watch(dioClientProvider));
-  },
-);
-
-final livestreamRepositoryProvider = Provider<LivestreamRepository>((ref) {
-  return LivestreamRepositoryImpl(
-    remoteDataSource: ref.watch(livestreamRemoteDataSourceProvider),
-  );
-});
-
-final livestreamViewModelProvider =
-    StateNotifierProvider<LivestreamViewModel, LivestreamViewState>((ref) {
-      return LivestreamViewModel(ref.watch(livestreamRepositoryProvider));
-    });
 
 final mediaRemoteDataSourceProvider = Provider<MediaRemoteDataSource>((ref) {
   return MediaRemoteDataSourceImpl(ref.watch(dioClientProvider));
@@ -273,6 +255,25 @@ final pushNotificationServiceProvider = Provider<PushNotificationService>((
     deviceIdProvider: ref.watch(deviceIdProvider),
   );
 });
+
+final trackingRemoteDataSourceProvider = Provider<TrackingRemoteDataSource>((
+  ref,
+) {
+  return TrackingRemoteDataSource(ref.watch(dioClientProvider));
+});
+
+final guideLocationTrackingServiceProvider =
+    Provider<GuideLocationTrackingService>((ref) {
+      final service = GuideLocationTrackingService(
+        remote: ref.watch(trackingRemoteDataSourceProvider),
+        tours: ref.watch(offlineAttendanceRepositoryProvider),
+        readRole: () => ref.read(routeGuardsProvider).userRole,
+      );
+      ref.onDispose(() {
+        unawaited(service.stop());
+      });
+      return service;
+    });
 
 // ─── AI Assistant ───────────────────────────────────────────────────────────
 

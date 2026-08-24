@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -16,7 +15,6 @@ void openTourMediaVideo(
   openTourMediaVideoByFields(
     context,
     tourId: tourId ?? item.tourId,
-    livestreamSessionId: item.livestreamSessionId,
     fileUrl: item.fileUrl,
     title: item.caption,
   );
@@ -25,21 +23,9 @@ void openTourMediaVideo(
 void openTourMediaVideoByFields(
   BuildContext context, {
   required String tourId,
-  String? livestreamSessionId,
   String? fileUrl,
   String? title,
 }) {
-  final sessionId = livestreamSessionId?.trim() ?? '';
-  if (sessionId.isNotEmpty) {
-    context.push(
-      '/livestream/replay/$sessionId',
-      extra: {
-        'tourId': tourId,
-        'title': title,
-      },
-    );
-    return;
-  }
   final url = resolveMediaUrl(fileUrl ?? '');
   if (!isViewableMediaUrl(url)) {
     ScaffoldMessenger.of(context).showSnackBar(

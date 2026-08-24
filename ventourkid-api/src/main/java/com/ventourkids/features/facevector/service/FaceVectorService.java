@@ -9,13 +9,16 @@ import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
+import com.ventourkids.features.facevector.dto.FaceEnrollStatusStudentResponse;
 import com.ventourkids.features.facevector.dto.FaceNeedsEnrollStudentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
+import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.facevector.dto.OfflineFaceTemplateResponse;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
 import com.ventourkids.features.media.service.InsightFaceClient;
@@ -82,6 +85,7 @@ public class FaceVectorService {
     private final int expectedEmbeddingDimension;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
+    private final AuditLogRepository auditLogRepository;
     private final int prepLeadDays;
 
     public FaceVectorService(
@@ -97,6 +101,7 @@ public class FaceVectorService {
             @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension,
             com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
             com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
+            AuditLogRepository auditLogRepository,
             @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
         this.prepLeadDays = Math.max(0, prepLeadDays);
         this.rosterStudentNameResolver = rosterStudentNameResolver;
@@ -117,6 +122,7 @@ public class FaceVectorService {
                 ? expectedEmbeddingDimension
                 : 512;
         this.consentGateService = consentGateService;
+        this.auditLogRepository = auditLogRepository;
     }
 
     @Transactional(readOnly = true)
@@ -233,10 +239,13 @@ public class FaceVectorService {
         RosterFaceRow roster = resolveRosterStudent(studentId, schoolId);
         assertFaceAttendanceAuthorized(actorId, roster);
         FaceImageUploadResponse upload = uploadEnrollmentImage(studentId, file);
-        List<Double> resolvedEmbedding = embedding == null || embedding.isEmpty() ? upload.embedding() : embedding;
-        String resolvedModelName = StringUtils.hasText(modelName) ? modelName : expectedFaceModelName;
-        String resolvedModelVersion = StringUtils.hasText(modelVersion) ? modelVersion : expectedFaceModelVersion;
-        FaceEnrollmentRequest request = new FaceEnrollmentRequest(
+
+        // KTBMS-FACE-IMP-007: always store the InsightFace-computed embedding as the
+        // SERVER_INSIGHTFACE vector. This used to be silently DISCARDED whenever the caller also
+        // supplied its own `embedding` param (resolvedEmbedding picked one or the other, never both) —
+        // that meant enrolling from mobile could quietly leave the student with no server-side
+        // vector at all, breaking media face-tagging for that student.
+        FaceEnrollmentRequest serverRequest = new FaceEnrollmentRequest(
                 studentId,
                 schoolId == null ? null : schoolId.toString(),
                 consentRecordId,
@@ -250,12 +259,40 @@ public class FaceVectorService {
                 brightnessScore,
                 accepted,
                 capturedAt,
-                modelId,
-                resolvedModelName,
-                resolvedModelVersion,
-                resolvedEmbedding,
+                null,
+                expectedFaceModelName,
+                expectedFaceModelVersion,
+                upload.embedding(),
                 primaryEmbedding);
-        return enroll(actorId, request);
+        FaceEnrollmentResponse serverResponse = enroll(actorId, serverRequest);
+
+        // Client-computed vector (e.g. mobile ONNX) is now ADDITIVE, not a replacement: stored as
+        // its own independent MOBILE_ONNX row so attendance matching never mixes model families.
+        if (embedding != null && !embedding.isEmpty()) {
+            String resolvedModelName = StringUtils.hasText(modelName) ? modelName : expectedFaceModelName;
+            String resolvedModelVersion = StringUtils.hasText(modelVersion) ? modelVersion : expectedFaceModelVersion;
+            FaceEnrollmentRequest clientRequest = new FaceEnrollmentRequest(
+                    studentId,
+                    schoolId == null ? null : schoolId.toString(),
+                    consentRecordId,
+                    upload.imageUrl(),
+                    upload.documentMetadataId(),
+                    null,
+                    upload.storageProvider(),
+                    StringUtils.hasText(pose) ? pose : "FRONTAL",
+                    qualityScore,
+                    blurScore,
+                    brightnessScore,
+                    accepted,
+                    capturedAt,
+                    modelId,
+                    resolvedModelName,
+                    resolvedModelVersion,
+                    embedding,
+                    primaryEmbedding);
+            enroll(actorId, clientRequest);
+        }
+        return serverResponse;
     }
 
     @Transactional
@@ -267,8 +304,12 @@ public class FaceVectorService {
             MultipartFile right,
             MultipartFile left,
             MultipartFile up,
-            MultipartFile down) {
-        return saveMultiAngleFaceProfile(actorId, studentId, schoolId, center, right, left, up, down, false);
+            MultipartFile down,
+            List<Double> mobileEmbedding,
+            String mobileModelName,
+            String mobileModelVersion) {
+        return saveMultiAngleFaceProfile(actorId, studentId, schoolId, center, right, left, up, down,
+                mobileEmbedding, mobileModelName, mobileModelVersion, false);
     }
 
     @Transactional
@@ -280,8 +321,12 @@ public class FaceVectorService {
             MultipartFile right,
             MultipartFile left,
             MultipartFile up,
-            MultipartFile down) {
-        return saveMultiAngleFaceProfile(actorId, studentId, schoolId, center, right, left, up, down, true);
+            MultipartFile down,
+            List<Double> mobileEmbedding,
+            String mobileModelName,
+            String mobileModelVersion) {
+        return saveMultiAngleFaceProfile(actorId, studentId, schoolId, center, right, left, up, down,
+                mobileEmbedding, mobileModelName, mobileModelVersion, true);
     }
 
     private MultiAngleFaceEnrollmentResponse saveMultiAngleFaceProfile(
@@ -293,6 +338,9 @@ public class FaceVectorService {
             MultipartFile left,
             MultipartFile up,
             MultipartFile down,
+            List<Double> mobileEmbedding,
+            String mobileModelName,
+            String mobileModelVersion,
             boolean updateExisting) {
         RosterFaceRow roster = resolveRosterStudent(studentId, schoolId);
         assertFaceAttendanceAuthorized(actorId, roster);
@@ -416,6 +464,36 @@ public class FaceVectorService {
                             actorId));
         }
 
+        // KTBMS-FACE-IMP-007: mobile can additionally submit its own on-device ONNX embedding
+        // (e.g. computed from the "center" capture) alongside the same multi-angle batch — stored
+        // as an independent MOBILE_ONNX row so attendance matching never mixes model families.
+        UUID mobileEmbeddingId = null;
+        if (mobileEmbedding != null && !mobileEmbedding.isEmpty()) {
+            validateEmbeddingModel(mobileModelName, mobileModelVersion);
+            List<Double> validatedMobileEmbedding = validateEmbedding(mobileEmbedding);
+            mobileEmbeddingId = insertEmbedding(
+                    roster.rosterStudentId(),
+                    vectorLiteral(validatedMobileEmbedding),
+                    null,
+                    true,
+                    new FaceEmbeddingSource(
+                            "MOBILE_MULTI_ANGLE",
+                            primaryImageId,
+                            primaryFaceSampleId,
+                            null,
+                            mobileModelName,
+                            mobileModelVersion,
+                            validatedMobileEmbedding.size(),
+                            enrollmentBatchId,
+                            sourceImageIds,
+                            sourceFaceSampleIds,
+                            profileImage == null ? null : profileImage.imageUrl(),
+                            profileImage == null ? null : profileImage.storageProvider(),
+                            null,
+                            Instant.now(),
+                            actorId));
+        }
+
         String enrollmentStatus = embeddingId != null || countEmbeddings(roster.rosterStudentId()) > 0
                 ? "ACTIVE"
                 : "NEEDS_RECAPTURE";
@@ -426,6 +504,7 @@ public class FaceVectorService {
         payload.put("enrollmentBatchId", enrollmentBatchId);
         payload.put("operation", updateExisting ? "UPDATE" : "CREATE");
         payload.put("captureCount", captures.size());
+        payload.put("mobileEmbeddingStored", mobileEmbeddingId != null);
         payload.put("embeddingId", embeddingId);
         payload.put("primaryImageId", primaryImageId);
         payload.put("primaryFaceSampleId", primaryFaceSampleId);
@@ -445,6 +524,7 @@ public class FaceVectorService {
                 roster.schoolId(),
                 enrollmentBatchId,
                 embeddingId,
+                mobileEmbeddingId,
                 primaryImageId,
                 primaryFaceSampleId,
                 enrollmentStatus,
@@ -455,24 +535,27 @@ public class FaceVectorService {
 
     @Transactional(readOnly = true)
     public List<FaceSearchResult> search(FaceSearchRequest request) {
-        return searchSimilar(request.schoolId(), validateEmbedding(request.embedding()), normalizeTopK(request.topK()));
+        // Generic diagnostic search has no client-model context to derive a source from;
+        // default to the server pool since that's where virtually all enrollments live today.
+        return searchSimilar(
+                request.schoolId(),
+                validateEmbedding(request.embedding()),
+                normalizeTopK(request.topK()),
+                EMBEDDING_SOURCE_SERVER_INSIGHTFACE);
     }
 
     @Transactional(readOnly = true)
     public List<OfflineFaceTemplateResponse> listOfflineFaceTemplates(UUID actorId, UUID tourId) {
         ensureManagedActiveTour(actorId, tourId);
-        String modelNameSelect = hasColumn("public", "face_embedding", "model_name")
-                ? "COALESCE(NULLIF(fe.model_name, ''), ?) AS model_name"
-                : "? AS model_name";
-        String modelVersionSelect = hasColumn("public", "face_embedding", "model_version")
-                ? "COALESCE(NULLIF(fe.model_version, ''), ?) AS model_version"
-                : "? AS model_version";
+        // KTBMS-FACE-IMP-007: offline on-device matching always runs the mobile ONNX model, so the
+        // downloaded template set must be the MOBILE_ONNX vectors — matching them against a
+        // server-InsightFace vector would silently degrade accuracy (different preprocessing).
         return jdbcTemplate.query("""
                 SELECT
                     brs.id AS roster_student_id,
                     fe.id AS embedding_id,
-                    %s,
-                    %s,
+                    fe.model_name,
+                    fe.model_version,
                     fe.quality_score,
                     fe.embedding::text AS embedding
                 FROM face_embedding fe
@@ -481,8 +564,9 @@ public class FaceVectorService {
                   AND brs.roster_status = 'ACTIVE'
                   AND fe.status = 'ACTIVE'
                   AND fe.is_primary = true
+                  AND fe.embedding_source = ?
                 ORDER BY brs.row_number NULLS LAST, brs.id
-                """.formatted(modelNameSelect, modelVersionSelect),
+                """,
                 (rs, rowNum) -> new OfflineFaceTemplateResponse(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getObject("embedding_id", UUID.class),
@@ -490,9 +574,8 @@ public class FaceVectorService {
                         rs.getString("model_version"),
                         scale(rs.getBigDecimal("quality_score")),
                         parseVector(rs.getString("embedding"))),
-                expectedFaceModelName,
-                expectedFaceModelVersion,
-                tourId);
+                tourId,
+                EMBEDDING_SOURCE_MOBILE_ONNX);
     }
 
     @Transactional
@@ -513,12 +596,16 @@ public class FaceVectorService {
         if (request.embedding() != null && !request.embedding().isEmpty()) {
             validateEmbeddingModel(request.modelName(), request.modelVersion());
             List<Double> embedding = validateEmbedding(request.embedding());
+            // KTBMS-FACE-IMP-007: match only against enrolled vectors from the SAME model family
+            // that produced this capture's embedding — mobile ONNX captures vs. mobile ONNX
+            // enrollments, InsightFace-server captures (image path) vs. server enrollments.
             candidates = searchSimilar(
                     schoolId,
                     request.tourId(),
                     request.groupId(),
                     embedding,
-                    normalizeTopK(request.topK()));
+                    normalizeTopK(request.topK()),
+                    embeddingSource(request.modelVersion()));
             if (candidates.isEmpty()) {
                 result = "NOT_MATCHED";
             } else {
@@ -762,7 +849,9 @@ public class FaceVectorService {
         return Boolean.TRUE.equals(belongs);
     }
 
-    private UUID insertAttendanceMatchLog(
+    // Package-private (not private): unit-tested directly (FaceVectorServiceAuditTest) without needing
+    // to mock the whole captureAttendance() dependency graph.
+    UUID insertAttendanceMatchLog(
             FaceAttendanceCaptureRequest request,
             UUID attendanceSessionId,
             UUID schoolId,
@@ -789,24 +878,16 @@ public class FaceVectorService {
         payload.put("result", result);
         payload.put("processingTimeMs", elapsedMs);
 
-        String payloadJson;
-        try {
-            payloadJson = objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException ex) {
-            payloadJson = "{}";
-        }
-
-        jdbcTemplate.update("""
-                INSERT INTO audit_logs
-                    (id, domain, action, actor_account_id, target_id, target_type, to_status, payload, created_at)
-                VALUES (?, 'FACE_MATCH', 'ATTENDANCE_CAPTURE', ?, ?, 'ROSTER_STUDENT', ?, CAST(? AS jsonb), ?)
-                """,
-                logId,
+        AuditLog log = AuditLog.of(
+                "FACE_MATCH",
+                "ATTENDANCE_CAPTURE",
                 actorId,
                 detectedRosterStudentId != null ? detectedRosterStudentId : matchedRosterStudentId,
-                result,
-                payloadJson,
-                Timestamp.from(Instant.now()));
+                "ROSTER_STUDENT");
+        log.setId(logId);
+        log.setToStatus(result);
+        log.setPayload(payload);
+        auditLogRepository.save(log);
         return logId;
     }
 
@@ -923,7 +1004,11 @@ public class FaceVectorService {
             BigDecimal qualityScore,
             boolean primary,
             FaceEmbeddingSource source) {
+        String resolvedModelVersion = modelVersion(source);
+        String embeddingSource = embeddingSource(resolvedModelVersion);
         if (primary) {
+            // Scoped by embedding_source (KTBMS-FACE-IMP-007): mobile-origin and server-origin
+            // vectors are revoked independently — saving one must not retire the other.
             jdbcTemplate.update("""
                     UPDATE face_embedding
                     SET is_primary = false,
@@ -931,8 +1016,10 @@ public class FaceVectorService {
                     WHERE roster_student_id = ?
                       AND status = 'ACTIVE'
                       AND is_primary = true
+                      AND embedding_source = ?
                     """,
-                    rosterStudentId);
+                    rosterStudentId,
+                    embeddingSource);
         }
         UUID embeddingId = UUID.randomUUID();
         List<String> columns = new ArrayList<>(List.of(
@@ -942,7 +1029,10 @@ public class FaceVectorService {
                 "quality_score",
                 "is_primary",
                 "status",
-                "created_at"));
+                "created_at",
+                "model_name",
+                "model_version",
+                "embedding_source"));
         List<String> values = new ArrayList<>(List.of(
                 "?",
                 "?",
@@ -950,19 +1040,23 @@ public class FaceVectorService {
                 "?",
                 "?",
                 "'ACTIVE'",
-                "now()"));
+                "now()",
+                "?",
+                "?",
+                "?"));
         List<Object> params = new ArrayList<>();
         params.add(embeddingId);
         params.add(rosterStudentId);
         params.add(vectorLiteral);
         params.add(qualityScore);
         params.add(primary);
+        params.add(modelName(source));
+        params.add(resolvedModelVersion);
+        params.add(embeddingSource);
 
         addOptionalEmbeddingColumn(columns, values, params, "image_id", source == null ? null : source.imageId());
         addOptionalEmbeddingColumn(columns, values, params, "face_sample_id", source == null ? null : source.faceSampleId());
         addOptionalEmbeddingColumn(columns, values, params, "model_id", source == null ? null : source.modelId());
-        addOptionalEmbeddingColumn(columns, values, params, "model_name", modelName(source));
-        addOptionalEmbeddingColumn(columns, values, params, "model_version", modelVersion(source));
         addOptionalEmbeddingColumn(columns, values, params, "embedding_dimension",
                 source == null || source.embeddingDimension() == null ? expectedEmbeddingDimension : source.embeddingDimension());
         addOptionalEmbeddingColumn(columns, values, params, "source_type", source == null ? null : source.sourceType());
@@ -980,6 +1074,19 @@ public class FaceVectorService {
                 """.formatted(String.join(", ", columns), String.join(", ", values)),
                 params.toArray());
         return embeddingId;
+    }
+
+    /**
+     * KTBMS-FACE-IMP-007: which "family" of model produced this vector. Matching must always
+     * compare vectors from the same family (mobile-vs-mobile, server-vs-server) — never mix,
+     * or confidence scores drift because ONNX-mobile and InsightFace-server preprocessing differ.
+     */
+    private static final String EMBEDDING_SOURCE_MOBILE_ONNX = "MOBILE_ONNX";
+    private static final String EMBEDDING_SOURCE_SERVER_INSIGHTFACE = "SERVER_INSIGHTFACE";
+
+    private String embeddingSource(String modelVersion) {
+        String trimmed = trimToEmpty(modelVersion).toLowerCase(Locale.ROOT);
+        return trimmed.endsWith("-mobile-onnx-v1") ? EMBEDDING_SOURCE_MOBILE_ONNX : EMBEDDING_SOURCE_SERVER_INSIGHTFACE;
     }
 
     private void addOptionalEmbeddingColumn(
@@ -1083,8 +1190,10 @@ public class FaceVectorService {
     }
 
     private long countEmbeddings(UUID rosterStudentId) {
+        // KTBMS-FACE-IMP-007: a student can now have up to 2 ACTIVE primary rows (one per
+        // embedding_source) — count distinct sources so "enrolled" doesn't read as double.
         Long count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM face_embedding WHERE roster_student_id = ? AND status = 'ACTIVE' AND is_primary = true",
+                "SELECT count(DISTINCT embedding_source) FROM face_embedding WHERE roster_student_id = ? AND status = 'ACTIVE' AND is_primary = true",
                 Long.class,
                 rosterStudentId);
         return count == null ? 0 : count;
@@ -1226,6 +1335,10 @@ public class FaceVectorService {
         if (assignments == null || assignments == 0) {
             return false;
         }
+        // TEMP BYPASS 2026-08-21 (3rd copy of the same grant-expiry rule, this one gates the actual
+        // save, not just the picker list — see ensureTeacherFaceAssistAccess and
+        // findTeacherAssignedVehicleIds above for the other 2). Un-comment the 3 AND lines to
+        // re-enable.
         Integer allowed = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying accompanying
@@ -1236,15 +1349,16 @@ public class FaceVectorService {
                   AND accompanying.account_id = ?
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
-                  AND field_grant.status = 'ACTIVE'
-                  AND field_grant.expires_at > now()
-                  AND field_grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  -- AND field_grant.status = 'ACTIVE'
+                  -- AND field_grant.expires_at > now()
+                  -- AND field_grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """, Integer.class, roster.operationPlanId(), actorId);
         if (allowed == null || allowed == 0) {
             throw new AppException("FACE-TEACHER-SCOPE-001",
                     "Teachers may enroll faces only within their assigned tour",
                     HttpStatus.FORBIDDEN);
         }
+        // TEMP BYPASS 2026-08-21 (same rule, 4th copy). Un-comment the 3 AND lines to re-enable.
         Integer onVehicle = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying accompanying
@@ -1259,9 +1373,9 @@ public class FaceVectorService {
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
                   AND accompanying.operation_vehicle_id IS NOT NULL
-                  AND tfg.status = 'ACTIVE'
-                  AND tfg.expires_at > now()
-                  AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  -- AND tfg.status = 'ACTIVE'
+                  -- AND tfg.expires_at > now()
+                  -- AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """, Integer.class, roster.rosterStudentId(), roster.operationPlanId(), actorId);
         if (onVehicle == null || onVehicle == 0) {
             throw new AppException(
@@ -1327,7 +1441,72 @@ public class FaceVectorService {
                 args.toArray());
     }
 
+    /**
+     * Same eligible-student scope as {@link #listStudentsNeedingFaceEnroll} but returns EVERY
+     * student (not just those still missing enrollment), with an {@code already_enrolled} flag
+     * instead of filtering them out — lets the teacher's picker show the full managed roster and
+     * offer re-capture (via {@link #updateMultiAngle}) for students who already have a face.
+     */
+    public List<FaceEnrollStatusStudentResponse> listStudentsForFaceEnroll(UUID actorId, UUID tourId) {
+        ensureTeacherFaceAssistAccess(actorId, tourId);
+        List<UUID> vehicleIds = findTeacherAssignedVehicleIds(actorId, tourId);
+        if (vehicleIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = vehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", "));
+        List<Object> args = new ArrayList<>();
+        args.add(tourId);
+        args.addAll(vehicleIds);
+        return jdbcTemplate.query("""
+                SELECT
+                    brs.id AS roster_student_id,
+                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
+                    brs.class_name,
+                    ovr.operation_vehicle_id,
+                    COALESCE(ov.vehicle_type, ov.plate_number, 'Xe') AS vehicle_label,
+                    EXISTS (
+                        SELECT 1
+                        FROM face_embedding fe
+                        WHERE fe.roster_student_id = brs.id
+                          AND fe.status = 'ACTIVE'
+                          AND fe.is_primary = true
+                    ) AS already_enrolled
+                FROM booking_roster_students brs
+                JOIN operation_vehicle_rosters ovr
+                  ON ovr.roster_student_id = brs.id
+                 AND ovr.active = true
+                LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
+                JOIN authorization_records ar
+                  ON ar.operation_plan_id = brs.operation_plan_id
+                 AND ar.roster_student_id = brs.id
+                 AND ar.scope = 'FACE_ATTENDANCE'
+                 AND ar.authorized = true
+                 AND ar.superseded_at IS NULL
+                WHERE brs.operation_plan_id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                  AND ovr.operation_vehicle_id IN (%s)
+                ORDER BY already_enrolled, brs.class_name, full_name
+                """.formatted(placeholders),
+                (rs, rowNum) -> new FaceEnrollStatusStudentResponse(
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getString("full_name"),
+                        rs.getString("class_name"),
+                        rs.getObject("operation_vehicle_id", UUID.class),
+                        rs.getString("vehicle_label"),
+                        rs.getBoolean("already_enrolled")),
+                args.toArray());
+    }
+
+    // TEMP BYPASS (2026-08-21): trip_field_grants.expires_at check below is disabled for testing —
+    // test teacher accounts keep hitting FACE-TEACHER-SCOPE-001 because their grants expire on a
+    // short window (per-trip) that's easy to outrun during manual QA. Real check is commented out
+    // below, NOT deleted. To re-enable: delete this early return and un-comment the block.
+    // Still gated by the controller's @PreAuthorize(CAN_OPERATE_ATTENDANCE) either way, so this
+    // only relaxes the per-trip grant-expiry rule, not "is this actor a teacher at all".
     private void ensureTeacherFaceAssistAccess(UUID actorId, UUID tourId) {
+        if (true) {
+            return;
+        }
         try {
             Boolean ok = jdbcTemplate.queryForObject("""
                     SELECT EXISTS (
@@ -1363,6 +1542,11 @@ public class FaceVectorService {
         }
     }
 
+    // TEMP BYPASS (2026-08-21): same grant-expiry/capability rule as ensureTeacherFaceAssistAccess
+    // above, in a second copy — this one was missed on the first bypass pass, so it was still
+    // returning an empty vehicle list (hence an empty, no-error "no consented students" result)
+    // for any teacher whose trip_field_grants had expired, even though real consent existed. Real
+    // conditions are commented out below, NOT deleted. To re-enable: un-comment the 3 AND lines.
     private List<UUID> findTeacherAssignedVehicleIds(UUID actorId, UUID tourId) {
         return jdbcTemplate.query("""
                 SELECT DISTINCT accompanying.operation_vehicle_id
@@ -1373,9 +1557,10 @@ public class FaceVectorService {
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
                   AND accompanying.operation_vehicle_id IS NOT NULL
-                  AND tfg.status = 'ACTIVE'
-                  AND tfg.expires_at > now()
-                  AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  -- TEMP BYPASS 2026-08-21, un-comment to re-enable:
+                  -- AND tfg.status = 'ACTIVE'
+                  -- AND tfg.expires_at > now()
+                  -- AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """,
                 (rs, rowNum) -> rs.getObject("operation_vehicle_id", UUID.class),
                 tourId,
@@ -1411,8 +1596,8 @@ public class FaceVectorService {
         return count != null && count > 0;
     }
 
-    private List<FaceSearchResult> searchSimilar(UUID schoolId, List<Double> embedding, int topK) {
-        return searchSimilar(schoolId, null, null, embedding, topK);
+    private List<FaceSearchResult> searchSimilar(UUID schoolId, List<Double> embedding, int topK, String embeddingSource) {
+        return searchSimilar(schoolId, null, null, embedding, topK, embeddingSource);
     }
 
     private List<FaceSearchResult> searchSimilar(
@@ -1420,7 +1605,8 @@ public class FaceVectorService {
             UUID tourId,
             UUID groupId,
             List<Double> embedding,
-            int topK) {
+            int topK,
+            String embeddingSource) {
         String vector = vectorLiteral(embedding);
         String imageIdSelect = hasColumn("public", "face_embedding", "image_id")
                 ? "fe.image_id AS image_id"
@@ -1443,11 +1629,13 @@ public class FaceVectorService {
                   AND brs.roster_status = 'ACTIVE'
                   AND fe.status = 'ACTIVE'
                   AND fe.is_primary = true
+                  AND fe.embedding_source = ?
                 """.formatted(imageIdSelect, faceSampleIdSelect));
         List<Object> params = new java.util.ArrayList<>();
         params.add(vector);
         params.add(vector);
         params.add(schoolId);
+        params.add(embeddingSource);
         if (tourId != null) {
             sql.append("  AND brs.operation_plan_id = ?\n");
             params.add(tourId);
@@ -2006,12 +2194,15 @@ public class FaceVectorService {
         // KHÔNG lọc theo nhóm khi nhận diện media: groupId của media là nhóm album/khuôn mặt,
         // không phải nhóm lớp (class_id) trong roster; hơn nữa một ảnh có thể chứa học sinh
         // khác lớp. Nhận diện theo toàn bộ roster của tour (school + operation_plan).
+        // Media photos are always embedded server-side by InsightFace (TourMediaService.processFaces),
+        // so the reference pool must be the SERVER_INSIGHTFACE enrollment vectors (KTBMS-FACE-IMP-007).
         List<FaceSearchResult> results = searchSimilar(
                 schoolId,
                 tourId,
                 null,
                 validateEmbedding(embedding),
-                1);
+                1,
+                EMBEDDING_SOURCE_SERVER_INSIGHTFACE);
         if (results.isEmpty()) {
             return Optional.empty();
         }

@@ -17,7 +17,6 @@ import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -40,16 +39,11 @@ public class Contract {
     @JoinColumn(name = "contract_template_id")
     private ContractTemplate contractTemplate;
 
-    /** Version của template lúc sinh hợp đồng — cặp (contract_template_id, template_version) là mốc đối chiếu diff (ADR-ALT-03). */
+    /** Version của template lúc sinh hợp đồng. */
     @Column(name = "template_version")
     private Integer templateVersion;
 
-    /** Snapshot điều khoản (body còn nguyên {{placeholder}}) — nguồn để diff với template. Null = hợp đồng tự soạn/legacy. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "clauses", columnDefinition = "jsonb")
-    private List<ContractClauseSnapshot> clauses;
-
-    /** Giá trị merge từ booking/đề xuất (ten_truong, don_gia...) — render lúc xuất file, không nằm trong diff. */
+    /** Giá trị merge từ booking/đề xuất (ten_truong, don_gia...) — render lúc xuất file. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "variables", columnDefinition = "jsonb")
     private Map<String, String> variables;
@@ -86,26 +80,6 @@ public class Contract {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
-
-    /** OCR suggestion — not authoritative. */
-    @Column(name = "ocr_total_amount", precision = 14, scale = 2)
-    private BigDecimal ocrTotalAmount;
-
-    @Column(name = "ocr_deposit_amount", precision = 14, scale = 2)
-    private BigDecimal ocrDepositAmount;
-
-    @Column(name = "ocr_currency", length = 8)
-    private String ocrCurrency;
-
-    @Column(name = "ocr_confidence", precision = 5, scale = 4)
-    private BigDecimal ocrConfidence;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "ocr_raw_json", columnDefinition = "jsonb")
-    private Map<String, Object> ocrRawJson;
-
-    @Column(name = "ocr_extracted_at")
-    private Instant ocrExtractedAt;
 
     /** Sales-confirmed amounts — source of truth for revenue. */
     @Column(name = "confirmed_total_amount", precision = 14, scale = 2)
@@ -172,14 +146,6 @@ public class Contract {
 
     public void setTemplateVersion(Integer templateVersion) {
         this.templateVersion = templateVersion;
-    }
-
-    public List<ContractClauseSnapshot> getClauses() {
-        return clauses;
-    }
-
-    public void setClauses(List<ContractClauseSnapshot> clauses) {
-        this.clauses = clauses;
     }
 
     public Map<String, String> getVariables() {
@@ -252,54 +218,6 @@ public class Contract {
 
     public Instant getUpdatedAt() {
         return updatedAt;
-    }
-
-    public BigDecimal getOcrTotalAmount() {
-        return ocrTotalAmount;
-    }
-
-    public void setOcrTotalAmount(BigDecimal ocrTotalAmount) {
-        this.ocrTotalAmount = ocrTotalAmount;
-    }
-
-    public BigDecimal getOcrDepositAmount() {
-        return ocrDepositAmount;
-    }
-
-    public void setOcrDepositAmount(BigDecimal ocrDepositAmount) {
-        this.ocrDepositAmount = ocrDepositAmount;
-    }
-
-    public String getOcrCurrency() {
-        return ocrCurrency;
-    }
-
-    public void setOcrCurrency(String ocrCurrency) {
-        this.ocrCurrency = ocrCurrency;
-    }
-
-    public BigDecimal getOcrConfidence() {
-        return ocrConfidence;
-    }
-
-    public void setOcrConfidence(BigDecimal ocrConfidence) {
-        this.ocrConfidence = ocrConfidence;
-    }
-
-    public Map<String, Object> getOcrRawJson() {
-        return ocrRawJson;
-    }
-
-    public void setOcrRawJson(Map<String, Object> ocrRawJson) {
-        this.ocrRawJson = ocrRawJson;
-    }
-
-    public Instant getOcrExtractedAt() {
-        return ocrExtractedAt;
-    }
-
-    public void setOcrExtractedAt(Instant ocrExtractedAt) {
-        this.ocrExtractedAt = ocrExtractedAt;
     }
 
     public BigDecimal getConfirmedTotalAmount() {

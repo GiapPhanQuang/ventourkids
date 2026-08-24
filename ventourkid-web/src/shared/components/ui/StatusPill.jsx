@@ -22,6 +22,7 @@ const STATUS_TONE = {
   CONTRACT_UPLOADED: 'info',
   CONTRACT_APPROVED: 'success',
   CONFIRMED: 'success',
+  ONGOING: 'info',
   SUBMITTED: 'info', // Contract.status (legacy)
   APPROVED: 'success', // Contract.status (legacy)
   PENDING_REVIEW: 'warning', // Contract.status — chờ duyệt nội dung trước ký (ADR-ALT-02)
@@ -37,11 +38,40 @@ const STATUS_TONE = {
   IN_PROGRESS: 'info',
 }
 
+const STATUS_LABEL = {
+  DRAFT: 'Nháp',
+  PENDING: 'Chờ tiếp nhận',
+  IN_CONSULTATION: 'Đang tư vấn',
+  PROPOSAL_SENT: 'Đã gửi đề xuất',
+  SENT: 'Đã gửi',
+  ACCEPTED: 'Đã chấp nhận',
+  REJECTED: 'Từ chối',
+  VOID: 'Đã hủy',
+  EXPIRED: 'Hết hạn',
+  CONTRACT_UPLOADED: 'Đã gửi hợp đồng (cũ)',
+  CONTRACT_APPROVED: 'Hợp đồng đã duyệt (cũ)',
+  CONFIRMED: 'Đã xác nhận chuyến tham quan',
+  ONGOING: 'Đang diễn ra',
+  SUBMITTED: 'Đã gửi',
+  APPROVED: 'Đã duyệt',
+  PENDING_REVIEW: 'Chờ duyệt',
+  APPROVED_FOR_SIGNING: 'Sẵn sàng ký',
+  SIGNED: 'Đã ký',
+  CANCELLED: 'Đã huỷ',
+  COMPLETED: 'Hoàn thành',
+  PENDING_PLANNING: 'Chờ lên kế hoạch',
+  PLANNING: 'Đang lên kế hoạch',
+  IN_REVIEW: 'Chờ duyệt',
+  READY: 'Sẵn sàng',
+  IN_PROGRESS: 'Đang diễn ra',
+}
+
 export default function StatusPill({ status, label }) {
   const tone = STATUS_TONE[status] ?? 'neutral'
-  // Khi truyền label tiếng Việt sẵn (vd. bookingStatusLabel) — giữ nguyên cách viết, không toLowerCase/capitalize.
-  const text = label ?? status.replaceAll('_', ' ').toLowerCase()
-  const casingClass = label ? 'normal-case' : 'capitalize'
+  const resolvedLabel = label || STATUS_LABEL[status]
+  // Nhãn tiếng Việt: giữ nguyên cách viết, không toLowerCase/capitalize.
+  const text = resolvedLabel ?? String(status || '').replaceAll('_', ' ').toLowerCase()
+  const casingClass = resolvedLabel ? 'normal-case' : 'capitalize'
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${casingClass} ${toneClasses[tone]}`}

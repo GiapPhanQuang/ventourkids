@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * Shared consent gate. Only {@link AuthorizationScope#FACE_ATTENDANCE} is parental opt-in;
- * GPS / media / livestream are mandatory tour terms and always pass.
+ * GPS / media are mandatory tour terms and always pass.
  */
 @Service
 public class ConsentGateService {

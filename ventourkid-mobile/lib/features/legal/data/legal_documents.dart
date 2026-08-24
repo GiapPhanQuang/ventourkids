@@ -12,7 +12,7 @@ const privacyPolicyDocument = LegalDocument(
       title: '1. Phạm vi áp dụng',
       body:
           'Chính sách này áp dụng khi bạn sử dụng VentourKids (cổng web, dịch vụ máy chủ, '
-          'ứng dụng hiện trường và thiết bị theo dõi được cấp phép), bao gồm phụ huynh hoặc '
+          'ứng dụng hiện trường), bao gồm phụ huynh hoặc '
           'người giám hộ, học sinh, nhân sự nhà trường, hướng dẫn viên và đội ngũ vận hành tour.\n\n'
           'VentourKids xử lý dữ liệu để phục vụ tour trải nghiệm học đường theo thỏa thuận với '
           'nhà trường hoặc đơn vị tổ chức.',
@@ -23,14 +23,14 @@ const privacyPolicyDocument = LegalDocument(
           'Hệ thống có thể xử lý: thông tin tài khoản; danh sách học sinh do trường cung cấp '
           '(họ tên, ngày sinh, lớp, mã học sinh); thông tin liên hệ phụ huynh trên danh sách; '
           'ghi chú y tế khẩn cấp; ảnh đăng ký khuôn mặt và đặc trưng khuôn mặt (khi có đồng ý); '
-          'vị trí xe đoàn và thiết bị theo dõi cá nhân (nếu được gán); ảnh/video tour; phát sóng '
+          'vị trí điện thoại hướng dẫn viên (không phải vị trí xe hay từng học sinh); ảnh/video tour; phát sóng '
           'nội bộ; điểm danh; sự cố; nhật ký kiểm toán.',
     ),
     LegalSection(
       title: '3. Mục đích xử lý',
       body:
           'Dữ liệu chỉ dùng để: cung cấp dịch vụ đặt chỗ, danh sách học sinh, kế hoạch và điểm danh; '
-          'bảo đảm an toàn (theo dõi đoàn/xe, hỗ trợ điểm danh, ảnh/video và phát sóng giám sát, '
+          'bảo đảm an toàn (theo dõi điện thoại HDV của đoàn, hỗ trợ điểm danh, ảnh/video và phát sóng giám sát, '
           'xử lý sự cố y tế); liên lạc và thông báo trong phạm vi phân quyền; tuân thủ pháp luật '
           'và kiểm toán; thống kê đã khử nhận dạng.\n\n'
           'VentourKids không bán dữ liệu cá nhân và không dùng dữ liệu trẻ em để quảng cáo cho bên thứ ba.',
@@ -44,7 +44,7 @@ const privacyPolicyDocument = LegalDocument(
           '• Khuôn mặt — đăng ký khuôn mặt và hỗ trợ điểm danh\n'
           '• Ảnh và video — xuất hiện hoặc gắn nhận diện trên ảnh, video tour\n'
           '• Phát sóng trực tiếp — xuất hiện trên phát sóng nội bộ phục vụ giám sát\n'
-          '• Thiết bị theo dõi cá nhân — gán thiết bị cho học sinh được chọn lọc',
+          '• Vị trí điện thoại HDV — định vị máy HDV đang cầm, không gắn lên học sinh hay xe',
     ),
     LegalSection(
       title: '5. Đồng ý đối với trẻ em',
@@ -54,7 +54,7 @@ const privacyPolicyDocument = LegalDocument(
           'Từ 16 tuổi: người học tự quyết định (tour do trường tổ chức vẫn có thể yêu cầu xác nhận '
           'phụ huynh cho ủy quyền tham gia).\n\n'
           'Với tour tiểu học và trung học cơ sở, ủy quyền hoặc đồng ý của phụ huynh là điều kiện '
-          'mặc định trước khi bật khuôn mặt, ảnh/video, phát sóng trực tiếp hoặc thiết bị theo dõi cá nhân.',
+          'mặc định trước khi bật khuôn mặt, ảnh/video hoặc phát sóng trực tiếp.',
     ),
     LegalSection(
       title: '6. Trí tuệ nhân tạo và sinh trắc học',

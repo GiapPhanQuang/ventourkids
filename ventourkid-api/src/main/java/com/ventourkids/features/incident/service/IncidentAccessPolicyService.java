@@ -2,17 +2,27 @@ package com.ventourkids.features.incident.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.service.SchoolTourAccessService;
+import com.ventourkids.features.identity.entity.ParentProfile;
+import com.ventourkids.features.identity.repository.ParentProfileRepository;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
+import com.ventourkids.features.parent.repository.ParentTripLinkRepository;
+import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +37,15 @@ import java.util.UUID;
  *   <li>Parents: tours where they have an active trip link (and for by-student, that child).</li>
  *   <li>Original reporter: can always view their own report.</li>
  * </ul>
+ *
+ * <p>Raw-SQL-to-repository migration (2026-08-14, Phase 1): every query here used to run through
+ * {@code JdbcTemplate} directly against {@code parent_links}/{@code trip_field_grants}/
+ * {@code operation_vehicles} — all of which already have JPA entities elsewhere in the codebase
+ * ({@link com.ventourkids.features.parent.entity.ParentTripLink}, {@link
+ * com.ventourkids.features.parent.entity.TripFieldGrant}, {@link
+ * com.ventourkids.management.operationplan.entity.OperationVehicle}) that this class simply
+ * wasn't using. Behavior is preserved exactly — see {@link #isTourParticipant} for one deliberate
+ * asymmetry kept as-is from the original raw SQL.</p>
  */
 @Service
 @Transactional(readOnly = true)
@@ -39,13 +58,30 @@ public class IncidentAccessPolicyService {
             "ROLE_TOUR_MANAGER",
             "ROLE_TOUR_OPERATOR_STAFF");
 
-    private final JdbcTemplate jdbcTemplate;
+    private static final String CAP_INCIDENT_REPORT = "INCIDENT_REPORT";
+
+    private final OperationPlanRepository operationPlanRepository;
+    private final ParentProfileRepository parentProfileRepository;
+    private final ParentTripLinkRepository parentTripLinkRepository;
+    private final TripFieldGrantRepository tripFieldGrantRepository;
+    private final TourGuideProfileRepository tourGuideProfileRepository;
+    private final OperationVehicleRepository operationVehicleRepository;
     private final SchoolTourAccessService schoolTourAccessService;
 
     public IncidentAccessPolicyService(
-            JdbcTemplate jdbcTemplate,
+            OperationPlanRepository operationPlanRepository,
+            ParentProfileRepository parentProfileRepository,
+            ParentTripLinkRepository parentTripLinkRepository,
+            TripFieldGrantRepository tripFieldGrantRepository,
+            TourGuideProfileRepository tourGuideProfileRepository,
+            OperationVehicleRepository operationVehicleRepository,
             SchoolTourAccessService schoolTourAccessService) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.operationPlanRepository = operationPlanRepository;
+        this.parentProfileRepository = parentProfileRepository;
+        this.parentTripLinkRepository = parentTripLinkRepository;
+        this.tripFieldGrantRepository = tripFieldGrantRepository;
+        this.tourGuideProfileRepository = tourGuideProfileRepository;
+        this.operationVehicleRepository = operationVehicleRepository;
         this.schoolTourAccessService = schoolTourAccessService;
     }
 
@@ -100,11 +136,10 @@ public class IncidentAccessPolicyService {
         if (tour == null || tour.operationPlanId() == null) {
             return;
         }
-        String status = jdbcTemplate.query(
-                "SELECT status FROM operation_plans WHERE id = ?",
-                rs -> rs.next() ? rs.getString(1) : null,
-                tour.operationPlanId());
-        if (status != null && "COMPLETED".equalsIgnoreCase(status.trim())) {
+        boolean completed = operationPlanRepository.findById(tour.operationPlanId())
+                .map(plan -> plan.getStatus() == OperationPlanStatus.COMPLETED)
+                .orElse(false);
+        if (completed) {
             throw new AppException(
                     "INC_TOUR_COMPLETED",
                     "Cannot create incident reports after the tour is completed",
@@ -190,32 +225,10 @@ public class IncidentAccessPolicyService {
         if (canViewAnyTour()) {
             return;
         }
-        Boolean linked = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM parent_links pl
-                    WHERE pl.roster_student_id = ?
-                      AND pl.status = 'ACTIVE'
-                      AND (pl.expires_at IS NULL OR pl.expires_at > now())
-                      AND (?::uuid IS NULL OR pl.operation_plan_id = ?::uuid)
-                      AND (
-                            pl.parent_user_id = ?
-                         OR pl.parent_profile_id IN (
-                                SELECT up.id
-                                FROM user_profiles up
-                                WHERE up.account_id = ?
-                                  AND up.role_type = 'PARENT'
-                            )
-                      )
-                )
-                """,
-                Boolean.class,
-                studentId,
-                operationPlanIdHint,
-                operationPlanIdHint,
-                parentAccountId,
-                parentAccountId);
-        if (!Boolean.TRUE.equals(linked)) {
+        UUID parentProfileId = resolveParentProfileId(parentAccountId);
+        boolean linked = parentTripLinkRepository.existsActiveForStudent(
+                studentId, operationPlanIdHint, parentAccountId, parentProfileId);
+        if (!linked) {
             throw new AppException(
                     "INC_CHILD_FORBIDDEN",
                     "You are not linked to this student",
@@ -239,51 +252,27 @@ public class IncidentAccessPolicyService {
 
         // Fallback when only booking id is known (pre-op-plan edge cases).
         if (bookingId != null) {
-            Boolean match = jdbcTemplate.queryForObject("""
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM operation_plans op
-                        WHERE op.booking_id = ?
-                          AND (
-                                EXISTS (
-                                    SELECT 1 FROM trip_field_grants tfg
-                                    WHERE tfg.operation_plan_id = op.id AND tfg.account_id = ?
-                                      AND tfg.status = 'ACTIVE'
-                                      AND (tfg.expires_at IS NULL OR tfg.expires_at > now())
-                                      AND tfg.capabilities::text LIKE '%INCIDENT_REPORT%'
-                                )
-                             OR EXISTS (
-                                    SELECT 1
-                                    FROM parent_links pl
-                                    WHERE pl.operation_plan_id = op.id
-                                      AND pl.status = 'ACTIVE'
-                                      AND (pl.expires_at IS NULL OR pl.expires_at > now())
-                                      AND (
-                                            pl.parent_user_id = ?
-                                         OR pl.parent_profile_id IN (
-                                                SELECT up.id FROM user_profiles up
-                                                WHERE up.account_id = ? AND up.role_type = 'PARENT'
-                                            )
-                                      )
-                                )
-                             OR EXISTS (
-                                    SELECT 1
-                                    FROM operation_vehicles ov
-                                    JOIN user_profiles guide ON guide.id = ov.tour_guide_profile_id
-                                    WHERE ov.operation_plan_id = op.id
-                                      AND guide.account_id = ?
-                                      AND guide.role_type = 'TOUR_GUIDE'
-                                )
-                          )
-                    )
-                    """,
-                    Boolean.class,
-                    bookingId,
-                    actorId,
-                    actorId,
-                    actorId,
-                    actorId);
-            return Boolean.TRUE.equals(match);
+            UUID planId = operationPlanRepository.findByBookingId(bookingId)
+                    .map(OperationPlan::getId)
+                    .orElse(null);
+            if (planId == null) {
+                return false;
+            }
+            if (isFieldAdultOnPlan(actorId, planId)) {
+                return true;
+            }
+            UUID parentProfileId = resolveParentProfileId(actorId);
+            if (parentTripLinkRepository.existsActiveForOperationPlan(planId, actorId, parentProfileId)) {
+                return true;
+            }
+            // Preserved from the original raw SQL (booking-id fallback branch): unlike
+            // isAssignedGuideOnPlan() above, this check does NOT require
+            // COALESCE(guide.status,'ACTIVE')='ACTIVE' — an existing asymmetry, not something this
+            // migration should silently "fix". Kept identical on purpose.
+            return tourGuideProfileRepository.findByAccount_Id(actorId)
+                    .map(profile -> operationVehicleRepository
+                            .existsByOperationPlanIdAndTourGuideProfileId(planId, profile.getId()))
+                    .orElse(false);
         }
         return false;
     }
@@ -302,63 +291,20 @@ public class IncidentAccessPolicyService {
     }
 
     private boolean isFieldAdultOnPlan(UUID actorId, UUID operationPlanId) {
-        Boolean match = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM trip_field_grants tfg
-                    WHERE tfg.operation_plan_id = ? AND tfg.account_id = ?
-                      AND tfg.status = 'ACTIVE'
-                      AND (tfg.expires_at IS NULL OR tfg.expires_at > now())
-                      AND tfg.capabilities::text LIKE '%INCIDENT_REPORT%'
-                )
-                """,
-                Boolean.class,
-                operationPlanId, actorId);
-        return Boolean.TRUE.equals(match);
+        return tripFieldGrantRepository.hasActiveCapability(actorId, operationPlanId, CAP_INCIDENT_REPORT, Instant.now());
     }
 
     private boolean isAssignedGuideOnPlan(UUID actorId, UUID operationPlanId) {
-        Boolean match = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM operation_vehicles ov
-                    JOIN user_profiles guide ON guide.id = ov.tour_guide_profile_id
-                    WHERE ov.operation_plan_id = ?
-                      AND guide.account_id = ?
-                      AND guide.role_type = 'TOUR_GUIDE'
-                      AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                )
-                """,
-                Boolean.class,
-                operationPlanId,
-                actorId);
-        return Boolean.TRUE.equals(match);
+        return tourGuideProfileRepository.findByAccount_Id(actorId)
+                .filter(profile -> profile.getStatus() == null || profile.getStatus() == TourGuideStatus.ACTIVE)
+                .map(profile -> operationVehicleRepository
+                        .existsByOperationPlanIdAndTourGuideProfileId(operationPlanId, profile.getId()))
+                .orElse(false);
     }
 
-    private boolean hasActiveParentLinkOnPlan(UUID actorId, UUID operationPlanId) {
-        Boolean match = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM parent_links pl
-                    WHERE pl.operation_plan_id = ?
-                      AND pl.status = 'ACTIVE'
-                      AND (pl.expires_at IS NULL OR pl.expires_at > now())
-                      AND (
-                            pl.parent_user_id = ?
-                         OR pl.parent_profile_id IN (
-                                SELECT up.id
-                                FROM user_profiles up
-                                WHERE up.account_id = ?
-                                  AND up.role_type = 'PARENT'
-                            )
-                      )
-                )
-                """,
-                Boolean.class,
-                operationPlanId,
-                actorId,
-                actorId);
-        return Boolean.TRUE.equals(match);
+    /** Parents may see a status summary, never live search / coordinates. */
+    public boolean isParentRestrictedViewer() {
+        return isParentOnlyViewer();
     }
 
     private boolean isParentOnlyViewer() {
@@ -380,42 +326,13 @@ public class IncidentAccessPolicyService {
         if (affectedStudentIdsJson == null || affectedStudentIdsJson.isBlank()) {
             return true;
         }
-        Boolean match = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM parent_links pl
-                    WHERE pl.status = 'ACTIVE'
-                      AND (pl.expires_at IS NULL OR pl.expires_at > now())
-                      AND (
-                            pl.parent_user_id = ?
-                         OR pl.parent_profile_id IN (
-                                SELECT up.id FROM user_profiles up
-                                WHERE up.account_id = ? AND up.role_type = 'PARENT'
-                            )
-                      )
-                      AND (
-                            (?::uuid IS NOT NULL AND pl.operation_plan_id = ?::uuid)
-                         OR (
-                                ?::uuid IS NOT NULL
-                            AND pl.operation_plan_id IN (
-                                    SELECT op.id FROM operation_plans op WHERE op.booking_id = ?::uuid
-                                )
-                            )
-                      )
-                      AND pl.roster_student_id::text IN (
-                            SELECT jsonb_array_elements_text(?::jsonb)
-                      )
-                )
-                """,
-                Boolean.class,
-                parentAccountId,
-                parentAccountId,
-                operationPlanId,
-                operationPlanId,
-                bookingId,
-                bookingId,
-                affectedStudentIdsJson);
-        return Boolean.TRUE.equals(match);
+        UUID parentProfileId = resolveParentProfileId(parentAccountId);
+        return parentTripLinkRepository.existsActiveForAnyAffectedStudent(
+                parentAccountId, parentProfileId, operationPlanId, bookingId, affectedStudentIdsJson);
+    }
+
+    private UUID resolveParentProfileId(UUID accountId) {
+        return parentProfileRepository.findByAccount_Id(accountId).map(ParentProfile::getId).orElse(null);
     }
 
     private void requireActor(UUID actorId) {

@@ -18,7 +18,6 @@ public class ClosingGates {
 
     private FinalAttendanceGate finalAttendance = FinalAttendanceGate.empty();
     private HandoverGate handover = HandoverGate.empty();
-    private DevicesGate devices = DevicesGate.empty();
     private IncidentsGate incidents = IncidentsGate.empty();
     private ReportGate report = ReportGate.empty();
 
@@ -30,7 +29,6 @@ public class ClosingGates {
     public boolean hardGatesOk() {
         return finalAttendance.isOk()
                 && handover.isOk()
-                && devices.isOk()
                 && incidents.isOk();
     }
 
@@ -48,14 +46,6 @@ public class ClosingGates {
 
     public void setHandover(HandoverGate handover) {
         this.handover = handover != null ? handover : HandoverGate.empty();
-    }
-
-    public DevicesGate getDevices() {
-        return devices;
-    }
-
-    public void setDevices(DevicesGate devices) {
-        this.devices = devices != null ? devices : DevicesGate.empty();
     }
 
     public IncidentsGate getIncidents() {
@@ -285,173 +275,6 @@ public class ClosingGates {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public static class DevicesGate {
-        private boolean ok;
-        private List<String> expectedCodes = new ArrayList<>();
-        private List<String> returnedCodes = new ArrayList<>();
-        private List<UUID> returnedAssignmentIds = new ArrayList<>();
-        /** Per-device return progress (seeded from active assignments / vehicle tracker codes). */
-        private List<DeviceReturnEntry> byDevice = new ArrayList<>();
-        private UUID inspectedBy;
-        private Instant inspectedAt;
-
-        public static DevicesGate empty() {
-            return new DevicesGate();
-        }
-
-        public boolean isOk() {
-            return ok;
-        }
-
-        public void setOk(boolean ok) {
-            this.ok = ok;
-        }
-
-        public List<String> getExpectedCodes() {
-            return expectedCodes;
-        }
-
-        public void setExpectedCodes(List<String> expectedCodes) {
-            this.expectedCodes = expectedCodes != null ? expectedCodes : new ArrayList<>();
-        }
-
-        public List<String> getReturnedCodes() {
-            return returnedCodes;
-        }
-
-        public void setReturnedCodes(List<String> returnedCodes) {
-            this.returnedCodes = returnedCodes != null ? returnedCodes : new ArrayList<>();
-        }
-
-        public List<UUID> getReturnedAssignmentIds() {
-            return returnedAssignmentIds;
-        }
-
-        public void setReturnedAssignmentIds(List<UUID> returnedAssignmentIds) {
-            this.returnedAssignmentIds = returnedAssignmentIds != null ? returnedAssignmentIds : new ArrayList<>();
-        }
-
-        public List<DeviceReturnEntry> getByDevice() {
-            return byDevice;
-        }
-
-        public void setByDevice(List<DeviceReturnEntry> byDevice) {
-            this.byDevice = byDevice != null ? byDevice : new ArrayList<>();
-        }
-
-        public void recomputeOk() {
-            if (byDevice.isEmpty()) {
-                // No GPS expected on this tour — gate passes.
-                this.ok = expectedCodes.isEmpty();
-                return;
-            }
-            this.ok = byDevice.stream().allMatch(DeviceReturnEntry::isReturned);
-        }
-
-        public UUID getInspectedBy() {
-            return inspectedBy;
-        }
-
-        public void setInspectedBy(UUID inspectedBy) {
-            this.inspectedBy = inspectedBy;
-        }
-
-        public Instant getInspectedAt() {
-            return inspectedAt;
-        }
-
-        public void setInspectedAt(Instant inspectedAt) {
-            this.inspectedAt = inspectedAt;
-        }
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public static class DeviceReturnEntry {
-        private UUID assignmentId;
-        private UUID deviceId;
-        private String deviceCode;
-        private String label;
-        private UUID operationVehicleId;
-        private boolean returned;
-        /** {@code QR} scan or {@code MANUAL} typed code. */
-        private String returnedSource;
-        private Instant returnedAt;
-        private UUID returnedBy;
-
-        public UUID getAssignmentId() {
-            return assignmentId;
-        }
-
-        public void setAssignmentId(UUID assignmentId) {
-            this.assignmentId = assignmentId;
-        }
-
-        public UUID getDeviceId() {
-            return deviceId;
-        }
-
-        public void setDeviceId(UUID deviceId) {
-            this.deviceId = deviceId;
-        }
-
-        public String getDeviceCode() {
-            return deviceCode;
-        }
-
-        public void setDeviceCode(String deviceCode) {
-            this.deviceCode = deviceCode;
-        }
-
-        public String getLabel() {
-            return label;
-        }
-
-        public void setLabel(String label) {
-            this.label = label;
-        }
-
-        public UUID getOperationVehicleId() {
-            return operationVehicleId;
-        }
-
-        public void setOperationVehicleId(UUID operationVehicleId) {
-            this.operationVehicleId = operationVehicleId;
-        }
-
-        public boolean isReturned() {
-            return returned;
-        }
-
-        public void setReturned(boolean returned) {
-            this.returned = returned;
-        }
-
-        public String getReturnedSource() {
-            return returnedSource;
-        }
-
-        public void setReturnedSource(String returnedSource) {
-            this.returnedSource = returnedSource;
-        }
-
-        public Instant getReturnedAt() {
-            return returnedAt;
-        }
-
-        public void setReturnedAt(Instant returnedAt) {
-            this.returnedAt = returnedAt;
-        }
-
-        public UUID getReturnedBy() {
-            return returnedBy;
-        }
-
-        public void setReturnedBy(UUID returnedBy) {
-            this.returnedBy = returnedBy;
-        }
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class IncidentsGate {
         private boolean ok;
         private int openCount;
@@ -546,7 +369,6 @@ public class ClosingGates {
         Map<String, Boolean> map = new LinkedHashMap<>();
         map.put("finalAttendance", finalAttendance.isOk());
         map.put("handover", handover.isOk());
-        map.put("devices", devices.isOk());
         map.put("incidents", incidents.isOk());
         return map;
     }

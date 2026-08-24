@@ -23,6 +23,9 @@ public class AnonymizationController {
         this.anonymizationService = anonymizationService;
     }
 
+    // LEGACY (SRS audit 2026-08-15): removed from use case list as UC-08 "Request Account
+    // Anonymization" — no web or mobile screen calls this endpoint. Kept live for direct API
+    // consumers; wire up a real FE screen before re-adding as a use case.
     @PostMapping
     public ApiResponse<AnonymizationRequestResponse> requestOwnAnonymization(
             Authentication authentication,
@@ -35,6 +38,8 @@ public class AnonymizationController {
         );
     }
 
+    // LEGACY (SRS audit 2026-08-15): removed from use case list as UC-09 "Approve Anonymization
+    // Request" — no Admin screen calls this endpoint. Kept live for direct API consumers.
     @PostMapping("/{requestId}/approve")
     public ApiResponse<AnonymizationRequestResponse> approve(
             Authentication authentication,

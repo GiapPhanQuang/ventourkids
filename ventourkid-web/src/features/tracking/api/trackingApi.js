@@ -23,10 +23,6 @@ export const trackingApi = {
     })
   },
 
-  getTargetLocation: (assignmentId) => {
-    return axiosClient.get(`/v1/tracking/locations/${assignmentId}`)
-  },
-
   getRawLocation: () => {
     return axiosClient.get('/v1/tracking/raw-telemetry', {
       headers: { 'X-Audit-Reason': 'tracking-dashboard-access' },

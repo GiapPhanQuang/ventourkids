@@ -276,10 +276,29 @@ class AuthServiceTest {
     }
 
     @Test
-    void rejectsPhoneNumberLogin() {
-        assertThrows(AppException.class, () -> authService.login(
-                new LoginRequest("0901234567", "P@ssw0rd123", "mobile"),
+    void logsInWithNormalizedVietnamPhoneNumber() {
+        Account account = activeParent();
+        when(accountRepository.findByPhoneNumber("+84901234567")).thenReturn(Optional.of(account));
+        stubSuccessfulLogin(account);
+
+        AuthTokensResponse response = authService.login(
+                new LoginRequest("090 123 4567", "P@ssw0rd123", "mobile"),
+                new AuthRequestContext("127.0.0.1", "test")
+        );
+
+        assertEquals("access-token", response.accessToken());
+        verify(accountRepository).findByPhoneNumber("+84901234567");
+    }
+
+    @Test
+    void rejectsInvalidLoginIdentifier() {
+        AppException exception = assertThrows(AppException.class, () -> authService.login(
+                new LoginRequest("abc", "P@ssw0rd123", "mobile"),
                 new AuthRequestContext("127.0.0.1", "test")));
+
+        assertEquals("AUTH_PHONE_INVALID", exception.getCode());
+        verify(accountRepository, never()).findByEmailIgnoreCase(any());
+        verify(accountRepository, never()).findByPhoneNumber(any());
     }
 
     @Test

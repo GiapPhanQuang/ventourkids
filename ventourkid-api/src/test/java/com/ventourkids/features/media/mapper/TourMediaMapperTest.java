@@ -46,16 +46,14 @@ class TourMediaMapperTest {
     }
 
     @Test
-    void toItemResponseExposesLivestreamThumbnail() {
+    void toItemResponseExposesStoredThumbnail() {
         TourMedia media = sampleMedia(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         media.setMediaType(MediaType.VIDEO);
-        media.getInteractions().put("livestreamSessionId", UUID.randomUUID().toString());
         media.getInteractions().put("thumbnailUrl", "abc123thumb");
 
         MediaItemResponse response = mapper.toItemResponse(media, "https://cdn.example/vod.mp4", List.of());
 
         assertThat(response.thumbnailUrl()).isEqualTo("abc123thumb");
-        assertThat(response.livestreamSessionId()).isNotNull();
     }
 
     @Test

@@ -6,9 +6,8 @@ import { getPublicConsent, sendPublicConsentOtp, submitPublicConsent } from '../
 
 const DEFAULT_MANDATORY_TERMS =
   'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
-  + '1) Định vị GPS của xe trong thời gian diễn ra chuyến đi.\n'
+  + '1) Định vị GPS từ điện thoại hướng dẫn viên đang cầm máy. Đây không phải vị trí xe hay từng học sinh; tín hiệu có thể mất khi hết pin, mất mạng, hoặc HDV rời xe.\n'
   + '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
-  + '3) Livestream nội bộ trong chuyến đi với phạm vi người xem được kiểm soát.\n'
   + 'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.'
 
 export default function PublicConsentPage() {
@@ -71,7 +70,7 @@ export default function PublicConsentPage() {
         <p className="mt-2 whitespace-pre-line text-sm leading-6 text-amber-900/90">{mandatoryTerms}</p>
         <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border border-amber-200 bg-white px-3 py-3 text-sm text-slate-800">
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-teal-700" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
-          <span>Tôi đã đọc và <strong>chấp nhận</strong> các điều khoản vận hành bắt buộc ở trên (GPS xe, media nội bộ, livestream).</span>
+          <span>Tôi đã đọc và <strong>chấp nhận</strong> các điều khoản vận hành bắt buộc ở trên (GPS điện thoại HDV, media nội bộ).</span>
         </label>
       </section>
 

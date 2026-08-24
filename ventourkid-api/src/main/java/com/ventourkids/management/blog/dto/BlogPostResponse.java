@@ -21,7 +21,6 @@ public record BlogPostResponse(
         Instant publishedAt,
         Instant createdAt,
         Instant updatedAt,
-        BlogInteractionResponse interactions,
         List<Map<String, Object>> media
 ) {
 }

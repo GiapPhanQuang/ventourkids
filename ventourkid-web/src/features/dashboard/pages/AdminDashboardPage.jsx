@@ -520,14 +520,14 @@ function AdminDashboardPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  if (loading) return <AppLoading message="Đang tải admin dashboard..." />
+  if (loading) return <AppLoading message="Đang tải bảng điều khiển quản trị..." />
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       {/* Header */}
       <Box>
         <Typography variant="h4" sx={{ fontWeight: 800 }}>
-          Admin Dashboard
+          Bảng điều khiển quản trị
         </Typography>
         <Typography color="text.secondary">
           Tổng quan tài khoản, phân quyền, audit và tình trạng hệ thống.

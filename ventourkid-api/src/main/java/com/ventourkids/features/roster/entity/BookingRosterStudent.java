@@ -93,6 +93,9 @@ public class BookingRosterStudent implements Persistable<UUID> {
     @Column(name = "parent_email_encrypted", length = 512)
     private String parentEmailEncrypted;
 
+    @Column(name = "parent_email_hash", length = 128)
+    private String parentEmailHash;
+
     @Column(name = "identity_number_hash", length = 128)
     private String identityNumberHash;
 
@@ -144,6 +147,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
                                 String parentPhone,
                                 String parentPhoneHash,
                                 String parentEmail,
+                                String parentEmailHash,
                                 String identityNumberHash,
                                 String fallbackKeyHash,
                                 String notes,
@@ -166,6 +170,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
         this.parentPhoneMasked = maskPhone(parentPhone);
         this.parentPhoneHash = blankToNull(parentPhoneHash);
         this.parentEmailEncrypted = blankToNull(parentEmail);
+        this.parentEmailHash = blankToNull(parentEmailHash);
         this.identityNumberHash = blankToNull(identityNumberHash);
         this.fallbackKeyHash = blankToNull(fallbackKeyHash);
         this.notesEncrypted = blankToNull(notes);
@@ -188,7 +193,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
                                 String notes,
                                 Instant retentionExpiresAt) {
         this(operationPlan, schoolId, importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash,
-                rosterIdentityHash, className, normalizedClassName, parentName, parentPhone, null, null, null, null, notes,
+                rosterIdentityHash, className, normalizedClassName, parentName, parentPhone, null, null, null, null, null, notes,
                 retentionExpiresAt);
     }
 
@@ -203,6 +208,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
         this.parentPhoneMasked = null;
         this.parentPhoneHash = null;
         this.parentEmailEncrypted = null;
+        this.parentEmailHash = null;
         this.identityNumberHash = null;
         this.fallbackKeyHash = null;
         this.notesEncrypted = null;
@@ -229,6 +235,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
                                  String parentPhone,
                                  String parentPhoneHash,
                                  String parentEmail,
+                                 String parentEmailHash,
                                  String identityNumberHash,
                                  String fallbackKeyHash,
                                  String notes,
@@ -248,6 +255,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
         this.parentPhoneMasked = maskPhone(parentPhone);
         this.parentPhoneHash = blankToNull(parentPhoneHash);
         this.parentEmailEncrypted = blankToNull(parentEmail);
+        this.parentEmailHash = blankToNull(parentEmailHash);
         this.identityNumberHash = blankToNull(identityNumberHash);
         this.fallbackKeyHash = blankToNull(fallbackKeyHash);
         this.notesEncrypted = blankToNull(notes);
@@ -269,7 +277,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
                                  String notes,
                                  Instant retentionExpiresAt) {
         updateFromImport(importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash, rosterIdentityHash,
-                className, normalizedClassName, parentName, parentPhone, null, null, null, null, notes, retentionExpiresAt);
+                className, normalizedClassName, parentName, parentPhone, null, null, null, null, null, notes, retentionExpiresAt);
     }
 
     public UUID getId() {
@@ -361,6 +369,10 @@ public class BookingRosterStudent implements Persistable<UUID> {
 
     public String getParentEmail() {
         return parentEmailEncrypted;
+    }
+
+    public String getParentEmailHash() {
+        return parentEmailHash;
     }
 
     public String getIdentityNumberHash() {

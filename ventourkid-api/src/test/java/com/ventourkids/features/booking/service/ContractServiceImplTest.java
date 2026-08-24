@@ -8,10 +8,8 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.Contract;
-import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.entity.ContractTemplate;
-import com.ventourkids.features.booking.entity.ContractTemplateClause;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
@@ -84,7 +82,6 @@ class ContractServiceImplTest {
         contractService = new ContractServiceImpl(bookingVersionRepository, contractRepository,
                 contractTemplateRepository, bookingRepository, contractStorageService, bookingStateMachine,
                 operationPlanService, contractTemplateService, contractExportService, schoolRepresentativeProfileRepository,
-                Mockito.mock(ContractAmountOcrService.class),
                 REVIEW_THRESHOLD);
     }
 
@@ -117,33 +114,19 @@ class ContractServiceImplTest {
         template.setId(TEMPLATE_ID);
         template.setName("Mặc định");
         template.setVersion(1);
+        template.setContent("<p>Số học sinh: {{so_hoc_sinh}}</p>");
         return template;
     }
 
-    private ContractTemplateClause templateClause(ContractTemplate template) {
-        ContractTemplateClause clause = new ContractTemplateClause();
-        clause.setTemplate(template);
-        clause.setSortOrder(0);
-        clause.setHeading("NỘI DUNG CHUYẾN THAM QUAN");
-        clause.setBody("Số học sinh: {{so_hoc_sinh}}");
-        clause.setRequired(true);
-        return clause;
-    }
-
-    /** Contract DRAFT snapshot y nguyên template (khớp chuẩn). */
     private Contract draftMatchingTemplate(BookingVersion version) {
-        ContractTemplate template = templateV1();
         Contract contract = new Contract();
         contract.setId(CONTRACT_ID);
         contract.setBookingVersion(version);
         contract.setStatus(ContractStatus.DRAFT);
-        contract.setContractTemplate(template);
+        contract.setContractTemplate(templateV1());
         contract.setTemplateVersion(1);
-        contract.setClauses(List.of(new ContractClauseSnapshot(0, "NỘI DUNG CHUYẾN THAM QUAN",
-                "Số học sinh: {{so_hoc_sinh}}", false, true)));
         contract.setVariables(Map.of("so_hoc_sinh", "80"));
-        lenient().when(contractTemplateService.getClauses(TEMPLATE_ID))
-                .thenReturn(List.of(templateClause(template)));
+        contract.setContent("<p>Số học sinh: 80</p>");
         return contract;
     }
 
@@ -179,7 +162,6 @@ class ContractServiceImplTest {
 
         assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
         assertThat(response.content()).isEqualTo("Nội dung tuỳ chỉnh");
-        assertThat(response.clauses()).isNull(); // tự soạn — không snapshot → submitReview sẽ bắt buộc duyệt
     }
 
     /** Đường chuẩn: không content / template → shell sẵn upload bản ký. */
@@ -188,23 +170,19 @@ class ContractServiceImplTest {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = versionOf(booking);
         ContractTemplate template = templateV1();
-        List<ContractClauseSnapshot> snapshot = List.of(new ContractClauseSnapshot(0, "NỘI DUNG CHUYẾN THAM QUAN",
-                "Số học sinh: {{so_hoc_sinh}}", false, true));
+        Map<String, String> vars = Map.of("so_hoc_sinh", "80");
         when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
         when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
         when(contractTemplateService.getActiveTemplateOrThrow()).thenReturn(template);
-        when(contractTemplateService.snapshotClauses(template)).thenReturn(snapshot);
-        when(contractTemplateService.resolveVariables(version)).thenReturn(Map.of("so_hoc_sinh", "80"));
-        when(contractTemplateService.renderPlainText(snapshot, Map.of("so_hoc_sinh", "80")))
-                .thenReturn("Số học sinh: 80");
-        when(contractTemplateService.getClauses(TEMPLATE_ID)).thenReturn(List.of(templateClause(template)));
+        when(contractTemplateService.resolveVariables(version)).thenReturn(vars);
+        when(contractTemplateService.renderHtml(template.getContent(), vars)).thenReturn("<p>Số học sinh: 80</p>");
         when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, null, null,
                 SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
         assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
-        assertThat(response.clauses()).hasSize(1);
+        assertThat(response.content()).contains("80");
         assertThat(response.templateVersion()).isEqualTo(1);
         verify(contractTemplateService).getActiveTemplateOrThrow();
     }
@@ -215,16 +193,13 @@ class ContractServiceImplTest {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = versionOf(booking);
         ContractTemplate template = templateV1();
-        List<ContractClauseSnapshot> snapshot = List.of(new ContractClauseSnapshot(0, "NỘI DUNG CHUYẾN THAM QUAN",
-                "Số học sinh: {{so_hoc_sinh}}", false, true));
+        Map<String, String> vars = Map.of("so_hoc_sinh", "80");
         when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
         when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
         when(contractTemplateRepository.findById(TEMPLATE_ID)).thenReturn(Optional.of(template));
-        when(contractTemplateService.snapshotClauses(template)).thenReturn(snapshot);
-        when(contractTemplateService.resolveVariables(version)).thenReturn(Map.of("so_hoc_sinh", "80"));
-        when(contractTemplateService.renderPlainText(snapshot, Map.of("so_hoc_sinh", "80")))
+        when(contractTemplateService.resolveVariables(version)).thenReturn(vars);
+        when(contractTemplateService.renderHtml(template.getContent(), vars))
                 .thenReturn("HỢP ĐỒNG... Số học sinh: 80");
-        when(contractTemplateService.getClauses(TEMPLATE_ID)).thenReturn(List.of(templateClause(template)));
         when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, TEMPLATE_ID, null,
@@ -232,9 +207,7 @@ class ContractServiceImplTest {
 
         assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
         assertThat(response.templateVersion()).isEqualTo(1);
-        assertThat(response.clauses()).hasSize(1);
         assertThat(response.content()).contains("80");
-        assertThat(response.deviatedClauseIndexes()).isEmpty();
     }
 
     // === submitReview() — routing có điều kiện (UT-ALT-CTR-01..04) ===
@@ -253,22 +226,6 @@ class ContractServiceImplTest {
 
         assertThat(response.status()).isEqualTo(ContractStatus.APPROVED_FOR_SIGNING);
         assertThat(response.submittedAt()).isNotNull();
-    }
-
-    @Test
-    void submitReview_withEditedClause_shouldRequireReview() {
-        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
-        BookingVersion version = versionOf(booking);
-        Contract contract = draftMatchingTemplate(version);
-        contract.getClauses().get(0).setBody("Điều khoản đã bị sale sửa tay");
-        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
-        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        ContractResponse response = contractService.submitReview(CONTRACT_ID, SALES_STAFF_PROFILE_ID,
-                ACTOR_ACCOUNT_ID);
-
-        assertThat(response.status()).isEqualTo(ContractStatus.PENDING_REVIEW);
-        assertThat(response.deviatedClauseIndexes()).contains(0);
     }
 
     @Test

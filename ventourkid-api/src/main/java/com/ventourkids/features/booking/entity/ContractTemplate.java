@@ -9,19 +9,12 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 /**
- * Template hợp đồng versioned (ADR-ALT-03). Nội dung nằm ở {@link ContractTemplateClause}
- * (cấu trúc theo điều khoản, body chứa {{placeholder}}); cột {@code content} cũ giữ lại
- * cho tương thích dữ liệu nhưng không còn là nguồn chính. Template đã có Contract tham
- * chiếu là BẤT BIẾN — mọi chỉnh sửa tạo version mới (BR-ALT-07).
+ * Template hợp đồng versioned. Nguồn nội dung là HTML {@code content} (TinyMCE / Manager).
+ * Template đã có Contract tham chiếu là bất biến — mọi chỉnh sửa tạo version mới (BR-ALT-07).
  */
 @Entity
 @Table(name = "contract_templates", uniqueConstraints = @UniqueConstraint(columnNames = { "name", "version" }))
@@ -32,7 +25,6 @@ public class ContractTemplate {
     @Column(nullable = false, length = 200)
     private String name;
 
-    /** Legacy — nội dung phẳng; nguồn chính giờ là contract_template_clauses. */
     @Column(columnDefinition = "text")
     private String content;
 
@@ -44,11 +36,6 @@ public class ContractTemplate {
     @Column(nullable = false, length = 20)
     @org.hibernate.annotations.ColumnDefault("'ACTIVE'")
     private ContractTemplateStatus status = ContractTemplateStatus.ACTIVE;
-
-    /** Structured clauses (replaces contract_template_clauses table). */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
-    private List<ContractTemplateClause> clauses = new ArrayList<>();
 
     @Column(name = "created_at")
     private Instant createdAt;
@@ -117,13 +104,5 @@ public class ContractTemplate {
 
     public Instant getUpdatedAt() {
         return updatedAt;
-    }
-
-    public List<ContractTemplateClause> getClauses() {
-        return clauses;
-    }
-
-    public void setClauses(List<ContractTemplateClause> clauses) {
-        this.clauses = clauses != null ? clauses : new ArrayList<>();
     }
 }

@@ -24,18 +24,17 @@ import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.ManualCheckpointArrivalRequest;
-import com.ventourkids.features.tracking.dto.DeviceDto.ReplaceTrackerRequest;
-import com.ventourkids.features.tracking.dto.DeviceDto.TrackerAssignmentResponse;
 import com.ventourkids.features.tracking.dto.OpsDto.CreateIncidentRequest;
 import com.ventourkids.features.tracking.entity.IncidentReport;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.features.tracking.service.TrackingIncidentService;
-import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -90,9 +89,9 @@ public class AttendanceSessionService {
     private final ApplicationEventPublisher eventPublisher;
     private final CheckpointProgressService checkpointProgressService;
     private final TrackingIncidentService trackingIncidentService;
-    private final TrackerReplacementService trackerReplacementService;
     private final SchoolTourAccessService schoolTourAccessService;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
+    private final AuditLogRepository auditLogRepository;
     /** CONFIRMED tours with desired_tour_date in [today, today+N] appear on GV/HDV dashboards for pre-trip prep (face enroll). */
     private final int prepLeadDays;
 
@@ -107,9 +106,9 @@ public class AttendanceSessionService {
             ApplicationEventPublisher eventPublisher,
             CheckpointProgressService checkpointProgressService,
             TrackingIncidentService trackingIncidentService,
-            TrackerReplacementService trackerReplacementService,
             SchoolTourAccessService schoolTourAccessService,
             com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
+            AuditLogRepository auditLogRepository,
             @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
         this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.jdbcTemplate = jdbcTemplate;
@@ -122,8 +121,8 @@ public class AttendanceSessionService {
         this.eventPublisher = eventPublisher;
         this.checkpointProgressService = checkpointProgressService;
         this.trackingIncidentService = trackingIncidentService;
-        this.trackerReplacementService = trackerReplacementService;
         this.schoolTourAccessService = schoolTourAccessService;
+        this.auditLogRepository = auditLogRepository;
         this.prepLeadDays = Math.max(0, prepLeadDays);
     }
 
@@ -570,7 +569,8 @@ public class AttendanceSessionService {
                     oc.name,
                     oc.planned_start,
                     act.name AS activity_name,
-                    dest.destination_name AS destination_name
+                    dest.destination_name AS destination_name,
+                    dest.id AS destination_id
                 FROM operation_checkpoints oc
                 LEFT JOIN activity_templates act ON act.id = oc.activity_id
                 LEFT JOIN destinations dest ON dest.id = act.destination_id
@@ -591,6 +591,7 @@ public class AttendanceSessionService {
                                     : rs.getTimestamp("planned_start").toInstant(),
                             rs.getString("activity_name"),
                             rs.getString("destination_name"),
+                            rs.getObject("destination_id", UUID.class),
                             stop == null ? "PENDING" : stop.status(),
                             stop == null ? null : stop.arrivedAt(),
                             stop == null ? null : stop.completedAt());
@@ -1344,8 +1345,6 @@ public class AttendanceSessionService {
                 .map(org.springframework.security.core.GrantedAuthority::getAuthority)
                 .anyMatch(a -> a.equals("OPERATIONPLAN_MANAGE")
                         || a.equals("OPERATIONPLAN_APPROVE")
-                        || a.equals("LIVESTREAM_MANAGE")
-                        || a.equals("TRACKING_REPLACE")
                         || a.equals("TRACKING_STAFF_MANAGE"));
     }
 
@@ -1635,29 +1634,7 @@ public class AttendanceSessionService {
                     continue;
                 }
 
-                if ("TRACKER_REPLACEMENT".equals(type)) {
-                    ReplaceTrackerRequest replaceRequest = objectMapper.convertValue(
-                            command.payload(),
-                            ReplaceTrackerRequest.class);
-                    normalizeOfflineReplaceRequest(replaceRequest);
-                    TrackerAssignmentResponse replacement =
-                            trackerReplacementService.replaceTracker(replaceRequest, actorId);
-                    Map<String, Object> replacementValue = new LinkedHashMap<>();
-                    replacementValue.put("assignmentId", replacement.getAssignmentId());
-                    replacementValue.put("deviceId", replacement.getDeviceId());
-                    replacementValue.put("operationPlanId", replacement.getOperationPlanId());
-                    replacementValue.put("targetType", replacement.getTargetType());
-                    synced++;
-                    commandResults.add(new OfflineSyncResponse.CommandResult(
-                            command.clientMutationId(),
-                            type,
-                            "SYNCED",
-                            null,
-                            replacement.getAssignedAt() == null ? null : replacement.getAssignedAt().toEpochMilli(),
-                            replacement.getAssignedAt(),
-                            replacementValue));
-                    continue;
-                }
+
 
                 conflicts++;
                 commandResults.add(OfflineSyncResponse.CommandResult.conflict(
@@ -1670,8 +1647,7 @@ public class AttendanceSessionService {
                                 "ATTENDANCE_MARK",
                                 "ATTENDANCE_SESSION_CLOSE",
                                 "INCIDENT_CREATE",
-                                "CHECKPOINT_COMPLETE",
-                                "TRACKER_REPLACEMENT"))));
+                                "CHECKPOINT_COMPLETE"))));
             }
         }
 
@@ -1791,14 +1767,6 @@ public class AttendanceSessionService {
         return type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
     }
 
-    private void normalizeOfflineReplaceRequest(ReplaceTrackerRequest request) {
-        if (request.getQrCodeToken() == null && request.getNewDeviceQrPayload() != null) {
-            request.setQrCodeToken(request.getNewDeviceQrPayload());
-        }
-        if (request.getReplacementReason() == null && request.getReason() != null) {
-            request.setReplacementReason(request.getReason());
-        }
-    }
 
     private boolean hasClientBaseVersion(OfflineSyncRequest.RecordItem item) {
         return item.baseVersion() != null || item.serverUpdatedAt() != null;
@@ -2147,7 +2115,7 @@ public class AttendanceSessionService {
         defaults.add(defaultPreTripTask("Xác nhận danh sách học sinh",
                 "Đối chiếu roster đi tour, học sinh vắng/hủy và phân xe/nhóm.", OperationPrepTaskCategory.STAFF, true, now));
         defaults.add(defaultPreTripTask("Kiểm tra consent khuôn mặt",
-                "Rà soát đồng thuận điểm danh khuôn mặt; GPS/media/livestream là điều khoản chuyến bắt buộc.", OperationPrepTaskCategory.MEDIA, true, now));
+                "Rà soát đồng thuận điểm danh khuôn mặt; GPS/media là điều khoản chuyến bắt buộc.", OperationPrepTaskCategory.MEDIA, true, now));
         defaults.add(defaultPreTripTask("Kiểm tra liên hệ phụ huynh",
                 "Đảm bảo số liên hệ khẩn cấp của phụ huynh/người giám hộ đã sẵn sàng.", OperationPrepTaskCategory.STAFF, true, now));
         defaults.add(defaultPreTripTask("Rà soát ghi chú sức khỏe",
@@ -2345,7 +2313,9 @@ public class AttendanceSessionService {
         return normalized;
     }
 
-    private void writeAudit(UUID sessionId, UUID checkpointId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
+    // Package-private (not private): unit-tested directly (AttendanceSessionServiceAuditTest) without
+    // needing to mock the huge dependency graph of a full public entry point like startSession().
+    void writeAudit(UUID sessionId, UUID checkpointId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("sessionId", sessionId);
         if (checkpointId != null) {
@@ -2357,17 +2327,10 @@ public class AttendanceSessionService {
         if (payload != null) {
             body.put("detail", payload);
         }
-        jdbcTemplate.update("""
-                INSERT INTO audit_logs
-                    (id, domain, action, actor_account_id, target_id, target_type, reason, payload, created_at)
-                VALUES (?, 'ATTENDANCE', ?, ?, ?, 'ATTENDANCE_SESSION', ?, ?::jsonb, now())
-                """,
-                UUID.randomUUID(),
-                action,
-                actorId,
-                sessionId,
-                reason,
-                toJson(body));
+        AuditLog log = AuditLog.of("ATTENDANCE", action, actorId, sessionId, "ATTENDANCE_SESSION");
+        log.setReason(reason);
+        log.setPayload(body);
+        auditLogRepository.save(log);
     }
 
     private String toJson(Object value) {

@@ -230,7 +230,7 @@ function PrepTasksTab({ plan, reload }) {
           ))}
         </Card>
       ) : (
-        <EmptyState icon={ListChecks} title="Chưa có việc chuẩn bị nào" description="Thêm việc bằng nút phía trên." />
+        <EmptyState icon={ListChecks} title="Chưa có việc thêm tay" description="Sĩ số, phân xe, HDV, tọa độ và đồng thuận hệ thống tự kiểm trên Tổng quan. Thêm việc ở đây chỉ khi cần theo dõi ngoài các cổng đó." />
       )}
     </div>
   )

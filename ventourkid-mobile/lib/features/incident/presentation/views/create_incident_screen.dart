@@ -11,7 +11,6 @@ import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 import '../../domain/entities/incident_severity.dart';
 import '../../domain/entities/incident_type.dart';
-import '../../../livestream/data/models/livestream_setup_models.dart';
 
 /// Screen 3.2.50 — Report Incidents (UC-INC-01, UC-GUI-03).
 class CreateIncidentScreen extends ConsumerStatefulWidget {
@@ -38,6 +37,13 @@ class _PendingImage {
   final String name;
 }
 
+class _VehicleFilterOption {
+  const _VehicleFilterOption({required this.id, required this.label});
+
+  final String id;
+  final String label;
+}
+
 class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
@@ -53,7 +59,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
 
   bool _hasAffectedStudents = false;
   List<AttendanceStudent> _rosterStudents = [];
-  List<LivestreamSetupVehicleOption> _vehicles = [];
+  List<_VehicleFilterOption> _vehicles = [];
   bool _loadingRoster = false;
   String? _rosterError;
   String? _selectedVehicleFilter;
@@ -87,18 +93,13 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
       _rosterError = null;
     });
     try {
-      final results = await Future.wait([
-        ref
-            .read(attendanceRemoteDataSourceProvider)
-            .listStudents(widget.tourId),
-        ref
-            .read(livestreamRepositoryProvider)
-            .getGuideSetupOptions(tourId: widget.tourId),
-      ]);
+      final rosterStudents = await ref
+          .read(attendanceRemoteDataSourceProvider)
+          .listStudents(widget.tourId);
       if (!mounted) return;
       setState(() {
-        _rosterStudents = results[0] as List<AttendanceStudent>;
-        _vehicles = (results[1] as LivestreamSetupOptions).vehicles;
+        _rosterStudents = rosterStudents;
+        _vehicles = _vehiclesFromRoster(rosterStudents);
         _loadingRoster = false;
       });
     } catch (_) {
@@ -108,6 +109,28 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
         _rosterError = 'Không tải được danh sách học sinh';
       });
     }
+  }
+
+  List<_VehicleFilterOption> _vehiclesFromRoster(
+    List<AttendanceStudent> students,
+  ) {
+    final byId = <String, String>{};
+    for (final student in students) {
+      final id = student.operationVehicleId?.trim();
+      if (id == null || id.isEmpty) continue;
+      byId.putIfAbsent(
+        id,
+        () => student.vehicleLabel?.trim().isNotEmpty == true
+            ? student.vehicleLabel!.trim()
+            : 'Xe $id',
+      );
+    }
+    return byId.entries
+        .map(
+          (entry) => _VehicleFilterOption(id: entry.key, label: entry.value),
+        )
+        .toList()
+      ..sort((a, b) => a.label.compareTo(b.label));
   }
 
   void _onAffectedStudentsToggled(bool? value) {
@@ -826,7 +849,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Tùy chọn — chụp ảnh hiện trường để Tour Manager xem sau.',
+              'Tùy chọn — chụp ảnh hiện trường để bên vận hành xem sau.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: AppTheme.onSurfaceVariant,
               ),

@@ -155,7 +155,7 @@ void main() {
     );
 
     expect(
-      find.text('Email', findRichText: true),
+      find.text('Email hoặc số điện thoại', findRichText: true),
       findsOneWidget,
     );
     expect(find.text('Chưa có tài khoản? Đăng ký'), findsOneWidget);

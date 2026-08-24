@@ -1,4 +1,3 @@
-import '../../../livestream/data/datasources/livestream_remote_data_source.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../../domain/repositories/parent_dashboard_repository.dart';
 import '../datasources/parent_dashboard_local_data_source.dart';
@@ -10,16 +9,13 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
   const ParentDashboardRepositoryImpl({
     required ParentDashboardLocalDataSource localDataSource,
     required ParentDashboardRemoteDataSource remoteDataSource,
-    required LivestreamRemoteDataSource livestreamRemoteDataSource,
     required ParentLinkRemoteDataSource parentLinkRemoteDataSource,
   }) : _localDataSource = localDataSource,
        _remoteDataSource = remoteDataSource,
-       _livestreamRemoteDataSource = livestreamRemoteDataSource,
        _parentLinkRemoteDataSource = parentLinkRemoteDataSource;
 
   final ParentDashboardLocalDataSource _localDataSource;
   final ParentDashboardRemoteDataSource _remoteDataSource;
-  final LivestreamRemoteDataSource _livestreamRemoteDataSource;
   final ParentLinkRemoteDataSource _parentLinkRemoteDataSource;
 
   @override
@@ -74,11 +70,8 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
         rosterStudentId: selectedChild.rosterStudentId,
         tourId: selectedTourId,
       );
-      final activeLivestreamsFuture = _livestreamRemoteDataSource
-          .getParentActiveLivestreams();
       final historyFuture = _loadTourHistory(selectedChild.rosterStudentId);
       final currentTour = await currentTourFuture;
-      final activeLivestreams = await activeLivestreamsFuture;
       var history = await historyFuture;
 
       // Grace window: linked child still has plan id after COMPLETED but history may lag.
@@ -109,7 +102,6 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
         child: selectedChild,
         children: children.map(ParentDashboardMapper.mapChild).toList(),
         currentTour: currentTour,
-        activeLivestreams: activeLivestreams,
         postTourHistory: history,
       ).copyWith(pendingTripLinks: pendingTripLinks);
     } catch (_) {

@@ -24,11 +24,8 @@ public class TrackingAlert {
     @Column(name = "operation_plan_id", nullable = false)
     private UUID operationPlanId;
 
-    @Column(name = "assignment_id")
-    private UUID assignmentId;
-
-    @Column(name = "device_id")
-    private UUID deviceId;
+    @Column(name = "tour_guide_id")
+    private UUID tourGuideId;
 
     @Column(name = "alert_type", nullable = false, length = 40)
     private String alertType;

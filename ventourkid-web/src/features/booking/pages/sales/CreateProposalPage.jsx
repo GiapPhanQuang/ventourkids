@@ -66,6 +66,8 @@ function CreateProposalPage() {
       numberOfTeachers: '',
       numberOfParents: '',
       pricePerStudent: '',
+      pricePerTeacher: 0,
+      pricePerParent: 0,
       depositPercent: 30,
       otherInfo: '',
     },
@@ -124,6 +126,8 @@ function CreateProposalPage() {
           numberOfTeachers: b.expectedTeacherCount ?? '',
           numberOfParents: b.expectedParentCount ?? '',
           pricePerStudent: template?.pricePerStudent ?? '',
+          pricePerTeacher: 0,
+          pricePerParent: 0,
           depositPercent: latestDeposit ?? 30,
           otherInfo: '',
         })
@@ -143,11 +147,16 @@ function CreateProposalPage() {
     }
   }, [applyPackageItinerary, bookingId, reset])
 
-  // Tự tính lại tiền đặt cọc mỗi khi sale đổi số HS / giá / % cọc.
+  // Tự tính lại tiền đặt cọc mỗi khi sale đổi số người / đơn giá / % cọc.
   const price = Number(useWatch({ control, name: 'pricePerStudent' })) || 0
+  const priceTeacher = Number(useWatch({ control, name: 'pricePerTeacher' })) || 0
+  const priceParent = Number(useWatch({ control, name: 'pricePerParent' })) || 0
   const students = Number(useWatch({ control, name: 'numberOfStudents' })) || 0
+  const teachers = Number(useWatch({ control, name: 'numberOfTeachers' })) || 0
+  const parents = Number(useWatch({ control, name: 'numberOfParents' })) || 0
   const percent = Number(useWatch({ control, name: 'depositPercent' })) || 0
-  const depositAmount = Math.round((price * students * percent) / 100)
+  const expectedTotal = price * students + priceTeacher * teachers + priceParent * parents
+  const depositAmount = Math.round((expectedTotal * percent) / 100)
 
   const setItemField = (packageItineraryItemId, field, value) => {
     setSelected((prev) => prev.map((item) => (
@@ -162,6 +171,8 @@ function CreateProposalPage() {
       numberOfTeachers: v.numberOfTeachers ?? '',
       numberOfParents: v.numberOfParents ?? '',
       pricePerStudent: v.pricePerStudent ?? '',
+      pricePerTeacher: v.pricePerTeacher ?? 0,
+      pricePerParent: v.pricePerParent ?? 0,
       depositPercent: v.depositPercent ?? 30,
       otherInfo: v.otherInfo ?? '',
     })
@@ -336,10 +347,22 @@ function CreateProposalPage() {
               <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.numberOfParents)} {...register('numberOfParents')} />
               {errors.numberOfParents && <p className="mt-1 text-xs text-red-500">{errors.numberOfParents.message}</p>}
             </label>
-            <label className="block sm:col-span-2 lg:col-span-2">
+            <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Giá / học sinh (đ)</span>
               <input type="number" onWheel={noWheel} className={inputClass(errors.pricePerStudent)} {...register('pricePerStudent')} />
               {errors.pricePerStudent && <p className="mt-1 text-xs text-red-500">{errors.pricePerStudent.message}</p>}
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Giá / giáo viên (đ)</span>
+              <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.pricePerTeacher)} {...register('pricePerTeacher')} />
+              {errors.pricePerTeacher && <p className="mt-1 text-xs text-red-500">{errors.pricePerTeacher.message}</p>}
+              <p className="mt-1 text-[11px] text-neutral-400">0 = miễn phí</p>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Giá / phụ huynh (đ)</span>
+              <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.pricePerParent)} {...register('pricePerParent')} />
+              {errors.pricePerParent && <p className="mt-1 text-xs text-red-500">{errors.pricePerParent.message}</p>}
+              <p className="mt-1 text-[11px] text-neutral-400">0 = miễn phí</p>
             </label>
             <label className="block sm:col-span-2 lg:col-span-2">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Đặt cọc (%)</span>
@@ -347,12 +370,21 @@ function CreateProposalPage() {
               {errors.depositPercent && <p className="mt-1 text-xs text-red-500">{errors.depositPercent.message}</p>}
             </label>
             <div className="sm:col-span-2 lg:col-span-4 rounded-xl bg-neutral-50 px-4 py-3">
-              <span className="text-xs text-neutral-500">Tiền đặt cọc (tự tính)</span>
+              <span className="text-xs text-neutral-500">Tổng giá trị dự kiến</span>
+              <p className="mt-0.5 text-lg font-semibold text-neutral-900">
+                {expectedTotal.toLocaleString('vi-VN')} đ
+              </p>
+              <p className="text-xs text-neutral-400">
+                = {students} HS × {price.toLocaleString('vi-VN')}đ
+                {teachers > 0 || priceTeacher > 0 ? ` + ${teachers} GV × ${priceTeacher.toLocaleString('vi-VN')}đ` : ''}
+                {parents > 0 || priceParent > 0 ? ` + ${parents} PH × ${priceParent.toLocaleString('vi-VN')}đ` : ''}
+              </p>
+              <span className="mt-3 block text-xs text-neutral-500">Tiền đặt cọc (tự tính)</span>
               <p className="mt-0.5 text-lg font-semibold text-neutral-900">
                 {depositAmount.toLocaleString('vi-VN')} đ
               </p>
               <p className="text-xs text-neutral-400">
-                = {price > 0 ? `${price.toLocaleString('vi-VN')}đ` : '…'} × {students > 0 ? `${students} HS` : '…'} × {percent > 0 ? `${percent}%` : '…'}
+                = tổng dự kiến × {percent > 0 ? `${percent}%` : '…'}
               </p>
             </div>
             <label className="block sm:col-span-2 lg:col-span-4">
@@ -408,6 +440,9 @@ function CreateProposalPage() {
                   </div>
                   <p className="mt-1 text-xs text-neutral-500">
                     {Number(v.pricePerStudent).toLocaleString('vi-VN')}đ/HS
+                    {Number(v.pricePerTeacher) > 0 ? ` · ${Number(v.pricePerTeacher).toLocaleString('vi-VN')}đ/GV` : ''}
+                    {Number(v.pricePerParent) > 0 ? ` · ${Number(v.pricePerParent).toLocaleString('vi-VN')}đ/PH` : ''}
+                    {v.expectedTotalAmount != null ? ` · Tổng ${Number(v.expectedTotalAmount).toLocaleString('vi-VN')}đ` : ''}
                     {v.depositPercent ? ` · Đặt cọc ${v.depositPercent}%` : ''}
                   </p>
                   {v.otherInfo ? <p className="mt-1 line-clamp-2 text-xs text-neutral-400">{v.otherInfo}</p> : null}

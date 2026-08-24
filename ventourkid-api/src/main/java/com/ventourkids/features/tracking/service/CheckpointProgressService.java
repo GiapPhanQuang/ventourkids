@@ -97,16 +97,60 @@ public class CheckpointProgressService {
                     "Mốc này đã hoàn thành — không mở lại điểm danh/livestream",
                     HttpStatus.CONFLICT);
         }
-        if (progress.currentCheckpointId() == null
-                || !progress.currentCheckpointId().equals(checkpointId)) {
-            throw new AppException(
-                    "CP_NOT_CURRENT",
-                    "Chỉ thao tác mốc hiện tại"
-                            + (progress.currentCheckpointName() != null
-                            ? ": " + progress.currentCheckpointName()
-                            : ""),
-                    HttpStatus.CONFLICT);
+        if (progress.currentCheckpointId() != null
+                && progress.currentCheckpointId().equals(checkpointId)) {
+            return;
         }
+        if (isOpenOnSameDestination(progress, checkpointId)) {
+            return;
+        }
+        throw new AppException(
+                "CP_NOT_CURRENT",
+                "Chỉ thao tác mốc hiện tại"
+                        + (progress.currentCheckpointName() != null
+                        ? ": " + progress.currentCheckpointName()
+                        : ""),
+                HttpStatus.CONFLICT);
+    }
+
+    /**
+     * Multiple NORMAL stops can share one destination (e.g. visit 09:00 + lunch 10:00).
+     * After the vehicle has arrived at that destination, boarding/attendance for later
+     * stops at the same place must be usable without completing the first activity first.
+     */
+    private static boolean isOpenOnSameDestination(
+            CheckpointProgressResponse progress, UUID checkpointId) {
+        UUID currentId = progress.currentCheckpointId();
+        if (currentId == null) {
+            return false;
+        }
+        CheckpointStopStatus current = findStop(progress, currentId);
+        CheckpointStopStatus target = findStop(progress, checkpointId);
+        if (current == null || target == null) {
+            return false;
+        }
+        if (isTerminalKind(current.kind()) || isTerminalKind(target.kind())) {
+            return false;
+        }
+        if (current.destinationId() == null
+                || !current.destinationId().equals(target.destinationId())) {
+            return false;
+        }
+        return !"COMPLETED".equalsIgnoreCase(target.status())
+                && ("CURRENT".equalsIgnoreCase(current.status())
+                        || "ARRIVED".equalsIgnoreCase(current.status()));
+    }
+
+    private static CheckpointStopStatus findStop(CheckpointProgressResponse progress, UUID id) {
+        return progress.checkpoints().stream()
+                .filter(stop -> id.equals(stop.id()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static boolean isTerminalKind(String kind) {
+        return kind != null
+                && ("PICKUP".equalsIgnoreCase(kind) || "DROPOFF".equalsIgnoreCase(kind));
     }
 
     @Transactional
@@ -233,6 +277,8 @@ public class CheckpointProgressService {
         }
         try {
             closing.syncHandoverAfterDropoff(tourId, operationVehicleId, actorId, dropoffCheckpointId);
+            // After this (outer) TX commits so DEPARTURE is visible — not from the handover REQUIRES_NEW TX.
+            closing.requestAutoCompleteAfterCommit(tourId, actorId);
         } catch (RuntimeException ex) {
             // Checkpoint completion must not roll back if closing sync fails — Guide can still open checklist.
             log.warn("WF5 closing handover sync after DROPOFF failed for tour={} vehicle={}: {}",
@@ -276,16 +322,19 @@ public class CheckpointProgressService {
     private CheckpointProgressResponse buildProgress(
             UUID tourId, UUID operationVehicleId, VehicleJourney journey) {
         List<CheckpointRow> stops = jdbcTemplate.query("""
-                SELECT id, sort_order, kind, name
-                FROM operation_checkpoints
-                WHERE operation_plan_id = ?
-                ORDER BY sort_order ASC, name ASC
+                SELECT oc.id, oc.sort_order, oc.kind, oc.name, dest.id AS destination_id
+                FROM operation_checkpoints oc
+                LEFT JOIN activity_templates act ON act.id = oc.activity_id
+                LEFT JOIN destinations dest ON dest.id = act.destination_id
+                WHERE oc.operation_plan_id = ?
+                ORDER BY oc.sort_order ASC, oc.name ASC
                 """,
                 (rs, rowNum) -> new CheckpointRow(
                         rs.getObject("id", UUID.class),
                         rs.getInt("sort_order"),
                         rs.getString("kind"),
-                        rs.getString("name")),
+                        rs.getString("name"),
+                        rs.getObject("destination_id", UUID.class)),
                 tourId);
 
         Map<UUID, Instant> arrivedAtByCheckpoint = new HashMap<>();
@@ -332,7 +381,14 @@ public class CheckpointProgressService {
                 }
             }
             statuses.add(new CheckpointStopStatus(
-                    stop.id(), stop.sortOrder(), stop.kind(), stop.name(), status, arrivedAt, completedAt));
+                    stop.id(),
+                    stop.sortOrder(),
+                    stop.kind(),
+                    stop.name(),
+                    stop.destinationId(),
+                    status,
+                    arrivedAt,
+                    completedAt));
         }
 
         return new CheckpointProgressResponse(
@@ -411,7 +467,8 @@ public class CheckpointProgressService {
                         rs.getObject("id", UUID.class),
                         rs.getInt("sort_order"),
                         rs.getString("kind"),
-                        rs.getString("name")),
+                        rs.getString("name"),
+                        null),
                 checkpointId,
                 tourId);
         if (rows.isEmpty()) {
@@ -434,6 +491,6 @@ public class CheckpointProgressService {
         }
     }
 
-    private record CheckpointRow(UUID id, int sortOrder, String kind, String name) {
+    private record CheckpointRow(UUID id, int sortOrder, String kind, String name, UUID destinationId) {
     }
 }

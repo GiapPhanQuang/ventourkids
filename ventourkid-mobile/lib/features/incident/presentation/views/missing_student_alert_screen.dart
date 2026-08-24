@@ -21,9 +21,12 @@ class MissingStudentAlertScreen extends ConsumerStatefulWidget {
 
 class _MissingStudentAlertScreenState
     extends ConsumerState<MissingStudentAlertScreen> {
-  final _lastSeenController = TextEditingController();
-  String? _selectedStudentId;
-  bool _isSubmitting = false;
+    final _lastSeenController = TextEditingController();
+    final _witnessController = TextEditingController();
+    String? _selectedStudentId;
+    bool _isSubmitting = false;
+    bool _schoolCalled = false;
+    bool _parentsCalled = false;
 
   List<Map<String, dynamic>> _students = const [];
   Map<String, dynamic>? _contextPreview;
@@ -61,6 +64,7 @@ class _MissingStudentAlertScreenState
   @override
   void dispose() {
     _lastSeenController.dispose();
+    _witnessController.dispose();
     super.dispose();
   }
 
@@ -98,7 +102,8 @@ class _MissingStudentAlertScreenState
               icon: Icons.campaign_outlined,
               tone: ParentBannerTone.danger,
               text:
-                  'Hành động này sẽ ngay lập tức thông báo khẩn cấp đến Tour Manager, giáo viên phụ trách và toàn bộ nhóm. Chỉ dùng khi thực sự không tìm thấy học sinh.',
+                  'SOP hiện trường: hô to, chốt chỗ thấy lần cuối và người chứng kiến, chia khu tìm, '
+                  'gọi trường — trường gọi PH. App chỉ hỗ trợ ghi nhận, không thay cây điện thoại.',
             ),
             const SizedBox(height: 20),
             ParentCard(
@@ -198,8 +203,48 @@ class _MissingStudentAlertScreenState
                     maxLines: 3,
                     decoration: const InputDecoration(
                       hintText:
-                          'VD: Khu vực bãi biển số 2 lúc 10:30, mặc áo xanh…',
+                          'Bắt buộc: chỗ / mốc / đặc điểm lúc thấy lần cuối. VD: bãi biển số 2 lúc 10:30, áo xanh…',
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Ai thấy lần cuối? *',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: AppTheme.onSurfaceVariant,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _witnessController,
+                    decoration: const InputDecoration(
+                      hintText: 'Bắt buộc: tên GV/HDV/học sinh chứng kiến',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _schoolCalled,
+                    onChanged: (value) =>
+                        setState(() => _schoolCalled = value ?? false),
+                    title: const Text('Đã gọi trường'),
+                    subtitle: Text(
+                      _schoolCalled
+                          ? 'Giờ ghi nhận khi gửi báo cáo'
+                          : 'Tick khi đã gọi điện cho trường',
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _parentsCalled,
+                    onChanged: (value) =>
+                        setState(() => _parentsCalled = value ?? false),
+                    title: const Text('Đã gọi phụ huynh'),
+                    subtitle: Text(
+                      _parentsCalled
+                          ? 'Giờ ghi nhận khi gửi báo cáo'
+                          : 'Thường do trường gọi PH — tick nếu đoàn đã gọi',
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -212,7 +257,7 @@ class _MissingStudentAlertScreenState
                   if (_loadingPreview) const LinearProgressIndicator()
                   else if (_contextPreview != null) _ContextPreview(context: _contextPreview!),
                   const SizedBox(height: 10),
-                  const Text('Hệ thống sẽ tự lấy xe, checkpoint và GPS khả dụng. GPS xe chỉ dùng để khoanh vùng, không phải vị trí của học sinh.'),
+                  const Text('Hệ thống lấy xe đã gán, checkpoint và (nếu có) vị trí điện thoại HDV lúc báo cáo. Đó không phải vị trí học sinh.'),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     value: _shareLocation,
@@ -246,6 +291,18 @@ class _MissingStudentAlertScreenState
 
   Future<void> _submit() async {
     if (_selectedStudentId == null) return;
+    if (_lastSeenController.text.trim().isEmpty ||
+        _witnessController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Bắt buộc: chỗ thấy lần cuối và người chứng kiến.',
+          ),
+          backgroundColor: AppTheme.accentOrange,
+        ),
+      );
+      return;
+    }
 
     if (widget.tourId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -281,9 +338,10 @@ class _MissingStudentAlertScreenState
         .handleMissingStudent(
           tourId: widget.tourId,
           missingStudentId: _selectedStudentId!,
-          lastSeenDescription: _lastSeenController.text.trim().isEmpty
-              ? null
-              : _lastSeenController.text.trim(),
+          lastSeenDescription: _lastSeenController.text.trim(),
+          witnessName: _witnessController.text.trim(),
+          schoolCalled: _schoolCalled,
+          parentsCalled: _parentsCalled,
           reporterLatitude: position?.latitude,
           reporterLongitude: position?.longitude,
         );
@@ -321,8 +379,9 @@ class _MissingStudentAlertScreenState
           ],
         ),
         content: const Text(
-          'Cảnh báo khẩn cấp đã được gửi đến Tour Manager và toàn bộ nhóm. '
-          'Vui lòng tiếp tục tìm kiếm và chờ hướng dẫn.',
+          'Cảnh báo đã gửi bên vận hành. Tiếp tục SOP hiện trường: hô, chia khu, '
+          'gọi trường — trường gọi PH. App không thay cuộc gọi. '
+          'Công an theo ngưỡng thời gian của đoàn/trường, không phải nút trên app.',
         ),
         actions: [
           TextButton(
@@ -350,8 +409,13 @@ class _ContextPreview extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Xe/nhóm: ${vehicle?['label'] ?? 'Chưa phân xe'}'),
       Text('Điểm danh cuối: ${attendance?['checkpointName'] ?? 'Chưa có dữ liệu'}'),
-      Text('GPS xe: ${vehicleLocation?['status'] == 'FOUND' ? 'Có dữ liệu' : 'Không có dữ liệu'}'),
-      const Text('Vị trí xe không phải vị trí học sinh.', style: TextStyle(fontWeight: FontWeight.w600)),
+      Text(
+        'Vị trí HDV lúc báo cáo: ${vehicleLocation?['status'] == 'FOUND' ? 'Có' : 'Không có dữ liệu'}',
+      ),
+      const Text(
+        'Không có GPS học sinh. Vị trí HDV không dùng làm lộ trình tìm em.',
+        style: TextStyle(fontWeight: FontWeight.w600),
+      ),
     ]);
   }
 }

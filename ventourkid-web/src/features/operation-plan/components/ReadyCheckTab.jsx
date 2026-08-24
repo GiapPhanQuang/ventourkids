@@ -168,7 +168,7 @@ function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTa
           {locking ? (
             <div className="mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
               <InlineSpinner size={12} />
-              Đang khoá kế hoạch & kích hoạt tracker — vui lòng chờ…
+              Đang khoá kế hoạch — vui lòng chờ…
             </div>
           ) : null}
           <Button
@@ -198,7 +198,7 @@ function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTa
             to={`/tracking?operationPlanId=${plan.id}`}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50"
           >
-            <Radio size={14} /> Tracking GPS
+            <Radio size={14} /> Theo dõi HDV
           </Link>
         </div>
       )}
@@ -208,7 +208,7 @@ function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTa
             to={`/tracking?operationPlanId=${plan.id}`}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50"
           >
-            <Radio size={14} /> Mở Tracking GPS
+            <Radio size={14} /> Mở theo dõi HDV
           </Link>
         </div>
       )}

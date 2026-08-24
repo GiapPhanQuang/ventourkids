@@ -17,7 +17,7 @@ import java.util.UUID;
  * on a specific operation plan (Track B of the Parent SMS Invitation feature).
  * <p>
  * Capabilities are stored as a JSON array in {@code capabilities} (PostgreSQL jsonb).
- * Supported values: LIVESTREAM_VIEW, LIVESTREAM_PUBLISH, ATTENDANCE_OPERATE, MEDIA_UPLOAD,
+ * Supported values: ATTENDANCE_OPERATE, MEDIA_UPLOAD,
  * FACE_ENROLLMENT_CAPTURE.
  * </p>
  */
@@ -32,8 +32,6 @@ public class TripFieldGrant {
     public static final String SCOPE_ASSIGNED_VEHICLE = "ASSIGNED_VEHICLE";
     public static final String SCOPE_ALL_PLAN         = "ALL_PLAN";
 
-    public static final String CAP_LIVESTREAM_VIEW    = "LIVESTREAM_VIEW";
-    public static final String CAP_LIVESTREAM_PUBLISH = "LIVESTREAM_PUBLISH";
     public static final String CAP_ATTENDANCE_OPERATE = "ATTENDANCE_OPERATE";
     public static final String CAP_MEDIA_UPLOAD       = "MEDIA_UPLOAD";
     /** Allows assigned teachers to capture face enrollment within their tour. */

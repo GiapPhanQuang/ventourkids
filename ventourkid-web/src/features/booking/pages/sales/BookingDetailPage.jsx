@@ -22,13 +22,13 @@ import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import AssignSalesDialog from '../../components/AssignSalesDialog'
+import DeclineBookingDialog from '../../components/DeclineBookingDialog'
 import ProposalVersionsCard from '../../components/ProposalVersionsCard'
 import SalesBookingTabs from '../../components/SalesBookingTabs'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
 import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
 import {
-  declineBooking,
   claimBooking,
   getActiveProposal,
   getBooking,
@@ -38,6 +38,8 @@ import {
   cancelBooking,
   recordRejection,
 } from '../../api/bookingApi'
+import { getOperationPlanByBooking } from '../../../operation-plan/api/operationPlanApi'
+import HeadcountSettlementCard from '../../../operation-plan/components/HeadcountSettlementCard'
 import { getUserRole, USER_ROLES } from '../../../auth/accessControl'
 import { useAuthStore } from '../../../auth/store/authStore'
 import { bookingStatusLabel } from '../../constants'
@@ -62,6 +64,8 @@ function InfoSection({ icon: Icon, title, children }) {
   )
 }
 
+const SALES_DECLINABLE_STATUSES = ['PENDING', 'IN_CONSULTATION', 'PROPOSAL_SENT']
+
 function BookingDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -73,6 +77,7 @@ function BookingDetailPage() {
   const [versions, setVersions] = useState([])
   const [contract, setContract] = useState(null)
   const [history, setHistory] = useState([])
+  const [operationPlan, setOperationPlan] = useState(null)
   const [tab, setTab] = useState('Thông tin')
   const [recordingReject, setRecordingReject] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
@@ -85,6 +90,7 @@ function BookingDetailPage() {
   const [refreshing, setRefreshing] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const [assignOpen, setAssignOpen] = useState(false)
+  const [declineOpen, setDeclineOpen] = useState(false)
 
   const reload = async () => {
     try {
@@ -99,12 +105,14 @@ function BookingDetailPage() {
         setProposal(null)
         setContract(null)
       }
-      const [vers, hist] = await Promise.all([
+      const [vers, hist, plan] = await Promise.all([
         listProposalVersions(id).catch(() => []),
         getBookingHistory(id).catch(() => []),
+        getOperationPlanByBooking(id).catch(() => null),
       ])
       setVersions(vers)
       setHistory(hist)
+      setOperationPlan(plan)
     } catch (error) {
       toast.error(error?.message || 'Không tải được booking.')
     }
@@ -135,12 +143,17 @@ function BookingDetailPage() {
     Boolean(booking.salesStaffProfileId) &&
     (booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION') &&
     !activeSent
-  const canDecline = isSalesActor && Boolean(booking.salesStaffProfileId) && booking.status === 'PENDING' && !isOffline
+  const canDecline =
+    isSalesActor &&
+    Boolean(booking.salesStaffProfileId) &&
+    SALES_DECLINABLE_STATUSES.includes(booking.status)
   const canCancelOnBehalf =
     isSalesActor &&
     Boolean(booking.salesStaffProfileId) &&
     ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
+  const canAssignOperatorFromDetail =
+    ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status) && !booking.operatorStaffProfileId
 
   const tabs = [
     { id: 'Thông tin', icon: Building2 },
@@ -164,17 +177,6 @@ function BookingDetailPage() {
       }
     } finally {
       setClaiming(false)
-    }
-  }
-
-  const handleDecline = async () => {
-    if (!window.confirm('Trả booking này về hàng đợi chung? Nhân viên kinh doanh khác có thể nhận.')) return
-    try {
-      await declineBooking(id)
-      toast.success('Đã trả booking về hàng đợi.')
-      navigate('/sales/bookings')
-    } catch (error) {
-      toast.error(error?.message || 'Không thể trả booking về hàng đợi.')
     }
   }
 
@@ -244,14 +246,18 @@ function BookingDetailPage() {
                 {claiming ? 'Đang nhận…' : 'Nhận booking'}
               </Button>
             ) : null}
-            {isUnclaimed && canAssignSales ? (
+            {canAssignSales ? (
               <Button size="sm" onClick={() => setAssignOpen(true)}>
-                Gán cho sales
+                {booking.salesStaffProfileId && canAssignOperatorFromDetail
+                  ? 'Phân công'
+                  : booking.salesStaffProfileId
+                    ? 'Đổi sales'
+                    : 'Gán cho sales'}
               </Button>
             ) : null}
             {canDecline ? (
-              <Button variant="outline" size="sm" onClick={handleDecline}>
-                Trả hàng đợi
+              <Button variant="outline" size="sm" onClick={() => setDeclineOpen(true)}>
+                Bận / chuyển sales
               </Button>
             ) : null}
             {canCancelOnBehalf ? (
@@ -470,6 +476,7 @@ function BookingDetailPage() {
         )}
 
         {tab === 'Hợp đồng' && (
+          <div className="space-y-4">
           <Card>
             {contract ? (
               <div className="space-y-4">
@@ -536,6 +543,8 @@ function BookingDetailPage() {
               />
             )}
           </Card>
+          {operationPlan?.id ? <HeadcountSettlementCard planId={operationPlan.id} plan={operationPlan} /> : null}
+          </div>
         )}
 
         {tab === 'Lịch sử' && (
@@ -575,10 +584,17 @@ function BookingDetailPage() {
       </div>
 
       <AssignSalesDialog
-        open={assignOpen && isUnclaimed}
+        open={assignOpen}
         booking={booking}
         onClose={() => setAssignOpen(false)}
         onAssigned={reload}
+        allowReassignSales={canAssignSales}
+      />
+      <DeclineBookingDialog
+        open={declineOpen}
+        booking={booking}
+        onClose={() => setDeclineOpen(false)}
+        onDeclined={() => navigate('/sales/bookings')}
       />
     </>
   )

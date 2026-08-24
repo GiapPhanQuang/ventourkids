@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/network/dio_client.dart';
@@ -38,6 +39,23 @@ abstract interface class AttendanceRemoteDataSource {
     required String otpCode,
     required Map<String, bool> checks,
     String? operationVehicleId,
+  });
+
+  Future<ActualHeadcountView> getActualHeadcount({
+    required String tourId,
+    required String planItemId,
+    required String operationVehicleId,
+  });
+
+  Future<ActualHeadcountView> submitActualHeadcount({
+    required String tourId,
+    required String planItemId,
+    required String operationVehicleId,
+    required int studentCount,
+    required int teacherCount,
+    required int parentCount,
+    required String photoPath,
+    String? photoFilename,
   });
 
   Future<Map<String, dynamic>> completeCheckpoint({
@@ -229,6 +247,59 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
     return VehicleInspectionConfirmResult.fromJson(
       Map<String, dynamic>.from(raw),
     );
+  }
+
+  @override
+  Future<ActualHeadcountView> getActualHeadcount({
+    required String tourId,
+    required String planItemId,
+    required String operationVehicleId,
+  }) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/actual-headcount',
+      queryParameters: {
+        'planItemId': planItemId,
+        'operationVehicleId': operationVehicleId,
+      },
+    );
+    final raw = response.data?['data'];
+    if (raw is! Map) {
+      throw const FormatException('Invalid actual headcount response');
+    }
+    return ActualHeadcountView.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<ActualHeadcountView> submitActualHeadcount({
+    required String tourId,
+    required String planItemId,
+    required String operationVehicleId,
+    required int studentCount,
+    required int teacherCount,
+    required int parentCount,
+    required String photoPath,
+    String? photoFilename,
+  }) async {
+    final form = FormData.fromMap({
+      'planItemId': planItemId,
+      'operationVehicleId': operationVehicleId,
+      'studentCount': studentCount,
+      'teacherCount': teacherCount,
+      'parentCount': parentCount,
+      'photo': await MultipartFile.fromFile(
+        photoPath,
+        filename: photoFilename ?? 'headcount.jpg',
+      ),
+    });
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/actual-headcount',
+      data: form,
+    );
+    final raw = response.data?['data'];
+    if (raw is! Map) {
+      throw const FormatException('Invalid actual headcount submit response');
+    }
+    return ActualHeadcountView.fromJson(Map<String, dynamic>.from(raw));
   }
 
   @override
@@ -902,6 +973,40 @@ class OfflineAttendanceRepository {
       otpCode: otpCode,
       checks: checks,
       operationVehicleId: operationVehicleId,
+    );
+  }
+
+  Future<ActualHeadcountView> getActualHeadcount({
+    required String tourId,
+    required String planItemId,
+    required String operationVehicleId,
+  }) {
+    return _remote.getActualHeadcount(
+      tourId: tourId,
+      planItemId: planItemId,
+      operationVehicleId: operationVehicleId,
+    );
+  }
+
+  Future<ActualHeadcountView> submitActualHeadcount({
+    required String tourId,
+    required String planItemId,
+    required String operationVehicleId,
+    required int studentCount,
+    required int teacherCount,
+    required int parentCount,
+    required String photoPath,
+    String? photoFilename,
+  }) {
+    return _remote.submitActualHeadcount(
+      tourId: tourId,
+      planItemId: planItemId,
+      operationVehicleId: operationVehicleId,
+      studentCount: studentCount,
+      teacherCount: teacherCount,
+      parentCount: parentCount,
+      photoPath: photoPath,
+      photoFilename: photoFilename,
     );
   }
 

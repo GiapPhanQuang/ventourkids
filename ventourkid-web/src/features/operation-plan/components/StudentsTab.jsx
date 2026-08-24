@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, MessageSquare, Navigation, Upload, Users } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MessageSquare, Upload, Users } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
@@ -13,17 +13,12 @@ import {
   AUTHORIZATION_SCOPE_LABELS,
   listAuthorizationRecords,
 } from '../api/authorizationRecordApi'
-import {
-  listPlanTrackerAssignments,
-  unassignTracker,
-} from '../api/opPlanTrackingApi'
 import { rosterApi } from '../../roster/api/rosterApi'
 import { parentInvitationApi, fieldInvitationApi } from '../../roster/api/parentInvitationApi'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import InviteParentDialog from '../../roster/components/InviteParentDialog'
 import FaceEnrollmentBadge from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
-import SelectedStudentGpsModal from './SelectedStudentGpsModal'
 
 const INVITE_OUTCOME_LABEL = {
   INVITED: 'Đã mời',
@@ -51,7 +46,10 @@ const AUTH_SCOPE_SHORT = {
 
 function bookingLabel(booking) {
   if (!booking) return ''
-  return booking.displayName || booking.name || `Booking ${booking.id?.slice(0, 8) || ''}`
+  const school = booking.schoolName || booking.displayName || booking.name
+  const tour = booking.tourName || booking.tourPackageName
+  if (school && tour) return `${school} · ${tour}`
+  return school || tour || ''
 }
 
 function groupByClass(students, classKey = (s) => s.className || 'Chưa có lớp') {
@@ -69,10 +67,6 @@ function StudentRow({
   plan,
   canEdit,
   onAssigned,
-  gpsAssignment,
-  onAssignGps,
-  onUnassignGps,
-  unassigningGpsId,
   canInvite,
   selected,
   onToggleSelect,
@@ -94,9 +88,6 @@ function StudentRow({
     }
   }
 
-  const gpsAssignmentId = gpsAssignment?.assignmentId || gpsAssignment?.id
-  const unassigningGps = unassigningGpsId != null && unassigningGpsId === gpsAssignmentId
-
   return (
     <div className="flex items-center justify-between gap-3 border-b border-neutral-100 py-2.5 last:border-0">
       <div className="flex min-w-0 items-start gap-2">
@@ -114,7 +105,6 @@ function StudentRow({
           <p className="text-xs text-neutral-500">
             {student.className || '—'}
             {student.parentPhone || student.parentPhoneMasked ? ` · ${student.parentPhone || student.parentPhoneMasked}` : ''}
-            {gpsAssignment?.deviceCode ? ` · GPS ${gpsAssignment.deviceCode}` : ''}
           </p>
           <div className="mt-1 flex flex-wrap gap-1">
             <FaceEnrollmentBadge status={student.faceEnrollmentStatus} compact />
@@ -146,22 +136,6 @@ function StudentRow({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {canEdit && (
-          gpsAssignment ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={unassigningGps}
-              onClick={() => onUnassignGps?.(gpsAssignment)}
-            >
-              {unassigningGps ? 'Đang gỡ…' : 'Gỡ GPS'}
-            </Button>
-          ) : (
-            <Button size="sm" variant="ghost" icon={<Navigation size={12} />} onClick={() => onAssignGps?.(student)}>
-              GPS
-            </Button>
-          )
-        )}
         <select
           value={student.operationVehicleId || ''}
           disabled={!canEdit || assigningVehicle}
@@ -186,10 +160,6 @@ function ClassGroupedList({
   plan,
   canEdit,
   onAssigned,
-  gpsByStudent,
-  onAssignGps,
-  onUnassignGps,
-  unassigningGpsId,
   emptyText,
   canInvite,
   selectedIds,
@@ -220,10 +190,6 @@ function ClassGroupedList({
               plan={plan}
               canEdit={canEdit}
               onAssigned={onAssigned}
-              gpsAssignment={gpsByStudent[s.id]}
-              onAssignGps={onAssignGps}
-              onUnassignGps={onUnassignGps}
-              unassigningGpsId={unassigningGpsId}
               canInvite={canInvite}
               selected={selectedIds?.has(s.id)}
               onToggleSelect={onToggleSelect}
@@ -253,14 +219,11 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
   const [totalActive, setTotalActive] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [gpsAssignments, setGpsAssignments] = useState([])
-  const [gpsTarget, setGpsTarget] = useState(null)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [inviteStatusMap, setInviteStatusMap] = useState({})
   const [fieldInviteByPhone, setFieldInviteByPhone] = useState({})
   const [parentInviteModal, setParentInviteModal] = useState({ open: false, isResend: false })
   const [authRecords, setAuthRecords] = useState([])
-  const [unassigningGpsId, setUnassigningGpsId] = useState(null)
 
   const loadAuthRecords = useCallback(async () => {
     if (!plan.id) {
@@ -272,15 +235,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       setAuthRecords(rows || [])
     } catch {
       setAuthRecords([])
-    }
-  }, [plan.id])
-
-  const loadGps = useCallback(async () => {
-    try {
-      const list = await listPlanTrackerAssignments(plan.id)
-      setGpsAssignments((list || []).filter((a) => a.active && a.targetType === 'SELECTED_STUDENT'))
-    } catch {
-      setGpsAssignments([])
     }
   }, [plan.id])
 
@@ -352,7 +306,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
 
   useEffect(() => {
     void loadPage(0)
-    void loadGps()
     void loadInviteStatuses()
     void loadAuthRecords()
     setSelectedIds(new Set())
@@ -377,7 +330,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       const fieldDone = FIELD_LINKED_OUTCOMES.has(fieldInviteByPhone[phone])
       map[s.id] = fieldDone
         ? 'Cũng là PH đi kèm'
-        : 'Cũng là PH đi kèm — cần mời field để điểm danh/livestream'
+        : 'Cũng là PH đi kèm — cần mời field để điểm danh'
     }
     return map
   }, [students, accompanyingParentPhones, fieldInviteByPhone])
@@ -407,7 +360,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
   const refresh = () => {
     reload()
     void loadPage(page)
-    void loadGps()
     void loadInviteStatuses()
     void loadAuthRecords()
   }
@@ -426,34 +378,10 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     [students, selectedIds],
   )
 
-  const gpsByStudent = useMemo(() => {
-    const map = {}
-    for (const a of gpsAssignments) {
-      if (a.rosterStudentId) map[a.rosterStudentId] = a
-    }
-    return map
-  }, [gpsAssignments])
-
   const listProps = {
     plan,
     canEdit,
     onAssigned: refresh,
-    gpsByStudent,
-    onAssignGps: setGpsTarget,
-    onUnassignGps: async (assignment) => {
-      const assignmentId = assignment.assignmentId || assignment.id
-      setUnassigningGpsId(assignmentId)
-      try {
-        await unassignTracker(assignmentId)
-        toast.success('Đã gỡ GPS.')
-        void loadGps()
-      } catch (error) {
-        toast.error(error?.message || 'Gỡ GPS không thành công.')
-      } finally {
-        setUnassigningGpsId(null)
-      }
-    },
-    unassigningGpsId,
     canInvite,
     selectedIds,
     onToggleSelect: toggleSelect,
@@ -524,7 +452,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-neutral-500">
           {totalActive} học sinh ACTIVE · trang {page + 1}/{Math.max(totalPages, 1)} ({PAGE_SIZE}/trang).
-          Gom theo lớp để xếp xe; GPS học sinh đặc biệt cần lý do + ủy quyền trường.
+          Gom theo lớp để xếp xe.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {canInvite && (
@@ -558,49 +486,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
           {importButton}
         </div>
       </div>
-
-      {gpsAssignments.length > 0 && (
-        <Card>
-          <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-            GPS học sinh đặc biệt ({gpsAssignments.length})
-          </p>
-          <ul className="mt-2 space-y-1.5">
-            {gpsAssignments.map((a) => {
-              const student = students.find((s) => s.id === a.rosterStudentId)
-              return (
-                <li key={a.assignmentId || a.id} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="text-neutral-800">
-                    {student?.fullName || student?.fullNameMasked || a.rosterStudentId?.slice(0, 8)}
-                    <span className="text-xs text-neutral-500"> · {a.deviceCode}</span>
-                  </span>
-                  {canEdit && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={unassigningGpsId === (a.assignmentId || a.id)}
-                      onClick={async () => {
-                        const assignmentId = a.assignmentId || a.id
-                        setUnassigningGpsId(assignmentId)
-                        try {
-                          await unassignTracker(assignmentId)
-                          toast.success('Đã gỡ GPS.')
-                          void loadGps()
-                        } catch (error) {
-                          toast.error(error?.message || 'Gỡ GPS không thành công.')
-                        } finally {
-                          setUnassigningGpsId(null)
-                        }
-                      }}
-                    >
-                      {unassigningGpsId === (a.assignmentId || a.id) ? 'Đang gỡ…' : 'Gỡ'}
-                    </Button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </Card>
-      )}
 
       {unassigned.length > 0 && (
         <p className="rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
@@ -663,13 +548,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       )}
       {importModal}
       {inviteDialog}
-      <SelectedStudentGpsModal
-        open={Boolean(gpsTarget)}
-        student={gpsTarget}
-        plan={plan}
-        onClose={() => setGpsTarget(null)}
-        onDone={() => void loadGps()}
-      />
     </div>
   )
 }

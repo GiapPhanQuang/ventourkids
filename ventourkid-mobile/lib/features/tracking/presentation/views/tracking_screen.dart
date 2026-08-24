@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,9 +10,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/datasources/tracking_remote_data_source.dart';
 import '../../domain/models/tracker_location_view_model.dart';
-import '../../providers.dart';
 import '../widgets/map4d_map_panel.dart';
-import 'replacement_scanner_screen.dart';
 
 class TrackingScreen extends ConsumerStatefulWidget {
   const TrackingScreen({super.key, required this.operationPlanId});
@@ -36,12 +33,10 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   bool _loading = true;
   bool _isGuide = false;
   bool _isParent = false;
-  bool _canReplaceTracker = false;
-  List<Map<String, dynamic>> _backupDevices = const [];
   String? _error;
   String _connection = 'CONNECTING';
   String? _lastEventId;
-  String? _selectedAssignmentId;
+  String? _selectedLocationId;
   int _reconnectAttempt = 0;
 
   TrackingRemoteDataSource get _remote =>
@@ -57,17 +52,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     });
   }
 
-  Future<void> _loadBackupDevices() async {
-    if (!_isGuide) {
-      return;
-    }
-    try {
-      final devices = await _remote.getMyBackupDevices(widget.operationPlanId);
-      if (mounted) setState(() => _backupDevices = devices);
-    } on Object {
-      // The replacement flow remains usable; the server is the authority for custody validation.
-    }
-  }
 
   @override
   void dispose() {
@@ -79,53 +63,11 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
 
   Future<void> _loadRole() async {
     final role = await ref.read(routeGuardsProvider).userRole;
-    final accessToken = await ref.read(tokenStorageProvider).getAccessToken();
     if (!mounted) return;
     setState(() {
       _isGuide = role == 'TOUR_GUIDE';
       _isParent = role == 'PARENT';
-      _canReplaceTracker = _tokenHasPermission(accessToken, 'TRACKING_REPLACE');
     });
-    if (role == 'TOUR_GUIDE') {
-      unawaited(_loadBackupDevices());
-    }
-  }
-
-  bool _tokenHasPermission(String? token, String permission) {
-    if (token == null || token.isEmpty) return false;
-    try {
-      final parts = token.split('.');
-      if (parts.length != 3) return false;
-      final payload = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      );
-      final permissions = payload is Map ? payload['permissions'] : null;
-      return permissions is List &&
-          permissions.any((item) => item?.toString() == permission);
-    } on Object {
-      return false;
-    }
-  }
-
-  Future<void> _replaceDevice() async {
-    final selected = _selectedLocation;
-    if (selected == null || !_canReplaceTracker) return;
-    final replaced = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => ReplacementScannerScreen(
-          assignmentId: selected.assignmentId,
-          targetLabel: selected.displayTitle,
-          targetType: selected.isVehicle ? 'xe' : 'học sinh',
-        ),
-      ),
-    );
-    if (replaced == true && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Đã thay thiết bị GPS.')));
-      await _loadSnapshot(background: true);
-      await _loadBackupDevices();
-    }
   }
 
   Future<void> _loadSnapshot({bool background = false}) async {
@@ -141,15 +83,14 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
         _snapshot = snapshot;
         _loading = false;
         _error = null;
-        final selectedStillExists = _selectedAssignmentId != null &&
+        final selectedStillExists = _selectedLocationId != null &&
             snapshot.locations.any(
-              (location) => location.assignmentId == _selectedAssignmentId,
+              (location) => location.matchesKey(_selectedLocationId),
             );
         if (!selectedStillExists) {
-          _selectedAssignmentId = _automaticFocusAssignmentId(snapshot.locations);
+          _selectedLocationId = _automaticFocusLocationId(snapshot.locations);
         }
       });
-      unawaited(ref.read(trackingOfflineOutboxProvider).flush(_remote));
     } catch (error) {
       if (mounted)
         setState(() {
@@ -199,11 +140,12 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       return;
     }
     if (message.type == 'location.updated') {
-      final assignmentId = message.data['assignmentId']?.toString();
-      if (assignmentId == null) return;
+      final locationKey = message.data['operationVehicleId']?.toString() ??
+          message.data['tourGuideId']?.toString();
+      if (locationKey == null || locationKey.isEmpty) return;
       final locations = [..._snapshot.locations];
       final index = locations.indexWhere(
-        (item) => item.assignmentId == assignmentId,
+        (item) => item.matchesKey(locationKey),
       );
       try {
         if (index >= 0) {
@@ -212,7 +154,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
           // Parent snapshot is already scoped — ignore other trackers from SSE.
           return;
         } else {
-          locations.add(TrackerLocationViewModel.fromJson(message.data));
+          final parsed = TrackerLocationViewModel.tryParse(message.data);
+          if (parsed == null) return;
+          locations.add(parsed);
         }
         setState(
           () => _snapshot = TrackingSnapshotViewModel(
@@ -227,15 +171,17 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       return;
     }
     if (message.type == 'device.state.changed') {
-      final assignmentId = message.data['assignmentId']?.toString();
-      final state = message.data['state']?.toString();
-      if (assignmentId == null || state == null) return;
+      final locationKey = message.data['operationVehicleId']?.toString() ??
+          message.data['tourGuideId']?.toString();
+      final state = message.data['freshness']?.toString() ??
+          message.data['state']?.toString();
+      if (locationKey == null || state == null) return;
       setState(
         () => _snapshot = TrackingSnapshotViewModel(
           locations: _snapshot.locations
               .map(
-                (item) => item.assignmentId == assignmentId
-                    ? item.copyWith(signalStatus: state)
+                (item) => item.matchesKey(locationKey)
+                    ? item.copyWith(freshness: state)
                     : item,
               )
               .toList(growable: false),
@@ -248,9 +194,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     if (message.type == 'alert.updated') {
       final next = TrackingAlertViewModel.fromJson(message.data);
       if (_isParent &&
-          next.assignmentId != null &&
+          next.tourGuideId != null &&
           !_snapshot.locations.any(
-            (item) => item.assignmentId == next.assignmentId,
+            (item) => item.matchesKey(next.tourGuideId),
           )) {
         return;
       }
@@ -282,32 +228,29 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
 
   TrackerLocationViewModel? get _selectedLocation {
     for (final location in _snapshot.locations) {
-      if (location.assignmentId == _selectedAssignmentId) return location;
+      if (location.matchesKey(_selectedLocationId)) return location;
     }
     return _snapshot.locations.isEmpty ? null : _snapshot.locations.first;
   }
 
-  /// A personal tracker is more specific than the vehicle tracker. Fall back
-  /// to the assigned vehicle when the child has no usable personal GPS fix.
-  String? _automaticFocusAssignmentId(
+  /// Prefer the guide-phone row for a vehicle; fall back to any fix.
+  String? _automaticFocusLocationId(
     List<TrackerLocationViewModel> locations,
   ) {
     for (final location in locations) {
-      if (location.isStudent &&
-          !location.isVehicleProxy &&
-          location.hasCoordinates) {
-        return location.assignmentId;
+      if (location.isGuide && location.hasCoordinates) {
+        return location.locationKey;
       }
     }
     for (final location in locations) {
       if (location.isVehicle && location.hasCoordinates) {
-        return location.assignmentId;
+        return location.locationKey;
       }
     }
     for (final location in locations) {
-      if (location.hasCoordinates) return location.assignmentId;
+      if (location.hasCoordinates) return location.locationKey;
     }
-    return locations.isEmpty ? null : locations.first.assignmentId;
+    return locations.isEmpty ? null : locations.first.locationKey;
   }
 
   Future<void> _acknowledge(TrackingAlertViewModel alert) async {
@@ -332,11 +275,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   @override
   Widget build(BuildContext context) {
     final selected = _selectedLocation;
-    final vehicles = _snapshot.locations
-        .where((item) => item.isVehicle)
-        .toList();
-    final students = _snapshot.locations
-        .where((item) => item.isStudent)
+    final guides = _snapshot.locations
+        .where((item) => item.isGuide || item.isVehicle)
         .toList();
 
     return Scaffold(
@@ -381,9 +321,9 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
             child: Map4dMapPanel(
               locations: _snapshot.locations,
               checkpoints: _snapshot.checkpoints,
-              selectedAssignmentId: _selectedAssignmentId,
-              onSelectAssignment: (id) =>
-                  setState(() => _selectedAssignmentId = id),
+              selectedLocationId: _selectedLocationId,
+              onSelectLocation: (id) =>
+                  setState(() => _selectedLocationId = id),
             ),
           ),
           if (_loading)
@@ -436,86 +376,36 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    _isParent ? 'Xe của con' : 'Xe',
+                    _isParent
+                        ? 'Điện thoại HDV nhóm của con'
+                        : 'Hướng dẫn viên (GPS điện thoại đang cầm)',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: AppTheme.ink,
                     ),
                   ),
-                  if (vehicles.isEmpty)
+                  if (guides.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
                         _isParent
-                            ? 'Con bạn chưa được phân vào xe trên tour này.'
-                            : 'Chưa có xe đang theo dõi.',
+                            ? 'Chưa có tín hiệu điện thoại HDV của nhóm con được phân.'
+                            : 'Chưa có vị trí điện thoại HDV.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppTheme.onSurfaceVariant,
                         ),
                       ),
                     ),
-                  ...vehicles.map(
+                  ...guides.map(
                     (location) => _TrackerTile(
                       location: location,
-                      selected: location.assignmentId == selected?.assignmentId,
+                      selected: location.matchesKey(selected?.locationKey),
                       onTap: () => setState(
-                        () => _selectedAssignmentId = location.assignmentId,
+                        () => _selectedLocationId = location.locationKey,
                       ),
                     ),
                   ),
-                  if (!_isParent || students.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _isParent ? 'GPS của con' : 'Học sinh GPS',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.ink,
-                      ),
-                    ),
-                    if (students.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          'Chưa có học sinh được gán thiết bị GPS.',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: AppTheme.onSurfaceVariant),
-                        ),
-                      ),
-                    ...students.map(
-                      (location) => _TrackerTile(
-                        location: location,
-                        selected:
-                            location.assignmentId == selected?.assignmentId,
-                        onTap: () => setState(
-                          () => _selectedAssignmentId = location.assignmentId,
-                        ),
-                      ),
-                    ),
-                  ],
                   const Divider(height: 28),
-                  if (_isGuide) ...[
-                    Text(
-                      'GPS dự phòng tôi đang giữ',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (_backupDevices.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Text('Chưa có GPS dự phòng được bàn giao.'),
-                      )
-                    else
-                      ..._backupDevices.map(
-                        (device) => ListTile(
-                          dense: true,
-                          leading: const Icon(Iconsax.gps),
-                          title: Text(device['deviceCode']?.toString() ?? '-'),
-                          subtitle: const Text('Đã bàn giao cho bạn'),
-                        ),
-                      ),
-                    const Divider(height: 28),
-                  ],
                   Text(
                     'Lịch trình',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -527,17 +417,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                     checkpoints: _snapshot.checkpoints.toList()
                       ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo)),
                   ),
-                  if (_canReplaceTracker && selected != null) ...[
-                    const Divider(height: 28),
-                    OutlinedButton.icon(
-                      onPressed: _replaceDevice,
-                      icon: const Icon(Iconsax.scan_barcode),
-                      label: Text(
-                        'Thay thiết bị GPS cho ${selected.isVehicle ? 'xe' : 'học sinh'}',
-                      ),
-                    ),
-                  ],
-                  const Divider(height: 28),
                   Text(
                     'Cảnh báo',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -593,17 +472,11 @@ class _TrackerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final code = location.deviceCode?.trim();
+    final vehicle = location.vehicleLabel?.trim();
     final statusParts = <String>[
-      if (!location.hasLiveSignal)
-        location.hasCoordinates
-            ? location.signalStatus
-            : 'Chưa có tín hiệu vị trí'
-      else
-        location.signalStatus,
-      if (code != null && code.isNotEmpty) code,
+      location.freshnessLabel,
+      if (vehicle != null && vehicle.isNotEmpty && location.isGuide) vehicle,
       if (location.showsBattery) 'Pin ${location.batteryLevel}%',
-      if (location.isVehicleProxy) 'Đang trên xe',
     ];
 
     return ListTile(
@@ -611,7 +484,7 @@ class _TrackerTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       selected: selected,
       leading: Icon(
-        location.isStudent ? Iconsax.profile_2user : Iconsax.bus,
+        location.isGuide ? Iconsax.profile_2user : Iconsax.bus,
         color: selected ? AppTheme.primary : AppTheme.onSurfaceVariant,
       ),
       title: Text(
@@ -649,8 +522,8 @@ class _CheckpointTimeline extends StatelessWidget {
 
   Color _nodeColor(TrackingCheckpointViewModel cp) {
     final status = cp.locationStatus?.toUpperCase() ?? '';
-    if (status == 'COMPLETED') return _completedColor;
-    if (status == 'ARRIVED' || status == 'CURRENT') return _arrivedColor;
+    if (status == 'COMPLETED' || status == 'ARRIVED') return _completedColor;
+    if (status == 'CURRENT') return _arrivedColor;
     return _pendingColor;
   }
 
@@ -681,10 +554,11 @@ class _CheckpointTimeline extends StatelessWidget {
         final isLast = index == checkpoints.length - 1;
         final color = _nodeColor(cp);
         final isCompleted =
-            (cp.locationStatus?.toUpperCase() ?? '') == 'COMPLETED';
+            (cp.locationStatus?.toUpperCase() ?? '') == 'COMPLETED' ||
+            (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED';
         final isActive =
-            (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED' ||
-            (cp.locationStatus?.toUpperCase() ?? '') == 'CURRENT';
+            (cp.locationStatus?.toUpperCase() ?? '') == 'CURRENT' ||
+            (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED';
 
         return IntrinsicHeight(
           child: Row(

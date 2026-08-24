@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Box,
   Chip,
@@ -13,6 +14,8 @@ import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined'
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 
 import PageHeader from '../../../shared/components/ui/PageHeader'
+import { useAuthStore } from '../../auth/store/authStore'
+import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import { useIncidents } from '../hooks/useIncidents'
 import { useIncidentDetail } from '../hooks/useIncidentDetail'
 import { useIncidentActions } from '../hooks/useIncidentActions'
@@ -24,6 +27,10 @@ import { IncidentStatus, IncidentSeverity, INCIDENT_STATUS_LABELS } from '../typ
 import { incidentTheme as t } from '../incidentTheme'
 
 export default function IncidentManagementPage() {
+  const user = useAuthStore((s) => s.user)
+  const canManage = hasAnyPermission(user, [PERMISSIONS.INCIDENT_MANAGE])
+  const [searchParams] = useSearchParams()
+  const deepLinkId = searchParams.get('incidentId')
   const [filters, setFilters] = useState({ tourId: null, status: null })
   const [selectedIncident, setSelectedIncident] = useState(null)
   const [showEscalate, setShowEscalate] = useState(false)
@@ -34,6 +41,12 @@ export default function IncidentManagementPage() {
     selectedIncident?.id ?? null
   )
   const { acknowledge, escalate, resolve } = useIncidentActions()
+
+  useEffect(() => {
+    if (!deepLinkId) return
+    const match = incidents.find((row) => String(row.id) === String(deepLinkId))
+    setSelectedIncident(match || { id: deepLinkId })
+  }, [deepLinkId, incidents])
 
   const openCount = incidents.filter((i) => i.status === IncidentStatus.OPEN).length
   const criticalCount = incidents.filter((i) => i.severity === IncidentSeverity.CRITICAL).length
@@ -94,7 +107,7 @@ export default function IncidentManagementPage() {
   return (
     <Box>
       <PageHeader
-        eyebrow="Quản lý tour"
+        eyebrow="Vận hành"
         title="Quản lý sự cố"
         description="Theo dõi, tiếp nhận và giải quyết sự cố trong các chuyến tham quan"
         onRefresh={() => refetch()}
@@ -144,11 +157,13 @@ export default function IncidentManagementPage() {
         elevation={0}
         sx={{
           display: 'flex',
+          alignItems: 'stretch',
           border: '1px solid',
           borderColor: 'divider',
           borderRadius: 3,
           overflow: 'hidden',
-          minHeight: 420,
+          minHeight: 480,
+          height: 'calc(100vh - 280px)',
         }}
       >
         <Box sx={{ flex: 1, overflow: 'auto' }}>
@@ -163,7 +178,7 @@ export default function IncidentManagementPage() {
           ) : (
             <IncidentTable
               incidents={incidents}
-              onAcknowledge={handleAcknowledge}
+              onAcknowledge={canManage ? handleAcknowledge : undefined}
               onSelectIncident={setSelectedIncident}
               isAcknowledging={acknowledge.isPending}
             />
@@ -174,6 +189,7 @@ export default function IncidentManagementPage() {
           <IncidentDetailPanel
             incident={incidentDetail ?? selectedIncident}
             isLoading={isLoadingDetail}
+            readOnly={!canManage}
             onClose={() => setSelectedIncident(null)}
             onAcknowledge={() => handleAcknowledge(selectedIncident.id)}
             onEscalate={() => setShowEscalate(true)}

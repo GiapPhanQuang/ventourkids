@@ -9,6 +9,7 @@ import 'package:image/image.dart' as img;
 import 'package:onnxruntime/onnxruntime.dart';
 
 import '../../domain/entities/mobile_face_embedding.dart';
+import 'face_timing_log.dart';
 
 enum MobileFacePose { center, right, left, up, down }
 
@@ -19,6 +20,8 @@ class MobileFaceDetectionResult {
     required this.faceCount,
     required this.qualityScore,
     this.pose,
+    this.boundingBoxFraction,
+    this.mirror = false,
   });
 
   final bool ready;
@@ -26,6 +29,16 @@ class MobileFaceDetectionResult {
   final int faceCount;
   final double qualityScore;
   final MobileFacePose? pose;
+
+  /// Detected face box as a fraction (0..1) of the analyzed image's width/height —
+  /// resolution-independent so the UI can position an overlay regardless of the actual
+  /// camera/image pixel size. Best-effort: exact alignment depends on camera rotation/mirroring
+  /// conventions that differ across devices — verify on a real device before relying on it.
+  final Rect? boundingBoxFraction;
+
+  /// True when the source was a front-facing camera, whose preview is typically shown mirrored —
+  /// the overlay should flip the X axis to match what the user sees on screen.
+  final bool mirror;
 }
 
 class MobileFaceEmbeddingException implements Exception {
@@ -89,6 +102,7 @@ class MobileFaceEmbeddingService {
     String imagePath, {
     MobileFacePose pose = MobileFacePose.center,
     bool relaxed = false,
+    bool mirror = false,
   }) async {
     final file = File(imagePath);
     if (!await file.exists()) {
@@ -100,29 +114,31 @@ class MobileFaceEmbeddingService {
       );
     }
 
-    final faces = await _faceDetector.processImage(
-      InputImage.fromFilePath(imagePath),
-    );
-    final bytes = await file.readAsBytes();
-    final decodedRaw = img.decodeImage(bytes);
-    final decoded = decodedRaw == null ? null : img.bakeOrientation(decodedRaw);
-    if (decoded == null) {
+    final baked = await _bakeOrientationOnce(imagePath);
+    if (baked == null) {
       return MobileFaceDetectionResult(
         ready: false,
         message: 'Không đọc được ảnh camera.',
-        faceCount: faces.length,
+        faceCount: 0,
         qualityScore: 0,
         pose: pose,
       );
     }
-
-    return _assessFaces(
-      faces,
-      imageWidth: decoded.width.toDouble(),
-      imageHeight: decoded.height.toDouble(),
-      pose: pose,
-      relaxed: relaxed,
-    );
+    try {
+      final faces = await _faceDetector.processImage(
+        InputImage.fromFilePath(baked.path),
+      );
+      return _assessFaces(
+        faces,
+        imageWidth: baked.decoded.width.toDouble(),
+        imageHeight: baked.decoded.height.toDouble(),
+        pose: pose,
+        relaxed: relaxed,
+        mirror: mirror,
+      );
+    } finally {
+      await _deleteQuietly(baked.path);
+    }
   }
 
   Future<MobileFaceDetectionResult?> assessCameraImage(
@@ -146,7 +162,48 @@ class MobileFaceEmbeddingService {
       imageHeight: image.height.toDouble(),
       pose: pose,
       relaxed: relaxed,
+      mirror: camera.lensDirection == CameraLensDirection.front,
     );
+  }
+
+  /// Reads [imagePath], decodes it, and bakes any EXIF-orientation rotation directly into the
+  /// pixel data — writing the result back out as a fresh JPEG (no orientation tag needed, since
+  /// the pixels are already upright) and returning both the decoded image and that new file's
+  /// path. Callers must run ML Kit against the RETURNED path, not the original — this exists
+  /// because feeding ML Kit the original camera JPEG lets it interpret that file's EXIF tag
+  /// independently from the `image` package's own bakeOrientation() call used for width/height,
+  /// and the two are not guaranteed to agree. That's a well-documented Flutter camera-plugin
+  /// pitfall on Android (github.com/flutter/flutter/issues/28180, #35334, #153667) — most visible
+  /// right after the camera opens or on certain device rotations — where the face box ends up in
+  /// the wrong coordinate space entirely (wrong position, and the width/height-ratio/off-center
+  /// checks in _assessFaces below computed against the wrong scale, rejecting frames that are
+  /// actually fine). Baking once, ourselves, and handing ML Kit that single unambiguous image
+  /// removes the disagreement instead of guessing which side is right.
+  Future<({img.Image decoded, String path})?> _bakeOrientationOnce(
+    String imagePath,
+  ) async {
+    final bytes = await File(imagePath).readAsBytes();
+    final decodedRaw = img.decodeImage(bytes);
+    if (decodedRaw == null) return null;
+    final decoded = img.bakeOrientation(decodedRaw);
+    final bakedPath =
+        '${File(imagePath).parent.path}${Platform.pathSeparator}'
+        'face-baked-${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await File(
+      bakedPath,
+    ).writeAsBytes(img.encodeJpg(decoded, quality: 94), flush: true);
+    return (decoded: decoded, path: bakedPath);
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // Best-effort cleanup for temp baked/probe files.
+    }
   }
 
   Future<String> normalizeJpegForUpload(String imagePath) async {
@@ -162,24 +219,86 @@ class MobileFaceEmbeddingService {
     }
 
     final decoded = img.bakeOrientation(decodedRaw);
-    final normalized = _resizeForUpload(decoded);
+    // Used to upscale up to a 720px-short-side minimum here (_resizeForUpload, now disabled —
+    // see its comment) on the assumption the result might be viewed/stored server-side. Confirmed
+    // 2026-08-21: the attendance photo isn't sent to the server at all (image/InsightFace fallback
+    // disabled in face_attendance_page.dart) and createEmbedding() always crops down to a 112x112
+    // aligned face regardless of this image's size — so upscaling bought nothing but ~470-a few
+    // thousand ms of wasted CPU (confirmed via FaceTimingLog) turning small camera captures into
+    // synthetically bigger ones with no real extra detail. Just encode at native camera resolution.
     final normalizedPath =
         '${file.parent.path}${Platform.pathSeparator}face-upload-${DateTime.now().microsecondsSinceEpoch}.jpg';
     await File(
       normalizedPath,
-    ).writeAsBytes(img.encodeJpg(normalized, quality: 94), flush: true);
+    ).writeAsBytes(img.encodeJpg(decoded, quality: 94), flush: true);
     return normalizedPath;
   }
 
-  Future<MobileFaceEmbedding> createEmbedding(String imagePath) async {
+  /// [timingTag] is diagnostic-only: when provided (the same `stableDetectedAt` the caller is
+  /// already threading through the capture flow), each internal stage buffers a checkpoint via
+  /// [FaceTimingLog.mark] under that same correlation tag — see that class's doc. Optional and
+  /// side-effect-free otherwise, so this stays backward compatible for callers that don't pass it.
+  ///
+  /// [skipOrientationBake]: set true when [imagePath] is already known to be orientation-baked —
+  /// e.g. the output of [normalizeJpegForUpload], which already ran img.bakeOrientation and wrote
+  /// a fresh JPEG with no rotation tag needed. face_attendance_page.dart's capture flow always
+  /// normalizes before calling this, so re-running _bakeOrientationOnce there was pure waste:
+  /// confirmed via FaceTimingLog on a real device at ~470ms (full decode + no-op bake + re-encode
+  /// + disk write, just to end up with the same pixels already sitting in the normalized file).
+  /// Defaults to false so callers passing a raw, possibly-still-rotated camera file keep the
+  /// correctness this was built for (see _bakeOrientationOnce's doc).
+  Future<MobileFaceEmbedding> createEmbedding(
+    String imagePath, {
+    DateTime? timingTag,
+    bool skipOrientationBake = false,
+  }) async {
     final file = File(imagePath);
     if (!await file.exists()) {
       throw const MobileFaceEmbeddingException('Không tìm thấy ảnh đã chọn.');
     }
 
+    if (skipOrientationBake) {
+      final decoded = img.decodeImage(await file.readAsBytes());
+      if (decoded == null) {
+        throw const MobileFaceEmbeddingException('Không đọc được ảnh khuôn mặt.');
+      }
+      return _createEmbeddingFromDecoded(
+        decoded: decoded,
+        mlKitInputPath: imagePath,
+        sourcePath: imagePath,
+        timingTag: timingTag,
+      );
+    }
+
+    final baked = await _bakeOrientationOnce(imagePath);
+    if (baked == null) {
+      throw const MobileFaceEmbeddingException('Không đọc được ảnh khuôn mặt.');
+    }
+    if (timingTag != null) FaceTimingLog.mark(timingTag, 'bakeOrientation done');
+    try {
+      return await _createEmbeddingFromDecoded(
+        decoded: baked.decoded,
+        mlKitInputPath: baked.path,
+        sourcePath: imagePath,
+        timingTag: timingTag,
+      );
+    } finally {
+      await _deleteQuietly(baked.path);
+    }
+  }
+
+  Future<MobileFaceEmbedding> _createEmbeddingFromDecoded({
+    required img.Image decoded,
+    required String mlKitInputPath,
+    required String sourcePath,
+    required DateTime? timingTag,
+  }) async {
     final faces = await _faceDetector.processImage(
-      InputImage.fromFilePath(imagePath),
+      InputImage.fromFilePath(mlKitInputPath),
     );
+    if (timingTag != null) {
+      FaceTimingLog.mark(timingTag, 'ML Kit detect (accurate+landmarks) done');
+    }
     if (faces.isEmpty) {
       throw const MobileFaceEmbeddingException(
         'Không phát hiện khuôn mặt. Vui lòng chụp rõ mặt học sinh.',
@@ -191,16 +310,12 @@ class MobileFaceEmbeddingService {
       );
     }
 
-    final bytes = await file.readAsBytes();
-    final decodedRaw = img.decodeImage(bytes);
-    final decoded = decodedRaw == null ? null : img.bakeOrientation(decodedRaw);
-    if (decoded == null) {
-      throw const MobileFaceEmbeddingException('Không đọc được ảnh khuôn mặt.');
-    }
-
     final session = await _loadSession();
+    if (timingTag != null) FaceTimingLog.mark(timingTag, 'ONNX session ready');
     final aligned = _alignFace(decoded, faces.first);
+    if (timingTag != null) FaceTimingLog.mark(timingTag, 'face align+warp done');
     final embedding = await _runOnnx(session, aligned);
+    if (timingTag != null) FaceTimingLog.mark(timingTag, 'ONNX inference done');
 
     return MobileFaceEmbedding(
       embedding: _l2Normalize(embedding),
@@ -208,8 +323,24 @@ class MobileFaceEmbeddingService {
       modelName: modelName,
       modelVersion: modelVersion,
       qualityScore: _qualityScore(decoded, faces.first),
-      imageUrl: 'mobile://face/${_fileName(imagePath)}',
+      imageUrl: 'mobile://face/${_fileName(sourcePath)}',
     );
+  }
+
+  /// Pre-loads the ONNX runtime/session ahead of the first real capture. Confirmed via
+  /// FaceTimingLog on a real device: the very first embedding of a session pays a ~2s cold-start
+  /// cost here (`ONNX session ready` checkpoint) that every later capture skips (session is
+  /// cached in [_session]). Call this early — e.g. when the attendance page opens, while the user
+  /// is still lining up the first student — so that cost lands during camera setup instead of on
+  /// their first scan. Safe to call multiple times/not call at all; errors are swallowed since
+  /// this is a best-effort warm-up, not a correctness requirement (a real capture will just pay
+  /// the cold-start cost itself if warm-up didn't run or failed).
+  Future<void> warmUp() async {
+    try {
+      await _loadSession();
+    } catch (_) {
+      // Best-effort — a real capture's own _loadSession() call will surface any real problem.
+    }
   }
 
   Future<OrtSession> _loadSession() async {
@@ -475,6 +606,7 @@ class MobileFaceEmbeddingService {
     required double imageHeight,
     required MobileFacePose pose,
     bool relaxed = false,
+    bool mirror = false,
   }) {
     if (faces.isEmpty) {
       return MobileFaceDetectionResult(
@@ -483,6 +615,7 @@ class MobileFaceEmbeddingService {
         faceCount: 0,
         qualityScore: 0,
         pose: pose,
+        mirror: mirror,
       );
     }
     if (faces.length > 1) {
@@ -492,11 +625,20 @@ class MobileFaceEmbeddingService {
         faceCount: faces.length,
         qualityScore: 0,
         pose: pose,
+        mirror: mirror,
       );
     }
 
     final face = faces.first;
     final box = face.boundingBox;
+    final boxFraction = imageWidth <= 0 || imageHeight <= 0
+        ? null
+        : Rect.fromLTWH(
+            box.left / imageWidth,
+            box.top / imageHeight,
+            box.width / imageWidth,
+            box.height / imageHeight,
+          );
     final widthRatio = box.width / imageWidth;
     final heightRatio = box.height / imageHeight;
     final centerOffsetX =
@@ -527,6 +669,8 @@ class MobileFaceEmbeddingService {
         faceCount: faces.length,
         qualityScore: quality,
         pose: pose,
+        boundingBoxFraction: boxFraction,
+        mirror: mirror,
       );
     }
     if (widthRatio > maxWidth || heightRatio > maxHeight) {
@@ -536,6 +680,8 @@ class MobileFaceEmbeddingService {
         faceCount: faces.length,
         qualityScore: quality,
         pose: pose,
+        boundingBoxFraction: boxFraction,
+        mirror: mirror,
       );
     }
     final offCenter =
@@ -558,6 +704,8 @@ class MobileFaceEmbeddingService {
         faceCount: faces.length,
         qualityScore: quality,
         pose: pose,
+        boundingBoxFraction: boxFraction,
+        mirror: mirror,
       );
     }
 
@@ -571,6 +719,8 @@ class MobileFaceEmbeddingService {
         faceCount: faces.length,
         qualityScore: quality,
         pose: pose,
+        boundingBoxFraction: boxFraction,
+        mirror: mirror,
       );
     }
 
@@ -595,6 +745,8 @@ class MobileFaceEmbeddingService {
         faceCount: faces.length,
         qualityScore: quality,
         pose: pose,
+        boundingBoxFraction: boxFraction,
+        mirror: mirror,
       );
     }
 
@@ -604,6 +756,8 @@ class MobileFaceEmbeddingService {
       faceCount: faces.length,
       qualityScore: quality,
       pose: pose,
+        boundingBoxFraction: boxFraction,
+        mirror: mirror,
     );
   }
 
@@ -679,17 +833,20 @@ class MobileFaceEmbeddingService {
     return parts.isEmpty ? 'capture.jpg' : parts.last;
   }
 
-  img.Image _resizeForUpload(img.Image source, {int minSide = 720}) {
-    final shortSide = math.min(source.width, source.height);
-    if (shortSide >= minSide) return source;
-    final scale = minSide / shortSide;
-    return img.copyResize(
-      source,
-      width: (source.width * scale).round(),
-      height: (source.height * scale).round(),
-      interpolation: img.Interpolation.cubic,
-    );
-  }
+  // Disabled 2026-08-21 along with its call in normalizeJpegForUpload — see that method's comment.
+  // Kept for a future case where the normalized image genuinely does need a minimum display size
+  // again (e.g. if attendance photos start being stored/shown to school staff).
+  // img.Image _resizeForUpload(img.Image source, {int minSide = 720}) {
+  //   final shortSide = math.min(source.width, source.height);
+  //   if (shortSide >= minSide) return source;
+  //   final scale = minSide / shortSide;
+  //   return img.copyResize(
+  //     source,
+  //     width: (source.width * scale).round(),
+  //     height: (source.height * scale).round(),
+  //     interpolation: img.Interpolation.cubic,
+  //   );
+  // }
 
   void dispose() {
     _faceDetector.close();

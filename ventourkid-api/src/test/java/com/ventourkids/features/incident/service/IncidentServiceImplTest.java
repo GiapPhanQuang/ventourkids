@@ -28,8 +28,6 @@ import com.ventourkids.features.incident.repository.IncidentReportRepository;
 
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.roster.service.RosterStudentNameResolver;
-import com.ventourkids.features.tracking.entity.TrackerAssignment;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 
@@ -104,10 +102,6 @@ class IncidentServiceImplTest {
 
     @Mock
 
-    private TrackerAssignmentRepository trackerAssignmentRepository;
-
-    @Mock
-
     private IncidentAccessPolicyService accessPolicy;
 
     @Mock
@@ -116,7 +110,8 @@ class IncidentServiceImplTest {
     @Mock
     private RosterStudentNameResolver rosterStudentNameResolver;
 
-
+    @Mock
+    private MissingStudentPhoneTreeResolver missingStudentPhoneTreeResolver;
 
     private IncidentServiceImpl service;
 
@@ -140,15 +135,15 @@ class IncidentServiceImplTest {
 
                 mediaStorageService,
 
-                trackerAssignmentRepository,
-
                 accessPolicy,
                 missingStudentContextResolver,
-                rosterStudentNameResolver);
+                rosterStudentNameResolver,
+                missingStudentPhoneTreeResolver);
 
         lenient().when(missingStudentContextResolver.resolve(any(), any())).thenReturn(
                 Map.of("lastAttendance", Map.of("status", "NOT_AVAILABLE"),
                         "studentTrackerLocation", Map.of("status", "NOT_AVAILABLE")));
+        lenient().when(missingStudentPhoneTreeResolver.resolve(any())).thenReturn(Map.of("reminder", "call"));
 
     }
 
@@ -279,7 +274,7 @@ class IncidentServiceImplTest {
         request.setMissingStudentId(STUDENT_ID);
 
         request.setLastSeenDescription("Nhin thay lan cuoi tai bai bien");
-
+        request.setWitnessName("GV Chu Nhiem");
         request.setTrackerType("NONE");
 
 
@@ -331,7 +326,7 @@ class IncidentServiceImplTest {
 
     @SuppressWarnings("unchecked")
 
-    void handleMissingStudent_attachesActiveStudentTrackerSnapshot() throws Exception {
+    void handleMissingStudent_doesNotTreatGuidePhoneAsStudentTracker() throws Exception {
 
         MissingStudentRequest request = new MissingStudentRequest();
 
@@ -340,34 +335,15 @@ class IncidentServiceImplTest {
         request.setMissingStudentId(STUDENT_ID);
 
         request.setLastSeenDescription("Khong thay hoc sinh sau khi diem danh");
+        request.setWitnessName("HDV xe 1");
+        request.setTrackerType("GUIDE_PHONE");
 
-        request.setTrackerType("STUDENT_GPS");
-
-        UUID assignmentId = UUID.fromString("33333333-3333-3333-3333-333333333333");
-
-        UUID deviceId = UUID.fromString("44444444-4444-4444-4444-444444444444");
-
-        TrackerAssignment assignment = TrackerAssignment.builder()
-
-                .id(assignmentId)
-
-                .deviceId(deviceId)
-
-                .operationPlanId(TOUR_ID)
-
-                .rosterStudentId(STUDENT_ID)
-
-                .targetType("SELECTED_STUDENT")
-
-                .targetId(STUDENT_ID)
-
-                .version(7L)
-
-                .lastLocation("{\"latitude\":10.1,\"longitude\":106.2,\"recordedAt\":\"2026-08-02T01:15:00Z\"}")
-
-                .build();
-
-
+        when(missingStudentContextResolver.resolve(any(), any())).thenReturn(Map.of(
+                "lastAttendance", Map.of("status", "NOT_AVAILABLE"),
+                "studentTrackerLocation", Map.of(
+                        "status", "NOT_AVAILABLE",
+                        "locationType", "NONE",
+                        "reason", "STUDENT_GPS_RETIRED")));
 
         when(tourContextResolver.resolve(TOUR_ID, null))
 
@@ -393,6 +369,8 @@ class IncidentServiceImplTest {
 
         verify(eventPublisher).publishEvent(eventCaptor.capture());
 
+        assertThat(eventCaptor.getValue().trackerType()).isEqualTo("NONE");
+
         Map<String, Object> snapshot = new ObjectMapper().readValue(
 
                 eventCaptor.getValue().lastTrackerSnapshot(),
@@ -400,6 +378,7 @@ class IncidentServiceImplTest {
                 Map.class);
 
         assertThat(snapshot).containsEntry("status", "NOT_AVAILABLE");
+        assertThat(snapshot).containsEntry("locationType", "NONE");
 
     }
 

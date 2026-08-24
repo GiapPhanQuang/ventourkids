@@ -11,7 +11,6 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_bootstrap_splash.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
-import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../utils/parent_quick_action_ui.dart';
 import '../widgets/parent_link_child_flow.dart';
@@ -155,7 +154,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       _showMessage(context, 'Chưa xác định được tour đang hoạt động để xem sự cố.');
       return;
     }
-    context.push('/incident/list?tourId=$tourId');
+    context.push('/incident/list?tourId=$tourId&readOnly=true');
   }
 
   Future<void> _openNewsfeed(
@@ -220,93 +219,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         ),
       ),
     );
-  }
-
-  void _openReplayHistory(
-    BuildContext context,
-    ParentDashboardData data, {
-    String? tourId,
-    String? title,
-  }) {
-    String? id = tourId?.trim();
-    if (id == null || id.isEmpty) {
-      id = _resolveTourId(data);
-    }
-    if (id == null || id.isEmpty) {
-      for (final history in data.postTourHistory) {
-        final historyId = history.tourId.trim();
-        if (historyId.isNotEmpty) {
-          id = historyId;
-          break;
-        }
-      }
-    }
-    if (id == null || id.isEmpty) {
-      _showMessage(
-        context,
-        'Chưa có tour để xem lại livestream. Mở lịch sử chuyến đi đã hoàn tất rồi chọn VOD.',
-      );
-      return;
-    }
-
-    String? resolvedTitle = title?.trim();
-    if (resolvedTitle == null || resolvedTitle.isEmpty) {
-      for (final history in data.postTourHistory) {
-        if (history.tourId == id && history.tourName.trim().isNotEmpty) {
-          resolvedTitle = history.tourName.trim();
-          break;
-        }
-      }
-    }
-    resolvedTitle ??= data.trip?.tourName ?? data.currentJourney.name;
-
-    context.push(
-      '/livestream/replay',
-      extra: {'tourId': id, 'title': resolvedTitle},
-    );
-  }
-
-  Future<void> _openLivestream(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) async {
-    final tourId = _resolveTourId(data);
-    if (tourId == null) {
-      _showMessage(context, 'Chưa có tour đang hoạt động để xem livestream.');
-      return;
-    }
-
-    try {
-      final sessions = await ref
-          .read(livestreamRepositoryProvider)
-          .getParentActiveLivestreams();
-      if (!context.mounted) return;
-
-      final allowed = sessions.where((s) => s.tourId == tourId).toList();
-      final selected = await showParentLivestreamPicker(
-        context,
-        allowed,
-        tourIdFilter: tourId,
-      );
-      if (!context.mounted || selected == null) return;
-
-      context.push(
-        '/livestream/watch',
-        extra: {
-          'tourId': selected.tourId,
-          'sessionId': selected.sessionId,
-          'title': selected.title ?? selected.tourName,
-          'viewerRole': 'PARENT',
-        },
-      );
-    } catch (_) {
-      if (!context.mounted) return;
-      _showMessage(
-        context,
-        'Không tải được danh sách livestream. Vui lòng thử lại.',
-      );
-    }
   }
 
   void _selectNavigation(
@@ -384,8 +296,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         _showIncidents(context, ref, data);
       case ParentQuickActionKind.mediaUpload:
         _showMediaUpload(context, data);
-      case ParentQuickActionKind.livestream:
-        _openLivestream(context, ref, data);
       case ParentQuickActionKind.postTourHistory:
         context.push('/tours?tab=past');
       case ParentQuickActionKind.media:
@@ -591,29 +501,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (trip.livestreamActive) ...[
-                  FilledButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      _openLivestream(context, ref, data);
-                    },
-                    icon: const Icon(Iconsax.video_play),
-                    label: const Text('Xem livestream đang phát'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.accentRed,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    _openReplayHistory(context, data);
-                  },
-                  icon: const Icon(Iconsax.video_circle),
-                  label: const Text('Xem lại livestream (VOD)'),
-                ),
-                const SizedBox(height: 12),
                 _InfoCard(
                   title: trip.tourName,
                   children: [
@@ -626,12 +513,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                     _InfoRow(
                       label: 'Checkpoint tiếp theo',
                       value: trip.nextCheckpoint,
-                    ),
-                    _InfoRow(
-                      label: 'Livestream',
-                      value: trip.livestreamActive
-                          ? 'Đang phát — bạn được xem'
-                          : 'Chưa có phiên đang phát',
                     ),
                   ],
                 ),
@@ -800,24 +681,12 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     BuildContext context,
     ParentDashboardData data,
   ) {
-    final tourId = _resolveTourId(data);
     return _showPanel(
       context,
       title: 'Lịch sử sau tour',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (tourId != null) ...[
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.of(context).pop();
-                _openReplayHistory(context, data);
-              },
-              icon: const Icon(Iconsax.video_circle),
-              label: const Text('Xem lại livestream (VOD)'),
-            ),
-            const SizedBox(height: 12),
-          ],
           if (data.postTourHistory.isEmpty)
             const _EmptyPanel(
               icon: Iconsax.clock,
@@ -829,7 +698,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
             const _PolicyBanner(
               icon: Iconsax.timer_1,
               text:
-                  'Sau khi tour đóng, dữ liệu realtime và livestream live không khả dụng; chỉ còn lịch sử trong thời hạn lưu trữ. Bạn có thể gửi đánh giá chuyến đi.',
+                  'Sau khi tour đóng, dữ liệu realtime không khả dụng; chỉ còn lịch sử trong thời hạn lưu trữ. Bạn có thể gửi đánh giá chuyến đi.',
             ),
             if (data.postTourHistory.any(
               (h) => h.showMediaRetentionBanner,
@@ -869,17 +738,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                           },
                         );
                         context.push(uri.toString());
-                      }
-                    : null,
-                onReplay: history.tourId.trim().isNotEmpty
-                    ? () {
-                        Navigator.of(context).pop();
-                        _openReplayHistory(
-                          context,
-                          data,
-                          tourId: history.tourId,
-                          title: history.tourName,
-                        );
                       }
                     : null,
                 onFeedback:
@@ -1028,7 +886,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 _JourneyCard(
                   data: data,
                   onTap: null,
-                  onWatchLive: () => _openLivestream(context, ref, data),
                 ),
               if (data.pendingTripLinks.isNotEmpty ||
                   data.children.isEmpty) ...[
@@ -1235,8 +1092,8 @@ class _PendingTripLinkSection extends StatelessWidget {
         ParentSectionHeader(
           title: 'Hoạt động chờ liên kết học sinh',
           subtitle: activities.isEmpty
-              ? 'Chưa có hoạt động trải nghiệm nào chờ liên kết theo số điện thoại trong hồ sơ phụ huynh.'
-              : 'Roster khớp SĐT tài khoản của bạn. Chọn hoạt động để liên kết đúng học sinh.',
+              ? 'Chưa có hoạt động trải nghiệm nào chờ liên kết theo email trong hồ sơ phụ huynh.'
+              : 'Roster khớp email tài khoản của bạn. Chọn hoạt động để liên kết đúng học sinh.',
           trailing: activities.isEmpty
               ? null
               : Container(
@@ -1271,7 +1128,7 @@ class _PendingTripLinkSection extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Khi nhà trường có roster khớp SĐT của bạn, hoạt động sẽ hiện tại đây.',
+                      'Khi nhà trường có roster khớp email của bạn, hoạt động sẽ hiện tại đây.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppTheme.onSurfaceVariant,
                         height: 1.35,
@@ -1362,10 +1219,10 @@ class _PendingTripLinkCard extends StatelessWidget {
             _PendingMetaRow(icon: Iconsax.calendar_1, label: dateLabel),
             const SizedBox(height: 6),
             _PendingMetaRow(
-              icon: Iconsax.mobile,
+              icon: Iconsax.sms,
               label: activity.parentPhoneMasked?.trim().isNotEmpty == true
                   ? activity.parentPhoneMasked!.trim()
-                  : 'SĐT trong roster',
+                  : 'Email trên roster',
             ),
             if (activity.pendingStudentCount > 0) ...[
               const SizedBox(height: 6),
@@ -1428,19 +1285,16 @@ class _JourneyCard extends StatelessWidget {
   const _JourneyCard({
     required this.data,
     required this.onTap,
-    this.onWatchLive,
   });
 
   final ParentDashboardData data;
   final VoidCallback? onTap;
-  final VoidCallback? onWatchLive;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final trip = data.trip;
     final journey = data.currentJourney;
-    final livestreamActive = trip?.livestreamActive == true;
 
     final schoolName = data.child?.schoolName ?? '';
     final tourDate = trip?.tourDate ?? '';
@@ -1491,12 +1345,6 @@ class _JourneyCard extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    if (livestreamActive)
-                      const _StatusChip(
-                        label: 'LIVE',
-                        color: AppTheme.accentRed,
-                        icon: Iconsax.record_circle,
-                      )
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1535,19 +1383,6 @@ class _JourneyCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (livestreamActive) ...[
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: onWatchLive,
-                    icon: const Icon(Iconsax.video_play, size: 18),
-                    label: const Text('Xem Live'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.accentRed,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(double.infinity, 44),
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -1623,7 +1458,7 @@ class _QuickAccessSection extends StatelessWidget {
                               ),
                         ),
                         Text(
-                          'Giấy tờ, ủy quyền, livestream, trợ lý AI…',
+                          'Giấy tờ, ủy quyền, trợ lý AI…',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: AppTheme.onSurfaceVariant),
                         ),
@@ -2213,13 +2048,11 @@ class _HistoryTile extends StatelessWidget {
   const _HistoryTile({
     required this.history,
     this.onOpen,
-    this.onReplay,
     this.onFeedback,
   });
 
   final ParentPostTourHistory history;
   final VoidCallback? onOpen;
-  final VoidCallback? onReplay;
   final VoidCallback? onFeedback;
 
   @override
@@ -2238,14 +2071,6 @@ class _HistoryTile extends StatelessWidget {
             onPressed: onOpen,
             icon: const Icon(Iconsax.gallery, size: 18),
             label: const Text('Xem chi tiết & media'),
-          ),
-        ],
-        if (onReplay != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: onReplay,
-            icon: const Icon(Iconsax.video_play, size: 18),
-            label: const Text('Xem lại livestream (VOD)'),
           ),
         ],
         if (onFeedback != null) ...[
@@ -2729,11 +2554,6 @@ class _ParentDrawer extends StatelessWidget {
                   const SizedBox(height: 8),
                   _DrawerSectionLabel(label: 'An toàn & media'),
                   _DrawerNavTile(
-                    icon: Iconsax.video_play,
-                    label: 'Livestream',
-                    onTap: () => onOpen(ParentQuickActionKind.livestream),
-                  ),
-                  _DrawerNavTile(
                     icon: Iconsax.location,
                     label: 'Theo dõi hành trình',
                     onTap: () => onOpen(ParentQuickActionKind.trackingMap),
@@ -2778,7 +2598,7 @@ class _ParentDrawer extends StatelessWidget {
                   const ParentBanner(
                     icon: Iconsax.shield_tick,
                     text:
-                        'Dữ liệu vị trí và media của con được bảo vệ theo ủy quyền của bạn.',
+                        'Không có GPS học sinh. Bản đồ (nếu có) là điện thoại HDV; ảnh tour theo điều khoản chuyến.',
                     tone: ParentBannerTone.info,
                   ),
                   const SizedBox(height: 8),

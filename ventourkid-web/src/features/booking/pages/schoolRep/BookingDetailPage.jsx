@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Calendar, CheckCircle2, ExternalLink, FileText, MapPin, PackageOpen, Radio, Upload, Users, XCircle, Camera, ClipboardCheck, AlertTriangle } from 'lucide-react'
+import { Calendar, CheckCircle2, ExternalLink, FileText, MapPin, PackageOpen, Upload, Users, XCircle, Camera, ClipboardCheck, AlertTriangle } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -28,6 +28,13 @@ import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatus
 import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
+import {
+  formatCheckpointTime,
+  previewCheckpoints,
+  summarizePrepTasks,
+} from '../../utils/schoolRepPrepUtils'
+import { CHECKPOINT_KIND_LABELS } from '../../../operation-plan/constants'
+import ContractRichTextEditor from '../../components/ContractRichTextEditor'
 
 function buildTabs(hasOperationPlan) {
   const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
@@ -50,41 +57,69 @@ function BookingDetailPage() {
   const [cancelling, setCancelling] = useState(false)
   const [operationPlan, setOperationPlan] = useState(null)
   const [confirmingRoster, setConfirmingRoster] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
 
   const reload = useCallback((mountedRef) => {
-    const isMounted = () => mountedRef === undefined || mountedRef.current
-    getBooking(id)
-      .then((data) => {
+    const isMounted = () => !mountedRef || mountedRef.current
+    const bookingReq = getBooking(id)
+      .then(async (data) => {
         if (!isMounted()) return
         setBooking(data)
         if (data?.tourPackageId) {
-          getPublicTourPackage(data.tourPackageId)
-            .then((pkg) => isMounted() && setTourPackage(pkg))
-            .catch(() => isMounted() && setTourPackage(null))
+          try {
+            const pkg = await getPublicTourPackage(data.tourPackageId)
+            if (isMounted()) setTourPackage(pkg)
+          } catch {
+            if (isMounted()) setTourPackage(null)
+          }
         }
         // OFFLINE: still load plan for view + post-tour feedback; proposal/cancel stay blocked separately.
         if (['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(data?.status)) {
-          getOperationPlanByBooking(data.id)
-            .then((plan) => isMounted() && setOperationPlan(plan))
-            .catch(() => isMounted() && setOperationPlan(null))
-        } else {
+          try {
+            const plan = await getOperationPlanByBooking(data.id)
+            if (isMounted()) setOperationPlan(plan)
+          } catch {
+            if (isMounted()) setOperationPlan(null)
+          }
+        } else if (isMounted()) {
           setOperationPlan(null)
         }
       })
-      .catch((error) => toast.error(error?.message || 'Không tải được booking.'))
-      .finally(() => isMounted() && setLoading(false))
-    listProposalVersions(id)
-      .then((vs) => {
+      .catch((error) => {
+        if (isMounted()) toast.error(error?.message || 'Không tải được booking.')
+      })
+      .finally(() => {
+        if (isMounted()) setLoading(false)
+      })
+
+    const versionsReq = listProposalVersions(id)
+      .then(async (vs) => {
         if (!isMounted()) return
         setVersions(vs)
         // Hợp đồng gắn với bản đề xuất đã được chấp nhận (hoặc bản mới nhất) — nhà trường xem lại bản đã ký.
         const contractVersion = vs.find((v) => v.status === 'ACCEPTED') || vs[0]
         if (contractVersion) {
-          getContractForVersion(contractVersion.id).then((data) => isMounted() && setContract(data)).catch(() => isMounted() && setContract(null))
+          try {
+            const data = await getContractForVersion(contractVersion.id)
+            if (isMounted()) setContract(data)
+          } catch {
+            if (isMounted()) setContract(null)
+          }
         }
       })
-      .catch(() => isMounted() && setVersions([]))
-    getBookingHistory(id).then((data) => isMounted() && setHistory(data)).catch(() => isMounted() && setHistory([]))
+      .catch(() => {
+        if (isMounted()) setVersions([])
+      })
+
+    const historyReq = getBookingHistory(id)
+      .then((data) => {
+        if (isMounted()) setHistory(data)
+      })
+      .catch(() => {
+        if (isMounted()) setHistory([])
+      })
+
+    return Promise.all([bookingReq, versionsReq, historyReq])
   }, [id])
 
   useEffect(() => {
@@ -94,6 +129,15 @@ function BookingDetailPage() {
       mountedRef.current = false
     }
   }, [id, reload])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await reload()
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -179,6 +223,8 @@ function BookingDetailPage() {
     operationPlan && ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status),
   )
   const tabs = buildTabs(hasOperationPlan)
+  const planPrepPreview = summarizePrepTasks(operationPlan?.prepTasks)
+  const planCheckpointPreview = previewCheckpoints(operationPlan?.checkpoints, 3)
 
   return (
     <>
@@ -186,10 +232,11 @@ function BookingDetailPage() {
         crumbs={[{ label: 'Danh sách booking', to: '/school-rep/bookings' }, { label: booking.id }]}
         title={tourPackage?.name || booking.displayName || 'Booking chưa gắn gói chuyến tham quan'}
         description={`${booking.schoolName || 'Nhà trường'} · ${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
-        onRefresh={() => reload()}
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
         actions={
           <>
-            <StatusPill status={booking.status} />
+            <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} />
             {canConfirmRoster ? (
               <Button
                 size="sm"
@@ -219,7 +266,7 @@ function BookingDetailPage() {
         <Card className="mt-4">
           <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Giám sát chuyến đi</p>
           <p className="mt-1 text-sm text-neutral-600">
-            Xem GPS (kèm checkpoint), livestream, ảnh đã duyệt, lịch sử điểm danh và sự cố của tour trường.
+            Xem vị trí điện thoại HDV (kèm checkpoint), ảnh đã duyệt, lịch sử điểm danh và sự cố. Không có GPS học sinh hay GPS gắn xe.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
@@ -228,15 +275,7 @@ function BookingDetailPage() {
               icon={<MapPin size={14} />}
               onClick={() => navigate(`/tracking?operationPlanId=${operationPlan.id}`)}
             >
-              Theo dõi GPS
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<Radio size={14} />}
-              onClick={() => navigate(`/school-rep/livestream?tourId=${operationPlan.id}`)}
-            >
-              Livestream
+              Theo dõi HDV
             </Button>
             <Button
               size="sm"
@@ -338,7 +377,7 @@ function BookingDetailPage() {
                   </p>
                 ) : canConfirmRoster ? (
                   <p className="text-amber-700">
-                    Sau khi import/kiểm tra danh sách học sinh, hãy bấm &quot;Xác nhận sĩ số&quot; (BR-55).
+                    Sau khi import/kiểm tra danh sách học sinh, hãy bấm &quot;Xác nhận sĩ số&quot;.
                   </p>
                 ) : null}
                 {operationPlan && booking.channel !== 'OFFLINE' ? (
@@ -355,11 +394,64 @@ function BookingDetailPage() {
           <div className="space-y-4">
             <SchoolRepPrepProgressCard plan={operationPlan} bookingId={booking.id} compact />
             <Card>
-              <p className="text-sm text-neutral-600">
-                Xem lịch trình chi tiết, phương tiện, hướng dẫn viên và tiến độ chuẩn bị đầy đủ trên trang kế hoạch vận hành.
+              <p className="text-sm font-semibold text-neutral-900">Xem trước kế hoạch</p>
+              <p className="mt-1 text-xs text-neutral-400">
+                Tóm tắt nhanh — mở trang chi tiết để xem phân xe, hạng mục hiện trường và toàn bộ lịch trình.
               </p>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-lg bg-neutral-50 px-3 py-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">Điểm dừng</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">
+                    {operationPlan.checkpoints?.length || 0}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-neutral-50 px-3 py-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">Xe</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">
+                    {operationPlan.vehicles?.length || 0}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-neutral-50 px-3 py-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">Chuẩn bị</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">
+                    {planPrepPreview.percent}%
+                  </p>
+                </div>
+              </div>
+
+              {planCheckpointPreview.length > 0 ? (
+                <div className="mt-4 space-y-2.5 border-t border-neutral-100 pt-4">
+                  <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
+                    Checkpoints đầu
+                  </p>
+                  {planCheckpointPreview.map((cp) => (
+                    <div key={cp.id} className="flex gap-3 text-sm">
+                      <span className="flex h-6 min-w-14 shrink-0 items-center justify-center rounded-full bg-neutral-100 px-2 text-xs font-semibold text-neutral-600">
+                        {formatCheckpointTime(cp)}
+                      </span>
+                      <div>
+                        <p className="font-medium text-neutral-800">
+                          {cp.activityName || cp.name || CHECKPOINT_KIND_LABELS[cp.kind] || cp.kind}
+                        </p>
+                        {cp.destinationName ? (
+                          <p className="text-xs text-neutral-400">{cp.destinationName}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                  {(operationPlan.checkpoints?.length || 0) > 3 ? (
+                    <p className="text-xs text-neutral-400">
+                      +{(operationPlan.checkpoints.length || 0) - 3} điểm dừng khác trên trang chi tiết
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-neutral-500">Chưa có checkpoint trên kế hoạch.</p>
+              )}
+
               <div className="mt-4">
-                <Button to={`/school-rep/bookings/${booking.id}/plan`}>Mở kế hoạch vận hành</Button>
+                <Button to={`/school-rep/bookings/${booking.id}/plan`}>Xem chi tiết đầy đủ</Button>
               </div>
             </Card>
           </div>
@@ -409,9 +501,9 @@ function BookingDetailPage() {
                   <StatusPill status={contract.status} />
                 </div>
                 {contract.content ? (
-                  <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 text-sm text-neutral-700">
-                    {contract.content}
-                  </pre>
+                  <div className="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50/60">
+                    <ContractRichTextEditor value={contract.content} readOnly height={640} />
+                  </div>
                 ) : null}
                 {contract.signedFileUrl ? (
                   <div>

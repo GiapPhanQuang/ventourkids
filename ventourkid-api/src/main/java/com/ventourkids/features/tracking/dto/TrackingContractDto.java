@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 public class TrackingContractDto {
@@ -32,31 +31,26 @@ public class TrackingContractDto {
         private Instant expiresAt;
     }
 
+    /** Live location of the tour guide assigned to a vehicle (phone GPS). */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
     @Builder
     public static class TrackerLocationView {
-        private UUID assignmentId;
+        private UUID operationVehicleId;
+        private UUID tourGuideId;
+        private String guideName;
         private String targetType;
-        private UUID targetId;
-        private UUID deviceId;
-        private String deviceCode;
         private String vehicleLabel;
         private String driverName;
         private String driverPhone;
-        private String studentName;
-        /** DEVICE = raw tracker coords; VEHICLE_PROXY = student shown at vehicle GPS while on bus. */
-        private String locationSource;
-        private UUID coLocatedVehicleId;
         private BigDecimal latitude;
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
         private String qualityStatus;
-        private String signalStatus;
-        private String deviceStatus;
+        /** LIVE if last fix within freshness window; STALE / UNKNOWN otherwise. */
+        private String freshness;
         private Integer batteryLevel;
-        private Integer signalQuality;
         private Instant recordedAt;
         private Long lastSeenAgeSeconds;
     }
@@ -98,7 +92,7 @@ public class TrackingContractDto {
     public static class AlertView {
         private UUID id;
         private UUID operationPlanId;
-        private UUID assignmentId;
+        private UUID tourGuideId;
         private String alertType;
         private String severity;
         private String status;

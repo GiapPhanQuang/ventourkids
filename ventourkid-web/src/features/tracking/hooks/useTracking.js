@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { env } from '../../../core/config/env'
 import { trackingApi } from '../api/trackingApi'
+import { locationKey } from '../utils/trackerState'
 
 const FALLBACK_POLL_MS = 15_000
 const MAX_RECONNECT_MS = 60_000
@@ -10,12 +11,33 @@ function unwrap(response) {
   return response?.data?.data ?? response?.data ?? null
 }
 
-function upsertBy(items, value, key = 'assignmentId') {
-  if (!value?.[key]) return items
-  const index = items.findIndex((item) => item[key] === value[key])
-  if (index < 0) return [...items, value]
+function upsertBy(items, value, key = 'operationVehicleId') {
+  if (key === 'id') {
+    if (!value?.id) return items
+    const index = items.findIndex((item) => item.id === value.id)
+    if (index < 0) return [...items, value]
+    const next = [...items]
+    next[index] = { ...items[index], ...value }
+    return next
+  }
+
+  const nextKey = locationKey(value)
+  if (!nextKey) return items
+  const index = items.findIndex((item) => locationKey(item) === nextKey
+    || (value.operationVehicleId && item.operationVehicleId === value.operationVehicleId)
+    || (value.tourGuideId && item.tourGuideId === value.tourGuideId))
+  if (index < 0) {
+    return [...items, {
+      ...value,
+      freshness: value.freshness || 'LIVE',
+    }]
+  }
   const next = [...items]
-  next[index] = { ...items[index], ...value }
+  next[index] = {
+    ...items[index],
+    ...value,
+    freshness: value.freshness || items[index].freshness || 'LIVE',
+  }
   return next
 }
 
@@ -106,13 +128,6 @@ export function useTracking(operationPlanId) {
       }
       if (eventType === 'location.updated') {
         setSnapshot((current) => ({ ...current, locations: upsertBy(current.locations, value) }))
-      } else if (eventType === 'device.state.changed') {
-        setSnapshot((current) => ({
-          ...current,
-          locations: current.locations.map((item) => item.assignmentId === value.assignmentId
-            ? { ...item, signalStatus: value.signalStatus }
-            : item),
-        }))
       } else if (eventType === 'checkpoint.updated') {
         setSnapshot((current) => ({
           ...current,

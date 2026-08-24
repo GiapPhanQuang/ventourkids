@@ -42,8 +42,6 @@ import java.util.UUID;
 @Component
 public class OperationPlanReadyValidator {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final Set<String> LIVESTREAM_AUDIENCE_SCOPES =
-            Set.of("VEHICLE", "TOUR", "ALL_TOUR", "SELECTED_VEHICLES");
 
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;
@@ -115,7 +113,6 @@ public class OperationPlanReadyValidator {
         gates.add(checkVehicleCapacity(plan));
         gates.add(checkPrepTasks(plan, warnings));
         gates.add(checkGuideAssignment(plan));
-        gates.add(checkTrackerAssignment(plan));
         gates.add(checkCoordinates(plan));
         gates.add(submittingForReview ? checkInsuranceUploaded(plan) : checkInsurance(plan));
         gates.add(checkMealAllergy(plan));
@@ -250,10 +247,6 @@ public class OperationPlanReadyValidator {
         List<OperationPrepTaskItem> importantTasks = plan.getPrepTasks().stream()
                 .filter(OperationPrepTaskItem::isImportant)
                 .toList();
-        if (importantTasks.isEmpty()) {
-            return ReadyGateResult.of("G-PREP", false,
-                    "Chưa có việc chuẩn bị quan trọng trên kế hoạch.");
-        }
         List<OperationPrepTaskStatus> excluded = List.of(
                 OperationPrepTaskStatus.DONE, OperationPrepTaskStatus.NOT_APPLICABLE);
         List<OperationPrepTaskItem> pendingImportant = importantTasks.stream()
@@ -276,29 +269,6 @@ public class OperationPlanReadyValidator {
         boolean passed = coverage.passed();
         return ReadyGateResult.of("G11-guide", passed,
                 passed ? null : String.join(" ", coverage.problems()));
-    }
-
-    private ReadyGateResult checkTrackerAssignment(OperationPlan plan) {
-        if (countActiveStudents(plan.getId()) == 0) {
-            return ReadyGateResult.of("G11-tracker", false,
-                    "Chưa có học sinh ACTIVE để kiểm tra thiết bị GPS.");
-        }
-        List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
-        List<OperationVehicle> loadedVehicles = vehicles.stream()
-                .filter(v -> vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v.getId()) > 0)
-                .toList();
-        if (loadedVehicles.isEmpty()) {
-            return ReadyGateResult.of("G11-tracker", false,
-                    "Chưa có xe nào được xếp học sinh để kiểm tra thiết bị GPS.");
-        }
-        List<String> problems = new ArrayList<>();
-        for (OperationVehicle vehicle : loadedVehicles) {
-            if (vehicle.getTrackerDeviceCode() == null || vehicle.getTrackerDeviceCode().isBlank()) {
-                problems.add("Xe \"" + vehicle.getVehicleType() + "\" chưa được gán thiết bị GPS (tracker).");
-            }
-        }
-        boolean passed = problems.isEmpty();
-        return ReadyGateResult.of("G11-tracker", passed, passed ? null : String.join(" ", problems));
     }
 
     private ReadyGateResult checkCoordinates(OperationPlan plan) {
@@ -352,7 +322,7 @@ public class OperationPlanReadyValidator {
                 .findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
         if (items.isEmpty()) {
             return ReadyGateResult.of("G-EXECUTION-ITEMS", false,
-                    "Chưa có hạng mục thực thi (điểm danh/livestream) trên kế hoạch.");
+                    "Chưa có hạng mục thực thi (điểm danh) trên kế hoạch.");
         }
         List<OperationVehicle> vehicles = vehicleRepository
                 .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
@@ -370,52 +340,9 @@ public class OperationPlanReadyValidator {
                     problems.add(item.getTitle() + " chưa có xe được phân học sinh.");
                 }
             }
-            if ("LIVESTREAM".equals(item.getItemKind())) {
-                OperationVehicle vehicle = item.getOperationVehicleId() == null ? null
-                        : vehicles.stream()
-                                .filter(v -> v.getId().equals(item.getOperationVehicleId()))
-                                .findFirst()
-                                .orElse(null);
-                validateLivestreamAudience(item, vehicles, problems);
-                if (vehicle == null || vehicle.getTourGuideProfileId() == null) {
-                    problems.add(item.getTitle() + " chưa có xe/HDV phụ trách.");
-                }
-            }
         }
         boolean passed = problems.isEmpty();
         return ReadyGateResult.of("G-EXECUTION-ITEMS", passed,
                 passed ? null : String.join(" ", problems));
-    }
-
-    private void validateLivestreamAudience(
-            OperationPlanItem item,
-            List<OperationVehicle> vehicles,
-            List<String> problems) {
-        try {
-            JsonNode config = OBJECT_MAPPER.readTree(item.getLivestreamConfig());
-            String scope = config.path("audienceScope").asText("VEHICLE");
-            if (!LIVESTREAM_AUDIENCE_SCOPES.contains(scope)) {
-                problems.add(item.getTitle() + " có phạm vi đối tượng livestream không hợp lệ.");
-                return;
-            }
-            if (!"SELECTED_VEHICLES".equals(scope)) {
-                return;
-            }
-            JsonNode audienceIds = config.path("audienceVehicleIds");
-            if (!audienceIds.isArray() || audienceIds.isEmpty()) {
-                problems.add(item.getTitle() + " chưa chọn xe đối tượng livestream.");
-                return;
-            }
-            Set<UUID> planVehicleIds = new HashSet<>();
-            vehicles.forEach(vehicle -> planVehicleIds.add(vehicle.getId()));
-            for (JsonNode audienceId : audienceIds) {
-                if (!planVehicleIds.contains(UUID.fromString(audienceId.asText()))) {
-                    problems.add(item.getTitle() + " có xe đối tượng livestream không thuộc kế hoạch này.");
-                    return;
-                }
-            }
-        } catch (Exception exception) {
-            problems.add(item.getTitle() + " có cấu hình đối tượng livestream không hợp lệ.");
-        }
     }
 }

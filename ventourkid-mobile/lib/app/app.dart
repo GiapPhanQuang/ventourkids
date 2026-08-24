@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/i18n/app_language.dart';
 import '../shared/i18n/translations.dart';
 import '../shared/theme/app_theme.dart';
+import '../features/notification/presentation/notification_tap_path.dart';
 import '../shared/widgets/app_bootstrap_splash.dart';
 import '../shared/widgets/brand_logo.dart';
 import 'providers.dart';
@@ -40,6 +41,7 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
     Future.microtask(() async {
       await _bootstrapSession();
       await _bootstrapNotifications();
+      await _syncGuideLocationTracking();
     });
     unawaited(preloadTranslations());
   }
@@ -84,44 +86,42 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
     final authenticated = await ref.read(routeGuardsProvider).isAuthenticated;
     if (!authenticated) {
       await ref.read(notificationRealtimeProvider.notifier).stop();
+      await ref.read(guideLocationTrackingServiceProvider).stop();
       return;
     }
     await ref.read(notificationRealtimeProvider.notifier).start();
     await push.syncTokenWithBackend();
+    await _syncGuideLocationTracking();
   }
 
   Future<void> _ensureNotificationStream() async {
     final authenticated = await ref.read(routeGuardsProvider).isAuthenticated;
     if (!authenticated) {
       await ref.read(notificationRealtimeProvider.notifier).stop();
+      await ref.read(guideLocationTrackingServiceProvider).stop();
       return;
     }
     await ref.read(notificationRealtimeProvider.notifier).start();
     await ref.read(pushNotificationServiceProvider).syncTokenWithBackend();
+    await _syncGuideLocationTracking();
+  }
+
+  Future<void> _syncGuideLocationTracking() async {
+    await ref.read(guideLocationTrackingServiceProvider).sync();
   }
 
   void _handlePushTap(Map<String, dynamic> data) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final router = ref.read(appRouterProvider);
-      final mobilePath = data['mobileActionPath']?.toString();
-      if (mobilePath != null &&
-          mobilePath.startsWith('/') &&
-          (mobilePath.startsWith('/guide/') ||
-              mobilePath.startsWith('/livestream/') ||
-              mobilePath.startsWith('/attendance/') ||
-              mobilePath.startsWith('/incident') ||
-              mobilePath.startsWith('/tracking') ||
-              mobilePath.startsWith('/notifications'))) {
-        router.push(mobilePath);
-        return;
-      }
-      final tourId =
-          data['tourId']?.toString() ?? data['operationPlanId']?.toString();
-      if (tourId != null && tourId.isNotEmpty) {
-        router.push('/guide/itinerary?tourId=$tourId');
-        return;
-      }
-      router.push('/notifications');
+      final role = await ref.read(routeGuardsProvider).userRole;
+      router.push(
+        resolveNotificationTapPath(
+          role: role,
+          mobileActionPath: data['mobileActionPath']?.toString(),
+          tourId:
+              data['tourId']?.toString() ?? data['operationPlanId']?.toString(),
+        ),
+      );
     });
   }
 

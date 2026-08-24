@@ -11,6 +11,7 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.BookingVersionVehicle;
+import com.ventourkids.features.booking.pricing.ProposalMoney;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
@@ -176,6 +177,8 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         version.setNumberOfTeachers(req.getNumberOfTeachers());
         version.setNumberOfParents(req.getNumberOfParents());
         version.setPricePerStudent(req.getPricePerStudent());
+        version.setPricePerTeacher(ProposalMoney.nz(req.getPricePerTeacher()));
+        version.setPricePerParent(ProposalMoney.nz(req.getPricePerParent()));
         version.setDepositPercent(req.getDepositPercent());
         version.setDepositAmount(computeDepositAmount(req));
         version.setOtherInfo(req.getOtherInfo());
@@ -422,9 +425,12 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         version.getItineraryItems().add(entity);
     }
 
-    /** depositAmount = pricePerStudent × numberOfStudents × depositPercent/100 (2dp), computed server-side. */
+    /** depositAmount = expected total (HS+GV+PH) × depositPercent/100 (2dp), computed server-side. */
     private BigDecimal computeDepositAmount(CreateProposalRequest req) {
-        BigDecimal total = req.getPricePerStudent().multiply(BigDecimal.valueOf(req.getNumberOfStudents()));
+        BigDecimal total = ProposalMoney.expectedTotal(
+                req.getNumberOfStudents(), req.getPricePerStudent(),
+                req.getNumberOfTeachers(), req.getPricePerTeacher(),
+                req.getNumberOfParents(), req.getPricePerParent());
         return total.multiply(req.getDepositPercent())
                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
@@ -605,6 +611,9 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 version.getNumberOfTeachers(),
                 version.getNumberOfParents(),
                 version.getPricePerStudent(),
+                ProposalMoney.nz(version.getPricePerTeacher()),
+                ProposalMoney.nz(version.getPricePerParent()),
+                version.expectedTotalAmount(),
                 version.getDepositPercent(),
                 version.getDepositAmount(),
                 version.getOtherInfo(),

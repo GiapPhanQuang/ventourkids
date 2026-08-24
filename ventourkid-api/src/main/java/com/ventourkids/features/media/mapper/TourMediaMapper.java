@@ -60,7 +60,6 @@ public class TourMediaMapper {
                 media.getCreatedAt(),
                 toFaceResponses(faceMatches, fullNamesByStudentId),
                 toInteractionResponse(media.getInteractions(), viewerAccountId),
-                livestreamSessionId(media.getInteractions()),
                 thumbnailUrl(media.getInteractions()));
     }
 
@@ -177,13 +176,6 @@ public class TourMediaMapper {
         }
         String text = value.toString().trim();
         return text.isEmpty() ? null : text;
-    }
-
-    public UUID livestreamSessionId(Map<String, Object> interactions) {
-        if (interactions == null) {
-            return null;
-        }
-        return uuid(interactions.get("livestreamSessionId"));
     }
 
     public String thumbnailUrl(Map<String, Object> interactions) {

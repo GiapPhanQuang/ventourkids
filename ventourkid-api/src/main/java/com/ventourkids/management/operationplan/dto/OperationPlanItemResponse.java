@@ -23,5 +23,6 @@ public record OperationPlanItemResponse(
         Map<String, Object> attendanceConfig,
         Map<String, Object> livestreamConfig,
         Map<String, Object> vehicleInspectionConfig,
+        Map<String, Object> actualHeadcountConfig,
         PlanItemExecutionSummary executionSummary) {
 }

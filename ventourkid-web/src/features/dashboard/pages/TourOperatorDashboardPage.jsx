@@ -13,7 +13,6 @@ import {
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
-import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
 import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOutlined'
@@ -368,16 +367,10 @@ function TourOperatorDashboardPage() {
               icon: PlaylistAddCheckOutlinedIcon,
             },
             {
-              label: 'Theo dõi GPS',
-              hint: 'Xe & điểm dừng',
+              label: 'Theo dõi HDV',
+              hint: 'Điện thoại HDV & điểm dừng',
               to: '/tracking',
               icon: LocationOnOutlinedIcon,
-            },
-            {
-              label: 'Livestream',
-              hint: 'Phiên đang phát',
-              to: '/operations/live',
-              icon: LiveTvOutlinedIcon,
             },
             {
               label: 'Roster học sinh',
@@ -517,14 +510,7 @@ function TourOperatorDashboardPage() {
                       startIcon={<LocationOnOutlinedIcon />}
                       onClick={() => navigate(`/tracking?operationPlanId=${plan.id}`)}
                     >
-                      GPS
-                    </Button>
-                    <Button
-                      size="small"
-                      startIcon={<LiveTvOutlinedIcon />}
-                      onClick={() => navigate(`/tours/${plan.id}/livestream`)}
-                    >
-                      Live
+                      HDV
                     </Button>
                   </>
                 }

@@ -29,7 +29,6 @@ const POLICY_HINTS = {
   FACE_ENROLLMENT: 'Mặc định 24 giờ (1 ngày), xóa vĩnh viễn sau khi tour hoàn thành',
   MEDIA: 'Mặc định 30 ngày xóa vĩnh viễn — phụ huynh nhận nhắc D-7 / D-3 / D-1',
   LOCATION_TELEMETRY: 'Mặc định 30 ngày xóa vĩnh viễn dữ liệu vị trí',
-  LIVESTREAM_RECORDINGS: 'Mặc định 30 ngày xóa vĩnh viễn bản ghi livestream',
   TOUR_HISTORY: 'Mặc định 1825 ngày (5 năm) lưu trữ lịch sử tour',
   INCIDENT_RECORDS: 'Mặc định 1095 ngày (3 năm) lưu trữ — không xóa theo chính sách media',
 }
@@ -84,7 +83,7 @@ function DataRetentionPoliciesPage() {
       </Box>
 
       <Alert severity="info" sx={{ borderRadius: 2 }}>
-        Mặc định hiện tại: khuôn mặt 24 giờ; media / GPS / livestream 30 ngày (xóa vĩnh viễn);
+        Mặc định hiện tại: khuôn mặt 24 giờ; media / GPS 30 ngày (xóa vĩnh viễn);
         lịch sử tour 5 năm (lưu trữ); hồ sơ sự cố 3 năm (lưu trữ). Không xóa nhật ký kiểm toán / hóa đơn.
       </Alert>
 

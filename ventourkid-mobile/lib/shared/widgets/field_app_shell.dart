@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -46,6 +48,9 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
     if (mounted && _role != role) {
       setState(() => _role = role);
     }
+    if (role == 'TOUR_GUIDE') {
+      unawaited(ref.read(guideLocationTrackingServiceProvider).sync());
+    }
   }
 
   bool get _isFieldRole => _role == 'TOUR_GUIDE' || _role == 'TEACHER';
@@ -59,8 +64,7 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
         path == '/forgot-password' ||
         path == '/verify-otp' ||
         path.startsWith('/invite/') ||
-        path.startsWith('/consent/') ||
-        path.startsWith('/livestream')) {
+        path.startsWith('/consent/')) {
       return false;
     }
     return _isFieldRole;

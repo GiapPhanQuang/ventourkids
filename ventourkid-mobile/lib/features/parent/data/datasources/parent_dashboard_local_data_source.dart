@@ -48,10 +48,6 @@ class ParentDashboardLocalDataSourceImpl
         label: 'Gửi ảnh/video',
       ),
       ParentQuickAction(
-        kind: ParentQuickActionKind.livestream,
-        label: 'Livestream',
-      ),
-      ParentQuickAction(
         kind: ParentQuickActionKind.postTourHistory,
         label: 'Sau tour',
       ),
