@@ -2,6 +2,7 @@ package com.ventourkids.features.booking.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingTransferHistory;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingTransferHistoryRepository;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -27,7 +29,7 @@ import java.util.UUID;
  * 1. Lấy tất cả Sale ACTIVE, loại trừ các Sale đã từ chối booking này ({@code declinedBySalesIds}).
  * 2. Sắp xếp theo số booking đang xử lý (ACTIVE/IN_CONSULTATION) tăng dần.
  *    Tiebreaker: {@code lastAssignedAt} cũ nhất (hoặc NULL được ưu tiên).
- * 3. Gán cho Sale đứng đầu danh sách.
+ * 3. Gán cho Sale đứng đầu danh sách và CLAIM → IN_CONSULTATION (đã nhận xử lý).
  * <p>
  * Nếu pool trống (tất cả đều đã từ chối) → booking giữ nguyên không có người nhận,
  * bắn sự kiện cảnh báo để Manager xử lý thủ công.
@@ -41,15 +43,18 @@ public class BookingAssignmentService {
     private final BookingRepository bookingRepository;
     private final BookingTransferHistoryRepository transferHistoryRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final BookingStateMachine bookingStateMachine;
 
     public BookingAssignmentService(SalesStaffProfileRepository salesStaffProfileRepository,
             BookingRepository bookingRepository,
             BookingTransferHistoryRepository transferHistoryRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            BookingStateMachine bookingStateMachine) {
         this.salesStaffProfileRepository = salesStaffProfileRepository;
         this.bookingRepository = bookingRepository;
         this.transferHistoryRepository = transferHistoryRepository;
         this.eventPublisher = eventPublisher;
+        this.bookingStateMachine = bookingStateMachine;
     }
 
     /**
@@ -67,10 +72,11 @@ public class BookingAssignmentService {
      *
      * @param decliningProfileId  ID của Sale vừa từ chối
      * @param decliningAccountId  Account ID của Sale từ chối (để lưu audit)
+     * @param reason              Lý do bận / chuyển giao (bắt buộc)
      * @return Sale mới được gán, hoặc empty nếu pool đã cạn.
      */
     public Optional<SalesStaffProfile> reassignOnDecline(Booking booking, UUID decliningProfileId,
-            UUID decliningAccountId) {
+            UUID decliningAccountId, String reason) {
         // Ghi nhận người từ chối vào danh sách loại trừ
         List<UUID> declined = new ArrayList<>(booking.getDeclinedBySalesIds());
         if (!declined.contains(decliningProfileId)) {
@@ -82,7 +88,7 @@ public class BookingAssignmentService {
         booking.setSalesStaffProfileId(null);
 
         return doAssign(booking, previousSalesId, BookingTransferHistory.AssignmentType.SALE_DECLINE,
-                decliningAccountId, null);
+                decliningAccountId, reason);
     }
 
     /**
@@ -152,7 +158,7 @@ public class BookingAssignmentService {
             // Lưu lịch sử gán thất bại
             BookingTransferHistory failedHistory = switch (type) {
                 case SALE_DECLINE -> BookingTransferHistory.ofSaleDecline(
-                        booking.getId(), previousSalesId, null, triggerAccountId);
+                        booking.getId(), previousSalesId, null, triggerAccountId, reason);
                 case MANAGER_REASSIGN -> BookingTransferHistory.ofManagerReassign(
                         booking.getId(), previousSalesId, null, triggerAccountId, reason);
                 default -> BookingTransferHistory.ofAutoAssign(booking.getId(), previousSalesId, null);
@@ -168,10 +174,17 @@ public class BookingAssignmentService {
         chosen.setLastAssignedAt(Instant.now());
         salesStaffProfileRepository.save(chosen);
 
+        // Gán người phụ trách = đã nhận xử lý (cùng CLAIM với manager assign thủ công).
+        if (booking.getStatus() == BookingStatus.PENDING) {
+            UUID salesAccountId = chosen.getAccount() != null ? chosen.getAccount().getId() : triggerAccountId;
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM,
+                    Set.of("SYSTEM"), salesAccountId, type.name());
+        }
+
         // Lưu lịch sử chuyển giao
         BookingTransferHistory history = switch (type) {
             case SALE_DECLINE -> BookingTransferHistory.ofSaleDecline(
-                    booking.getId(), previousSalesId, chosen.getId(), triggerAccountId);
+                    booking.getId(), previousSalesId, chosen.getId(), triggerAccountId, reason);
             case MANAGER_REASSIGN -> BookingTransferHistory.ofManagerReassign(
                     booking.getId(), previousSalesId, chosen.getId(), triggerAccountId, reason);
             default -> BookingTransferHistory.ofAutoAssign(booking.getId(), previousSalesId, chosen.getId());

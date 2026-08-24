@@ -82,8 +82,12 @@ function getGuidanceMessage(status, isSchoolView, isOffline) {
         type: 'info',
         title: 'Bước 1: Tiếp nhận & Tư vấn',
         text: isSchoolView
-          ? 'Yêu cầu tour đã gửi thành công. Đang chờ nhân viên kinh doanh tiếp nhận và liên hệ tư vấn chi tiết.'
-          : 'Yêu cầu mới từ nhà trường. Nhận booking để tư vấn và soạn thảo phương án báo giá.',
+          ? status === 'IN_CONSULTATION'
+            ? 'Nhân viên kinh doanh đã nhận yêu cầu và đang tư vấn. Bạn sẽ nhận đề xuất khi sẵn sàng.'
+            : 'Yêu cầu tour đã gửi thành công. Hệ thống đang phân công nhân viên kinh doanh phụ trách.'
+          : status === 'IN_CONSULTATION'
+            ? 'Bạn đang phụ trách booking này. Tiếp tục tư vấn và soạn đề xuất cho nhà trường.'
+            : 'Yêu cầu mới từ nhà trường. Nhận booking để tư vấn và soạn thảo phương án báo giá.',
       }
 
     case 'PROPOSAL_SENT':

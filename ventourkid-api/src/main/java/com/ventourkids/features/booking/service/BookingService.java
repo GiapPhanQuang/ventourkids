@@ -45,8 +45,9 @@ public interface BookingService {
      * ADR-ALT-ASSIGN: Sale từ chối booking (bận). Hệ thống ghi nhận Sale này vào danh sách
      * loại trừ và tự động tìm Sale tiếp theo theo load-balancing.
      * Cho phép từ chối ở bất kỳ trạng thái nào (PENDING, IN_CONSULTATION…).
+     * Lý do bắt buộc để audit trên lịch sử chuyển giao.
      */
-    BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId);
+    BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId, String reason);
 
     /**
      * ADR-ALT-ASSIGN: Manager chủ động chuyển booking sang một Sale cụ thể (override round-robin).

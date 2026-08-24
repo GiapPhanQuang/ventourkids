@@ -15,15 +15,27 @@ function BookingListPage() {
   const navigate = useNavigate()
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
 
-  useEffect(() => {
+  const loadBookings = () =>
     listBookings()
       .then(setBookings)
       .catch((error) => toast.error(error?.message || 'Không tải được danh sách booking.'))
-      .finally(() => setLoading(false))
+
+  useEffect(() => {
+    loadBookings().finally(() => setLoading(false))
   }, [])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await loadBookings()
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const rows = useMemo(() => {
     return bookings
@@ -82,6 +94,8 @@ function BookingListPage() {
         eyebrow="Đặt chuyến tham quan"
         title="Danh sách booking"
         description="Yêu cầu do trường tạo trên hệ thống. Booking do Sales quản lý (OFFLINE) vẫn hiện để xem — không phản hồi đề xuất / hủy trên portal."
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
         actions={
           <Button icon={<Plus size={15} />} onClick={() => navigate('/school-rep/bookings/new')}>
             Tạo yêu cầu mới

@@ -22,13 +22,13 @@ import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import AssignSalesDialog from '../../components/AssignSalesDialog'
+import DeclineBookingDialog from '../../components/DeclineBookingDialog'
 import ProposalVersionsCard from '../../components/ProposalVersionsCard'
 import SalesBookingTabs from '../../components/SalesBookingTabs'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
 import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
 import {
-  declineBooking,
   claimBooking,
   getActiveProposal,
   getBooking,
@@ -90,6 +90,7 @@ function BookingDetailPage() {
   const [refreshing, setRefreshing] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const [assignOpen, setAssignOpen] = useState(false)
+  const [declineOpen, setDeclineOpen] = useState(false)
 
   const reload = async () => {
     try {
@@ -179,17 +180,6 @@ function BookingDetailPage() {
     }
   }
 
-  const handleDecline = async () => {
-    if (!window.confirm('Bạn đang bận và muốn chuyển booking này cho sale khác? Hệ thống sẽ tự gán cho sale phù hợp tiếp theo.')) return
-    try {
-      await declineBooking(id)
-      toast.success('Đã ghi nhận bạn bận. Hệ thống sẽ chuyển booking sang sale khác.')
-      navigate('/sales/bookings')
-    } catch (error) {
-      toast.error(error?.message || 'Không thể chuyển booking sang sale khác.')
-    }
-  }
-
   const handleRecordRejection = async () => {
     if (!rejectReason.trim()) {
       toast.error('Nhập lý do trường từ chối.')
@@ -266,7 +256,7 @@ function BookingDetailPage() {
               </Button>
             ) : null}
             {canDecline ? (
-              <Button variant="outline" size="sm" onClick={handleDecline}>
+              <Button variant="outline" size="sm" onClick={() => setDeclineOpen(true)}>
                 Bận / chuyển sales
               </Button>
             ) : null}
@@ -599,6 +589,12 @@ function BookingDetailPage() {
         onClose={() => setAssignOpen(false)}
         onAssigned={reload}
         allowReassignSales={canAssignSales}
+      />
+      <DeclineBookingDialog
+        open={declineOpen}
+        booking={booking}
+        onClose={() => setDeclineOpen(false)}
+        onDeclined={() => navigate('/sales/bookings')}
       />
     </>
   )
