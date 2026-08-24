@@ -125,8 +125,9 @@ public class TourClosingService {
             scheduleAutoComplete(operationPlanId, actorAccountId);
             // Response may still be pre-complete; client refreshes after COMPLETED.
         } else if (checklist.getReportSnapshot() != null && !checklist.getReportSnapshot().isEmpty()) {
-            // Do not enrich inside this request TX — remote JDBC storms hold the only pool slots.
-            // Snapshot is refreshed on Word export / report generation.
+            // One local query: snapshot may have been taken before DROPOFF DEPARTURE committed.
+            refreshSnapshotCheckpoints(checklist);
+            checklist = checklistRepository.save(checklist);
         }
         return TourClosingChecklistResponse.from(checklist);
     }
@@ -142,6 +143,26 @@ public class TourClosingService {
         snapshot.put("finalAttendance", gateToMap(finalGate));
         snapshot.put("tour", loadTourInfoForReport(checklist.getOperationPlanId()));
         checklist.setReportSnapshot(snapshot);
+    }
+
+    /** Reload checkpoint confirmation times into an existing report snapshot (local DB only). */
+    private void refreshSnapshotCheckpoints(TourClosingChecklist checklist) {
+        Map<String, Object> snapshot = checklist.getReportSnapshot();
+        if (snapshot == null || snapshot.isEmpty()) {
+            return;
+        }
+        Map<String, Object> next = new LinkedHashMap<>(snapshot);
+        next.put("checkpoints", loadCheckpointsForReport(checklist.getOperationPlanId()));
+        checklist.setReportSnapshot(next);
+    }
+
+    /**
+     * Register auto-complete after the <em>caller</em> transaction commits.
+     * Must not be invoked from {@link #syncHandoverAfterDropoff} (REQUIRES_NEW): that would
+     * snapshot checkpoints before the Guide DEPARTURE row is visible.
+     */
+    public void requestAutoCompleteAfterCommit(UUID operationPlanId, UUID actorAccountId) {
+        scheduleAutoComplete(operationPlanId, actorAccountId);
     }
 
     /**
@@ -310,7 +331,6 @@ public class TourClosingService {
 
         refreshReadyStatus(checklist);
         checklistRepository.save(checklist);
-        scheduleAutoComplete(operationPlanId, actorAccountId);
     }
 
     /**
@@ -374,7 +394,7 @@ public class TourClosingService {
                     WHERE vj.operation_plan_id = ?
                       AND oc.operation_plan_id = ?
                       AND UPPER(TRIM(oc.kind)) = 'DROPOFF'
-                      AND UPPER(TRIM(oce.event_type)) = 'DEPARTURE'
+                      AND UPPER(TRIM(oce.event_type)) IN ('DEPARTURE', 'DEPARTURE')
                     ORDER BY vj.operation_vehicle_id, oce.occurred_at DESC
                     """,
                     (rs, rowNum) -> {
@@ -1226,11 +1246,11 @@ public class TourClosingService {
                                        THEN oce.occurred_at
                                END) AS arrived_at,
                            MIN(CASE
-                                   WHEN UPPER(TRIM(oce.event_type)) = 'DEPARTURE'
+                                   WHEN UPPER(TRIM(oce.event_type)) IN ('DEPARTURE', 'DEPARTURE')
                                        THEN oce.occurred_at
                                END) AS confirmed_at,
                            COUNT(DISTINCT CASE
-                                              WHEN UPPER(TRIM(oce.event_type)) = 'DEPARTURE'
+                                              WHEN UPPER(TRIM(oce.event_type)) IN ('DEPARTURE', 'DEPARTURE')
                                                   THEN vj.operation_vehicle_id
                                END) AS vehicles_confirmed
                     FROM operation_checkpoints oc
