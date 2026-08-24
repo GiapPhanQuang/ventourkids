@@ -161,6 +161,6 @@ export const REPORTER_ROLE_LABELS = {
   TOUR_GUIDE: 'Hướng dẫn viên',
   TEACHER: 'Giáo viên',
   TOUR_MANAGER: 'Quản lý tour',
-  TOUR_OPERATOR_STAFF: 'Vận hành',
+  TOUR_OPERATOR_STAFF: 'Vận hành tour',
   ADMIN: 'Quản trị',
 }

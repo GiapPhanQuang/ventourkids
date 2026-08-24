@@ -849,7 +849,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Tùy chọn — chụp ảnh hiện trường để Tour Manager xem sau.',
+              'Tùy chọn — chụp ảnh hiện trường để bên vận hành xem sau.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: AppTheme.onSurfaceVariant,
               ),

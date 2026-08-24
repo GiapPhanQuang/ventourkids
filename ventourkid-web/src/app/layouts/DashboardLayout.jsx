@@ -47,6 +47,7 @@ import { getUnreadNotificationCount } from '../../features/notification/api/noti
 import { connectNotificationStream } from '../../features/notification/api/notificationStream'
 import NotificationBellPopover from '../../features/notification/components/NotificationBellPopover'
 import { useNotificationBadgeStore } from '../../features/notification/store/notificationBadgeStore'
+import { resolveNotificationActionPath } from '../../features/notification/utils/resolveNotificationActionPath'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
@@ -68,11 +69,11 @@ const schoolNavSections = [
   {
     label: 'Tổng quan',
     items: [
-      { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_SCHOOL_VIEW },
+      { label: 'Bảng điều khiển', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_SCHOOL_VIEW },
     ],
   },
   {
-    label: 'Tour & Booking',
+    label: 'Tour và đặt chỗ',
     items: [
       { label: 'Danh sách booking', path: '/school-rep/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
@@ -131,12 +132,12 @@ const adminNavSections = [
     items: [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
-      { label: 'Trạng thái sales', path: '/tour-manager/sales-workload', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER] },
+      { label: 'Trạng thái kinh doanh', path: '/tour-manager/sales-workload', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER] },
       { label: 'Soạn mẫu hợp đồng', path: '/tour-manager/contract-templates', icon: ArticleOutlinedIcon, permission: PERMISSIONS.CONTRACT_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
-      { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, permission: PERMISSIONS.INCIDENT_MANAGE },
+      { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, permission: PERMISSIONS.INCIDENT_VIEW },
       { label: 'Duyệt media', path: '/management/media-review', icon: RuleOutlinedIcon, permission: PERMISSIONS.MEDIA_MODERATE },
       { label: 'Kho media S3', path: '/management/media', icon: PermMediaOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Media bài viết', path: '/management/media?prefix=blog-media/', icon: ArticleOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
@@ -170,10 +171,10 @@ const staffNavSections = [
   {
     label: 'Không gian làm việc',
     items: [
-      { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
+      { label: 'Bảng điều khiển', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
       { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.SALES_STAFF] },
       { label: 'Theo dõi booking', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.TOUR_MANAGER, USER_ROLES.TOUR_OPERATOR_STAFF] },
-      { label: 'Trạng thái sales', path: '/tour-manager/sales-workload', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.TOUR_MANAGER] },
+      { label: 'Trạng thái kinh doanh', path: '/tour-manager/sales-workload', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Phân tích', path: '/sales/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.SALES_STAFF] },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
@@ -182,7 +183,7 @@ const staffNavSections = [
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
       { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
-      { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, permission: PERMISSIONS.INCIDENT_MANAGE },
+      { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, permission: PERMISSIONS.INCIDENT_VIEW },
       { label: 'Duyệt media', path: '/management/media-review', icon: RuleOutlinedIcon, permission: PERMISSIONS.MEDIA_MODERATE },
       { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
       { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
@@ -204,7 +205,7 @@ const parentNavSections = [
   {
     label: 'Không gian làm việc',
     items: [
-      { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon },
+      { label: 'Bảng điều khiển', path: '/dashboard', icon: DashboardOutlinedIcon },
     ],
   },
   {
@@ -470,12 +471,13 @@ function DashboardLayout() {
         bumpUnreadCount(message?.unreadCount)
         if (message.notification) {
           const n = message.notification
+          const actionPath = resolveNotificationActionPath(n.payload)
           toast.message(n.title || 'Thông báo mới', {
             description: n.body || undefined,
-            action: n.payload?.actionPath
+            action: actionPath
               ? {
                   label: 'Mở',
-                  onClick: () => navigate(n.payload.actionPath),
+                  onClick: () => navigate(actionPath),
                 }
               : undefined,
           })

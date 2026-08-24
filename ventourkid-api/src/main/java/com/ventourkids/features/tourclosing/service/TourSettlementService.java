@@ -69,14 +69,14 @@ public class TourSettlementService {
         Facts facts = facts(plan);
         TourSettlement row = settlementRepository.findByOperationPlanId(operationPlanId).orElse(null);
         if (row != null && row.getStatus() == TourSettlementStatus.CONFIRMED) {
-            return toResponse(row, facts.vehicleCount(), facts.hasActual());
+            return toResponse(row, facts);
         }
         if (row == null) {
             row = newDraft(plan, facts);
         } else {
             applyLiveFacts(row, facts, false);
         }
-        return toResponse(settlementRepository.save(row), facts.vehicleCount(), facts.hasActual());
+        return toResponse(settlementRepository.save(row), facts);
     }
 
     @Transactional
@@ -106,7 +106,7 @@ public class TourSettlementService {
         if (request.confirm()) {
             confirm(row, facts, actorId);
         }
-        return toResponse(settlementRepository.save(row), facts.vehicleCount(), facts.hasActual());
+        return toResponse(settlementRepository.save(row), facts);
     }
 
     private void confirm(TourSettlement row, Facts facts, UUID actorId) {
@@ -223,7 +223,8 @@ public class TourSettlementService {
                 contracted,
                 actual,
                 !actualRows.isEmpty(),
-                actualRows.size());
+                actualRows.size(),
+                actualRows);
     }
 
     private BookingVersion resolveVersion(OperationPlan plan) {
@@ -257,7 +258,7 @@ public class TourSettlementService {
                 .orElseThrow(() -> new AppException("OP_NOT_FOUND", "Operation plan not found", HttpStatus.NOT_FOUND));
     }
 
-    private TourSettlementResponse toResponse(TourSettlement row, int actualVehicleCount, boolean hasActual) {
+    private TourSettlementResponse toResponse(TourSettlement row, Facts facts) {
         BigDecimal delta = money(row.getBilled().getTotal()).subtract(money(row.getContracted().getTotal()));
         return new TourSettlementResponse(
                 row.getId(),
@@ -271,8 +272,9 @@ public class TourSettlementService {
                 row.getStatus(),
                 row.getOutcome(),
                 row.getNote(),
-                hasActual,
-                actualVehicleCount,
+                facts.hasActual(),
+                facts.vehicleCount(),
+                facts.evidence(),
                 row.getConfirmedBy(),
                 row.getConfirmedAt(),
                 row.getUpdatedAt(),
@@ -346,6 +348,7 @@ public class TourSettlementService {
             SettlementMoneySnapshot contracted,
             SettlementMoneySnapshot actual,
             boolean hasActual,
-            int vehicleCount) {
+            int vehicleCount,
+            List<Map<String, Object>> evidence) {
     }
 }

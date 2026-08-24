@@ -10,7 +10,7 @@ const Map<String, String> kRoleLabels = {
   'SCHOOL_REPRESENTATIVE': 'Đại diện nhà trường',
   'TEACHER': 'Giáo viên',
   'TOUR_MANAGER': 'Quản lý tour',
-  'TOUR_OPERATOR_STAFF': 'Nhân viên điều hành tour',
+  'TOUR_OPERATOR_STAFF': 'Nhân viên vận hành tour',
   'PARENT': 'Phụ huynh',
   'TOUR_GUIDE': 'Hướng dẫn viên',
 };

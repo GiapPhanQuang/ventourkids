@@ -110,7 +110,8 @@ class IncidentServiceImplTest {
     @Mock
     private RosterStudentNameResolver rosterStudentNameResolver;
 
-
+    @Mock
+    private MissingStudentPhoneTreeResolver missingStudentPhoneTreeResolver;
 
     private IncidentServiceImpl service;
 
@@ -136,11 +137,13 @@ class IncidentServiceImplTest {
 
                 accessPolicy,
                 missingStudentContextResolver,
-                rosterStudentNameResolver);
+                rosterStudentNameResolver,
+                missingStudentPhoneTreeResolver);
 
         lenient().when(missingStudentContextResolver.resolve(any(), any())).thenReturn(
                 Map.of("lastAttendance", Map.of("status", "NOT_AVAILABLE"),
                         "studentTrackerLocation", Map.of("status", "NOT_AVAILABLE")));
+        lenient().when(missingStudentPhoneTreeResolver.resolve(any())).thenReturn(Map.of("reminder", "call"));
 
     }
 
@@ -271,7 +274,7 @@ class IncidentServiceImplTest {
         request.setMissingStudentId(STUDENT_ID);
 
         request.setLastSeenDescription("Nhin thay lan cuoi tai bai bien");
-
+        request.setWitnessName("GV Chu Nhiem");
         request.setTrackerType("NONE");
 
 
@@ -332,7 +335,7 @@ class IncidentServiceImplTest {
         request.setMissingStudentId(STUDENT_ID);
 
         request.setLastSeenDescription("Khong thay hoc sinh sau khi diem danh");
-
+        request.setWitnessName("HDV xe 1");
         request.setTrackerType("GUIDE_PHONE");
 
         when(missingStudentContextResolver.resolve(any(), any())).thenReturn(Map.of(

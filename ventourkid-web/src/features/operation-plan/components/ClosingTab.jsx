@@ -20,6 +20,7 @@ import {
 } from '../api/tourClosingApi'
 import { getActiveProposal } from '../../booking/api/bookingApi'
 import HeadcountSettlementCard from './HeadcountSettlementCard'
+import { ActualHeadcountEvidence } from './ActualHeadcountEvidence'
 import { CHECKPOINT_KIND_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 import { OP_PLAN_UI } from './opPlanUi'
@@ -113,7 +114,7 @@ function InfoTable({ rows }) {
 }
 
 /** Readable report layout mirroring the Word export sections. */
-export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTotalAmount }) {
+export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTotalAmount, plan }) {
   if (!snapshot) return null
 
   const tour = snapshot.tour || {}
@@ -207,6 +208,12 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
           </div>
         </section>
       ) : null}
+
+      <ActualHeadcountEvidence
+        plan={plan}
+        extraRows={tour.actualHeadcounts}
+        hideWhenEmpty
+      />
 
       <section>
         <h4 className="mb-2 text-sm font-semibold text-slate-900">
@@ -522,7 +529,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
         )}
       </Card>
 
-      <HeadcountSettlementCard planId={plan.id} />
+      <HeadcountSettlementCard planId={plan.id} plan={plan} />
 
       {isCompleted && canManage ? (
         <Card className={`${OP_PLAN_UI.surface} space-y-3 p-4`}>
@@ -558,6 +565,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
               snapshot={checklist.reportSnapshot}
               fallbackStudentCount={fallbackStudentCount}
               fallbackTotalAmount={fallbackTotalAmount}
+              plan={plan}
             />
           ) : (
             <p className="text-xs text-slate-500">

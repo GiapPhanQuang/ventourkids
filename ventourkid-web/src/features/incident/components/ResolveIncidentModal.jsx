@@ -61,8 +61,8 @@ export function ResolveIncidentModal({
 
           <div style={styles.notice}>
             <span style={{ marginRight: 8 }}>ℹ️</span>
-            Sau khi giải quyết, Tour Manager có thể xem lại sự cố trong lịch sử.
-            Sự cố không bao giờ bị xóa (BR-58).
+            Sau khi giải quyết, vận hành tour vẫn xem lại sự cố trong lịch sử.
+            Sự cố không bị xóa.
           </div>
 
           <div style={styles.actions}>

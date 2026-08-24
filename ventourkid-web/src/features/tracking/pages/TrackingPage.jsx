@@ -440,7 +440,7 @@ export default function TrackingPage() {
         <Box sx={{ flex: 1, minHeight: 360, display: 'grid', placeItems: 'center', borderTop: '1px solid', borderColor: 'divider' }}>
           <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
             <AssignmentIndOutlinedIcon color="primary" sx={{ fontSize: 44 }} />
-            <Typography sx={{ fontWeight: 750 }}>Chuyến đi chưa có tour manager phụ trách</Typography>
+            <Typography sx={{ fontWeight: 750 }}>Chuyến đi chưa có quản lý tour phụ trách</Typography>
             <Button
               variant="contained"
               startIcon={<AssignmentIndOutlinedIcon />}

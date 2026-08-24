@@ -73,7 +73,7 @@ function buildActionItems(bookings) {
       items.push({
         key: `${booking.id}-roster`,
         title: `Xác nhận sĩ số: ${booking.displayName || booking.id.slice(0, 8)}`,
-        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · BR-55`,
+        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH`,
         status: 'Chờ xác nhận',
         tone: 'info',
         actionLabel: 'Mở booking',

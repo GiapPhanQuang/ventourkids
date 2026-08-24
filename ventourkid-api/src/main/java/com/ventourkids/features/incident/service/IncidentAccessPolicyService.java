@@ -302,6 +302,11 @@ public class IncidentAccessPolicyService {
                 .orElse(false);
     }
 
+    /** Parents may see a status summary, never live search / coordinates. */
+    public boolean isParentRestrictedViewer() {
+        return isParentOnlyViewer();
+    }
+
     private boolean isParentOnlyViewer() {
         return hasAuthority("INCIDENT_VIEW_CHILD")
                 && !hasAuthority("INCIDENT_VIEW")

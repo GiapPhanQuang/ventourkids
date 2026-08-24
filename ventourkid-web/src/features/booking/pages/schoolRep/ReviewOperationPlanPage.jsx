@@ -282,7 +282,7 @@ function ReviewOperationPlanPage() {
           </Card>
 
           <p className="text-xs text-neutral-400">
-            Kế hoạch mang tính tham khảo cho đến khi số học sinh được xác nhận và plan bị khóa (BR-55).
+            Kế hoạch mang tính tham khảo cho đến khi số học sinh được xác nhận và plan bị khóa.
           </p>
         </div>
       </div>

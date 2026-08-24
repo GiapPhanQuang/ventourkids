@@ -44,4 +44,14 @@ public record IncidentReportResponse(
         Map<String, Object> operationalContextSnapshot,
         Instant createdAt,
         Instant updatedAt) {
+
+    public IncidentReportResponse withoutCoordinates(Map<String, Object> snapshot, String locationOverride) {
+        return new IncidentReportResponse(
+                id, tourId, tourInstanceId, reporterId, reporterRole, tourName, schoolName, reporterName,
+                incidentType, severity, status, title, description, incidentTime,
+                locationOverride != null ? locationOverride : locationText,
+                null, null, affectedStudentIds, affectedStudents, lastCheckpointId,
+                acknowledgedBy, acknowledgedAt, resolvedBy, resolvedAt, resolutionNote,
+                offlineCreated, evidences, snapshot, createdAt, updatedAt);
+    }
 }

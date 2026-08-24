@@ -202,7 +202,7 @@ export default function SalesWorkloadPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Tour Manager"
+        eyebrow="Quản lý tour"
         title="Trạng thái nhân viên sales"
         description="Theo dõi sales đang rảnh, đang nhận booking, đang xử lý booking và lịch sử chuyển giao."
         onRefresh={handleRefresh}

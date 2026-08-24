@@ -65,7 +65,7 @@ const ROLE_LABELS = {
   TEACHER: 'Giáo viên',
   TOUR_GUIDE: 'Hướng dẫn viên',
   TOUR_MANAGER: 'Quản lý tour',
-  TOUR_OPERATOR_STAFF: 'Điều hành tour',
+  TOUR_OPERATOR_STAFF: 'Vận hành tour',
 }
 
 function formatDate(value) {

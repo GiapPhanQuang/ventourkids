@@ -86,6 +86,7 @@ class TourSettlementServiceTest {
         assertThat(response.contracted().get("students")).isEqualTo(40);
         assertThat((BigDecimal) response.contracted().get("total")).isEqualByComparingTo(new BigDecimal("40000000.00"));
         assertThat(response.actual().get("students")).isEqualTo(38);
+        assertThat(response.evidence()).hasSize(1);
         assertThat(response.deltaAmount()).isEqualByComparingTo(new BigDecimal("-2000000.00"));
         assertThat(response.outcome()).isEqualTo(TourSettlementOutcome.APPENDIX_DECREASE);
         assertThat(response.status()).isEqualTo(TourSettlementStatus.DRAFT);

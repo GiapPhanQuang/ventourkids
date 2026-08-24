@@ -369,7 +369,7 @@ function BookingDetailPage() {
                   </p>
                 ) : canConfirmRoster ? (
                   <p className="text-amber-700">
-                    Sau khi import/kiểm tra danh sách học sinh, hãy bấm &quot;Xác nhận sĩ số&quot; (BR-55).
+                    Sau khi import/kiểm tra danh sách học sinh, hãy bấm &quot;Xác nhận sĩ số&quot;.
                   </p>
                 ) : null}
                 {operationPlan && booking.channel !== 'OFFLINE' ? (

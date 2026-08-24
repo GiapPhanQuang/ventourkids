@@ -471,7 +471,7 @@ export default function AnalyticsDashboard({
           <ChartPanel
             icon={TrendingUp}
             title="Quick actions"
-            subtitle="Lối tắt điều hành hằng ngày của Tour Manager"
+            subtitle="Lối tắt điều hành hằng ngày của quản lý tour"
           >
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Button to="/tour-manager/operation-plans" size="sm" variant="outline">Hàng đợi duyệt kế hoạch</Button>

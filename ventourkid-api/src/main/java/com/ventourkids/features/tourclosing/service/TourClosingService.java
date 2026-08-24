@@ -9,6 +9,7 @@ import com.ventourkids.features.booking.pricing.ProposalMoney;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
+import com.ventourkids.features.attendance.service.ActualHeadcountService;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.tourclosing.dto.ClosingReadyCheckResponse;
 import com.ventourkids.features.tourclosing.dto.CompleteTourRequest;
@@ -77,6 +78,7 @@ public class TourClosingService {
     private final IncidentReportRepository incidentReportRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationPlanService operationPlanService;
+    private final ActualHeadcountService actualHeadcountService;
     private final ClosingReportExportService closingReportExportService;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectProvider<TourClosingService> self;
@@ -90,6 +92,7 @@ public class TourClosingService {
             IncidentReportRepository incidentReportRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationPlanService operationPlanService,
+            ActualHeadcountService actualHeadcountService,
             ClosingReportExportService closingReportExportService,
             JdbcTemplate jdbcTemplate,
             ObjectProvider<TourClosingService> self) {
@@ -101,6 +104,7 @@ public class TourClosingService {
         this.incidentReportRepository = incidentReportRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.operationPlanService = operationPlanService;
+        this.actualHeadcountService = actualHeadcountService;
         this.closingReportExportService = closingReportExportService;
         this.jdbcTemplate = jdbcTemplate;
         this.self = self;
@@ -153,6 +157,16 @@ public class TourClosingService {
         }
         Map<String, Object> next = new LinkedHashMap<>(snapshot);
         next.put("checkpoints", loadCheckpointsForReport(checklist.getOperationPlanId()));
+        Object tourRaw = next.get("tour");
+        if (tourRaw instanceof Map<?, ?> tourMap) {
+            Map<String, Object> tour = new LinkedHashMap<>();
+            tourMap.forEach((k, v) -> tour.put(String.valueOf(k), v));
+            List<Map<String, Object>> actualHeadcounts = loadActualHeadcounts(checklist.getOperationPlanId());
+            if (!actualHeadcounts.isEmpty()) {
+                tour.put("actualHeadcounts", actualHeadcounts);
+            }
+            next.put("tour", tour);
+        }
         checklist.setReportSnapshot(next);
     }
 
@@ -1198,36 +1212,8 @@ public class TourClosingService {
 
     private List<Map<String, Object>> loadActualHeadcounts(UUID operationPlanId) {
         try {
-            List<String> configs = jdbcTemplate.query("""
-                    SELECT actual_headcount_config::text
-                    FROM operation_plan_items
-                    WHERE operation_plan_id = ?
-                      AND item_kind = 'ACTUAL_HEADCOUNT'
-                    """,
-                    (rs, rowNum) -> rs.getString(1),
-                    operationPlanId);
-            List<Map<String, Object>> out = new ArrayList<>();
-            for (String raw : configs) {
-                if (!StringUtils.hasText(raw)) {
-                    continue;
-                }
-                Map<String, Object> config = JSON.readValue(raw, new TypeReference<>() {});
-                Object confirmations = config.get("confirmations");
-                if (!(confirmations instanceof Map<?, ?> map)) {
-                    continue;
-                }
-                for (Map.Entry<?, ?> entry : map.entrySet()) {
-                    if (!(entry.getValue() instanceof Map<?, ?> confirmation)) {
-                        continue;
-                    }
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("operationVehicleId", String.valueOf(entry.getKey()));
-                    confirmation.forEach((k, v) -> row.put(String.valueOf(k), v));
-                    out.add(row);
-                }
-            }
-            return out;
-        } catch (Exception ex) {
+            return actualHeadcountService.listSubmittedForPlan(operationPlanId);
+        } catch (RuntimeException ex) {
             log.warn("loadActualHeadcounts failed for {}: {}", operationPlanId, ex.getMessage());
             return List.of();
         }

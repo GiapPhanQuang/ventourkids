@@ -209,7 +209,7 @@ function PublicTourPackageDetailPage() {
             ) : null}
           </section>
           <p className="px-1 text-xs text-neutral-400">
-            Chỉ các gói tour đã công bố mới hiển thị và có thể đặt (BR-04).
+            Chỉ các gói tour đã công bố mới hiển thị và có thể đặt.
           </p>
         </aside>
       </div>

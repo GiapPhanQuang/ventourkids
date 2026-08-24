@@ -140,7 +140,8 @@ public class IncidentNotificationListener {
                     NotificationPriority.CRITICAL,
                     NotificationCategory.SAFETY,
                     "Khẩn cấp: mất liên lạc học sinh",
-                    "Một học sinh được báo mất liên lạc. Cần điều phối kiểm tra ngay.",
+                    "Một học sinh được báo mất liên lạc. Bên vận hành gọi ngay số trường / GV đoàn trên hồ sơ tour — "
+                            + "leo thang 30 phút trên app không thay cây điện thoại.",
                     event.incidentId(),
                     "INCIDENT",
                     incidentPayload(event.incidentId(), operationPlanId, event.missingStudentId()),
@@ -161,7 +162,7 @@ public class IncidentNotificationListener {
 
     private static Map<String, Object> incidentPayload(UUID incidentId, UUID operationPlanId, UUID rosterStudentId) {
         Map<String, Object> payload = new HashMap<>();
-        payload.put("actionPath", "/tour-manager/incidents");
+        payload.put("actionPath", "/tour-manager/incidents?incidentId=" + incidentId);
         payload.put("mobileActionPath", "/incident/" + incidentId);
         payload.put("incidentId", incidentId.toString());
         if (operationPlanId != null) {

@@ -23,8 +23,8 @@ function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc
   const isPrivacy = location.pathname === '/privacy-policy'
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const actionHref = isAuthenticated ? '/dashboard' : '/login'
-  const actionDesktopLabel = isAuthenticated ? 'Vào dashboard' : 'Quay lại đăng nhập'
-  const actionMobileLabel = isAuthenticated ? 'Dashboard' : 'Đăng nhập'
+  const actionDesktopLabel = isAuthenticated ? 'Vào bảng điều khiển' : 'Quay lại đăng nhập'
+  const actionMobileLabel = isAuthenticated ? 'Bảng điều khiển' : 'Đăng nhập'
 
   const jumpTo = (event) => {
     const id = event.target.value
