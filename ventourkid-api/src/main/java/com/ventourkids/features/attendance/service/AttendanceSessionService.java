@@ -569,7 +569,8 @@ public class AttendanceSessionService {
                     oc.name,
                     oc.planned_start,
                     act.name AS activity_name,
-                    dest.destination_name AS destination_name
+                    dest.destination_name AS destination_name,
+                    dest.id AS destination_id
                 FROM operation_checkpoints oc
                 LEFT JOIN activity_templates act ON act.id = oc.activity_id
                 LEFT JOIN destinations dest ON dest.id = act.destination_id
@@ -590,6 +591,7 @@ public class AttendanceSessionService {
                                     : rs.getTimestamp("planned_start").toInstant(),
                             rs.getString("activity_name"),
                             rs.getString("destination_name"),
+                            rs.getObject("destination_id", UUID.class),
                             stop == null ? "PENDING" : stop.status(),
                             stop == null ? null : stop.arrivedAt(),
                             stop == null ? null : stop.completedAt());

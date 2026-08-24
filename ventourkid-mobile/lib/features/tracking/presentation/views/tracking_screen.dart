@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:geolocator/geolocator.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
@@ -11,7 +10,6 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/datasources/tracking_remote_data_source.dart';
 import '../../domain/models/tracker_location_view_model.dart';
-import '../../providers.dart';
 import '../widgets/map4d_map_panel.dart';
 
 class TrackingScreen extends ConsumerStatefulWidget {
@@ -27,7 +25,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   Timer? _pollingTimer;
   Timer? _reconnectTimer;
   StreamSubscription<TrackingRealtimeMessage>? _realtimeSubscription;
-  StreamSubscription<Position>? _positionSubscription;
   TrackingSnapshotViewModel _snapshot = const TrackingSnapshotViewModel(
     locations: [],
     checkpoints: [],
@@ -61,7 +58,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     _pollingTimer?.cancel();
     _reconnectTimer?.cancel();
     _realtimeSubscription?.cancel();
-    _positionSubscription?.cancel();
     super.dispose();
   }
 
@@ -72,39 +68,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       _isGuide = role == 'TOUR_GUIDE';
       _isParent = role == 'PARENT';
     });
-    if (_isGuide) {
-      unawaited(_startLocationTracking());
-    }
   }
-
-  Future<void> _startLocationTracking() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return;
-
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        return;
-      }
-    }
-
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 10, // Update every 10 meters
-      ),
-    ).listen((Position position) {
-      _remote.postTelemetry(
-        widget.operationPlanId,
-        position.latitude,
-        position.longitude,
-        position.accuracy,
-        100.0, // Mock battery for now, or get real battery
-      ).catchError((_) {});
-    });
-  }
-
 
   Future<void> _loadSnapshot({bool background = false}) async {
     if (!background && mounted)
@@ -558,8 +522,8 @@ class _CheckpointTimeline extends StatelessWidget {
 
   Color _nodeColor(TrackingCheckpointViewModel cp) {
     final status = cp.locationStatus?.toUpperCase() ?? '';
-    if (status == 'COMPLETED') return _completedColor;
-    if (status == 'ARRIVED' || status == 'CURRENT') return _arrivedColor;
+    if (status == 'COMPLETED' || status == 'ARRIVED') return _completedColor;
+    if (status == 'CURRENT') return _arrivedColor;
     return _pendingColor;
   }
 
@@ -590,10 +554,11 @@ class _CheckpointTimeline extends StatelessWidget {
         final isLast = index == checkpoints.length - 1;
         final color = _nodeColor(cp);
         final isCompleted =
-            (cp.locationStatus?.toUpperCase() ?? '') == 'COMPLETED';
+            (cp.locationStatus?.toUpperCase() ?? '') == 'COMPLETED' ||
+            (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED';
         final isActive =
-            (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED' ||
-            (cp.locationStatus?.toUpperCase() ?? '') == 'CURRENT';
+            (cp.locationStatus?.toUpperCase() ?? '') == 'CURRENT' ||
+            (cp.locationStatus?.toUpperCase() ?? '') == 'ARRIVED';
 
         return IntrinsicHeight(
           child: Row(

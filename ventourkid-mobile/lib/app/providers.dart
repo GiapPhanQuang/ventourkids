@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/network/dio_client.dart';
@@ -44,6 +46,8 @@ import '../features/notification/data/datasources/notification_remote_data_sourc
 import '../features/notification/data/datasources/notification_remote_data_source_impl.dart';
 import '../features/notification/data/services/push_notification_service.dart';
 import '../features/notification/presentation/controllers/notification_realtime_controller.dart';
+import '../features/tracking/data/datasources/tracking_remote_data_source.dart';
+import '../features/tracking/data/services/guide_location_tracking_service.dart';
 import '../shared/i18n/app_language.dart';
 import 'route_guards.dart';
 
@@ -92,12 +96,17 @@ final authViewModelProvider =
 /// route change.
 Future<void> _resetAccountScopedState(Ref ref) async {
   await ref.read(notificationRealtimeProvider.notifier).stop();
+  await ref.read(guideLocationTrackingServiceProvider).stop();
   await AttendanceLocalDataSourceImpl.clearPersistedData();
 
   ref.invalidate(parentDashboardViewModelProvider);
   ref.invalidate(incidentViewModelProvider);
   ref.invalidate(aiAssistantViewModelProvider);
   ref.invalidate(notificationRealtimeProvider);
+
+  if (await ref.read(routeGuardsProvider).isAuthenticated) {
+    await ref.read(guideLocationTrackingServiceProvider).sync();
+  }
 }
 
 final profileRemoteDataSourceProvider = Provider<ProfileRemoteDataSource>((ref) {
@@ -246,6 +255,25 @@ final pushNotificationServiceProvider = Provider<PushNotificationService>((
     deviceIdProvider: ref.watch(deviceIdProvider),
   );
 });
+
+final trackingRemoteDataSourceProvider = Provider<TrackingRemoteDataSource>((
+  ref,
+) {
+  return TrackingRemoteDataSource(ref.watch(dioClientProvider));
+});
+
+final guideLocationTrackingServiceProvider =
+    Provider<GuideLocationTrackingService>((ref) {
+      final service = GuideLocationTrackingService(
+        remote: ref.watch(trackingRemoteDataSourceProvider),
+        tours: ref.watch(offlineAttendanceRepositoryProvider),
+        readRole: () => ref.read(routeGuardsProvider).userRole,
+      );
+      ref.onDispose(() {
+        unawaited(service.stop());
+      });
+      return service;
+    });
 
 // ─── AI Assistant ───────────────────────────────────────────────────────────
 

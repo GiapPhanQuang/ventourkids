@@ -40,6 +40,7 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
     Future.microtask(() async {
       await _bootstrapSession();
       await _bootstrapNotifications();
+      await _syncGuideLocationTracking();
     });
     unawaited(preloadTranslations());
   }
@@ -84,20 +85,28 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
     final authenticated = await ref.read(routeGuardsProvider).isAuthenticated;
     if (!authenticated) {
       await ref.read(notificationRealtimeProvider.notifier).stop();
+      await ref.read(guideLocationTrackingServiceProvider).stop();
       return;
     }
     await ref.read(notificationRealtimeProvider.notifier).start();
     await push.syncTokenWithBackend();
+    await _syncGuideLocationTracking();
   }
 
   Future<void> _ensureNotificationStream() async {
     final authenticated = await ref.read(routeGuardsProvider).isAuthenticated;
     if (!authenticated) {
       await ref.read(notificationRealtimeProvider.notifier).stop();
+      await ref.read(guideLocationTrackingServiceProvider).stop();
       return;
     }
     await ref.read(notificationRealtimeProvider.notifier).start();
     await ref.read(pushNotificationServiceProvider).syncTokenWithBackend();
+    await _syncGuideLocationTracking();
+  }
+
+  Future<void> _syncGuideLocationTracking() async {
+    await ref.read(guideLocationTrackingServiceProvider).sync();
   }
 
   void _handlePushTap(Map<String, dynamic> data) {

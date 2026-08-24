@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -45,6 +47,9 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
     final role = await ref.read(routeGuardsProvider).userRole;
     if (mounted && _role != role) {
       setState(() => _role = role);
+    }
+    if (role == 'TOUR_GUIDE') {
+      unawaited(ref.read(guideLocationTrackingServiceProvider).sync());
     }
   }
 

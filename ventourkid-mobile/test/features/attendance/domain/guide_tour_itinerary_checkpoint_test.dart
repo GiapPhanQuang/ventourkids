@@ -17,4 +17,38 @@ void main() {
     expect(checkpoint.canComplete, isTrue);
     expect(checkpoint.arrivedAt, isNotNull);
   });
+
+  test('isCheckpointOperable allows later stop at the same destination', () {
+    GuideTourItineraryCheckpoint checkpoint({
+      required String id,
+      required int sortOrder,
+      required String status,
+    }) {
+      return GuideTourItineraryCheckpoint(
+        id: id,
+        sortOrder: sortOrder,
+        kind: 'NORMAL',
+        name: id,
+        destinationId: 'dest-fpt',
+        destinationName: 'FPT Software',
+        progressStatus: status,
+      );
+    }
+
+    final itinerary = GuideTourItinerary(
+      tourId: 'tour-1',
+      myVehicleIds: const ['v1'],
+      vehicles: const [],
+      checkpoints: [
+        checkpoint(id: 'visit', sortOrder: 2, status: 'ARRIVED'),
+        checkpoint(id: 'lunch', sortOrder: 3, status: 'PENDING'),
+      ],
+      items: const [],
+      currentCheckpointId: 'visit',
+      currentCheckpointName: 'visit',
+    );
+
+    expect(itinerary.isCheckpointOperable('visit'), isTrue);
+    expect(itinerary.isCheckpointOperable('lunch'), isTrue);
+  });
 }

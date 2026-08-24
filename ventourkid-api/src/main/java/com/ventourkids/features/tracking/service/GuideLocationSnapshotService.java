@@ -166,12 +166,33 @@ public class GuideLocationSnapshotService {
     }
 
     private List<CheckpointView> loadCheckpoints(UUID operationPlanId) {
-        return jdbcTemplate.query(
+        List<CheckpointView> checkpoints = jdbcTemplate.query(
                 """
-                SELECT id, sort_order, kind, name, latitude, longitude, planned_start
-                FROM operation_checkpoints
-                WHERE operation_plan_id = ?
-                ORDER BY sort_order ASC NULLS LAST, created_at ASC
+                SELECT
+                    oc.id,
+                    oc.sort_order,
+                    oc.kind,
+                    oc.name,
+                    oc.latitude,
+                    oc.longitude,
+                    oc.planned_start,
+                    CASE
+                        WHEN COUNT(*) FILTER (WHERE e.event_type = 'DEPARTURE') > 0 THEN 'COMPLETED'
+                        WHEN COUNT(*) FILTER (WHERE e.event_type = 'ARRIVAL') > 0 THEN 'ARRIVED'
+                        ELSE NULL
+                    END AS progress_status,
+                    MIN(e.occurred_at) FILTER (WHERE e.event_type = 'ARRIVAL') AS arrived_at,
+                    MIN(e.occurred_at) FILTER (WHERE e.event_type = 'DEPARTURE') AS completed_at
+                FROM operation_checkpoints oc
+                LEFT JOIN vehicle_journeys vj
+                  ON vj.operation_plan_id = oc.operation_plan_id
+                 AND COALESCE(vj.status, '') <> 'CANCELLED'
+                LEFT JOIN operation_checkpoint_events e
+                  ON e.journey_id = vj.id
+                 AND e.checkpoint_id = oc.id
+                WHERE oc.operation_plan_id = ?
+                GROUP BY oc.id
+                ORDER BY oc.sort_order ASC NULLS LAST, oc.created_at ASC
                 """,
                 (rs, rowNum) -> CheckpointView.builder()
                         .id(rs.getObject("id", UUID.class))
@@ -182,10 +203,31 @@ public class GuideLocationSnapshotService {
                         .longitude(rs.getObject("longitude") != null ? rs.getDouble("longitude") : null)
                         .plannedStart(rs.getTimestamp("planned_start") != null
                                 ? rs.getTimestamp("planned_start").toInstant() : null)
-                        .progressStatus(null)
+                        .progressStatus(rs.getString("progress_status"))
+                        .arrivedAt(rs.getTimestamp("arrived_at") != null
+                                ? rs.getTimestamp("arrived_at").toInstant() : null)
+                        .completedAt(rs.getTimestamp("completed_at") != null
+                                ? rs.getTimestamp("completed_at").toInstant() : null)
                         .vehicleArrivals(List.of())
                         .build(),
                 operationPlanId);
+        boolean markedCurrent = false;
+        for (CheckpointView checkpoint : checkpoints) {
+            String status = checkpoint.getProgressStatus();
+            if ("COMPLETED".equalsIgnoreCase(status) || "ARRIVED".equalsIgnoreCase(status)) {
+                if ("ARRIVED".equalsIgnoreCase(status)) {
+                    markedCurrent = true;
+                }
+                continue;
+            }
+            if (!markedCurrent) {
+                checkpoint.setProgressStatus("CURRENT");
+                markedCurrent = true;
+            } else {
+                checkpoint.setProgressStatus("PENDING");
+            }
+        }
+        return checkpoints;
     }
 
     private AlertView toAlertView(TrackingAlert alert) {

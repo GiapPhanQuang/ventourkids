@@ -780,52 +780,45 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     if (_tours.length <= 1) return;
     final selected = await showModalBottomSheet<AttendanceTour>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppTheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) {
+        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.7;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Chọn tour',
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                    color: AppTheme.ink,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Thao tác nghiệp vụ sẽ theo tour bạn chọn.',
-                  style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
-                    color: AppTheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.5,
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: _tours.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) {
-                      final tour = _tours[index];
-                      final selected = tour.tourId == _activeTourId;
-                      final meta = [
-                        if (tour.schoolName != null) tour.schoolName!,
-                        if (tour.tourDate != null)
-                          '${tour.tourDate!.day}/${tour.tourDate!.month}/${tour.tourDate!.year}',
-                      ].join(' · ');
-                      return Material(
-                        color: selected
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Chọn tour',
+                      style: Theme.of(sheetContext).textTheme.titleLarge
+                          ?.copyWith(
+                            color: AppTheme.ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Thao tác nghiệp vụ sẽ theo tour bạn chọn.',
+                      style: Theme.of(sheetContext).textTheme.bodySmall
+                          ?.copyWith(
+                            color: AppTheme.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final tour in _tours) ...[
+                      if (tour != _tours.first) const SizedBox(height: 8),
+                      Material(
+                        color: tour.tourId == _activeTourId
                             ? AppTheme.primarySoft.withValues(alpha: 0.55)
                             : AppTheme.neutral100,
                         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -835,7 +828,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                               AppTheme.radiusMd,
                             ),
                             side: BorderSide(
-                              color: selected
+                              color: tour.tourId == _activeTourId
                                   ? AppTheme.primary
                                   : AppTheme.neutral200,
                             ),
@@ -847,15 +840,24 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          subtitle: meta.isEmpty
+                          subtitle: [
+                            if (tour.schoolName != null) tour.schoolName!,
+                            if (tour.tourDate != null)
+                              '${tour.tourDate!.day}/${tour.tourDate!.month}/${tour.tourDate!.year}',
+                          ].isEmpty
                               ? null
                               : Text(
-                                  meta,
+                                  [
+                                    if (tour.schoolName != null)
+                                      tour.schoolName!,
+                                    if (tour.tourDate != null)
+                                      '${tour.tourDate!.day}/${tour.tourDate!.month}/${tour.tourDate!.year}',
+                                  ].join(' · '),
                                   style: const TextStyle(
                                     color: AppTheme.onSurfaceVariant,
                                   ),
                                 ),
-                          trailing: selected
+                          trailing: tour.tourId == _activeTourId
                               ? const Icon(
                                   Icons.check_circle,
                                   color: AppTheme.primary,
@@ -863,11 +865,11 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                               : null,
                           onTap: () => Navigator.of(sheetContext).pop(tour),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );

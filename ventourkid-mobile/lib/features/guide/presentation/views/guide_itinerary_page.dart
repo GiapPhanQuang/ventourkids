@@ -21,8 +21,7 @@ String? _checkpointStatusLabel(GuideTourItineraryCheckpoint checkpoint) {
 }
 
 Color _checkpointAccentColor(GuideTourItineraryCheckpoint checkpoint) {
-  if (checkpoint.isCompleted) return AppTheme.accentGreen;
-  if (checkpoint.isArrived) return AppTheme.accentOrange;
+  if (checkpoint.isCompleted || checkpoint.isArrived) return AppTheme.accentGreen;
   if (checkpoint.isCurrent) return AppTheme.secondary;
   return AppTheme.neutral200;
 }
@@ -1698,20 +1697,16 @@ class _TerminalCheckpointCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: isCompleted
+                      color: isCompleted || checkpoint.isArrived
                           ? AppTheme.accentGreen.withValues(alpha: 0.14)
-                          : checkpoint.isArrived
-                          ? AppTheme.accentOrange.withValues(alpha: 0.16)
                           : accentColor,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       statusLabel,
                       style: TextStyle(
-                        color: isCompleted
+                        color: isCompleted || checkpoint.isArrived
                             ? AppTheme.accentGreen
-                            : checkpoint.isArrived
-                            ? AppTheme.accentOrange
                             : Colors.white,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
@@ -1873,20 +1868,16 @@ class _CheckpointGroup extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: isCompleted
+                    color: isCompleted || checkpoint.isArrived
                         ? AppTheme.accentGreen.withValues(alpha: 0.14)
-                        : checkpoint.isArrived
-                        ? AppTheme.accentOrange.withValues(alpha: 0.16)
                         : accentColor,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     statusLabel,
                     style: TextStyle(
-                      color: isCompleted
+                      color: isCompleted || checkpoint.isArrived
                           ? AppTheme.accentGreen
-                          : checkpoint.isArrived
-                          ? AppTheme.accentOrange
                           : Colors.white,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,

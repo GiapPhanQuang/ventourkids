@@ -93,8 +93,8 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         color = const Color(0xFF64748B);
       } else {
         final status = lastCheckpoint.locationStatus?.toUpperCase() ?? '';
-        if (status == 'COMPLETED') color = const Color(0xFF2E7D32);
-        else if (status == 'ARRIVED') color = const Color(0xFFED6C02);
+        if (status == 'COMPLETED' || status == 'ARRIVED') color = const Color(0xFF2E7D32);
+        else if (status == 'CURRENT') color = const Color(0xFFED6C02);
         else if (status == 'CURRENT') color = const Color(0xFF0288D1);
         else color = Colors.red;
       }
@@ -168,8 +168,8 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       else if (types.contains('DROPOFF')) { color = const Color(0xFF64748B); }
       else {
         final status = lastCheckpoint.locationStatus?.toUpperCase() ?? '';
-        if (status == 'COMPLETED') color = const Color(0xFF2E7D32);
-        else if (status == 'ARRIVED') color = const Color(0xFFED6C02);
+        if (status == 'COMPLETED' || status == 'ARRIVED') color = const Color(0xFF2E7D32);
+        else if (status == 'CURRENT') color = const Color(0xFFED6C02);
         else if (status == 'CURRENT') color = const Color(0xFF0288D1);
         else color = Colors.red;
       }

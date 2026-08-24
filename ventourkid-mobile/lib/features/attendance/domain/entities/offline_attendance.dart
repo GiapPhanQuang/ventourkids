@@ -992,6 +992,7 @@ class GuideTourItineraryCheckpoint {
     this.plannedStart,
     this.activityName,
     this.destinationName,
+    this.destinationId,
     this.progressStatus = 'PENDING',
     this.arrivedAt,
     this.completedAt,
@@ -1005,6 +1006,7 @@ class GuideTourItineraryCheckpoint {
   final DateTime? plannedStart;
   final String? activityName;
   final String? destinationName;
+  final String? destinationId;
   final String progressStatus;
   final DateTime? arrivedAt;
   final DateTime? completedAt;
@@ -1024,6 +1026,7 @@ class GuideTourItineraryCheckpoint {
       plannedStart: _parseDate(json['plannedStart']),
       activityName: json['activityName']?.toString(),
       destinationName: json['destinationName']?.toString(),
+      destinationId: json['destinationId']?.toString(),
       progressStatus: json['progressStatus']?.toString() ?? 'PENDING',
       arrivedAt: _parseDate(json['arrivedAt'] ?? json['arrived_at']),
       completedAt: _parseDate(json['completedAt']),
@@ -1233,15 +1236,49 @@ class GuideTourItinerary {
     return false;
   }
 
-  /// Active stop for ops: matches [currentCheckpointId] (CURRENT or ARRIVED).
+  /// Active stop for ops: current/arrived stop, or another unfinished stop
+  /// at the same destination (visit + lunch + leave-boarding).
   bool isCheckpointOperable(String? id) {
     if (id == null || id.isEmpty) return false;
-    if (currentCheckpointId != null && currentCheckpointId!.isNotEmpty) {
-      return id == currentCheckpointId;
+    if (isCheckpointCompleted(id)) return false;
+    if (currentCheckpointId != null &&
+        currentCheckpointId!.isNotEmpty &&
+        id == currentCheckpointId) {
+      return true;
     }
     final checkpoint = checkpointById(id);
-    return checkpoint != null &&
-        (checkpoint.isCurrent || checkpoint.isArrived);
+    if (checkpoint != null &&
+        (checkpoint.isCurrent || checkpoint.isArrived)) {
+      return true;
+    }
+    return _isOpenOnSameDestination(id);
+  }
+
+  bool _isOpenOnSameDestination(String id) {
+    final current = checkpointById(currentCheckpointId);
+    final target = checkpointById(id);
+    if (current == null || target == null) return false;
+    if (_isTerminalKind(current.kind) || _isTerminalKind(target.kind)) {
+      return false;
+    }
+    if (!(current.isCurrent || current.isArrived)) return false;
+    final currentDestId = current.destinationId?.trim();
+    final targetDestId = target.destinationId?.trim();
+    if (currentDestId != null &&
+        currentDestId.isNotEmpty &&
+        currentDestId == targetDestId) {
+      return true;
+    }
+    final currentName = current.destinationName?.trim();
+    final targetName = target.destinationName?.trim();
+    return currentName != null &&
+        currentName.isNotEmpty &&
+        currentName == targetName;
+  }
+
+  bool _isTerminalKind(String kind) {
+    final value = kind.toUpperCase();
+    return value == 'PICKUP' || value == 'DROPOFF';
   }
 
   /// True when the vehicle has arrived, is at, or has finished this stop.
