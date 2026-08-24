@@ -4,7 +4,7 @@ function vehicleLabel(vehicles, vehicleId) {
   return vehicle.externalLabel || vehicle.plateNumber || vehicle.vehicleType || vehicleId
 }
 
-export function actualHeadcountRowsFromConfig(config, vehicles) {
+function actualHeadcountRowsFromConfig(config, vehicles) {
   const confirmations = config?.confirmations && typeof config.confirmations === 'object'
     ? Object.entries(config.confirmations)
     : []
@@ -20,7 +20,7 @@ export function actualHeadcountRowsFromConfig(config, vehicles) {
   }))
 }
 
-export function actualHeadcountRowsFromPlan(plan) {
+function actualHeadcountRowsFromPlan(plan) {
   const vehicles = plan?.vehicles || []
   const rows = []
   for (const item of plan?.planItems || []) {

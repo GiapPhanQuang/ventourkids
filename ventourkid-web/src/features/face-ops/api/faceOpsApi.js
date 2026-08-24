@@ -71,7 +71,7 @@ export const downloadTripMediaFile = async (mediaId) => {
     responseType: 'blob',
   })
   const disposition = response.headers?.['content-disposition'] || response.headers?.['Content-Disposition'] || ''
-  const match = /filename\*?=(?:UTF-8''|")?([^\";]+)"?/i.exec(disposition)
+  const match = /filename\*?=(?:UTF-8''|")?([^";]+)"?/i.exec(disposition)
   const filename = match
     ? decodeURIComponent(match[1].replace(/"/g, '').trim())
     : `tour-media-${String(mediaId).slice(0, 8)}.jpg`
