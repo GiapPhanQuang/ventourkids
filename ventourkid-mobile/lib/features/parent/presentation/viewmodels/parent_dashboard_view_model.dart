@@ -8,19 +8,23 @@ class ParentDashboardViewModel extends StateNotifier<ParentDashboardViewState> {
     : super(const ParentDashboardViewState());
 
   final ParentDashboardRepository _repository;
+  int _loadEpoch = 0;
 
   Future<void> load({
     String? selectedRosterStudentId,
     String? selectedTourId,
   }) async {
+    final epoch = ++_loadEpoch;
     state = ParentDashboardViewState(data: state.data, isLoading: true);
     try {
       final dashboard = await _repository.getDashboard(
         selectedRosterStudentId: selectedRosterStudentId,
         selectedTourId: selectedTourId,
       );
+      if (epoch != _loadEpoch) return;
       state = ParentDashboardViewState(data: dashboard);
     } on Object {
+      if (epoch != _loadEpoch) return;
       state = const ParentDashboardViewState(
         errorMessage: 'Không thể tải bảng điều khiển.',
       );
