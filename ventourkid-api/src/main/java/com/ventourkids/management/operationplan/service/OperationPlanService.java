@@ -15,6 +15,7 @@ import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public interface OperationPlanService {
@@ -31,8 +32,11 @@ public interface OperationPlanService {
     /** Plan detail + checkpoints/vehicles/groups/prepTasks (mapped from booking itinerary) by plan id. */
     OperationPlanDetailResponse getDetail(UUID planId);
 
-    /** Plan detail by booking id (tiện cho màn từ booking). */
-    OperationPlanDetailResponse getDetailByBooking(UUID bookingId);
+    /**
+     * Plan detail by booking id (school / ops từ booking).
+     * Actors without OPERATIONPLAN_* must pass the same school scope as roster ({@code ROSTER_VIEW}).
+     */
+    OperationPlanDetailResponse getDetailByBooking(UUID bookingId, UUID actorAccountId, Set<String> authorities);
 
     /** Hàng đợi self-claim (unassignedOnly) hoặc "của tôi" (mineOperatorProfileId) — EDS-002 §5. */
     List<OperationPlanSummaryResponse> findQueue(OperationPlanStatus status, boolean unassignedOnly,

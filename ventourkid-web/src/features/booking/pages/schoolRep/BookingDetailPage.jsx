@@ -28,6 +28,12 @@ import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatus
 import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
+import {
+  formatCheckpointTime,
+  previewCheckpoints,
+  summarizePrepTasks,
+} from '../../utils/schoolRepPrepUtils'
+import { CHECKPOINT_KIND_LABELS } from '../../../operation-plan/constants'
 import ContractRichTextEditor from '../../components/ContractRichTextEditor'
 
 function buildTabs(hasOperationPlan) {
@@ -180,6 +186,8 @@ function BookingDetailPage() {
     operationPlan && ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status),
   )
   const tabs = buildTabs(hasOperationPlan)
+  const planPrepPreview = summarizePrepTasks(operationPlan?.prepTasks)
+  const planCheckpointPreview = previewCheckpoints(operationPlan?.checkpoints, 3)
 
   return (
     <>
@@ -348,11 +356,64 @@ function BookingDetailPage() {
           <div className="space-y-4">
             <SchoolRepPrepProgressCard plan={operationPlan} bookingId={booking.id} compact />
             <Card>
-              <p className="text-sm text-neutral-600">
-                Xem lịch trình chi tiết, phương tiện, hướng dẫn viên và tiến độ chuẩn bị đầy đủ trên trang kế hoạch vận hành.
+              <p className="text-sm font-semibold text-neutral-900">Xem trước kế hoạch</p>
+              <p className="mt-1 text-xs text-neutral-400">
+                Tóm tắt nhanh — mở trang chi tiết để xem phân xe, hạng mục hiện trường và toàn bộ lịch trình.
               </p>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-lg bg-neutral-50 px-3 py-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">Điểm dừng</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">
+                    {operationPlan.checkpoints?.length || 0}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-neutral-50 px-3 py-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">Xe</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">
+                    {operationPlan.vehicles?.length || 0}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-neutral-50 px-3 py-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">Chuẩn bị</p>
+                  <p className="mt-1 text-lg font-semibold text-neutral-900">
+                    {planPrepPreview.percent}%
+                  </p>
+                </div>
+              </div>
+
+              {planCheckpointPreview.length > 0 ? (
+                <div className="mt-4 space-y-2.5 border-t border-neutral-100 pt-4">
+                  <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
+                    Checkpoints đầu
+                  </p>
+                  {planCheckpointPreview.map((cp) => (
+                    <div key={cp.id} className="flex gap-3 text-sm">
+                      <span className="flex h-6 min-w-14 shrink-0 items-center justify-center rounded-full bg-neutral-100 px-2 text-xs font-semibold text-neutral-600">
+                        {formatCheckpointTime(cp)}
+                      </span>
+                      <div>
+                        <p className="font-medium text-neutral-800">
+                          {cp.activityName || cp.name || CHECKPOINT_KIND_LABELS[cp.kind] || cp.kind}
+                        </p>
+                        {cp.destinationName ? (
+                          <p className="text-xs text-neutral-400">{cp.destinationName}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                  {(operationPlan.checkpoints?.length || 0) > 3 ? (
+                    <p className="text-xs text-neutral-400">
+                      +{(operationPlan.checkpoints.length || 0) - 3} điểm dừng khác trên trang chi tiết
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-neutral-500">Chưa có checkpoint trên kế hoạch.</p>
+              )}
+
               <div className="mt-4">
-                <Button to={`/school-rep/bookings/${booking.id}/plan`}>Mở kế hoạch vận hành</Button>
+                <Button to={`/school-rep/bookings/${booking.id}/plan`}>Xem chi tiết đầy đủ</Button>
               </div>
             </Card>
           </div>

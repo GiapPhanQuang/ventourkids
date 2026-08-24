@@ -19,6 +19,7 @@ import com.ventourkids.features.incident.service.IncidentService;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
@@ -49,6 +50,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -115,6 +117,8 @@ class OperationPlanServiceImplTest {
     private IncidentService incidentService;
     @Mock
     private ActualHeadcountService actualHeadcountService;
+    @Mock
+    private RosterAuthorizationService rosterAuthorizationService;
 
     private OperationPlanService operationPlanService;
 
@@ -126,7 +130,7 @@ class OperationPlanServiceImplTest {
                 bookingVersionRepository, bookingRepository, schoolRepository,
                 schoolRepresentativeProfileRepository, activityRepository, tourPackageRepository, stateMachine,
                 readyValidator, executionService, resourceAvailabilityService, operationVehicleService, eventPublisher,
-                incidentService, actualHeadcountService);
+                incidentService, actualHeadcountService, rosterAuthorizationService);
         lenient().when(actualHeadcountService.enrichConfig(any())).thenAnswer(invocation -> invocation.getArgument(0));
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
@@ -722,6 +726,59 @@ class OperationPlanServiceImplTest {
         assertThat(plan.getSchoolRosterConfirmationChannel())
                 .isEqualTo(OperationPlanServiceImpl.ROSTER_CONFIRM_SCHOOL_ONLINE);
         assertThat(plan.getRosterLockedAt()).isNull();
+    }
+
+    @Test
+    void getDetailByBooking_opsWithOperationPlanView_skipsRosterScope() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, null);
+        when(operationPlanRepository.findByBookingId(plan.getBookingId())).thenReturn(Optional.of(plan));
+        when(operationCheckpointRepository.existsByOperationPlanId(plan.getId())).thenReturn(true);
+        when(operationVehicleRepository.existsByOperationPlanId(plan.getId())).thenReturn(true);
+
+        OperationPlanDetailResponse res = operationPlanService.getDetailByBooking(
+                plan.getBookingId(), UUID.randomUUID(), Set.of("OPERATIONPLAN_VIEW"));
+
+        assertThat(res.id()).isEqualTo(plan.getId());
+        verify(rosterAuthorizationService, never()).canImportRosterForBooking(any(), any(), any());
+    }
+
+    @Test
+    void getDetailByBooking_schoolRepOwnSchool_allowedViaRosterScope() {
+        UUID accountId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.READY, null);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setSchoolId(UUID.randomUUID());
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+        when(rosterAuthorizationService.canImportRosterForBooking(eq(accountId), any(), eq(booking)))
+                .thenReturn(true);
+        when(operationPlanRepository.findByBookingId(plan.getBookingId())).thenReturn(Optional.of(plan));
+        when(operationCheckpointRepository.existsByOperationPlanId(plan.getId())).thenReturn(true);
+        when(operationVehicleRepository.existsByOperationPlanId(plan.getId())).thenReturn(true);
+
+        OperationPlanDetailResponse res = operationPlanService.getDetailByBooking(
+                plan.getBookingId(), accountId, Set.of("ROSTER_VIEW"));
+
+        assertThat(res.id()).isEqualTo(plan.getId());
+        verify(rosterAuthorizationService).canImportRosterForBooking(eq(accountId), any(), eq(booking));
+    }
+
+    @Test
+    void getDetailByBooking_schoolRepOtherSchool_forbidden() {
+        UUID accountId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.READY, null);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setSchoolId(UUID.randomUUID());
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+        when(rosterAuthorizationService.canImportRosterForBooking(eq(accountId), any(), eq(booking)))
+                .thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> operationPlanService.getDetailByBooking(
+                plan.getBookingId(), accountId, Set.of("ROSTER_VIEW")));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_VIEW_FORBIDDEN");
+        verify(operationPlanRepository, never()).findByBookingId(any());
     }
 
     @Test

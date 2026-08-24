@@ -15,6 +15,7 @@ import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
@@ -112,6 +113,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final ApplicationEventPublisher eventPublisher;
     private final IncidentService incidentService;
     private final ActualHeadcountService actualHeadcountService;
+    private final RosterAuthorizationService rosterAuthorizationService;
 
     public OperationPlanServiceImpl(OperationPlanRepository operationPlanRepository,
             OperationCheckpointRepository operationCheckpointRepository,
@@ -133,7 +135,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             OperationVehicleService operationVehicleService,
             ApplicationEventPublisher eventPublisher,
             IncidentService incidentService,
-            ActualHeadcountService actualHeadcountService) {
+            ActualHeadcountService actualHeadcountService,
+            RosterAuthorizationService rosterAuthorizationService) {
         this.operationPlanRepository = operationPlanRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
         this.operationVehicleRepository = operationVehicleRepository;
@@ -155,6 +158,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.eventPublisher = eventPublisher;
         this.incidentService = incidentService;
         this.actualHeadcountService = actualHeadcountService;
+        this.rosterAuthorizationService = rosterAuthorizationService;
     }
 
     @Override
@@ -317,7 +321,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
 
     @Override
     @Transactional
-    public OperationPlanDetailResponse getDetailByBooking(UUID bookingId) {
+    public OperationPlanDetailResponse getDetailByBooking(UUID bookingId, UUID actorAccountId,
+            Set<String> authorities) {
+        assertCanViewPlanByBooking(bookingId, actorAccountId, authorities);
         OperationPlan plan = operationPlanRepository.findByBookingId(bookingId)
                 .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
                         "Operation plan not found for booking", HttpStatus.NOT_FOUND));
@@ -326,6 +332,26 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             backfillSeedIfEmpty(plan);
         }
         return toDetail(plan);
+    }
+
+    /**
+     * Ops with OPERATIONPLAN_* may read any plan. School / limited actors must pass the same
+     * booking school scope as roster APIs (no cross-school leakage).
+     */
+    private void assertCanViewPlanByBooking(UUID bookingId, UUID actorAccountId, Set<String> authorities) {
+        if (authorities != null && (authorities.contains("OPERATIONPLAN_VIEW")
+                || authorities.contains("OPERATIONPLAN_MANAGE")
+                || authorities.contains("OPERATIONPLAN_APPROVE"))) {
+            return;
+        }
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new AppException("OPPLAN_BOOKING_NOT_FOUND",
+                        "Booking not found for this operation plan", HttpStatus.NOT_FOUND));
+        if (!rosterAuthorizationService.canImportRosterForBooking(actorAccountId, authorities, booking)) {
+            throw new AppException("OPPLAN_VIEW_FORBIDDEN",
+                    "You are not authorized to view the operation plan for this booking",
+                    HttpStatus.FORBIDDEN);
+        }
     }
 
     /**
