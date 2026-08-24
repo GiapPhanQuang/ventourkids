@@ -7,6 +7,7 @@ import com.ventourkids.features.booking.dto.BookingCancellationRequest;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
 import com.ventourkids.features.booking.dto.BookingTransferHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
+import com.ventourkids.features.booking.dto.DeclineBookingRequest;
 import com.ventourkids.features.booking.dto.ReassignBookingRequest;
 import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 import com.ventourkids.features.booking.service.BookingService;
@@ -126,10 +127,11 @@ public class BookingController {
 
     @PatchMapping("/{id}/decline")
     @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
-    public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID id, Authentication authentication) {
+    public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID id,
+            @Valid @RequestBody DeclineBookingRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
-        BookingResponse response = bookingService.decline(id, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Booking returned to the unclaimed queue", response));
+        BookingResponse response = bookingService.decline(id, actor.profileId(), actor.accountId(), req.getReason());
+        return ResponseEntity.ok(ApiResponse.success("Booking transferred to another sales staff", response));
     }
 
     /** Kênh OFFLINE — sale ghi nhận hộ việc trường từ chối đề xuất (ADR-ALT-02). */

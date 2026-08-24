@@ -84,13 +84,14 @@ public class BookingTransferHistory {
     }
 
     public static BookingTransferHistory ofSaleDecline(UUID bookingId, UUID fromSalesProfileId, UUID toSalesProfileId,
-            UUID actorAccountId) {
+            UUID actorAccountId, String reason) {
         BookingTransferHistory h = new BookingTransferHistory();
         h.bookingId = bookingId;
         h.fromSalesProfileId = fromSalesProfileId;
         h.toSalesProfileId = toSalesProfileId;
         h.assignmentType = AssignmentType.SALE_DECLINE;
         h.triggeredByAccountId = actorAccountId;
+        h.reason = reason;
         return h;
     }
 

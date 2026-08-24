@@ -72,16 +72,17 @@ public class BookingNotificationListener {
         }
 
         String tourName = resolveTourName(booking);
-        // ADR-ALT-ASSIGN: Booking ONLINE được auto-assign ngay — không gửi "hàng đợi chưa có người nhận" nữa.
-        // Sự kiện BookingAssignedEvent sẽ xử lý thông báo tương ứng.
+        // ADR-ALT-ASSIGN: SUBMIT → PENDING luôn do BookingAssignedEvent thông báo (gán được hoặc pool trống).
         if (event.transitionEvent() == BookingTransitionEvent.SUBMIT
-                && event.toStatus() == BookingStatus.PENDING
-                && booking.getSalesStaffProfileId() == null) {
-            // Không gửi thông báo — BookingAssignmentService sẽ xử lý qua BookingAssignedEvent.
+                && event.toStatus() == BookingStatus.PENDING) {
             return;
         }
         if (event.transitionEvent() == BookingTransitionEvent.CLAIM
                 && event.toStatus() == BookingStatus.IN_CONSULTATION) {
+            // Auto-assign / sale bận CLAIM kèm BookingAssignedEvent — tránh gửi trùng "đã tiếp nhận".
+            if ("AUTO_ASSIGN".equals(event.reason()) || "SALE_DECLINE".equals(event.reason())) {
+                return;
+            }
             notifySchoolBookingClaimed(booking, tourName, event);
             notifyAssignedSales(booking, tourName, event);
             return;
@@ -319,11 +320,14 @@ public class BookingNotificationListener {
                     salesStaffProfileRepository.findById(event.toSalesId())
                             .map(s -> s.getAccount() != null ? s.getAccount().getFullName() : "nhân viên mới")
                             .orElse("nhân viên mới");
+            boolean firstAssign = event.fromSalesId() == null;
             Map<String, Object> payload = baseBookingPayload(booking, "/school-rep/bookings/" + booking.getId());
             notificationService.createInApp(
                     NotificationType.BOOKING_UPDATE, NotificationPriority.NORMAL, NotificationCategory.ACTIVITY,
-                    "Nhân viên tư vấn của bạn đã thay đổi",
-                    "Booking " + tourName + " hiện do " + salesName + " phụ trách.",
+                    firstAssign ? "Đã phân công nhân viên tư vấn" : "Nhân viên tư vấn của bạn đã thay đổi",
+                    firstAssign
+                            ? "Booking " + tourName + " đã được phân công cho " + salesName + " phụ trách."
+                            : "Booking " + tourName + " hiện do " + salesName + " phụ trách.",
                     booking.getId(), "BOOKING", payload, "booking.sales_changed_school", schoolAccounts);
         }
     }

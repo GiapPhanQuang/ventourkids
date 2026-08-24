@@ -12,5 +12,11 @@ public record BookingStatusChangedEvent(
         BookingStatus toStatus,
         BookingTransitionEvent transitionEvent,
         UUID actorAccountId,
-        Instant occurredAt) {
+        Instant occurredAt,
+        String reason) {
+
+    public BookingStatusChangedEvent(UUID bookingId, BookingStatus fromStatus, BookingStatus toStatus,
+            BookingTransitionEvent transitionEvent, UUID actorAccountId, Instant occurredAt) {
+        this(bookingId, fromStatus, toStatus, transitionEvent, actorAccountId, occurredAt, null);
+    }
 }

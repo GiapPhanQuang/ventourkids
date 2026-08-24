@@ -72,8 +72,8 @@ export async function reassignBooking(bookingId, toSalesProfileId, reason) {
 }
 
 // Sale báo bận/từ chối phụ trách booking; backend tự gán sang sale phù hợp tiếp theo.
-export async function declineBooking(bookingId) {
-  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`)
+export async function declineBooking(bookingId, reason) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`, { reason })
   return unwrap(response)
 }
 
