@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 
 import { useAuthStore } from '../../auth/store/authStore'
 import { listBookings } from '../../booking/api/bookingApi'
+import { bookingStatusLabel } from '../../booking/constants'
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import PageHeader from '../../../shared/components/ui/PageHeader'
@@ -111,13 +112,27 @@ function SchoolDashboardPage() {
   const user = useAuthStore((state) => state.user)
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
 
-  useEffect(() => {
+  const loadBookings = () =>
     listBookings()
       .then(setBookings)
-      .catch((error) => toast.error(error?.message || 'Không tải được danh sách booking.'))
-      .finally(() => setLoading(false))
+      .catch((error) => {
+        toast.error(error?.message || 'Không tải được danh sách booking.')
+      })
+
+  useEffect(() => {
+    loadBookings().finally(() => setLoading(false))
   }, [])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await loadBookings()
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const stats = useMemo(() => {
     const active = bookings.filter((b) => !['COMPLETED', 'CANCELLED'].includes(b.status))
@@ -157,6 +172,8 @@ function SchoolDashboardPage() {
         eyebrow={schoolName}
         title={`Xin chào, ${displayName}`}
         description="Tổng quan booking hiện tại của trường và các việc cần xử lý."
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button icon={<PlusCircle size={16} />} onClick={() => navigate('/school-rep/bookings/new')}>
@@ -275,7 +292,7 @@ function SchoolDashboardPage() {
                       {booking.id.slice(0, 8)} · {booking.expectedStudentCount} HS / {booking.expectedTeacherCount ?? 0} GV / {booking.expectedParentCount ?? 0} PH · Ngày tour {formatDate(booking.desiredTourDate)}
                     </p>
                   </div>
-                  <StatusPill status={booking.status} />
+                  <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} />
                 </Link>
               ))}
             </div>

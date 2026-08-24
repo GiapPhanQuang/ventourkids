@@ -51,41 +51,69 @@ function BookingDetailPage() {
   const [cancelling, setCancelling] = useState(false)
   const [operationPlan, setOperationPlan] = useState(null)
   const [confirmingRoster, setConfirmingRoster] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
 
   const reload = useCallback((mountedRef) => {
-    const isMounted = () => mountedRef === undefined || mountedRef.current
-    getBooking(id)
-      .then((data) => {
+    const isMounted = () => !mountedRef || mountedRef.current
+    const bookingReq = getBooking(id)
+      .then(async (data) => {
         if (!isMounted()) return
         setBooking(data)
         if (data?.tourPackageId) {
-          getPublicTourPackage(data.tourPackageId)
-            .then((pkg) => isMounted() && setTourPackage(pkg))
-            .catch(() => isMounted() && setTourPackage(null))
+          try {
+            const pkg = await getPublicTourPackage(data.tourPackageId)
+            if (isMounted()) setTourPackage(pkg)
+          } catch {
+            if (isMounted()) setTourPackage(null)
+          }
         }
         // OFFLINE: still load plan for view + post-tour feedback; proposal/cancel stay blocked separately.
         if (['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(data?.status)) {
-          getOperationPlanByBooking(data.id)
-            .then((plan) => isMounted() && setOperationPlan(plan))
-            .catch(() => isMounted() && setOperationPlan(null))
-        } else {
+          try {
+            const plan = await getOperationPlanByBooking(data.id)
+            if (isMounted()) setOperationPlan(plan)
+          } catch {
+            if (isMounted()) setOperationPlan(null)
+          }
+        } else if (isMounted()) {
           setOperationPlan(null)
         }
       })
-      .catch((error) => toast.error(error?.message || 'Không tải được booking.'))
-      .finally(() => isMounted() && setLoading(false))
-    listProposalVersions(id)
-      .then((vs) => {
+      .catch((error) => {
+        if (isMounted()) toast.error(error?.message || 'Không tải được booking.')
+      })
+      .finally(() => {
+        if (isMounted()) setLoading(false)
+      })
+
+    const versionsReq = listProposalVersions(id)
+      .then(async (vs) => {
         if (!isMounted()) return
         setVersions(vs)
         // Hợp đồng gắn với bản đề xuất đã được chấp nhận (hoặc bản mới nhất) — nhà trường xem lại bản đã ký.
         const contractVersion = vs.find((v) => v.status === 'ACCEPTED') || vs[0]
         if (contractVersion) {
-          getContractForVersion(contractVersion.id).then((data) => isMounted() && setContract(data)).catch(() => isMounted() && setContract(null))
+          try {
+            const data = await getContractForVersion(contractVersion.id)
+            if (isMounted()) setContract(data)
+          } catch {
+            if (isMounted()) setContract(null)
+          }
         }
       })
-      .catch(() => isMounted() && setVersions([]))
-    getBookingHistory(id).then((data) => isMounted() && setHistory(data)).catch(() => isMounted() && setHistory([]))
+      .catch(() => {
+        if (isMounted()) setVersions([])
+      })
+
+    const historyReq = getBookingHistory(id)
+      .then((data) => {
+        if (isMounted()) setHistory(data)
+      })
+      .catch(() => {
+        if (isMounted()) setHistory([])
+      })
+
+    return Promise.all([bookingReq, versionsReq, historyReq])
   }, [id])
 
   useEffect(() => {
@@ -95,6 +123,15 @@ function BookingDetailPage() {
       mountedRef.current = false
     }
   }, [id, reload])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await reload()
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -187,10 +224,11 @@ function BookingDetailPage() {
         crumbs={[{ label: 'Danh sách booking', to: '/school-rep/bookings' }, { label: booking.id }]}
         title={tourPackage?.name || booking.displayName || 'Booking chưa gắn gói chuyến tham quan'}
         description={`${booking.schoolName || 'Nhà trường'} · ${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
-        onRefresh={() => reload()}
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
         actions={
           <>
-            <StatusPill status={booking.status} />
+            <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} />
             {canConfirmRoster ? (
               <Button
                 size="sm"

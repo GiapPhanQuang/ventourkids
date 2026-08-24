@@ -156,6 +156,16 @@ class BookingStateMachineImplTest {
     }
 
     @Test
+    void transition_pendingToInConsultation_withSystem_shouldSucceed() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        stateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("SYSTEM"), ACTOR_ID, "AUTO_ASSIGN");
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.IN_CONSULTATION);
+    }
+
+    @Test
     void transition_inConsultationToProposalSent_withSalesStaff_shouldSucceed() {
         Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
         when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));

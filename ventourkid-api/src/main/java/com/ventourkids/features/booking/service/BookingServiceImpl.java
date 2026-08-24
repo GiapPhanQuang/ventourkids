@@ -123,8 +123,8 @@ public class BookingServiceImpl implements BookingService {
 
         if ("SCHOOL_REPRESENTATIVE".equals(actorRole)) {
             booking.setSchoolRepresentativeProfileId(actorProfileId);
-            // Booking ONLINE do Trường tạo: auto-assign ngay cho Sale rảnh nhất (ADR-ALT-ASSIGN).
-            // salesStaffProfileId được BookingAssignmentService set trước khi save.
+            // Booking ONLINE do Trường tạo: auto-assign ngay cho Sale rảnh nhất (ADR-ALT-ASSIGN)
+            // rồi CLAIM → IN_CONSULTATION (đã nhận xử lý).
             booking.setSalesStaffProfileId(null);
         } else {
             // Sale tạo (ONLINE hộ / OFFLINE): sale tạo là sale sở hữu — không vào hàng đợi chung.
@@ -150,7 +150,7 @@ public class BookingServiceImpl implements BookingService {
         bookingStateMachine.transition(saved, BookingTransitionEvent.SUBMIT, Set.of(actorRole), actorAccountId, null);
         Booking submitted = bookingRepository.save(saved);
 
-        // ADR-ALT-ASSIGN: Booking ONLINE do Trường tạo — auto-assign ngay sau khi SUBMIT.
+        // ADR-ALT-ASSIGN: Booking ONLINE do Trường tạo — auto-assign + CLAIM ngay sau khi SUBMIT.
         if ("SCHOOL_REPRESENTATIVE".equals(actorRole)) {
             bookingAssignmentService.autoAssign(submitted);
             submitted = bookingRepository.save(submitted);
@@ -374,14 +374,18 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     @Transactional
-    public BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId) {
+    public BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId, String reason) {
         Booking booking = getOrThrow(id);
         if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
             throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
         }
+        if (reason == null || reason.isBlank()) {
+            throw new AppException("BKG_REASON_REQUIRED",
+                    "A reason is required when declining a booking", HttpStatus.BAD_REQUEST);
+        }
         // ADR-ALT-ASSIGN: Sale từ chối → ghi nhận vào danh sách loại trừ, rồi auto-assign sang người tiếp theo.
         // Không giới hạn trạng thái PENDING — Sale có thể bận khi đang IN_CONSULTATION.
-        bookingAssignmentService.reassignOnDecline(booking, salesProfileId, actorAccountId);
+        bookingAssignmentService.reassignOnDecline(booking, salesProfileId, actorAccountId, reason.trim());
         return toResponse(bookingRepository.save(booking));
     }
 
