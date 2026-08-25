@@ -48,6 +48,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   List<AttendanceStudent> _students = const [];
   List<AttendanceSessionSummary> _sessions = const [];
   AttendanceSessionDraft? _activeSession;
+  // Backs the "Đã điểm danh x/n em" counter — mirrors offline_attendance_page's
+  // _sessionResults/_recordsByStudent/_statusForStudent/_markedCount so the running count agrees
+  // with the same server truth the itinerary screen shows, not just captures made in this visit.
+  AttendanceSessionResults? _sessionResults;
   PreTripChecklist? _preTripChecklist;
   String? _userRole;
   String? _selectedTourId;
@@ -429,6 +433,25 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
 
     if (!mounted || epoch != _selectionEpoch) return;
     setState(() => _activeSession = session);
+    unawaited(_loadSessionResults());
+  }
+
+  Future<void> _loadSessionResults() async {
+    final sessionId = _activeServerSessionId;
+    if (sessionId == null) {
+      if (mounted) setState(() => _sessionResults = null);
+      return;
+    }
+    try {
+      final results = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getSessionResults(sessionId);
+      if (!mounted) return;
+      setState(() => _sessionResults = results);
+    } on Object {
+      // Best-effort: the running count is a convenience display, not the source of truth for
+      // attendance itself, so a fetch failure here shouldn't interrupt or error the scan flow.
+    }
   }
 
   Future<void> _loadCheckpoints(
@@ -622,6 +645,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           '${matchedStudent.fullName}${className == null ? '' : ' - lớp $className'} '
           'đã điểm danh (${elapsed.inMilliseconds}ms)',
         );
+        unawaited(_loadSessionResults());
       } else {
         final errorMessage = recognized && matchedStudent == null
             ? _outOfVehicleAttendanceMessage
@@ -886,6 +910,25 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         .toList();
   }
 
+  Map<String, AttendanceRecordItem> get _recordsByStudent {
+    final results = _sessionResults;
+    if (results == null || results.sessionId != _activeServerSessionId) {
+      return const {};
+    }
+    return {
+      for (final record in results.records) record.rosterStudentId: record,
+    };
+  }
+
+  String _statusForStudent(AttendanceStudent student) {
+    final record = _recordsByStudent[student.rosterStudentId];
+    return (record?.status ?? 'PENDING').toUpperCase();
+  }
+
+  int get _markedCount => _studentsForVehicle
+      .where((student) => _statusForStudent(student) != 'PENDING')
+      .length;
+
   @override
   Widget build(BuildContext context) {
     final showTeacherChecklist =
@@ -962,11 +1005,13 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      _AttendanceContextPanel(
+                      _AttendanceContextSummary(
                         tourLabel: _tourDisplayName,
                         checkpointLabel: _checkpointDisplayLabel,
                         vehicleLabel: _vehicleDisplayLabel,
                         loadingCheckpoints: _loadingCheckpoints,
+                        markedCount: _markedCount,
+                        totalCount: _studentsForVehicle.length,
                       ),
                       const SizedBox(height: 16),
                       // Camera stays live continuously — the panel keeps scanning while any
@@ -1007,21 +1052,38 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   }
 }
 
-class _AttendanceContextPanel extends StatelessWidget {
-  const _AttendanceContextPanel({
+// Replaces the old 3 full-height read-only "dropdown-styled" fields (Tour / Lịch điểm danh /
+// Xe điểm danh) with one compact block. This screen is only ever reached from the itinerary (via
+// offline_attendance_page._openOnlineFaceScanner — see its comment), so these values are never
+// editable here; stacking them as 3 InputDecorator boxes was pure scroll-past friction before the
+// camera, same issue already fixed on the offline side. Also carries the "Đã điểm danh x/n em"
+// counter so progress is visible without leaving the camera view.
+class _AttendanceContextSummary extends StatelessWidget {
+  const _AttendanceContextSummary({
     required this.tourLabel,
     required this.checkpointLabel,
     required this.vehicleLabel,
     required this.loadingCheckpoints,
+    required this.markedCount,
+    required this.totalCount,
   });
 
   final String tourLabel;
   final String checkpointLabel;
   final String vehicleLabel;
   final bool loadingCheckpoints;
+  final int markedCount;
+  final int totalCount;
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final dimColor = textTheme.bodyMedium?.color?.withValues(alpha: 0.72);
+    final checkpoint = checkpointLabel.trim().isEmpty
+        ? '—'
+        : checkpointLabel.trim();
+    final vehicle = vehicleLabel.trim().isEmpty ? '—' : vehicleLabel.trim();
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: AppTheme.surfaceLowest,
@@ -1029,74 +1091,45 @@ class _AttendanceContextPanel extends StatelessWidget {
         border: Border.all(color: AppTheme.outlineVariant),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _ReadOnlyContextField(
-              label: 'Tour',
-              value: tourLabel,
-              icon: Icons.route_outlined,
-            ),
-            const SizedBox(height: 10),
-            _ReadOnlyContextField(
-              label: 'Lịch điểm danh',
-              value: checkpointLabel,
-              icon: Icons.place_outlined,
-              loading: loadingCheckpoints,
-            ),
-            const SizedBox(height: 10),
-            _ReadOnlyContextField(
-              label: 'Xe điểm danh',
-              value: vehicleLabel,
-              icon: Icons.directions_bus_outlined,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ReadOnlyContextField extends StatelessWidget {
-  const _ReadOnlyContextField({
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.loading = false,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final displayValue = value.trim().isEmpty ? '—' : value.trim();
-
-    return IgnorePointer(
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: loading
-              ? const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: SizedBox.square(
-                    dimension: 18,
+            Row(
+              children: [
+                const Icon(Icons.route_outlined, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tourLabel.trim().isEmpty ? '—' : tourLabel.trim(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleSmall,
+                  ),
+                ),
+                if (loadingCheckpoints)
+                  const SizedBox.square(
+                    dimension: 14,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                )
-              : Icon(icon),
-          enabled: false,
-        ),
-        child: Text(
-          displayValue,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.bodyLarge?.copyWith(
-            color: textTheme.bodyLarge?.color?.withValues(alpha: 0.72),
-          ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$checkpoint  •  $vehicle',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall?.copyWith(color: dimColor),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Đã điểm danh $markedCount/$totalCount em',
+              style: textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.accentGreen,
+              ),
+            ),
+          ],
         ),
       ),
     );
