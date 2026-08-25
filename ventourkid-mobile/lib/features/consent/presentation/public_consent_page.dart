@@ -20,14 +20,11 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
       '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
       'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.';
 
-  final otp = TextEditingController();
   Map<String, dynamic>? data;
   bool faceAuthorized = false;
   bool acceptedTerms = false;
   bool loading = true;
-  bool sending = false;
   bool submitting = false;
-  bool otpSent = false;
   bool done = false;
   String? error;
 
@@ -35,12 +32,6 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
   void initState() {
     super.initState();
     _load();
-  }
-
-  @override
-  void dispose() {
-    otp.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -61,31 +52,9 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
     }
   }
 
-  Future<void> _sendOtp() async {
-    setState(() {
-      sending = true;
-      error = null;
-    });
-    try {
-      await ref
-          .read(dioClientProvider)
-          .dio
-          .post('/v1/public/consents/${widget.token}/otp');
-      if (mounted) setState(() => otpSent = true);
-    } catch (_) {
-      if (mounted) setState(() => error = 'Không gửi được OTP.');
-    } finally {
-      if (mounted) setState(() => sending = false);
-    }
-  }
-
   Future<void> _submit() async {
     if (!acceptedTerms) {
       setState(() => error = 'Bạn cần chấp nhận điều khoản vận hành bắt buộc.');
-      return;
-    }
-    if (otp.text.length != 6) {
-      setState(() => error = 'OTP phải gồm 6 chữ số.');
       return;
     }
     setState(() {
@@ -96,14 +65,15 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
       await ref.read(dioClientProvider).dio.post(
         '/v1/public/consents/${widget.token}/submit',
         data: {
-          'otpCode': otp.text,
           'scopes': {'FACE_ATTENDANCE': faceAuthorized},
           'acceptedMandatoryTerms': true,
         },
       );
       if (mounted) setState(() => done = true);
     } catch (_) {
-      if (mounted) setState(() => error = 'OTP không đúng hoặc đã hết hạn.');
+      if (mounted) {
+        setState(() => error = 'Không ghi nhận được phản hồi. Vui lòng thử lại.');
+      }
     } finally {
       if (mounted) setState(() => submitting = false);
     }
@@ -275,39 +245,8 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: sending ? null : _sendOtp,
-            icon: const Icon(Icons.sms_outlined),
-            label: Text(
-              sending
-                  ? 'Đang gửi…'
-                  : otpSent
-                      ? 'Gửi lại OTP'
-                      : 'Gửi OTP',
-            ),
-          ),
-          if (otpSent) ...[
-            const SizedBox(height: 10),
-            ParentBanner(
-              text:
-                  'OTP đã gửi tới ${data!['emailMasked'] ?? 'email phụ huynh'}',
-              tone: ParentBannerTone.success,
-              icon: Icons.check_circle_outline,
-            ),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            controller: otp,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            decoration: const InputDecoration(
-              labelText: 'Mã OTP xác nhận',
-              counterText: '',
-            ),
-          ),
           if (error != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             ParentBanner(
               text: error!,
               tone: ParentBannerTone.danger,
@@ -316,7 +255,7 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
           ],
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: !otpSent || !acceptedTerms || submitting ? null : _submit,
+            onPressed: !acceptedTerms || submitting ? null : _submit,
             child: Text(submitting ? 'Đang xác nhận…' : 'Xác nhận phản hồi'),
           ),
         ],

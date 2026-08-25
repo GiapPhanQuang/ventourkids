@@ -64,7 +64,7 @@ class ParentConsentInvitationServiceTest {
         ParentConsentInvitationService service = new ParentConsentInvitationService(
                 planRepository, studentRepository, authorizationService, jdbc, objectMapper, redis,
                 null, emailClient, eventPublisher, consentConfigurationService,
-                consentDeadlinePolicy, consentGateService);
+                consentDeadlinePolicy, consentGateService, null);
         ConsentPackageRequest request = new ConsentPackageRequest(
                 "v1", "Consent", "Notice", Instant.now().plusSeconds(3600),
                 Map.of(AuthorizationScope.FACE_ATTENDANCE.name(), "Face"), null, null,

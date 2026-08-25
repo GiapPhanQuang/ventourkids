@@ -48,6 +48,7 @@ import { connectNotificationStream } from '../../features/notification/api/notif
 import NotificationBellPopover from '../../features/notification/components/NotificationBellPopover'
 import { useNotificationBadgeStore } from '../../features/notification/store/notificationBadgeStore'
 import { resolveNotificationActionPath } from '../../features/notification/utils/resolveNotificationActionPath'
+import { navigateFromNotification } from '../../features/notification/utils/navigateFromNotification'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
@@ -479,7 +480,7 @@ function DashboardLayout() {
             action: actionPath
               ? {
                   label: 'Mở',
-                  onClick: () => navigate(actionPath),
+                  onClick: () => navigateFromNotification(navigate, actionPath),
                 }
               : undefined,
           })

@@ -319,127 +319,6 @@ class ActualHeadcountView {
   }
 }
 
-class PreTripChecklist {
-  const PreTripChecklist({
-    required this.tourId,
-    required this.confirmed,
-    required this.items,
-    this.confirmedAt,
-    this.confirmedBy,
-  });
-
-  final String tourId;
-  final bool confirmed;
-  final DateTime? confirmedAt;
-  final String? confirmedBy;
-  final List<PreTripChecklistItem> items;
-
-  bool get requiredItemsDone => items
-      .where((item) => item.important)
-      .every((item) => item.checked || item.status == 'NOT_APPLICABLE');
-
-  PreTripChecklist copyWith({
-    bool? confirmed,
-    DateTime? confirmedAt,
-    String? confirmedBy,
-    List<PreTripChecklistItem>? items,
-  }) {
-    return PreTripChecklist(
-      tourId: tourId,
-      confirmed: confirmed ?? this.confirmed,
-      confirmedAt: confirmedAt ?? this.confirmedAt,
-      confirmedBy: confirmedBy ?? this.confirmedBy,
-      items: items ?? this.items,
-    );
-  }
-
-  factory PreTripChecklist.fromJson(Map<String, dynamic> json) {
-    final rawItems = json['items'];
-    return PreTripChecklist(
-      tourId: json['tourId']?.toString() ?? '',
-      confirmed:
-          json['confirmed'] == true ||
-          json['confirmed']?.toString().toLowerCase() == 'true',
-      confirmedAt: _parseDate(json['confirmedAt']),
-      confirmedBy: json['confirmedBy']?.toString(),
-      items: rawItems is List
-          ? rawItems
-                .whereType<Map<String, dynamic>>()
-                .map(PreTripChecklistItem.fromJson)
-                .toList()
-          : const <PreTripChecklistItem>[],
-    );
-  }
-}
-
-class PreTripChecklistItem {
-  const PreTripChecklistItem({
-    required this.id,
-    required this.title,
-    required this.checked,
-    required this.important,
-    required this.status,
-    this.description,
-    this.note,
-    this.category,
-    this.quantity,
-    this.updatedAt,
-  });
-
-  final String id;
-  final String title;
-  final String? description;
-  final String? note;
-  final String? category;
-  final int? quantity;
-  final bool important;
-  final String status;
-  final bool checked;
-  final DateTime? updatedAt;
-
-  PreTripChecklistItem copyWith({bool? checked, String? note}) {
-    return PreTripChecklistItem(
-      id: id,
-      title: title,
-      description: description,
-      note: note ?? this.note,
-      category: category,
-      quantity: quantity,
-      important: important,
-      status: checked == null
-          ? status
-          : checked
-          ? 'DONE'
-          : 'TODO',
-      checked: checked ?? this.checked,
-      updatedAt: updatedAt,
-    );
-  }
-
-  Map<String, dynamic> toUpdateJson() {
-    return {'id': id, 'checked': checked, 'note': note};
-  }
-
-  factory PreTripChecklistItem.fromJson(Map<String, dynamic> json) {
-    return PreTripChecklistItem(
-      id: json['id']?.toString() ?? '',
-      title: json['title']?.toString() ?? 'Checklist',
-      description: json['description']?.toString(),
-      note: json['note']?.toString(),
-      category: json['category']?.toString(),
-      quantity: int.tryParse(json['quantity']?.toString() ?? ''),
-      important:
-          json['important'] == true ||
-          json['important']?.toString().toLowerCase() == 'true',
-      status: json['status']?.toString() ?? 'TODO',
-      checked:
-          json['checked'] == true ||
-          json['checked']?.toString().toLowerCase() == 'true',
-      updatedAt: _parseDate(json['updatedAt']),
-    );
-  }
-}
-
 class AttendanceStudent {
   const AttendanceStudent({
     required this.rosterStudentId,
@@ -914,6 +793,13 @@ class AttendanceSessionResults {
           : const [],
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'sessionId': sessionId,
+    'status': status,
+    'summary': summary,
+    'records': records.map((record) => record.toJson()).toList(),
+  };
 }
 
 class AttendanceRecordItem {
@@ -944,6 +830,15 @@ class AttendanceRecordItem {
           json['overrideReason']?.toString() ?? json['reason']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'rosterStudentId': rosterStudentId,
+    'status': status,
+    'checkpointId': checkpointId,
+    'studentName': studentName,
+    'method': method,
+    'overrideReason': overrideReason,
+  };
 }
 
 class OfflineSyncRecordResult {
@@ -980,6 +875,8 @@ class GuideTourVehicle {
       label: json['label']?.toString() ?? 'Xe',
     );
   }
+
+  Map<String, dynamic> toJson() => {'id': id, 'label': label};
 }
 
 class GuideTourItineraryCheckpoint {
@@ -1032,6 +929,21 @@ class GuideTourItineraryCheckpoint {
       completedAt: _parseDate(json['completedAt']),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'sortOrder': sortOrder,
+    'kind': kind,
+    'name': name,
+    'activityId': activityId,
+    'plannedStart': plannedStart?.toIso8601String(),
+    'activityName': activityName,
+    'destinationName': destinationName,
+    'destinationId': destinationId,
+    'progressStatus': progressStatus,
+    'arrivedAt': arrivedAt?.toIso8601String(),
+    'completedAt': completedAt?.toIso8601String(),
+  };
 }
 
 class GuideTourItineraryItem {
@@ -1103,6 +1015,27 @@ class GuideTourItineraryItem {
       legType: json['legType']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'planItemId': planItemId,
+    'itemKind': itemKind,
+    'title': title,
+    'sortOrder': sortOrder,
+    'required': required,
+    'executionStatus': executionStatus,
+    'completed': completed,
+    'checkpointId': checkpointId,
+    'checkpointName': checkpointName,
+    'checkpointKind': checkpointKind,
+    'operationVehicleId': operationVehicleId,
+    'vehicleLabel': vehicleLabel,
+    'plannedStart': plannedStart?.toIso8601String(),
+    'plannedEnd': plannedEnd?.toIso8601String(),
+    'activityId': activityId,
+    'activityName': activityName,
+    'destinationName': destinationName,
+    'legType': legType,
+  };
 
   String get itemKindLabel => switch (itemKind.toUpperCase()) {
     'LIVESTREAM' => 'Livestream',
@@ -1207,6 +1140,19 @@ class GuideTourItinerary {
       nextCheckpointName: json['nextCheckpointName']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'tourId': tourId,
+    'myVehicleIds': myVehicleIds,
+    'vehicles': vehicles.map((vehicle) => vehicle.toJson()).toList(),
+    'checkpoints': checkpoints.map((checkpoint) => checkpoint.toJson()).toList(),
+    'items': items.map((item) => item.toJson()).toList(),
+    'operationVehicleId': operationVehicleId,
+    'currentCheckpointId': currentCheckpointId,
+    'currentCheckpointName': currentCheckpointName,
+    'nextCheckpointId': nextCheckpointId,
+    'nextCheckpointName': nextCheckpointName,
+  };
 
   GuideTourItineraryCheckpoint? checkpointById(String? id) {
     if (id == null || id.isEmpty) return null;

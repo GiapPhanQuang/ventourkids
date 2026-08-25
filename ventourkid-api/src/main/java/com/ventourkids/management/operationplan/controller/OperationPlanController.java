@@ -6,6 +6,7 @@ import com.ventourkids.features.booking.controller.BookingActorResolver;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
+import com.ventourkids.management.operationplan.dto.CreateCheckpointRequest;
 import com.ventourkids.management.operationplan.dto.GuideAssignmentBoardResponse;
 import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
@@ -24,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -232,6 +234,15 @@ public class OperationPlanController {
         return ResponseEntity.ok(ApiResponse.success("Accompanying adult assigned to vehicle", null));
     }
 
+    @PostMapping("/{id}/checkpoints")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationCheckpointResponse>> createCheckpoint(@PathVariable UUID id,
+            @RequestBody CreateCheckpointRequest req, Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Checkpoint created",
+                operationPlanService.createCheckpoint(id, req, actor.accountId(), actor.isManagerOrAdmin())));
+    }
+
     @PatchMapping("/{id}/checkpoints/{checkpointId}")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
     public ResponseEntity<ApiResponse<OperationCheckpointResponse>> updateCheckpoint(@PathVariable UUID id,
@@ -241,5 +252,14 @@ public class OperationPlanController {
         return ResponseEntity.ok(ApiResponse.success("Checkpoint updated",
                 operationPlanService.updateCheckpoint(id, checkpointId, req, actor.accountId(),
                         actor.isManagerOrAdmin())));
+    }
+
+    @DeleteMapping("/{id}/checkpoints/{checkpointId}")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<Void>> deleteCheckpoint(@PathVariable UUID id,
+            @PathVariable UUID checkpointId, Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        operationPlanService.deleteCheckpoint(id, checkpointId, actor.accountId(), actor.isManagerOrAdmin());
+        return ResponseEntity.ok(ApiResponse.success("Checkpoint deleted", null));
     }
 }

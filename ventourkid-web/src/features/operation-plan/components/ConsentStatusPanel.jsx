@@ -40,6 +40,7 @@ export default function ConsentStatusPanel({
   plan,
   canDispatch = false,
   schoolView = false,
+  onDispatched,
 }) {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
@@ -119,6 +120,7 @@ export default function ConsentStatusPanel({
       const skippedNote = skipped > 0 ? ` (bỏ qua ${skipped} học sinh đã xác nhận)` : ''
       toast.success(`Đã xếp hàng gửi ${result.queued || 0}/${result.totalStudents || 0} link đồng thuận${skippedNote}. Email/SMS đang được xử lý nền.`)
       setShowForm(false); setSelectedIds(new Set()); setRecipientQuery(''); load()
+      onDispatched?.()
     } catch (error) { toast.error(error?.message || 'Không thể gửi gói đồng thuận.') }
     finally { setSending(false) }
   }

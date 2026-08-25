@@ -19,14 +19,6 @@ abstract interface class AttendanceRemoteDataSource {
 
   Future<GuideTourItinerary> getTourItinerary(String tourId);
 
-  Future<PreTripChecklist> getPreTripChecklist(String tourId);
-
-  Future<PreTripChecklist> updatePreTripChecklist({
-    required String tourId,
-    required List<PreTripChecklistItem> items,
-    required bool confirm,
-  });
-
   Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
     required String tourId,
     required String planItemId,
@@ -165,38 +157,6 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       throw const FormatException('Invalid itinerary response');
     }
     return GuideTourItinerary.fromJson(Map<String, dynamic>.from(raw));
-  }
-
-  @override
-  Future<PreTripChecklist> getPreTripChecklist(String tourId) async {
-    final response = await _dio.dio.get<Map<String, dynamic>>(
-      '/v1/attendance/active-tours/$tourId/pretrip-checklist',
-    );
-    final raw = response.data?['data'];
-    if (raw is! Map) {
-      throw const FormatException('Invalid pre-trip checklist response');
-    }
-    return PreTripChecklist.fromJson(Map<String, dynamic>.from(raw));
-  }
-
-  @override
-  Future<PreTripChecklist> updatePreTripChecklist({
-    required String tourId,
-    required List<PreTripChecklistItem> items,
-    required bool confirm,
-  }) async {
-    final response = await _dio.dio.put<Map<String, dynamic>>(
-      '/v1/attendance/active-tours/$tourId/pretrip-checklist',
-      data: {
-        'items': items.map((item) => item.toUpdateJson()).toList(),
-        'confirm': confirm,
-      },
-    );
-    final raw = response.data?['data'];
-    if (raw is! Map) {
-      throw const FormatException('Invalid pre-trip checklist response');
-    }
-    return PreTripChecklist.fromJson(Map<String, dynamic>.from(raw));
   }
 
   @override
@@ -545,6 +505,29 @@ abstract interface class AttendanceLocalDataSource {
     List<OfflineFaceTemplate> templates,
   );
 
+  /// The itinerary (checkpoints + plan items + vehicle) is what lets the
+  /// guide pick which activity/checkpoint to open attendance for — without a
+  /// cached copy, going offline before ever loading it once means there is
+  /// nothing to pick from at all, and the attendance screen becomes
+  /// unreachable even though a session can technically be created offline.
+  Future<GuideTourItinerary?> getCachedItinerary(String tourId);
+
+  /// Marks made while ONLINE are patched straight into in-memory session results (see
+  /// OfflineAttendancePage._patchRecordLocally) — never queued locally at all, since there's no
+  /// need to when the server call succeeds immediately. That memory is lost the instant the page
+  /// widget is torn down (e.g. backing out to the itinerary and tapping back in), and without a
+  /// cached copy there is nothing to repaint from if that happens to occur while offline — the
+  /// confirmed marks are still safe on the server, but the guide sees a blank list until
+  /// connectivity returns.
+  Future<AttendanceSessionResults?> getCachedSessionResults(String sessionId);
+
+  Future<void> saveSessionResults(
+    String sessionId,
+    AttendanceSessionResults results,
+  );
+
+  Future<void> saveItinerary(String tourId, GuideTourItinerary itinerary);
+
   Future<AttendanceSessionDraft?> getActiveSession();
 
   Future<void> saveActiveSession(AttendanceSessionDraft session);
@@ -580,6 +563,8 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   static const _checkpointsPrefix = 'attendance.offline.checkpoints.';
   static const _studentsPrefix = 'attendance.offline.students.';
   static const _faceTemplatesPrefix = 'attendance.offline.faceTemplates.';
+  static const _itineraryPrefix = 'attendance.offline.itinerary.';
+  static const _sessionResultsPrefix = 'attendance.offline.sessionResults.';
 
   const AttendanceLocalDataSourceImpl();
 
@@ -668,6 +653,61 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
     await _writeList(
       '$_faceTemplatesPrefix$tourId',
       templates.map((template) => template.toJson()).toList(),
+    );
+  }
+
+  @override
+  Future<GuideTourItinerary?> getCachedItinerary(String tourId) async {
+    final preferences = await SharedPreferences.getInstance();
+    final raw = preferences.getString('$_itineraryPrefix$tourId');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return GuideTourItinerary.fromJson(decoded);
+      }
+    } on FormatException {
+      await preferences.remove('$_itineraryPrefix$tourId');
+    }
+    return null;
+  }
+
+  @override
+  Future<void> saveItinerary(String tourId, GuideTourItinerary itinerary) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      '$_itineraryPrefix$tourId',
+      jsonEncode(itinerary.toJson()),
+    );
+  }
+
+  @override
+  Future<AttendanceSessionResults?> getCachedSessionResults(
+    String sessionId,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    final raw = preferences.getString('$_sessionResultsPrefix$sessionId');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return AttendanceSessionResults.fromJson(decoded);
+      }
+    } on FormatException {
+      await preferences.remove('$_sessionResultsPrefix$sessionId');
+    }
+    return null;
+  }
+
+  @override
+  Future<void> saveSessionResults(
+    String sessionId,
+    AttendanceSessionResults results,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      '$_sessionResultsPrefix$sessionId',
+      jsonEncode(results.toJson()),
     );
   }
 
@@ -928,24 +968,14 @@ class OfflineAttendanceRepository {
     return checkpoints;
   }
 
-  Future<GuideTourItinerary> getTourItinerary(String tourId) {
-    return _remote.getTourItinerary(tourId);
+  Future<GuideTourItinerary?> getCachedItinerary(String tourId) {
+    return _local.getCachedItinerary(tourId);
   }
 
-  Future<PreTripChecklist> getPreTripChecklist(String tourId) {
-    return _remote.getPreTripChecklist(tourId);
-  }
-
-  Future<PreTripChecklist> updatePreTripChecklist({
-    required String tourId,
-    required List<PreTripChecklistItem> items,
-    required bool confirm,
-  }) {
-    return _remote.updatePreTripChecklist(
-      tourId: tourId,
-      items: items,
-      confirm: confirm,
-    );
+  Future<GuideTourItinerary> getTourItinerary(String tourId) async {
+    final itinerary = await _remote.getTourItinerary(tourId);
+    await _local.saveItinerary(tourId, itinerary);
+    return itinerary;
   }
 
   Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
@@ -1094,6 +1124,24 @@ class OfflineAttendanceRepository {
       );
     } on Object catch (error) {
       if (!_looksOffline(error)) rethrow;
+      // A matching, still-OPEN session — real server id or a previous local-only one — may
+      // already be active. Reuse it instead of always minting a brand new local id: a fresh id
+      // would orphan every mark already queued against the existing session (see
+      // OfflineAttendancePage._marksByStudent, which filters strictly by the active session's
+      // id — those marks don't vanish from storage, they just stop being shown, then later sync
+      // as a separate, fragmented batch under the abandoned id). This is a defense-in-depth
+      // backstop for any caller of startSession(); the main trigger for re-entering an
+      // already-open session (itinerary tap while offline) is fixed at the call site in
+      // OfflineAttendancePage._prepareItineraryLaunch().
+      final existing = await _local.getActiveSession();
+      if (existing != null &&
+          existing.status.toUpperCase() == 'OPEN' &&
+          existing.tourId == tourId &&
+          existing.planItemId == planItemId &&
+          existing.checkpointId == checkpointId &&
+          existing.operationVehicleId == operationVehicleId) {
+        return existing;
+      }
       final students = await _local.getCachedStudents(
         tourId,
         operationVehicleId: operationVehicleId,
@@ -1126,8 +1174,23 @@ class OfflineAttendanceRepository {
     return templates;
   }
 
-  Future<AttendanceSessionResults> getSessionResults(String sessionId) {
-    return _remote.getSessionResults(sessionId);
+  Future<AttendanceSessionResults?> getCachedSessionResults(
+    String sessionId,
+  ) {
+    return _local.getCachedSessionResults(sessionId);
+  }
+
+  /// Persists an already-known [AttendanceSessionResults] as-is — used to cache the result of an
+  /// in-memory patch (see OfflineAttendancePage._patchRecordLocally) right when it happens,
+  /// without a round-trip through getSessionResults().
+  Future<void> cacheSessionResults(AttendanceSessionResults results) {
+    return _local.saveSessionResults(results.sessionId, results);
+  }
+
+  Future<AttendanceSessionResults> getSessionResults(String sessionId) async {
+    final results = await _remote.getSessionResults(sessionId);
+    await _local.saveSessionResults(sessionId, results);
+    return results;
   }
 
   Future<TourAttendanceHistory> getTourAttendanceHistory(

@@ -85,6 +85,9 @@ class _FakeTokenStorage implements TokenStorage {
   Future<String?> getPhoneNumber() async => null;
 
   @override
+  Future<bool> hasUsableSession() async => false;
+
+  @override
   Future<void> saveAccessToken(String token) async {}
 
   @override

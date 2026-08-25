@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { CheckCircle2, LoaderCircle, LockKeyhole, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, LoaderCircle, ShieldCheck } from 'lucide-react'
 
-import { getPublicConsent, sendPublicConsentOtp, submitPublicConsent } from '../api/consentApi'
+import { getPublicConsent, submitPublicConsent } from '../api/consentApi'
 
 const DEFAULT_MANDATORY_TERMS =
   'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
@@ -15,11 +15,8 @@ export default function PublicConsentPage() {
   const [data, setData] = useState(null)
   const [faceAuthorized, setFaceAuthorized] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
-  const [otp, setOtp] = useState('')
   const [busy, setBusy] = useState(true)
-  const [sending, setSending] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [sentTo, setSentTo] = useState('')
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
 
@@ -27,11 +24,6 @@ export default function PublicConsentPage() {
     getPublicConsent(token).then(setData).catch((e) => setError(e?.message || 'Link không hợp lệ hoặc đã hết hạn.')).finally(() => setBusy(false))
   }, [token])
 
-  const sendOtp = async () => {
-    setSending(true); setError('')
-    try { const result = await sendPublicConsentOtp(token); setSentTo(result.phoneMasked || data?.phoneMasked || '') }
-    catch (e) { setError(e?.message || 'Không gửi được OTP.') } finally { setSending(false) }
-  }
   const submit = async () => {
     if (!acceptedTerms) {
       setError('Bạn cần chấp nhận điều khoản vận hành bắt buộc của chuyến đi.')
@@ -40,12 +32,11 @@ export default function PublicConsentPage() {
     setSubmitting(true); setError('')
     try {
       await submitPublicConsent(token, {
-        otpCode: otp,
         scopes: { FACE_ATTENDANCE: faceAuthorized },
         acceptedMandatoryTerms: true,
       })
       setDone(true)
-    } catch (e) { setError(e?.message || 'OTP không đúng hoặc đã hết hạn.') } finally { setSubmitting(false) }
+    } catch (e) { setError(e?.message || 'Không ghi nhận được phản hồi. Vui lòng thử lại.') } finally { setSubmitting(false) }
   }
 
   if (busy) return <main className="grid min-h-screen place-items-center bg-slate-50"><div role="status" className="text-center"><LoaderCircle className="mx-auto animate-spin text-teal-700" /><p className="mt-3 text-sm text-slate-600">Đang tải gói đồng thuận…</p></div></main>
@@ -103,12 +94,8 @@ export default function PublicConsentPage() {
       </section>
 
       <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-2 font-semibold text-slate-900"><LockKeyhole size={18}/>Xác nhận cuối bằng OTP</div>
-        <button type="button" onClick={sendOtp} disabled={sending} className="mt-4 rounded-lg border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 disabled:opacity-50">{sending ? 'Đang gửi…' : sentTo ? 'Gửi lại OTP' : 'Gửi OTP'}</button>
-        {sentTo && <p className="mt-2 text-xs text-slate-500">Mã đã gửi tới {sentTo}</p>}
-        <input aria-label="Mã OTP" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" maxLength={6} placeholder="Nhập 6 chữ số" className="mt-4 w-full rounded-lg border border-slate-300 px-4 py-3 text-center text-xl tracking-[.4em] outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"/>
-        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-        <button type="button" onClick={submit} disabled={submitting || otp.length !== 6 || !sentTo || !acceptedTerms} className="mt-4 w-full rounded-lg bg-teal-700 px-4 py-3 font-bold text-white disabled:opacity-50">{submitting ? 'Đang xác nhận…' : 'Xác nhận phản hồi'}</button>
+        {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
+        <button type="button" onClick={submit} disabled={submitting || !acceptedTerms} className="w-full rounded-lg bg-teal-700 px-4 py-3 font-bold text-white disabled:opacity-50">{submitting ? 'Đang xác nhận…' : 'Xác nhận phản hồi'}</button>
       </section>
     </div>
   </main>

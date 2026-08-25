@@ -29,7 +29,16 @@ abstract interface class AuthRepository {
 
   Future<void> logout();
 
+  /// Local-only, no network: whether the stored session can plausibly still
+  /// be used right now. Safe to call from route guards / navigation.
   Future<bool> isAuthenticated();
+
+  /// Best-effort, network-based confirmation that the session is still valid
+  /// on the server (e.g. not revoked/banned elsewhere). Meant to run
+  /// periodically in the background — never call this synchronously from
+  /// navigation. A failure here that isn't an explicit 401/403 means
+  /// "couldn't check right now", not "logged out": it is a no-op.
+  Future<void> confirmSessionWithServer();
 
   Future<String?> getUserRole();
 

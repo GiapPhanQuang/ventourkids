@@ -10,12 +10,17 @@ import com.ventourkids.features.booking.service.BookingAssignedEvent;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
+import com.ventourkids.features.identity.entity.School;
+import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
+import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
+import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.junit.jupiter.api.Test;
@@ -26,6 +31,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -43,6 +50,7 @@ class BookingNotificationListenerTest {
 
     private static final UUID BOOKING_ID = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     private static final UUID SCHOOL_ACCOUNT = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID SCHOOL_REP_PROFILE = UUID.fromString("55555555-5555-5555-5555-555555555555");
     private static final UUID SALES_A = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID SALES_B = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
@@ -60,6 +68,12 @@ class BookingNotificationListenerTest {
     private OperationPlanRepository operationPlanRepository;
     @Mock
     private SalesStaffProfileRepository salesStaffProfileRepository;
+    @Mock
+    private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    @Mock
+    private AccountRepository accountRepository;
+    @Mock
+    private EmailClient emailClient;
 
     @InjectMocks
     private BookingNotificationListener listener;
@@ -103,9 +117,15 @@ class BookingNotificationListenerTest {
         Booking booking = unclaimedPending();
         booking.setSalesStaffProfileId(salesProfileId);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(salesStaffProfileRepository.findById(salesProfileId)).thenReturn(Optional.of(salesProfile(salesProfileId, SALES_A, "Nguyễn Văn A")));
+        when(salesStaffProfileRepository.findById(salesProfileId))
+                .thenReturn(Optional.of(salesProfile(
+                        salesProfileId, SALES_A, "Nguyễn Văn A", "sale.a@example.com", "0901111111")));
         when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, false))
                 .thenReturn(Set.of(SCHOOL_ACCOUNT));
+        Account school = schoolAccount(SCHOOL_ACCOUNT, "school@example.com");
+        when(accountRepository.findAllById(Set.of(SCHOOL_ACCOUNT))).thenReturn(List.of(school));
+        when(schoolRepresentativeProfileRepository.findById(SCHOOL_REP_PROFILE))
+                .thenReturn(Optional.of(schoolRep()));
 
         listener.onBookingAssigned(new BookingAssignedEvent(
                 BOOKING_ID, null, salesProfileId,
@@ -127,6 +147,26 @@ class BookingNotificationListenerTest {
         assertThat(titles.getAllValues()).contains("Đã phân công nhân viên tư vấn");
         assertThat(titles.getAllValues()).doesNotContain("Nhân viên tư vấn của bạn đã thay đổi");
         assertThat(bodies.getAllValues()).anyMatch(body -> body.contains("đã được phân công cho Nguyễn Văn A"));
+        verify(emailClient).sendBookingAssignedToSalesNotice(
+                eq("sale.a@example.com"),
+                any(),
+                eq("01/09/2026"),
+                any(),
+                eq("THPT ABC"),
+                eq("12 Nguyễn Huệ"),
+                eq("0281111222"),
+                eq("school.org@example.com"),
+                eq("Cô Lan"),
+                eq("0902222333"),
+                eq("lan@school.vn"));
+        verify(emailClient).sendBookingSalesChangedSchoolNotice(
+                eq("school@example.com"),
+                any(),
+                eq("01/09/2026"),
+                eq(true),
+                eq("Nguyễn Văn A"),
+                eq("0901111111"),
+                eq("sale.a@example.com"));
     }
 
     @Test
@@ -136,10 +176,16 @@ class BookingNotificationListenerTest {
         Booking booking = unclaimedPending();
         booking.setSalesStaffProfileId(newSales);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(salesStaffProfileRepository.findById(oldSales)).thenReturn(Optional.of(salesProfile(oldSales, SALES_A, "Sale A")));
-        when(salesStaffProfileRepository.findById(newSales)).thenReturn(Optional.of(salesProfile(newSales, SALES_B, "Sale B")));
+        when(salesStaffProfileRepository.findById(oldSales))
+                .thenReturn(Optional.of(salesProfile(oldSales, SALES_A, "Sale A", "sale.a@example.com", "0901111111")));
+        when(salesStaffProfileRepository.findById(newSales))
+                .thenReturn(Optional.of(salesProfile(newSales, SALES_B, "Sale B", "sale.b@example.com", "0909999888")));
         when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, false))
                 .thenReturn(Set.of(SCHOOL_ACCOUNT));
+        Account school = schoolAccount(SCHOOL_ACCOUNT, "school@example.com");
+        when(accountRepository.findAllById(Set.of(SCHOOL_ACCOUNT))).thenReturn(List.of(school));
+        when(schoolRepresentativeProfileRepository.findById(SCHOOL_REP_PROFILE))
+                .thenReturn(Optional.of(schoolRep()));
 
         listener.onBookingAssigned(new BookingAssignedEvent(
                 BOOKING_ID, oldSales, newSales,
@@ -160,16 +206,64 @@ class BookingNotificationListenerTest {
                 any());
         assertThat(titles.getAllValues()).contains("Nhân viên tư vấn của bạn đã thay đổi");
         assertThat(bodies.getAllValues()).anyMatch(body -> body.contains("hiện do Sale B phụ trách"));
+        verify(emailClient).sendBookingAssignedToSalesNotice(
+                eq("sale.b@example.com"),
+                any(),
+                eq("01/09/2026"),
+                any(),
+                eq("THPT ABC"),
+                eq("12 Nguyễn Huệ"),
+                eq("0281111222"),
+                eq("school.org@example.com"),
+                eq("Cô Lan"),
+                eq("0902222333"),
+                eq("lan@school.vn"));
+        verify(emailClient).sendBookingSalesChangedSchoolNotice(
+                eq("school@example.com"),
+                any(),
+                eq("01/09/2026"),
+                eq(false),
+                eq("Sale B"),
+                eq("0909999888"),
+                eq("sale.b@example.com"));
     }
 
-    private static SalesStaffProfile salesProfile(UUID profileId, UUID accountId, String fullName) {
+    private static SalesStaffProfile salesProfile(
+            UUID profileId, UUID accountId, String fullName, String email, String phone) {
         Account account = new Account();
         account.setId(accountId);
         account.setFullName(fullName);
+        account.setEmail(email);
+        account.setPhoneNumber(phone);
         SalesStaffProfile profile = new SalesStaffProfile();
         profile.setId(profileId);
         profile.setAccount(account);
         return profile;
+    }
+
+    private static Account schoolAccount(UUID accountId, String email) {
+        Account account = new Account();
+        account.setId(accountId);
+        account.setEmail(email);
+        account.setFullName("School Rep");
+        return account;
+    }
+
+    private static SchoolRepresentativeProfile schoolRep() {
+        School school = new School();
+        school.setId(UUID.randomUUID());
+        school.setName("THPT ABC");
+        school.setAddressLine("12 Nguyễn Huệ");
+        school.setPhone("0281111222");
+        school.setEmail("school.org@example.com");
+
+        SchoolRepresentativeProfile rep = new SchoolRepresentativeProfile();
+        rep.setId(SCHOOL_REP_PROFILE);
+        rep.setSchool(school);
+        rep.setFullName("Cô Lan");
+        rep.setContactPhone("0902222333");
+        rep.setContactEmail("lan@school.vn");
+        return rep;
     }
 
     @Test
@@ -242,6 +336,8 @@ class BookingNotificationListenerTest {
         booking.setId(BOOKING_ID);
         booking.setStatus(BookingStatus.PENDING);
         booking.setSalesStaffProfileId(null);
+        booking.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE);
+        booking.setDesiredTourDate(LocalDate.of(2026, 9, 1));
         return booking;
     }
 }

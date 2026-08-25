@@ -10,6 +10,7 @@ import com.ventourkids.features.authorization.dto.FaceEnrollmentReminderSchedule
 import com.ventourkids.features.authorization.dto.PublicConsentSubmitRequest;
 import com.ventourkids.features.authorization.entity.AuthorizationScope;
 import com.ventourkids.features.authorization.event.ConsentDeliveryRequestedEvent;
+import com.ventourkids.features.authorization.repository.AuthorizationRecordRepository;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
@@ -62,6 +63,7 @@ public class ParentConsentInvitationService {
     private final ConsentConfigurationService consentConfigurationService;
     private final FaceConsentDeadlinePolicy consentDeadlinePolicy;
     private final ConsentGateService consentGateService;
+    private final AuthorizationRecordRepository authorizationRecordRepository;
 
     public ParentConsentInvitationService(OperationPlanRepository planRepository,
             BookingRosterStudentRepository studentRepository, AuthorizationRecordService authorizationService,
@@ -69,7 +71,8 @@ public class ParentConsentInvitationService {
              EmailClient emailClient, ApplicationEventPublisher eventPublisher,
             ConsentConfigurationService consentConfigurationService,
             FaceConsentDeadlinePolicy consentDeadlinePolicy,
-            ConsentGateService consentGateService) {
+            ConsentGateService consentGateService,
+            AuthorizationRecordRepository authorizationRecordRepository) {
         this.planRepository = planRepository; this.studentRepository = studentRepository;
         this.authorizationService = authorizationService; this.jdbc = jdbc; this.objectMapper = objectMapper;
         this.redis = redis; this.authProperties = authProperties;
@@ -77,6 +80,7 @@ public class ParentConsentInvitationService {
         this.consentConfigurationService = consentConfigurationService;
         this.consentDeadlinePolicy = consentDeadlinePolicy;
         this.consentGateService = consentGateService;
+        this.authorizationRecordRepository = authorizationRecordRepository;
     }
 
     @Transactional
@@ -140,6 +144,10 @@ public class ParentConsentInvitationService {
                 skippedAlreadyConfirmed++;
                 continue;
             }
+            // Clear prior FACE declines/timeouts so resend starts a fresh PENDING cycle.
+            // Already-granted consent is skipped above and kept intact.
+            authorizationRecordRepository.supersedeActive(
+                    planId, student.getId(), AuthorizationScope.FACE_ATTENDANCE, Instant.now());
             String rawToken = token();
             String url = publicBaseUrl + "/consent/" + rawToken;
             Map<String, Object> patch = new LinkedHashMap<>();
@@ -147,6 +155,7 @@ public class ParentConsentInvitationService {
             patch.put("consentDeliveryStatus", "QUEUED"); patch.put("consentDeliveryChannels", List.of());
             patch.put("consentQueuedAt", Instant.now().toString()); patch.put("consentSentAt", Instant.now().toString());
             patch.put("consentStatus", "PENDING"); patch.put("consentRespondedAt", null);
+            patch.put("consentDeclineReason", null);
             updateAttrs(link.id(), patch);
             eventPublisher.publishEvent(new ConsentDeliveryRequestedEvent(link.id(), link.accountId(), student.getId(),
                     planId, normalizeParentEmail(student.getParentEmail()), student.getParentPhone(), student.getFullName(), tourName, url));
@@ -240,15 +249,11 @@ public class ParentConsentInvitationService {
             throw new AppException("CONSENT_TERMS_REQUIRED",
                     "Mandatory tour terms (GPS, media) must be accepted", HttpStatus.BAD_REQUEST);
         }
-        String key = HashUtils.sha256(token); String stored = redis.opsForValue().get(OTP_PREFIX + key);
-        if (stored == null) throw new AppException("CONSENT_OTP_EXPIRED", "Consent OTP expired", HttpStatus.BAD_REQUEST);
-        if (!stored.equals(HashUtils.sha256(key + ":" + request.otpCode()))) {
-            Long attempts = redis.opsForValue().increment(ATTEMPT_PREFIX + key);
-            if (attempts != null && attempts >= authProperties.otp().maxAttempts()) redis.delete(OTP_PREFIX + key);
-            throw new AppException("CONSENT_OTP_INVALID", "Consent OTP is incorrect", HttpStatus.BAD_REQUEST);
-        }
+        // Possession of the emailed consent link token is sufficient proof (no second OTP step).
+        String key = HashUtils.sha256(token);
         Map<String, Object> proof = new LinkedHashMap<>();
-        proof.put("otpTransactionId", UUID.randomUUID().toString());
+        proof.put("method", "PUBLIC_LINK_TOKEN");
+        proof.put("confirmationId", UUID.randomUUID().toString());
         proof.put("tokenHash", key);
         proof.put("noticeSnapshot", link.snapshot());
         proof.put("acceptedMandatoryTerms", true);
@@ -259,7 +264,8 @@ public class ParentConsentInvitationService {
         boolean faceDeclined = !Boolean.TRUE.equals(request.scopes().get("FACE_ATTENDANCE"));
         updateAttrs(link.linkId(), Map.of("consentStatus", faceDeclined ? "DECLINED" : "CONFIRMED",
                 "consentRespondedAt", Instant.now().toString()));
-        redis.delete(OTP_PREFIX + key); redis.delete(ATTEMPT_PREFIX + key);
+        redis.delete(OTP_PREFIX + key);
+        redis.delete(ATTEMPT_PREFIX + key);
         return result;
     }
 

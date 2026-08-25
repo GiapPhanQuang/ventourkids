@@ -10,12 +10,19 @@ import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.booking.service.BookingAssignedEvent;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
+import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.features.identity.entity.SalesStaffProfile;
+import com.ventourkids.features.identity.entity.School;
+import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
+import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
+import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
@@ -27,6 +34,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.util.StringUtils;
 
 import java.text.NumberFormat;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -38,6 +46,8 @@ import java.util.UUID;
 public class BookingNotificationListener {
 
     private static final Logger log = LoggerFactory.getLogger(BookingNotificationListener.class);
+    private static final DateTimeFormatter TOUR_DATE_FMT =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("vi-VN"));
 
     private final NotificationService notificationService;
     private final NotificationRecipientResolver recipientResolver;
@@ -46,6 +56,9 @@ public class BookingNotificationListener {
     private final TourPackageRepository tourPackageRepository;
     private final OperationPlanRepository operationPlanRepository;
     private final SalesStaffProfileRepository salesStaffProfileRepository;
+    private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    private final AccountRepository accountRepository;
+    private final EmailClient emailClient;
 
     public BookingNotificationListener(
             NotificationService notificationService,
@@ -54,7 +67,10 @@ public class BookingNotificationListener {
             ContractRepository contractRepository,
             TourPackageRepository tourPackageRepository,
             OperationPlanRepository operationPlanRepository,
-            SalesStaffProfileRepository salesStaffProfileRepository) {
+            SalesStaffProfileRepository salesStaffProfileRepository,
+            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
+            AccountRepository accountRepository,
+            EmailClient emailClient) {
         this.notificationService = notificationService;
         this.recipientResolver = recipientResolver;
         this.bookingRepository = bookingRepository;
@@ -62,6 +78,9 @@ public class BookingNotificationListener {
         this.tourPackageRepository = tourPackageRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.salesStaffProfileRepository = salesStaffProfileRepository;
+        this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
+        this.accountRepository = accountRepository;
+        this.emailClient = emailClient;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -95,18 +114,30 @@ public class BookingNotificationListener {
             payload.put("fromStatus", event.fromStatus().name());
             payload.put("toStatus", event.toStatus().name());
             payload.put("transitionEvent", event.transitionEvent().name());
+            boolean rejected = event.transitionEvent() == BookingTransitionEvent.PROPOSAL_REJECTED;
+            if (rejected && StringUtils.hasText(event.reason())) {
+                payload.put("reason", event.reason());
+            }
+            String title;
+            String body;
+            if (event.toStatus() == BookingStatus.CONFIRMED) {
+                title = "Chuyến tham quan đã được xác nhận";
+                body = "Booking " + tourName
+                        + " đã xác nhận. Kế hoạch vận hành đã được tạo — operator sẽ tiếp nhận.";
+            } else if (rejected) {
+                title = "Trường đã từ chối đề xuất";
+                body = buildProposalRejectedBody(tourName, event.reason());
+            } else {
+                title = "Cập nhật booking";
+                body = "Booking " + tourName + " đã chuyển sang trạng thái "
+                        + statusLabel(event.toStatus()) + ".";
+            }
             notificationService.createInApp(
                     NotificationType.BOOKING_UPDATE,
-                    mapBookingPriority(event.toStatus()),
+                    rejected ? NotificationPriority.HIGH : mapBookingPriority(event.toStatus()),
                     NotificationCategory.ACTIVITY,
-                    event.toStatus() == BookingStatus.CONFIRMED
-                            ? "Chuyến tham quan đã được xác nhận"
-                            : "Cập nhật booking",
-                    event.toStatus() == BookingStatus.CONFIRMED
-                            ? "Booking " + tourName
-                                    + " đã xác nhận. Kế hoạch vận hành đã được tạo — operator sẽ tiếp nhận."
-                            : "Booking " + tourName + " đã chuyển sang trạng thái "
-                                    + statusLabel(event.toStatus()) + ".",
+                    title,
+                    body,
                     booking.getId(),
                     "BOOKING",
                     payload,
@@ -119,6 +150,18 @@ public class BookingNotificationListener {
         if (event.toStatus() == BookingStatus.CONFIRMED) {
             notifyOperatorsTourConfirmed(booking, tourName);
         }
+    }
+
+    private static String buildProposalRejectedBody(String tourName, String reason) {
+        String base = "Booking " + tourName + " — trường đã từ chối đề xuất.";
+        if (!StringUtils.hasText(reason)) {
+            return base;
+        }
+        String trimmed = reason.trim();
+        if (trimmed.length() > 300) {
+            trimmed = trimmed.substring(0, 297) + "...";
+        }
+        return base + " Lý do: " + trimmed;
     }
 
     /** Trường gửi booking chưa gán sales → toàn bộ Sales thấy hàng đợi nhận việc. */
@@ -299,6 +342,7 @@ public class BookingNotificationListener {
             notificationService.createInApp(
                     NotificationType.BOOKING_UPDATE, NotificationPriority.HIGH, NotificationCategory.ACTIVITY,
                     title, body, booking.getId(), "BOOKING", payload, "booking.assigned_to_sales", newSalesAccount);
+            emailAssignedSales(event.toSalesId(), booking, tourName, body);
         }
 
         // Thông báo cho Sale cũ bị rút booking (chỉ khi là Manager chuyển, không notify khi tự decline).
@@ -315,11 +359,12 @@ public class BookingNotificationListener {
         // Thông báo cho Trường (chỉ khi có tài khoản hệ thống).
         Set<UUID> schoolAccounts = new LinkedHashSet<>(
                 recipientResolver.findBookingStakeholderAccountIds(booking.getId(), true, false));
+        SalesStaffProfile newSales = salesStaffProfileRepository.findById(event.toSalesId()).orElse(null);
+        Account salesAccount = newSales != null ? newSales.getAccount() : null;
+        String salesName = salesAccount != null && StringUtils.hasText(salesAccount.getFullName())
+                ? salesAccount.getFullName()
+                : "nhân viên mới";
         if (!schoolAccounts.isEmpty()) {
-            String salesName = newSalesAccount.isEmpty() ? "nhân viên mới" :
-                    salesStaffProfileRepository.findById(event.toSalesId())
-                            .map(s -> s.getAccount() != null ? s.getAccount().getFullName() : "nhân viên mới")
-                            .orElse("nhân viên mới");
             boolean firstAssign = event.fromSalesId() == null;
             Map<String, Object> payload = baseBookingPayload(booking, "/school-rep/bookings/" + booking.getId());
             notificationService.createInApp(
@@ -329,6 +374,133 @@ public class BookingNotificationListener {
                             ? "Booking " + tourName + " đã được phân công cho " + salesName + " phụ trách."
                             : "Booking " + tourName + " hiện do " + salesName + " phụ trách.",
                     booking.getId(), "BOOKING", payload, "booking.sales_changed_school", schoolAccounts);
+            emailSchoolSalesChanged(schoolAccounts, booking, tourName, salesAccount, salesName, firstAssign);
+        }
+    }
+
+    private void emailAssignedSales(UUID toSalesProfileId, Booking booking, String tourName, String assignmentHint) {
+        if (toSalesProfileId == null) {
+            return;
+        }
+        Account account = salesStaffProfileRepository.findById(toSalesProfileId)
+                .map(SalesStaffProfile::getAccount)
+                .orElse(null);
+        if (account == null || !StringUtils.hasText(account.getEmail())) {
+            if (account != null) {
+                log.info("[BookingNotification] Sales account {} has no email — skip assign mail", account.getId());
+            }
+            return;
+        }
+        SchoolContact school = resolveSchoolContact(booking);
+        try {
+            emailClient.sendBookingAssignedToSalesNotice(
+                    account.getEmail(),
+                    tourName,
+                    formatTourDate(booking),
+                    assignmentHint,
+                    school.schoolName(),
+                    school.schoolAddress(),
+                    school.schoolPhone(),
+                    school.schoolEmail(),
+                    school.repName(),
+                    school.repPhone(),
+                    school.repEmail());
+        } catch (Exception ex) {
+            log.warn("[BookingNotification] Failed to email sales {} for booking assign: {}",
+                    account.getId(), ex.getMessage());
+        }
+    }
+
+    private void emailSchoolSalesChanged(
+            Set<UUID> schoolAccountIds,
+            Booking booking,
+            String tourName,
+            Account salesAccount,
+            String salesName,
+            boolean firstAssign) {
+        String salesPhone = salesAccount != null ? salesAccount.getPhoneNumber() : null;
+        String salesEmail = salesAccount != null ? salesAccount.getEmail() : null;
+        String dateLabel = formatTourDate(booking);
+        for (Account account : accountRepository.findAllById(schoolAccountIds)) {
+            if (account == null || !StringUtils.hasText(account.getEmail())) {
+                if (account != null) {
+                    log.info("[BookingNotification] School account {} has no email — skip sales-changed mail for booking {}",
+                            account.getId(), booking.getId());
+                }
+                continue;
+            }
+            try {
+                emailClient.sendBookingSalesChangedSchoolNotice(
+                        account.getEmail(),
+                        tourName,
+                        dateLabel,
+                        firstAssign,
+                        salesName,
+                        salesPhone,
+                        salesEmail);
+            } catch (Exception ex) {
+                log.warn("[BookingNotification] Failed to email school {} for booking {}: {}",
+                        account.getId(), booking.getId(), ex.getMessage());
+            }
+        }
+    }
+
+    private SchoolContact resolveSchoolContact(Booking booking) {
+        if (booking == null || booking.getSchoolRepresentativeProfileId() == null) {
+            return SchoolContact.empty();
+        }
+        SchoolRepresentativeProfile rep = schoolRepresentativeProfileRepository
+                .findById(booking.getSchoolRepresentativeProfileId())
+                .orElse(null);
+        if (rep == null) {
+            return SchoolContact.empty();
+        }
+        School school = rep.getSchool();
+        Account repAccount = rep.getAccount();
+        String repName = StringUtils.hasText(rep.getFullName())
+                ? rep.getFullName()
+                : (repAccount != null ? repAccount.getFullName() : null);
+        String repPhone = firstNonBlank(rep.getContactPhone(),
+                repAccount != null ? repAccount.getPhoneNumber() : null);
+        String repEmail = firstNonBlank(rep.getContactEmail(),
+                repAccount != null ? repAccount.getEmail() : null);
+        return new SchoolContact(
+                school != null ? school.getName() : null,
+                school != null ? school.getAddressLine() : null,
+                school != null ? school.getPhone() : null,
+                school != null ? school.getEmail() : null,
+                repName,
+                repPhone,
+                repEmail);
+    }
+
+    private String formatTourDate(Booking booking) {
+        if (booking == null || booking.getDesiredTourDate() == null) {
+            return null;
+        }
+        return TOUR_DATE_FMT.format(booking.getDesiredTourDate());
+    }
+
+    private static String firstNonBlank(String primary, String fallback) {
+        if (StringUtils.hasText(primary)) {
+            return primary.trim();
+        }
+        if (StringUtils.hasText(fallback)) {
+            return fallback.trim();
+        }
+        return null;
+    }
+
+    private record SchoolContact(
+            String schoolName,
+            String schoolAddress,
+            String schoolPhone,
+            String schoolEmail,
+            String repName,
+            String repPhone,
+            String repEmail) {
+        static SchoolContact empty() {
+            return new SchoolContact(null, null, null, null, null, null, null);
         }
     }
 

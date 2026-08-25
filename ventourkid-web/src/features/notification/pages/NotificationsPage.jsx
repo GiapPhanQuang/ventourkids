@@ -25,6 +25,7 @@ import {
 import { useNotificationBadgeStore } from '../store/notificationBadgeStore'
 import { parseUnreadCount } from '../utils/parseUnreadCount'
 import { resolveNotificationActionPath } from '../utils/resolveNotificationActionPath'
+import { navigateFromNotification } from '../utils/navigateFromNotification'
 
 const FILTERS = [
   { value: 'ALL', label: 'Tất cả' },
@@ -165,7 +166,7 @@ function NotificationsPage() {
     }
     const actionPath = resolveNotificationActionPath(item.payload)
     if (actionPath && actionPath !== '/notifications') {
-      navigate(actionPath)
+      navigateFromNotification(navigate, actionPath)
     }
   }
 

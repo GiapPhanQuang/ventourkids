@@ -22,6 +22,7 @@ import com.ventourkids.management.operationplan.repository.OperationPlanReposito
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -62,6 +63,7 @@ class RosterImportServiceTest {
     private final RosterStudentMedicalService medicalService = mock(RosterStudentMedicalService.class);
     private final RosterVehicleAssignmentService vehicleAssignmentService = mock(RosterVehicleAssignmentService.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
 
     private RosterImportService service;
     private Booking booking;
@@ -86,7 +88,7 @@ class RosterImportServiceTest {
                 new ClassNameNormalizer(), bookingRosterService, accompanyingService, auditService,
                 authorizationService, retentionProperties, transactionManager,
                 bookingVersionRepository, operationPlanRepository, operationPlanService,
-                medicalService, vehicleAssignmentService);
+                medicalService, vehicleAssignmentService, eventPublisher);
         when(bookingRosterService.createRows(any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
         when(accompanyingService.createRows(any())).thenReturn(List.of());
         when(vehicleAssignmentService.applyFromImport(any(), any(), any(), any(), any()))

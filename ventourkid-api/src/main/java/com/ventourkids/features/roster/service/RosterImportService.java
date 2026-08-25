@@ -2,6 +2,7 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
@@ -23,9 +24,11 @@ import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.event.OperationPlanEvents;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import jakarta.annotation.PreDestroy;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,6 +81,7 @@ public class RosterImportService {
     private final OperationPlanService operationPlanService;
     private final RosterStudentMedicalService medicalService;
     private final RosterVehicleAssignmentService vehicleAssignmentService;
+    private final ApplicationEventPublisher eventPublisher;
     private final ExecutorService asyncImportExecutor = Executors.newFixedThreadPool(2);
     private final Map<UUID, RosterImportResponse> asyncResults = new ConcurrentHashMap<>();
 
@@ -100,7 +104,8 @@ public class RosterImportService {
                                OperationPlanRepository operationPlanRepository,
                                OperationPlanService operationPlanService,
                                RosterStudentMedicalService medicalService,
-                               RosterVehicleAssignmentService vehicleAssignmentService) {
+                               RosterVehicleAssignmentService vehicleAssignmentService,
+                               ApplicationEventPublisher eventPublisher) {
         this.fileUploadSecurityValidator = fileUploadSecurityValidator;
         this.rosterFileParser = rosterFileParser;
         this.identityService = identityService;
@@ -121,6 +126,7 @@ public class RosterImportService {
         this.operationPlanService = operationPlanService;
         this.medicalService = medicalService;
         this.vehicleAssignmentService = vehicleAssignmentService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(noRollbackFor = RosterImportException.class)
@@ -310,8 +316,7 @@ public class RosterImportService {
                 .stream().findFirst().orElse(null);
         String targetGrade = work.booking().getTargetGrade();
         if (acceptedVersion != null) {
-            List<RosterRowError> contractErrors = validateAcceptedContract(
-                    rows, accompanyingRows, acceptedVersion, targetGrade);
+            List<RosterRowError> contractErrors = validateAcceptedContract(rows, targetGrade);
             if (!contractErrors.isEmpty()) {
                 throwContractValidationFailure(work, rows.size(), accompanyingRows.size(), contractErrors);
             }
@@ -504,7 +509,31 @@ public class RosterImportService {
         if (status == RosterImportStatus.FAILED) {
             throw new RosterImportException("Tất cả các dòng dữ liệu đều không hợp lệ", HttpStatus.BAD_REQUEST, response);
         }
+        maybePublishRosterConfirmRequested(work, operationPlan, status);
         return response;
+    }
+
+    private void maybePublishRosterConfirmRequested(
+            RosterImportWork work, OperationPlan operationPlan, RosterImportStatus status) {
+        if (status != RosterImportStatus.SUCCESS && status != RosterImportStatus.PARTIAL_SUCCESS) {
+            return;
+        }
+        Booking booking = work.booking();
+        if (booking == null || booking.getChannel() != BookingChannel.ONLINE) {
+            return;
+        }
+        if (operationPlan.getSchoolRosterConfirmedAt() != null) {
+            return;
+        }
+        // School-rep importing their own roster does not need a "please confirm" push.
+        boolean opsImporter = work.authorities().contains("OPERATIONPLAN_MANAGE")
+                || work.authorities().contains("BOOKING_MANAGE")
+                || work.authorities().contains("OPERATIONPLAN_APPROVE");
+        if (!opsImporter) {
+            return;
+        }
+        eventPublisher.publishEvent(new OperationPlanEvents.RosterConfirmRequested(
+                operationPlan.getId(), booking.getId(), work.uploadedByUserId(), Instant.now()));
     }
 
     private OperationPlan ensureOperationPlan(Booking booking) {
@@ -532,9 +561,20 @@ public class RosterImportService {
                     : existing.incrementStudentCount());
     }
 
+    // 2026-08-21: student/teacher/parent count checks were restored here (regression — the grade
+    // check survived an unrelated GPS-removal commit but these 3 didn't) to match
+    // RosterImportServiceTest's then-current coverage of "reject whole import when the file's
+    // counts exceed the accepted contract's" with ROSTER_CONTRACT_{STUDENT,TEACHER,PARENT}_COUNT_MISMATCH.
+    //
+    // 2026-08-22 — SUPERSEDED, removed again: the very next upstream commit (adult-pricing
+    // feature — see ProposalMoney, V104__booking_version_adult_unit_prices.sql) deliberately
+    // renamed RosterImportServiceTest's rejectsWholeImportWhenAcceptedContractCountIsExceeded to
+    // allowsImportWhenAcceptedContractCountIsExceeded and inverted its assertions (now expects
+    // SUCCESS, not a thrown exception). Exceeding the accepted headcount is apparently now a
+    // billing concern (extra adult-unit pricing), not an import-blocking one. Only the grade
+    // check remains authoritative — see rejectsWholeImportWhenStudentClassIsOutsideBookedGrade,
+    // still present and still asserting a hard block.
     private List<RosterRowError> validateAcceptedContract(List<RosterRow> rows,
-                                                            List<AccompanyingRow> accompanyingRows,
-                                                            BookingVersion acceptedVersion,
                                                             String targetGrade) {
         List<RosterRowError> errors = new ArrayList<>();
         if (targetGrade != null && !targetGrade.isBlank()) {

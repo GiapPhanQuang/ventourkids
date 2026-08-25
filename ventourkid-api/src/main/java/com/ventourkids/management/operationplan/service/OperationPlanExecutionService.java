@@ -272,27 +272,31 @@ public class OperationPlanExecutionService {
         args.add(planItemId);
         args.addAll(vehicleIds);
 
-        Integer closed = jdbcTemplate.queryForObject("""
-                SELECT count(DISTINCT s.operation_vehicle_id)
+        // Only the MOST RECENT session per vehicle counts — a vehicle with an old CLOSED session
+        // must not read as "COMPLETED" once a newer session for the same item+vehicle has been
+        // reopened (e.g. guide correcting/continuing attendance after backing out to the
+        // itinerary and back). The previous query counted a vehicle as closed if it EVER had any
+        // closed session for this item, regardless of a newer OPEN one existing — the itinerary
+        // would then show "hoàn thành" for an item the guide was actively re-marking, while the
+        // attendance screen itself correctly showed the new session still OPEN. Reported
+        // 2026-08-25; root cause traced together with the mobile fix in
+        // OfflineAttendancePage._prepareItineraryLaunch().
+        List<Map<String, Object>> latestPerVehicle = jdbcTemplate.queryForList("""
+                SELECT DISTINCT ON (s.operation_vehicle_id) s.operation_vehicle_id, s.status
                 FROM attendance_sessions s
                 WHERE s.operation_plan_item_id = ?
                   AND s.operation_vehicle_id IN (%s)
-                  AND s.status = 'CLOSED'
+                ORDER BY s.operation_vehicle_id, s.started_at DESC
                 """.formatted(placeholders),
-                Integer.class,
-                args.toArray());
-        Integer open = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM attendance_sessions s
-                WHERE s.operation_plan_item_id = ?
-                  AND s.operation_vehicle_id IN (%s)
-                  AND s.status = 'OPEN'
-                """.formatted(placeholders),
-                Integer.class,
                 args.toArray());
 
-        int closedCount = closed == null ? 0 : closed;
-        int openCount = open == null ? 0 : open;
+        long closedCount = latestPerVehicle.stream()
+                .filter(row -> "CLOSED".equals(row.get("status")))
+                .count();
+        long openCount = latestPerVehicle.stream()
+                .filter(row -> "OPEN".equals(row.get("status")))
+                .count();
+
         if (closedCount >= vehicleIds.size()) {
             return "COMPLETED";
         }

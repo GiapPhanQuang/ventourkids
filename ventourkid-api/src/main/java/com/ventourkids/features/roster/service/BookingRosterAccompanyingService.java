@@ -6,6 +6,7 @@ import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.notification.service.GuideTourAssignmentNotifier;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
 import com.ventourkids.features.roster.dto.AccompanyingRow;
 import com.ventourkids.features.roster.dto.AddPlanGuideRequest;
@@ -74,6 +75,7 @@ public class BookingRosterAccompanyingService {
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final TourGuideService tourGuideService;
     private final OperationVehicleRepository operationVehicleRepository;
+    private final GuideTourAssignmentNotifier guideTourAssignmentNotifier;
     private final AesStringConverter stringConverter = new AesStringConverter();
 
     public BookingRosterAccompanyingService(BookingRosterAccompanyingRepository accompanyingRepository,
@@ -84,7 +86,8 @@ public class BookingRosterAccompanyingService {
                                             AccountRepository accountRepository,
                                             TourGuideProfileRepository tourGuideProfileRepository,
                                             TourGuideService tourGuideService,
-                                            OperationVehicleRepository operationVehicleRepository) {
+                                            OperationVehicleRepository operationVehicleRepository,
+                                            GuideTourAssignmentNotifier guideTourAssignmentNotifier) {
         this.accompanyingRepository = accompanyingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.jdbcTemplate = jdbcTemplate;
@@ -94,6 +97,7 @@ public class BookingRosterAccompanyingService {
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.tourGuideService = tourGuideService;
         this.operationVehicleRepository = operationVehicleRepository;
+        this.guideTourAssignmentNotifier = guideTourAssignmentNotifier;
     }
 
     /**
@@ -201,7 +205,9 @@ public class BookingRosterAccompanyingService {
                 AccompanyingParticipantRole.TOUR_GUIDE, provisioned.fullName(), provisioned.phoneNumber(), phoneHash,
                 identityHash, null, retentionDeadline(desiredTourDate));
         adult.linkAccount(provisioned.accountId(), provisioned.id(), AccompanyingProvisionStatus.PROVISIONED);
-        return accompanyingRepository.save(adult);
+        BookingRosterAccompanying saved = accompanyingRepository.save(adult);
+        guideTourAssignmentNotifier.notifyIfPlanReady(operationPlan, provisioned.id());
+        return saved;
     }
 
     private BookingRosterAccompanying linkGuideRow(OperationPlan operationPlan, UUID schoolId,
@@ -223,7 +229,9 @@ public class BookingRosterAccompanyingService {
                 AccompanyingParticipantRole.TOUR_GUIDE, account.getFullName(), account.getPhoneNumber(), phoneHash,
                 identityHash, null, retentionDeadline(desiredTourDate));
         adult.linkAccount(account.getId(), profile.getId(), status);
-        return accompanyingRepository.save(adult);
+        BookingRosterAccompanying saved = accompanyingRepository.save(adult);
+        guideTourAssignmentNotifier.notifyIfPlanReady(operationPlan, profile.getId());
+        return saved;
     }
 
     /** Xoá mềm — dùng cho cả dòng nhập tay lẫn dòng import, đúng cơ chế rosterStatus đã có sẵn. */

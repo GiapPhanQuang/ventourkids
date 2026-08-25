@@ -9,12 +9,12 @@ import 'auth_view_state.dart';
 class AuthViewModel extends StateNotifier<AuthViewState> {
   AuthViewModel(
     this._repository, {
-    Future<void> Function()? onSessionChanged,
+    Future<void> Function(String? previousAccountId)? onSessionChanged,
   }) : _onSessionChanged = onSessionChanged,
        super(const AuthViewState());
 
   final AuthRepository _repository;
-  final Future<void> Function()? _onSessionChanged;
+  final Future<void> Function(String? previousAccountId)? _onSessionChanged;
 
   Future<bool> sendRegisterOtp({required String identifier}) {
     return _execute(
@@ -115,6 +115,11 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
     return false;
   }
 
+  static bool _isSessionOperation(AuthOperation operation) =>
+      operation == AuthOperation.login ||
+      operation == AuthOperation.googleLogin ||
+      operation == AuthOperation.logout;
+
   Future<bool> _execute(
     AuthOperation operation,
     Future<void> Function() action, {
@@ -125,14 +130,26 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
       return false;
     }
 
+    // Must stay the first statement (before any `await`) so callers observe
+    // the loading state synchronously on call, e.g. a login button showing
+    // its spinner immediately rather than one microtask later.
     state = AuthViewState(operation: operation);
+
+    // Captured before `action()` runs — login/googleLogin overwrite the
+    // stored token immediately on success, so the *previous* account id must
+    // be read up front to later tell "re-authenticating as the same account"
+    // apart from "a different account is now using this device".
+    final previousAccountId = _isSessionOperation(operation)
+        ? await _repository.getAccountId()
+        : null;
+
     try {
       await action();
       if (enforceMobileRole && !await _enforceMobileRoleAllowed()) {
-        await _notifySessionChanged(operation);
+        await _notifySessionChanged(operation, previousAccountId);
         return false;
       }
-      await _notifySessionChanged(operation);
+      await _notifySessionChanged(operation, previousAccountId);
       state = const AuthViewState();
       return true;
     } on Object catch (error) {
@@ -143,12 +160,11 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
     }
   }
 
-  Future<void> _notifySessionChanged(AuthOperation operation) async {
-    if (operation != AuthOperation.login &&
-        operation != AuthOperation.googleLogin &&
-        operation != AuthOperation.logout) {
-      return;
-    }
-    await _onSessionChanged?.call();
+  Future<void> _notifySessionChanged(
+    AuthOperation operation,
+    String? previousAccountId,
+  ) async {
+    if (!_isSessionOperation(operation)) return;
+    await _onSessionChanged?.call(previousAccountId);
   }
 }

@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.dto;
 
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.management.activity.entity.ActivityKind;
 
 import java.math.BigDecimal;
@@ -26,7 +27,10 @@ public record BookingVersionResponse(
         List<VehicleLine> vehicles,
         List<ItineraryItem> itineraryItems,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        ProposalDecisionSource decisionSource,
+        String decisionNote,
+        Instant decidedAt) {
 
     /** Một dòng xe của đề xuất — nhiều loại xe/chuyến (ADR-BOOKING-multiple-vehicle-types-in-proposal). */
     public record VehicleLine(String vehicleType, int quantity, String note) {

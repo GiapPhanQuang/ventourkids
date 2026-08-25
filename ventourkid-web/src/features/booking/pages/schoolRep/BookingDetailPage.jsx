@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Calendar, CheckCircle2, ExternalLink, FileText, MapPin, PackageOpen, Upload, Users, XCircle, Camera, ClipboardCheck, AlertTriangle } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
@@ -19,7 +19,6 @@ import {
   attachSignedFile,
   cancelBooking,
   getBooking,
-  getBookingHistory,
   getContractForVersion,
   listProposalVersions,
 } from '../../api/bookingApi'
@@ -37,27 +36,52 @@ import { CHECKPOINT_KIND_LABELS } from '../../../operation-plan/constants'
 import ContractRichTextEditor from '../../components/ContractRichTextEditor'
 
 function buildTabs(hasOperationPlan) {
-  const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
+  const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng']
   if (hasOperationPlan) tabs.splice(1, 0, 'Kế hoạch vận hành')
   tabs.push('Đánh giá sau tour')
   return tabs
 }
 
+// Khi vừa mở booking, đưa thẳng người dùng đến tab khớp với tiến độ hiện tại thay vì luôn
+// mở "Thông tin" — vd. đã gửi đề xuất thì mở thẳng tab Đề xuất để phản hồi.
+function resolveInitialTab(status, hasOperationPlan) {
+  switch (status) {
+    case 'PROPOSAL_SENT':
+      return 'Đề xuất'
+    case 'ACCEPTED':
+    case 'CONTRACT_UPLOADED':
+    case 'CONTRACT_APPROVED':
+      return 'Hợp đồng'
+    case 'CONFIRMED':
+    case 'ONGOING':
+      return hasOperationPlan ? 'Kế hoạch vận hành' : 'Thông tin'
+    case 'COMPLETED':
+      return 'Đánh giá sau tour'
+    default:
+      return 'Thông tin'
+  }
+}
+
 function BookingDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const notificationNavAt = location.state?.notificationNavAt
   const [booking, setBooking] = useState(null)
   const [tourPackage, setTourPackage] = useState(null)
   const [versions, setVersions] = useState([])
   const [contract, setContract] = useState(null)
-  const [history, setHistory] = useState([])
   const [tab, setTab] = useState('Thông tin')
   const [loading, setLoading] = useState(true)
   const [uploadingContract, setUploadingContract] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [operationPlan, setOperationPlan] = useState(null)
+  const [planChecked, setPlanChecked] = useState(false)
   const [confirmingRoster, setConfirmingRoster] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  // Chỉ tự động định tuyến tab một lần cho mỗi booking — tránh giật tab đang xem của người
+  // dùng mỗi khi họ bấm làm mới hoặc sau khi thao tác (hủy, xác nhận sĩ số...).
+  const initializedTabForRef = useRef(null)
 
   const reload = useCallback((mountedRef) => {
     const isMounted = () => !mountedRef || mountedRef.current
@@ -80,9 +104,12 @@ function BookingDetailPage() {
             if (isMounted()) setOperationPlan(plan)
           } catch {
             if (isMounted()) setOperationPlan(null)
+          } finally {
+            if (isMounted()) setPlanChecked(true)
           }
         } else if (isMounted()) {
           setOperationPlan(null)
+          setPlanChecked(true)
         }
       })
       .catch((error) => {
@@ -111,23 +138,31 @@ function BookingDetailPage() {
         if (isMounted()) setVersions([])
       })
 
-    const historyReq = getBookingHistory(id)
-      .then((data) => {
-        if (isMounted()) setHistory(data)
-      })
-      .catch(() => {
-        if (isMounted()) setHistory([])
-      })
-
-    return Promise.all([bookingReq, versionsReq, historyReq])
+    // Không còn tải lịch sử chuyển trạng thái ở đây — tab "Lịch sử" đã bỏ, giờ chuyển trạng thái
+    // xem qua BookingProgressStepper (trực quan hơn cho School Rep).
+    return Promise.all([bookingReq, versionsReq])
   }, [id])
 
   useEffect(() => {
+    initializedTabForRef.current = null
+    setPlanChecked(false)
     const mountedRef = { current: true }
     reload(mountedRef)
     return () => {
       mountedRef.current = false
     }
+  }, [id, reload, notificationNavAt])
+
+  useEffect(() => {
+    const onNotificationsCreated = (event) => {
+      const payload = event?.detail?.notification?.payload
+      const bookingId = payload?.bookingId
+      if (bookingId && String(bookingId) === String(id)) {
+        reload()
+      }
+    }
+    window.addEventListener('notifications-created', onNotificationsCreated)
+    return () => window.removeEventListener('notifications-created', onNotificationsCreated)
   }, [id, reload])
 
   const handleRefresh = async () => {
@@ -138,6 +173,16 @@ function BookingDetailPage() {
       setRefreshing(false)
     }
   }
+
+  useEffect(() => {
+    if (!booking || loading || !planChecked) return
+    if (initializedTabForRef.current === booking.id) return
+    initializedTabForRef.current = booking.id
+    const hasOpPlan = Boolean(
+      operationPlan && ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status),
+    )
+    setTab(resolveInitialTab(booking.status, hasOpPlan))
+  }, [booking, operationPlan, loading, planChecked])
 
   if (loading) {
     return (
@@ -189,8 +234,6 @@ function BookingDetailPage() {
     try {
       const updated = await cancelBooking(booking.id, reason || 'Nhà trường hủy yêu cầu')
       setBooking(updated)
-      const nextHistory = await getBookingHistory(booking.id).catch(() => history)
-      setHistory(nextHistory)
       toast.success('Đã hủy booking.')
     } catch (error) {
       toast.error(error?.message || 'Không thể hủy booking.')
@@ -548,26 +591,6 @@ function BookingDetailPage() {
           </Card>
         )}
 
-        {tab === 'Lịch sử' && (
-          <Card padded={false}>
-            {history.length === 0 ? (
-              <div className="p-5 text-sm text-neutral-500">Chưa có lịch sử thay đổi trạng thái.</div>
-            ) : (
-              <div className="divide-y divide-neutral-100 text-sm">
-                {history.map((h) => (
-                  <div key={h.id} className="flex items-center justify-between px-5 py-3.5">
-                    <span className="text-neutral-700">
-                      {h.fromStatus
-                        ? `${bookingStatusLabel(h.fromStatus)} → ${bookingStatusLabel(h.toStatus)}`
-                        : `Tạo mới → ${bookingStatusLabel(h.toStatus)}`}
-                    </span>
-                    <span className="text-xs text-neutral-400">{new Date(h.occurredAt).toLocaleString('vi-VN')}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        )}
 
         {tab === 'Đánh giá sau tour' && (
           <PostTourFeedbackPanel planId={operationPlan?.id} bookingStatus={booking.status} />

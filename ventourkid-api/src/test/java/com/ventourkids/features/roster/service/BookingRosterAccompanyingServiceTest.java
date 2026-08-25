@@ -38,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -70,7 +71,7 @@ class BookingRosterAccompanyingServiceTest {
     void setUp() {
         service = new BookingRosterAccompanyingService(accompanyingRepository, bookingVersionRepository, jdbcTemplate,
                 new StudentIdentityService(), retentionProperties, accountRepository, tourGuideProfileRepository,
-                tourGuideService, operationVehicleRepository);
+                tourGuideService, operationVehicleRepository, mock(com.ventourkids.features.notification.service.GuideTourAssignmentNotifier.class));
         plan = new OperationPlan();
         plan.setId(UUID.randomUUID());
         // lenient: the "already added" conflict test throws before reaching either of these.

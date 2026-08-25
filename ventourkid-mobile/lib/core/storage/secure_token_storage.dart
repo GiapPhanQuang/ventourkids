@@ -73,6 +73,32 @@ class SecureTokenStorage implements TokenStorage {
     return null;
   }
 
+  @override
+  Future<bool> hasUsableSession() async {
+    final payload = await _decodeAccessTokenPayload();
+    if (payload != null) {
+      final exp = payload['exp'];
+      if (exp is num) {
+        final expiresAt = DateTime.fromMillisecondsSinceEpoch(
+          (exp * 1000).round(),
+          isUtc: true,
+        );
+        if (expiresAt.isAfter(DateTime.now().toUtc())) return true;
+        // Access token's own exp has passed — fall through to the refresh
+        // token below instead of failing immediately.
+      } else {
+        // No exp claim to reason about — a well-formed, storable token is
+        // enough; do not fail closed on an ambiguous/legacy token shape.
+        return true;
+      }
+    }
+    // Access token missing/expired — a refresh token still lets the Dio
+    // interceptor mint a fresh access token transparently on the next real
+    // API call, so the session is still usable from the app's perspective.
+    final refreshToken = await getRefreshToken();
+    return refreshToken != null && refreshToken.isNotEmpty;
+  }
+
   Future<Map<String, dynamic>?> _decodeAccessTokenPayload() async {
     final token = await getAccessToken();
     if (token == null) return null;

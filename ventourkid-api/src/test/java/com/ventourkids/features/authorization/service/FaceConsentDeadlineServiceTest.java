@@ -15,7 +15,6 @@ import org.springframework.jdbc.core.RowMapper;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,9 +60,12 @@ class FaceConsentDeadlineServiceTest {
         Object row = ctor.newInstance(PLAN_ID, STUDENT_ID, Instant.parse("2026-08-01T00:00:00Z"));
 
         when(jdbcTemplate.query(anyString(), any(RowMapper.class))).thenReturn(List.of(row));
-        when(authorizationRecordRepository.findActive(
+        when(authorizationRecordRepository.isAuthorized(
                 PLAN_ID, STUDENT_ID, AuthorizationScope.FACE_ATTENDANCE))
-                .thenReturn(Optional.empty());
+                .thenReturn(false);
+        when(authorizationRecordRepository.supersedeActive(
+                eq(PLAN_ID), eq(STUDENT_ID), eq(AuthorizationScope.FACE_ATTENDANCE), any(Instant.class)))
+                .thenReturn(0);
         when(authorizationRecordRepository.save(any(AuthorizationRecord.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
         when(jdbcTemplate.update(anyString(), any(), eq(PLAN_ID), eq(STUDENT_ID))).thenReturn(1);
@@ -79,5 +81,25 @@ class FaceConsentDeadlineServiceTest {
         assertThat(saved.getConfirmationChannel()).isEqualTo(AuthorizationRecord.CHANNEL_DEADLINE_TIMEOUT);
         assertThat(saved.getRosterStudentId()).isEqualTo(STUDENT_ID);
         verify(jdbcTemplate).update(anyString(), any(), eq(PLAN_ID), eq(STUDENT_ID));
+        verify(authorizationRecordRepository).supersedeActive(
+                eq(PLAN_ID), eq(STUDENT_ID), eq(AuthorizationScope.FACE_ATTENDANCE), any(Instant.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void autoDecline_skipsWhenAlreadyAuthorized() throws Exception {
+        Class<?> overdueClass = Class.forName(
+                "com.ventourkids.features.authorization.service.FaceConsentDeadlineService$OverdueStudent");
+        var ctor = overdueClass.getDeclaredConstructor(UUID.class, UUID.class, Instant.class);
+        ctor.setAccessible(true);
+        Object row = ctor.newInstance(PLAN_ID, STUDENT_ID, Instant.parse("2026-08-01T00:00:00Z"));
+
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class))).thenReturn(List.of(row));
+        when(authorizationRecordRepository.isAuthorized(
+                PLAN_ID, STUDENT_ID, AuthorizationScope.FACE_ATTENDANCE))
+                .thenReturn(true);
+
+        assertThat(service.autoDeclineOverdueFaceConsents()).isZero();
+        verify(authorizationRecordRepository, org.mockito.Mockito.never()).save(any());
     }
 }

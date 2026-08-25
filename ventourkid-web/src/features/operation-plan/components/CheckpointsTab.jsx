@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, ClipboardCheck, MapPin, ShieldCheck, UserCheck } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, ClipboardCheck, MapPin, Plus, ShieldCheck, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
+import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
+import { listActivities } from '../../activity/api/activityApi'
 import {
+  createOperationCheckpoint,
+  deleteOperationCheckpoint,
   deleteOperationPlanItem,
   updateOperationCheckpoint,
   updateOperationPlanItem,
@@ -69,10 +73,21 @@ function buildItineraryTree(checkpoints) {
     }
 
     const destName = cp.destinationName?.trim() || 'Điểm đến chưa gắn'
+    const destId = cp.destinationId || null
     if (!currentDest || currentDest.destinationName !== destName) {
       flushDest()
-      currentDest = { type: 'destination', destinationName: destName, activities: [] }
+      currentDest = {
+        type: 'destination',
+        destinationName: destName,
+        destinationId: destId,
+        activities: [],
+        checkpoints: [],
+      }
+    } else if (!currentDest.destinationId && destId) {
+      currentDest.destinationId = destId
     }
+
+    currentDest.checkpoints.push(cp)
 
     const activityKey = cp.activityId || `name:${cp.activityName || cp.name}`
     let activity = currentDest.activities.find((a) => a.key === activityKey)
@@ -91,7 +106,15 @@ function buildItineraryTree(checkpoints) {
   return nodes
 }
 
-function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, reload, defaultOpen = false }) {
+function CheckpointEditor({
+  checkpoint,
+  planId,
+  canEdit,
+  canDelete,
+  canConfirmMealAllergy,
+  reload,
+  defaultOpen = false,
+}) {
   const [open, setOpen] = useState(defaultOpen)
   const [draft, setDraft] = useState({
     name: checkpoint.name,
@@ -102,6 +125,7 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
   })
   const [showPicker, setShowPicker] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   const dirty =
     draft.name !== checkpoint.name ||
@@ -124,6 +148,21 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
       reload()
     } catch (error) {
       toast.error(error?.message || 'Lưu checkpoint không thành công.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!canDelete) return
+    setSaving(true)
+    try {
+      await deleteOperationCheckpoint(planId, checkpoint.id)
+      setDeleteOpen(false)
+      toast.success('Đã xoá hoạt động.')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Xoá hoạt động không thành công.')
     } finally {
       setSaving(false)
     }
@@ -242,7 +281,12 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
           )}
 
           {canEdit && (
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {canDelete && (
+                <Button size="sm" variant="ghost" disabled={saving} onClick={() => setDeleteOpen(true)}>
+                  Xoá
+                </Button>
+              )}
               <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
                 {saving ? (
                   <>
@@ -290,6 +334,18 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Xoá hoạt động?"
+        description={`Bạn sắp xoá "${checkpoint.name}" khỏi điểm đến này. Điểm danh gắn với hoạt động (nếu có) sẽ được chuyển sang hoạt động còn lại trong cùng điểm đến.`}
+        confirmText={saving ? 'Đang xoá…' : 'Xoá hoạt động'}
+        cancelText="Quay lại"
+        onClose={() => {
+          if (!saving) setDeleteOpen(false)
+        }}
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }
@@ -484,7 +540,170 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   )
 }
 
+function AddActivityDialog({ open, onClose, planId, destinationId, destinationName, afterCheckpointId, reload }) {
+  const [activities, setActivities] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [activityId, setActivityId] = useState('')
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [plannedStart, setPlannedStart] = useState('')
+
+  useEffect(() => {
+    if (!open || !destinationId) return
+    let cancelled = false
+    setLoading(true)
+    setActivityId('')
+    setName('')
+    setDescription('')
+    setPlannedStart('')
+    listActivities({ destinationId, status: 'ACTIVE' })
+      .then((rows) => {
+        if (!cancelled) setActivities(Array.isArray(rows) ? rows : [])
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setActivities([])
+          toast.error(error?.message || 'Không tải được danh sách hoạt động.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, destinationId])
+
+  if (!open) return null
+
+  const selectedCatalog = activities.find((a) => a.id === activityId)
+  const canSubmit = Boolean(activityId || name.trim())
+
+  const handleCatalogChange = (value) => {
+    setActivityId(value)
+    if (value) {
+      const picked = activities.find((a) => a.id === value)
+      if (picked?.name) setName(picked.name)
+    }
+  }
+
+  const handleSubmit = async () => {
+    if (!activityId && !name.trim()) {
+      toast.error('Nhập tên hoạt động hoặc chọn từ danh mục.')
+      return
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        plannedStart: vietnamInputToIso(plannedStart) || null,
+        afterCheckpointId: afterCheckpointId || null,
+      }
+      if (activityId) {
+        payload.activityId = activityId
+        if (name.trim() && name.trim() !== selectedCatalog?.name) {
+          payload.name = name.trim()
+        }
+        if (description.trim()) payload.description = description.trim()
+      } else {
+        payload.destinationId = destinationId
+        payload.name = name.trim()
+        if (description.trim()) payload.description = description.trim()
+      }
+      await createOperationCheckpoint(planId, payload)
+      toast.success('Đã thêm hoạt động.')
+      onClose()
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Thêm hoạt động không thành công.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="w-full max-w-md rounded-xl border border-neutral-200 bg-white p-4 shadow-lg">
+        <h3 className="text-sm font-semibold text-neutral-900">Thêm hoạt động</h3>
+        <p className="mt-1 text-xs text-neutral-500">
+          Điểm đến cố định: <span className="font-medium text-neutral-700">{destinationName}</span>
+          <span className="block mt-0.5 text-neutral-400">
+            Không tạo điểm đến mới — chỉ thêm hoạt động dưới điểm đến đã có trên plan.
+          </span>
+        </p>
+
+        <div className="mt-4 space-y-3">
+          <label className="block text-xs text-neutral-500">
+            Tên hoạt động
+            <input
+              type="text"
+              value={name}
+              disabled={saving}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="VD: Check-in, ăn trưa phát sinh…"
+              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+            />
+          </label>
+          <label className="block text-xs text-neutral-500">
+            Mô tả (tuỳ chọn)
+            <textarea
+              value={description}
+              disabled={saving}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+            />
+          </label>
+          <label className="block text-xs text-neutral-500">
+            Hoặc chọn từ catalog (tuỳ chọn)
+            <select
+              value={activityId}
+              disabled={loading || saving}
+              onChange={(e) => handleCatalogChange(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+            >
+              <option value="">{loading ? 'Đang tải…' : '— Tự nhập tên (không dùng catalog) —'}</option>
+              {activities.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-xs text-neutral-500">
+            Giờ theo lịch
+            <input
+              type="datetime-local"
+              value={plannedStart}
+              disabled={saving}
+              onChange={(e) => setPlannedStart(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+            />
+          </label>
+        </div>
+
+        <div className="mt-4 flex justify-end gap-2">
+          <Button size="sm" variant="ghost" disabled={saving} onClick={onClose}>
+            Huỷ
+          </Button>
+          <Button size="sm" disabled={saving || loading || !canSubmit} onClick={handleSubmit}>
+            {saving ? (
+              <>
+                <InlineSpinner size={12} className="border-t-white" />
+                Đang thêm…
+              </>
+            ) : (
+              'Thêm'
+            )}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function CheckpointsTab({ plan, canEdit, reload }) {
+  const [addDialog, setAddDialog] = useState(null)
   const checkpoints = useMemo(() => {
     const seen = new Set()
     return (plan.checkpoints || [])
@@ -540,8 +759,8 @@ function CheckpointsTab({ plan, canEdit, reload }) {
   return (
     <div className="space-y-4">
       <p className="text-xs text-neutral-500">
-        Lịch trình theo cây điểm đến → hoạt động → nội dung. Điểm danh lên xe và kiểm soát sĩ số thực tế
-        (tính tiền) được seed tự động.
+        Lịch trình theo cây điểm đến → hoạt động → nội dung. Điểm đến giữ nguyên từ đề xuất;
+        có thể thêm/sửa/xoá hoạt động CONTENT bên trong từng điểm đến.
       </p>
 
       {tree.map((node) => {
@@ -554,6 +773,7 @@ function CheckpointsTab({ plan, canEdit, reload }) {
                 checkpoint={cp}
                 planId={plan.id}
                 canEdit={canEdit}
+                canDelete={false}
                 canConfirmMealAllergy={canConfirmMealAllergy}
                 reload={reload}
               />
@@ -564,18 +784,38 @@ function CheckpointsTab({ plan, canEdit, reload }) {
           )
         }
 
+        const destContentCount = (node.checkpoints || []).length
         const destKey = `${node.destinationName}-${node.activities[0]?.checkpoints[0]?.id || node.destinationName}`
+        const lastCp = node.checkpoints?.[node.checkpoints.length - 1]
         return (
           <div key={destKey} className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3">
-            <div className="flex items-center gap-2 border-b border-neutral-100 pb-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-neutral-100 pb-2">
               <MapPin size={14} className="text-neutral-500" />
               <h3 className="text-sm font-semibold text-neutral-900">{node.destinationName}</h3>
               <span className="text-xs text-neutral-400">{node.activities.length} hoạt động</span>
+              {canEdit && node.destinationId && (
+                <div className="ml-auto">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<Plus size={13} />}
+                    onClick={() =>
+                      setAddDialog({
+                        destinationId: node.destinationId,
+                        destinationName: node.destinationName,
+                        afterCheckpointId: lastCp?.id || null,
+                      })
+                    }
+                  >
+                    Thêm hoạt động
+                  </Button>
+                </div>
+              )}
             </div>
 
             {node.activities.map((activity) => {
               const firstCp = activity.checkpoints[0]
-              const lastCp = activity.checkpoints[activity.checkpoints.length - 1]
+              const lastCpOfActivity = activity.checkpoints[activity.checkpoints.length - 1]
               const alightingAtArrival = firstCp
                 ? itemsForAnchor(firstCp.id).filter(
                     (i) =>
@@ -583,8 +823,8 @@ function CheckpointsTab({ plan, canEdit, reload }) {
                       resolveItemConfig(i).legType === 'ALIGHTING',
                   )
                 : []
-              const boardingAfterActivity = lastCp
-                ? itemsForAnchor(lastCp.id).filter(
+              const boardingAfterActivity = lastCpOfActivity
+                ? itemsForAnchor(lastCpOfActivity.id).filter(
                     (i) =>
                       i.itemKind === 'ATTENDANCE' &&
                       resolveItemConfig(i).legType !== 'ALIGHTING',
@@ -614,6 +854,7 @@ function CheckpointsTab({ plan, canEdit, reload }) {
                           checkpoint={cp}
                           planId={plan.id}
                           canEdit={canEdit}
+                          canDelete={canEdit && destContentCount > 1}
                           canConfirmMealAllergy={canConfirmMealAllergy}
                           reload={reload}
                         />
@@ -633,6 +874,16 @@ function CheckpointsTab({ plan, canEdit, reload }) {
           </div>
         )
       })}
+
+      <AddActivityDialog
+        open={Boolean(addDialog)}
+        onClose={() => setAddDialog(null)}
+        planId={plan.id}
+        destinationId={addDialog?.destinationId}
+        destinationName={addDialog?.destinationName}
+        afterCheckpointId={addDialog?.afterCheckpointId}
+        reload={reload}
+      />
     </div>
   )
 }

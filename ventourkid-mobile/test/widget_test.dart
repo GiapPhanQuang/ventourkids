@@ -51,6 +51,11 @@ class FakeTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getPhoneNumber() async => null;
+
+  @override
+  Future<bool> hasUsableSession() async =>
+      (accessToken != null && accessToken!.isNotEmpty) ||
+      (refreshToken != null && refreshToken!.isNotEmpty);
 }
 
 class FakeAuthRepository implements AuthRepository {
@@ -60,6 +65,9 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<bool> isAuthenticated() async => authenticated;
+
+  @override
+  Future<void> confirmSessionWithServer() async {}
 
   @override
   Future<void> login({

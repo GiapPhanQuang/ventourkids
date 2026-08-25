@@ -17,8 +17,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * When a plan's FACE consent package deadline has passed and an ACTIVE student still has no
- * FACE_ATTENDANCE authorization_records row, record an explicit decline (default-deny).
+ * When a plan's FACE consent package deadline has passed and an ACTIVE student still has
+ * {@code parent_links.attrs.consentStatus = PENDING} on the latest send, record an explicit
+ * decline (default-deny). Already-granted FACE consent is never overwritten.
  * GPS / media / livestream remain mandatory tour terms and are not written here.
  */
 @Service
@@ -42,14 +43,16 @@ public class FaceConsentDeadlineService {
     @Transactional
     public int autoDeclineOverdueFaceConsents() {
         Instant now = Instant.now();
-        List<OverdueStudent> overdue = findOverdueStudentsWithoutFaceRecord();
+        List<OverdueStudent> overdue = findOverduePendingStudents();
         int inserted = 0;
         for (OverdueStudent row : overdue) {
-            if (authorizationRecordRepository
-                    .findActive(row.planId(), row.rosterStudentId(), AuthorizationScope.FACE_ATTENDANCE)
-                    .isPresent()) {
+            if (authorizationRecordRepository.isAuthorized(
+                    row.planId(), row.rosterStudentId(), AuthorizationScope.FACE_ATTENDANCE)) {
                 continue;
             }
+            // Supersede every non-superseded row (handles duplicate ACTIVE rows safely).
+            authorizationRecordRepository.supersedeActive(
+                    row.planId(), row.rosterStudentId(), AuthorizationScope.FACE_ATTENDANCE, now);
             AuthorizationRecord record = new AuthorizationRecord();
             record.setOperationPlanId(row.planId());
             record.setRosterStudentId(row.rosterStudentId());
@@ -79,7 +82,11 @@ public class FaceConsentDeadlineService {
         return inserted;
     }
 
-    private List<OverdueStudent> findOverdueStudentsWithoutFaceRecord() {
+    /**
+     * Latest package deadline has passed and the trip parent link is still PENDING
+     * (covers first send and resends after prior timeout declines were superseded).
+     */
+    private List<OverdueStudent> findOverduePendingStudents() {
         return jdbcTemplate.query("""
                 SELECT
                     brs.operation_plan_id AS plan_id,
@@ -93,6 +100,16 @@ public class FaceConsentDeadlineService {
                     END AS deadline_at
                 FROM booking_roster_students brs
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
+                JOIN LATERAL (
+                    SELECT candidate.attrs
+                    FROM parent_links candidate
+                    WHERE candidate.operation_plan_id = brs.operation_plan_id
+                      AND candidate.roster_student_id = brs.id
+                      AND candidate.link_type = 'TRIP'
+                      AND candidate.status = 'ACTIVE'
+                    ORDER BY candidate.updated_at DESC
+                    LIMIT 1
+                ) pl ON true
                 WHERE brs.roster_status = 'ACTIVE'
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                   AND op.parent_consent_package IS NOT NULL
@@ -104,12 +121,14 @@ public class FaceConsentDeadlineService {
                             THEN to_timestamp((op.parent_consent_package ->> 'deadlineAt')::double precision)
                         ELSE NULL
                       END < now()
+                  AND COALESCE(pl.attrs->>'consentStatus', 'PENDING') = 'PENDING'
                   AND NOT EXISTS (
                       SELECT 1
                       FROM authorization_records ar
                       WHERE ar.operation_plan_id = brs.operation_plan_id
                         AND ar.roster_student_id = brs.id
                         AND ar.scope = 'FACE_ATTENDANCE'
+                        AND ar.authorized = true
                         AND ar.superseded_at IS NULL
                   )
                 """,

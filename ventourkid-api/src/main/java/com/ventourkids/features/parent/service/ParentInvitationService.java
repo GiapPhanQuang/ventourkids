@@ -320,6 +320,10 @@ public class ParentInvitationService {
     public record InviteDeliveryAfterCommitEvent(
             String email, String phoneNumber, String inviteUrl, String inviteKind) {}
 
+    /** Notify an already-activated account they were linked to a new tour. */
+    public record ExistingAccountTourInviteAfterCommitEvent(
+            String email, String tourName, String roleLabel, UUID accountId, UUID operationPlanId) {}
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onInviteDeliveryAfterCommit(InviteDeliveryAfterCommitEvent event) {
         boolean emailSent = false;
@@ -336,6 +340,21 @@ public class ParentInvitationService {
         if (!emailSent) {
             log.error("Invitation email was not sent because email is missing or delivery failed. kind={}",
                     event.inviteKind());
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onExistingAccountTourInviteAfterCommit(ExistingAccountTourInviteAfterCommitEvent event) {
+        if (!StringUtils.hasText(event.email())) {
+            log.warn("Existing-account tour invite skipped — missing email for account {}", event.accountId());
+            return;
+        }
+        try {
+            emailClient.sendExistingAccountTourInvite(event.email(), event.tourName(), event.roleLabel());
+            log.info("Existing-account tour invite email sent to {}", maskEmail(event.email()));
+        } catch (Exception ex) {
+            log.warn("Existing-account tour invite email failed for {}: {}",
+                    maskEmail(event.email()), ex.getMessage());
         }
     }
 
@@ -380,6 +399,13 @@ public class ParentInvitationService {
                         "Account is already activated; no pending invitation to resend",
                         HttpStatus.CONFLICT);
             }
+            String email = StringUtils.hasText(account.getEmail()) ? account.getEmail() : group.email;
+            eventPublisher.publishEvent(new ExistingAccountTourInviteAfterCommitEvent(
+                    email,
+                    resolveTourName(operationPlanId),
+                    "phụ huynh",
+                    account.getId(),
+                    operationPlanId));
             return students.stream()
                     .map(s -> result(s.id(), s.studentName(), s.phoneMasked(),
                             account.getId(), null, OUTCOME_LINKED_EXISTING))
@@ -741,6 +767,27 @@ public class ParentInvitationService {
             throw new AppException("PAR_INVITE_PLAN_NOT_FOUND",
                     "Operation plan not found", HttpStatus.NOT_FOUND);
         }
+    }
+
+    private String resolveTourName(UUID operationPlanId) {
+        try {
+            List<String> names = jdbcTemplate.query("""
+                    SELECT COALESCE(tp.name, 'Tour') AS tour_name
+                    FROM operation_plans op
+                    JOIN bookings b ON b.id = op.booking_id
+                    LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                    WHERE op.id = ?
+                    LIMIT 1
+                    """,
+                    (rs, rowNum) -> rs.getString("tour_name"),
+                    operationPlanId);
+            if (!names.isEmpty() && StringUtils.hasText(names.get(0))) {
+                return names.get(0);
+            }
+        } catch (Exception ex) {
+            log.debug("Could not resolve tour name for plan {}: {}", operationPlanId, ex.getMessage());
+        }
+        return "Tour";
     }
 
     // =========================================================================

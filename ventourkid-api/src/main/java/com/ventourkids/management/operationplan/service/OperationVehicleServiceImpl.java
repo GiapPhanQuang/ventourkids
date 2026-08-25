@@ -6,6 +6,7 @@ import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.notification.service.GuideTourAssignmentNotifier;
 import com.ventourkids.features.roster.dto.AddPlanGuideRequest;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
@@ -61,6 +62,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final BookingRosterAccompanyingService accompanyingService;
     private final BookingRepository bookingRepository;
     private final PhoneNumberValidator phoneNumberValidator;
+    private final GuideTourAssignmentNotifier guideTourAssignmentNotifier;
 
     public OperationVehicleServiceImpl(OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
@@ -71,7 +73,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             OperationResourceAvailabilityService resourceAvailabilityService,
             BookingRosterAccompanyingService accompanyingService,
             BookingRepository bookingRepository,
-            PhoneNumberValidator phoneNumberValidator) {
+            PhoneNumberValidator phoneNumberValidator,
+            GuideTourAssignmentNotifier guideTourAssignmentNotifier) {
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.planRepository = planRepository;
@@ -82,6 +85,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.accompanyingService = accompanyingService;
         this.bookingRepository = bookingRepository;
         this.phoneNumberValidator = phoneNumberValidator;
+        this.guideTourAssignmentNotifier = guideTourAssignmentNotifier;
     }
 
     @Override
@@ -140,7 +144,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     @Transactional
     public OperationVehicleResponse assignGuide(UUID planId, UUID vehicleRowId, AssignVehicleGuideRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
+        OperationPlan plan = getPlanOrThrow(planId);
+        requireNotLocked(plan, actorIsManagerOrAdmin);
         OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
         if (req.getTourGuideProfileId() != null) {
             TourGuideProfile guide = tourGuideProfileRepository.findById(req.getTourGuideProfileId())
@@ -155,14 +160,19 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             resourceAvailabilityService.validateGuide(planId, req.getTourGuideProfileId());
         }
         vehicle.setTourGuideProfileId(req.getTourGuideProfileId());
-        return toResponse(vehicleRepository.save(vehicle));
+        OperationVehicle saved = vehicleRepository.save(vehicle);
+        if (req.getTourGuideProfileId() != null) {
+            guideTourAssignmentNotifier.notifyIfPlanReady(plan, req.getTourGuideProfileId());
+        }
+        return toResponse(saved);
     }
 
     @Override
     @Transactional
     public OperationVehicleResponse placeGuide(UUID planId, UUID vehicleRowId, PlaceVehicleGuideRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
+        OperationPlan plan = getPlanOrThrow(planId);
+        requireNotLocked(plan, actorIsManagerOrAdmin);
         OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
         if (req == null
                 || (req.getAccompanyingId() == null && req.getRegistryGuideId() == null)
@@ -187,6 +197,11 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             syncPrimaryGuideAfterUnassign(planId, previousVehicleId, accompanying);
         }
         syncPrimaryGuideAfterAssign(vehicle, accompanying);
+        if (accompanying.getUserProfileId() != null) {
+            guideTourAssignmentNotifier.notifyIfPlanReady(plan, accompanying.getUserProfileId());
+        } else if (accompanying.getAccountId() != null) {
+            guideTourAssignmentNotifier.notifyAccountIfPlanReady(plan, accompanying.getAccountId());
+        }
         return toResponse(getVehicleOrThrow(planId, vehicleRowId));
     }
 

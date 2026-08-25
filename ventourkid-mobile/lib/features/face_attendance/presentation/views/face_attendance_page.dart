@@ -9,7 +9,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
-import '../../../../features/attendance/presentation/widgets/pre_trip_checklist_view.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/services/face_timing_log.dart';
@@ -48,8 +47,6 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   List<AttendanceStudent> _students = const [];
   List<AttendanceSessionSummary> _sessions = const [];
   AttendanceSessionDraft? _activeSession;
-  PreTripChecklist? _preTripChecklist;
-  String? _userRole;
   String? _selectedTourId;
   String? _selectedCheckpointId;
   String? _selectedVehicleId;
@@ -60,9 +57,6 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   bool _loadingTours = true;
   bool _loadingCheckpoints = false;
   bool _loadingStudents = false;
-  bool _checkingPreTrip = false;
-  bool _savingPreTrip = false;
-  bool _showPreTripChecklist = false;
   int _scanRound = 0;
   // Page-level info banner for tour/checkpoint/roster loading feedback — unrelated to individual
   // face-capture results, which are reported via SnackBar (see _showResultSnackBar) instead.
@@ -103,151 +97,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       });
       return;
     }
-    final role = (await ref.read(routeGuardsProvider).userRole)?.toUpperCase();
-    if (!mounted) return;
-    setState(() => _userRole = role);
-    if (_requiresTeacherPreTripChecklist) {
-      await _loadTeacherPreTripChecklistGate(loadAttendanceWhenConfirmed: true);
-      return;
-    }
     await _loadTours();
-  }
-
-  bool get _requiresTeacherPreTripChecklist => _userRole == 'TEACHER';
-
-  Future<void> _loadTeacherPreTripChecklistGate({
-    bool loadAttendanceWhenConfirmed = false,
-  }) async {
-    final tourId = _selectedTourId ?? widget.initialTourId;
-    if (tourId == null || tourId.isEmpty) {
-      await _loadTours();
-      return;
-    }
-    setState(() {
-      _checkingPreTrip = true;
-      _loadingTours = true;
-      _error = null;
-    });
-    try {
-      final checklist = await ref
-          .read(offlineAttendanceRepositoryProvider)
-          .getPreTripChecklist(tourId);
-      if (!mounted) return;
-      setState(() {
-        _preTripChecklist = checklist;
-        _showPreTripChecklist = !checklist.confirmed;
-        _checkingPreTrip = false;
-        _loadingTours = !checklist.confirmed;
-      });
-      if (checklist.confirmed &&
-          (loadAttendanceWhenConfirmed ||
-              _tours.isEmpty ||
-              _selectedTour == null)) {
-        await _loadTours();
-      } else if (!checklist.confirmed) {
-        setState(() => _loadingTours = false);
-      }
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _checkingPreTrip = false;
-        _loadingTours = false;
-        _error = _friendlyError(
-          error,
-          fallback: 'Chưa tải được checklist trước chuyến.',
-        );
-      });
-    }
-  }
-
-  void _updatePreTripItem(String itemId, {bool? checked, String? note}) {
-    final checklist = _preTripChecklist;
-    if (checklist == null) return;
-    setState(() {
-      _preTripChecklist = checklist.copyWith(
-        confirmed: checklist.confirmed && checked != false,
-        items: checklist.items
-            .map(
-              (item) => item.id == itemId
-                  ? item.copyWith(checked: checked, note: note)
-                  : item,
-            )
-            .toList(),
-      );
-    });
-  }
-
-  Future<void> _savePreTripChecklist({required bool confirm}) async {
-    final checklist = _preTripChecklist;
-    final tourId = _selectedTourId ?? widget.initialTourId;
-    if (checklist == null ||
-        tourId == null ||
-        tourId.isEmpty ||
-        _savingPreTrip) {
-      return;
-    }
-    if (confirm && !checklist.requiredItemsDone) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Vui lòng tick đủ các mục bắt buộc trước khi điểm danh khuôn mặt.',
-            ),
-          ),
-        );
-      return;
-    }
-
-    setState(() => _savingPreTrip = true);
-    try {
-      final updated = await ref
-          .read(offlineAttendanceRepositoryProvider)
-          .updatePreTripChecklist(
-            tourId: tourId,
-            items: checklist.items,
-            confirm: confirm,
-          );
-      if (!mounted) return;
-      setState(() {
-        _preTripChecklist = updated;
-        _showPreTripChecklist = confirm ? !updated.confirmed : true;
-      });
-      if (confirm && updated.confirmed) {
-        if (_tours.isEmpty || _selectedTour == null) {
-          await _loadTours();
-        } else {
-          await _reloadRoster();
-        }
-      }
-    } on Object catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              _friendlyError(
-                error,
-                fallback: 'Chưa lưu được checklist trước chuyến.',
-              ),
-            ),
-          ),
-        );
-    } finally {
-      if (mounted) {
-        setState(() => _savingPreTrip = false);
-      }
-    }
-  }
-
-  void _openPreTripChecklist() {
-    if (!_requiresTeacherPreTripChecklist) return;
-    if (_preTripChecklist == null || _checkingPreTrip) {
-      Future.microtask(_loadTeacherPreTripChecklistGate);
-      return;
-    }
-    setState(() => _showPreTripChecklist = true);
   }
 
   Future<void> _reloadRoster() async {
@@ -888,13 +738,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
 
   @override
   Widget build(BuildContext context) {
-    final showTeacherChecklist =
-        _requiresTeacherPreTripChecklist &&
-        _showPreTripChecklist &&
-        _preTripChecklist != null;
     final canScan =
-        !showTeacherChecklist &&
-        !_checkingPreTrip &&
         !_loadingTours &&
         !_loadingCheckpoints &&
         !_loadingStudents &&
@@ -907,12 +751,6 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         leading: buildAppBackLeading(context),
         title: const Text('Điểm danh khuôn mặt'),
         actions: [
-          if (_requiresTeacherPreTripChecklist)
-            IconButton(
-              tooltip: 'Checklist trước chuyến',
-              onPressed: _checkingPreTrip ? null : _openPreTripChecklist,
-              icon: const Icon(Icons.fact_check_outlined),
-            ),
           IconButton(
             tooltip: 'Trợ lý AI',
             onPressed: () => context.push('/ai-assistant'),
@@ -920,11 +758,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           ),
           IconButton(
             tooltip: 'Tải lại roster',
-            onPressed: _loadingStudents || _checkingPreTrip
-                ? null
-                : (_requiresTeacherPreTripChecklist && _showPreTripChecklist
-                      ? _loadTeacherPreTripChecklistGate
-                      : _reloadRoster),
+            onPressed: _loadingStudents ? null : _reloadRoster,
             icon: _loadingStudents
                 ? const SizedBox.square(
                     dimension: 20,
@@ -939,67 +773,47 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: _checkingPreTrip
-                ? ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: const [
-                      SizedBox(height: 180),
-                      Center(child: CircularProgressIndicator()),
-                    ],
-                  )
-                : showTeacherChecklist
-                ? PreTripChecklistView(
-                    checklist: _preTripChecklist!,
-                    saving: _savingPreTrip,
-                    onChanged: _updatePreTripItem,
-                    onSaveDraft: () => _savePreTripChecklist(confirm: false),
-                    onConfirm: () => _savePreTripChecklist(confirm: true),
-                    onBack: _preTripChecklist!.confirmed
-                        ? () => setState(() => _showPreTripChecklist = false)
-                        : null,
-                    backLabel: 'Quay lại điểm danh',
-                  )
-                : ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _AttendanceContextPanel(
-                        tourLabel: _tourDisplayName,
-                        checkpointLabel: _checkpointDisplayLabel,
-                        vehicleLabel: _vehicleDisplayLabel,
-                        loadingCheckpoints: _loadingCheckpoints,
-                      ),
-                      const SizedBox(height: 16),
-                      // Camera stays live continuously — the panel keeps scanning while any
-                      // in-flight capture is still being processed in the background (see
-                      // continuousMode doc on LiveFaceCapturePanel). key only changes on tour/
-                      // checkpoint switches (_loadCheckpoints bumps _scanRound), not per capture.
-                      LiveFaceCapturePanel(
-                        key: ValueKey('attendance-$_scanRound'),
-                        faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
-                        pose: MobileFacePose.center,
-                        enabled: canScan,
-                        continuousMode: true,
-                        normalizeCapture: true,
-                        title: 'Tự quét khuôn mặt',
-                        subtitle: _inFlightCaptures > 0
-                            ? 'Đang xử lý $_inFlightCaptures lượt quét — vẫn có thể đưa học sinh tiếp theo vào khung.'
-                            : 'Đưa từng học sinh vào khung. Camera luôn quét — không cần chờ giữa các lượt.',
-                        onCaptured: _onAutoCaptured,
-                      ),
-                      if (_loadingStudents) ...[
-                        const SizedBox(height: 12),
-                        const LinearProgressIndicator(),
-                      ],
-                      if (_message != null) ...[
-                        const SizedBox(height: 16),
-                        _ResultBanner.success(_message!),
-                      ],
-                      if (_error != null) ...[
-                        const SizedBox(height: 16),
-                        _ResultBanner.error(_error!),
-                      ],
-                    ],
-                  ),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _AttendanceContextPanel(
+                  tourLabel: _tourDisplayName,
+                  checkpointLabel: _checkpointDisplayLabel,
+                  vehicleLabel: _vehicleDisplayLabel,
+                  loadingCheckpoints: _loadingCheckpoints,
+                ),
+                const SizedBox(height: 16),
+                // Camera stays live continuously — the panel keeps scanning while any
+                // in-flight capture is still being processed in the background (see
+                // continuousMode doc on LiveFaceCapturePanel). key only changes on tour/
+                // checkpoint switches (_loadCheckpoints bumps _scanRound), not per capture.
+                LiveFaceCapturePanel(
+                  key: ValueKey('attendance-$_scanRound'),
+                  faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
+                  pose: MobileFacePose.center,
+                  enabled: canScan,
+                  continuousMode: true,
+                  normalizeCapture: true,
+                  title: 'Tự quét khuôn mặt',
+                  subtitle: _inFlightCaptures > 0
+                      ? 'Đang xử lý $_inFlightCaptures lượt quét — vẫn có thể đưa học sinh tiếp theo vào khung.'
+                      : 'Đưa từng học sinh vào khung. Camera luôn quét — không cần chờ giữa các lượt.',
+                  onCaptured: _onAutoCaptured,
+                ),
+                if (_loadingStudents) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                ],
+                if (_message != null) ...[
+                  const SizedBox(height: 16),
+                  _ResultBanner.success(_message!),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 16),
+                  _ResultBanner.error(_error!),
+                ],
+              ],
+            ),
           ),
         ),
       ),

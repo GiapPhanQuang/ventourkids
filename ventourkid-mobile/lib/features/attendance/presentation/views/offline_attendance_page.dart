@@ -192,6 +192,27 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
     if (!widget.autoStartSession) return;
 
+    // If a valid, matching, still-OPEN session is already active — it survived the stale-mismatch
+    // check above, meaning it's for this exact tour/planItem/checkpoint/vehicle — keep using it
+    // and stop here. This used to be skipped entirely: the code below only ever looked at the
+    // freshly-fetched `_sessions` list, which _loadSessions() sets to [] whenever offline (no
+    // cache) and which never contains a session that was only ever created locally (not yet
+    // synced) even when online. So re-entering this screen (back out to itinerary, tap back in)
+    // would silently mint a BRAND NEW session every time via _startSession() below — orphaning
+    // the one actually in progress along with every mark already queued against it (see
+    // _marksByStudent, which filters strictly by _activeSession.sessionId — those marks don't
+    // disappear from storage, they just stop showing, and later sync as a separate, fragmented
+    // batch under the abandoned session id). Reported 2026-08-25 as "mất dữ liệu điểm danh dở"
+    // + inflated pending/conflict counts after exiting to the itinerary and back.
+    if (_activeSession?.status.toUpperCase() == 'OPEN') {
+      if (mounted) {
+        setState(() {
+          _message = 'Phiên điểm danh đang mở theo lịch trình.';
+        });
+      }
+      return;
+    }
+
     final existingOpen = _sessionsForSelectedCheckpoint
         .where((session) => session.status.toUpperCase() == 'OPEN')
         .firstOrNull;
@@ -226,11 +247,15 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _hasConnection = connected;
       return;
     }
+    // Deliberately does NOT reset _contentView back to `students` here. The
+    // offline scanner view is already gated by `!_hasConnection` at render
+    // time (see `showFaceScanner`/`showStudentList` in build()), so forcing
+    // it here was redundant — and its only real effect was to make the
+    // guide's chosen scanner view "stick" as students the next time the
+    // signal flaps, forcing a manual re-tap of "Quét offline" on every
+    // reconnect in a weak-signal area / moving vehicle.
     setState(() {
       _hasConnection = connected;
-      if (connected && _contentView == _AttendanceContentView.scanner) {
-        _contentView = _AttendanceContentView.students;
-      }
     });
     if (connected) {
       final sessionId = _activeSession?.sessionId;
@@ -277,6 +302,15 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         : await repository.getCachedFaceTemplates(selectedTourId);
     final queue = await repository.getQueue();
     final commands = await repository.getCommandQueue();
+    // Marks made while ONLINE never touch _queue at all (patched straight into in-memory session
+    // results — see _patchRecordLocally); this cache is their only way to survive a widget
+    // rebuild (backing out to the itinerary and tapping back in) while offline, when there's no
+    // way to re-fetch them from the server. Restored here unconditionally (not gated on
+    // connectivity) — _loadSessionResults() below still overwrites it with fresher data whenever
+    // a network fetch is actually possible.
+    final cachedSessionResults = activeSession == null
+        ? null
+        : await repository.getCachedSessionResults(activeSession.sessionId);
 
     if (!mounted) return;
     setState(() {
@@ -293,6 +327,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _faceTemplates = faceTemplates;
       _queue = queue;
       _commands = commands;
+      if (cachedSessionResults != null) {
+        _sessionResults = cachedSessionResults;
+      }
     });
   }
 
@@ -312,10 +349,22 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         _error = null;
       });
       if (selectedTourId != null) {
+        // _prepareItineraryLaunch() (called right after this, in _bootstrap(),
+        // whenever it will actually run — see the same guard mirrored below)
+        // unconditionally re-fetches checkpoints/students/sessions for
+        // widget.initialTourId and its result always wins (it runs second and
+        // does its own setState). Loading them here too was pure duplicate
+        // network traffic that caused a visible loading flicker on open.
+        final loadTripDetails =
+            !widget.fromItinerary ||
+            (widget.initialTourId ?? '').isEmpty ||
+            (widget.initialPlanItemId ?? '').isEmpty;
         await Future.wait([
-          _loadCheckpoints(selectedTourId, refresh: true),
-          _loadSessions(selectedTourId),
-          _loadStudents(selectedTourId, refresh: true),
+          if (loadTripDetails) ...[
+            _loadCheckpoints(selectedTourId, refresh: true),
+            _loadSessions(selectedTourId),
+            _loadStudents(selectedTourId, refresh: true),
+          ],
           _loadFaceTemplates(selectedTourId, refresh: true),
         ]);
       }
@@ -587,8 +636,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   Future<void> _selectSession(AttendanceSessionSummary summary) async {
     final tourId = _selectedTourId;
     if (tourId == null) return;
-    final checkpoint = _checkpoints
-            .where((item) => item.planItemId == (summary.planItemId ?? _selectedPlanItemId))
+    final checkpoint =
+        _checkpoints
+            .where(
+              (item) =>
+                  item.planItemId ==
+                  (summary.planItemId ?? _selectedPlanItemId),
+            )
             .firstOrNull ??
         _checkpoints
             .where((item) => item.checkpointId == summary.checkpointId)
@@ -596,7 +650,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final session = AttendanceSessionDraft(
       sessionId: summary.sessionId,
       planItemId:
-          summary.planItemId ?? checkpoint?.planItemId ?? _selectedPlanItemId ?? '',
+          summary.planItemId ??
+          checkpoint?.planItemId ??
+          _selectedPlanItemId ??
+          '',
       tourId: tourId,
       checkpointId: summary.checkpointId,
       operationVehicleId: _selectedVehicleId ?? '',
@@ -731,9 +788,47 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     return showDialog<String>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => _AbsentReasonDialog(
-        studentName: student.fullName,
-      ),
+      builder: (dialogContext) =>
+          _AbsentReasonDialog(studentName: student.fullName),
+    );
+  }
+
+  /// Replaces (or inserts/removes) one student's record in [_sessionResults] without
+  /// re-fetching the whole session — keeps [_recordsByStudent]/[_statusForStudent] in
+  /// sync for optimistic updates and for reconciling with the server's response.
+  /// Passing `record: null` removes any locally-patched entry (used to roll back an
+  /// optimistic update after a real failure).
+  void _patchRecordLocally(
+    String rosterStudentId,
+    AttendanceRecordItem? record,
+  ) {
+    final current = _sessionResults;
+    if (current == null) return;
+    final records = [...current.records];
+    final index = records.indexWhere(
+      (r) => r.rosterStudentId == rosterStudentId,
+    );
+    if (record == null) {
+      if (index < 0) return;
+      records.removeAt(index);
+    } else if (index >= 0) {
+      records[index] = record;
+    } else {
+      records.add(record);
+    }
+    final updated = AttendanceSessionResults(
+      sessionId: current.sessionId,
+      status: current.status,
+      summary: current.summary,
+      records: records,
+    );
+    setState(() => _sessionResults = updated);
+    // Cache every patch right away, not just full getSessionResults() fetches — a mark made
+    // while ONLINE only ever lives in this in-memory object otherwise (see
+    // getCachedSessionResults' doc comment). If the guide backs out to the itinerary before any
+    // full refresh happens, the cache must already reflect the tap that just landed.
+    unawaited(
+      ref.read(offlineAttendanceRepositoryProvider).cacheSessionResults(updated),
     );
   }
 
@@ -754,9 +849,27 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       return;
     }
 
+    // Optimistic update: reflect the tap in the UI immediately, before the network
+    // call resolves — the record already exists (seeded PENDING at session start),
+    // so this is a reconciled overwrite, reverted below only on a real (non-offline)
+    // failure. This is what actually fixes the felt latency; the network call below
+    // still happens, just no longer blocks the visible tick.
+    final previousRecord = _recordsByStudent[student.rosterStudentId];
+    _patchRecordLocally(
+      student.rosterStudentId,
+      AttendanceRecordItem(
+        rosterStudentId: student.rosterStudentId,
+        status: status,
+        checkpointId: previousRecord?.checkpointId ?? _selectedCheckpointId,
+        studentName: previousRecord?.studentName ?? student.fullName,
+        method: 'MANUAL_OVERRIDE',
+        overrideReason: reason ?? previousRecord?.overrideReason,
+      ),
+    );
+
     if (_hasConnection) {
       try {
-        await ref
+        final updated = await ref
             .read(offlineAttendanceRepositoryProvider)
             .overrideRecord(
               sessionId: session.sessionId,
@@ -765,8 +878,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
               checkpointId: _selectedCheckpointId,
               reason: reason ?? 'Cập nhật thủ công từ mobile',
             );
-        await _loadSessionResults();
         if (!mounted) return;
+        // Reconcile with the server's own record instead of re-fetching the whole
+        // session — the override response already carries everything needed.
+        _patchRecordLocally(student.rosterStudentId, updated);
         setState(() {
           _message =
               '${student.fullName}: ${_statusLabel(status)} đã cập nhật.';
@@ -775,6 +890,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         return;
       } on Object catch (error) {
         if (!_looksOffline(error)) {
+          if (mounted) {
+            _patchRecordLocally(student.rosterStudentId, previousRecord);
+          }
           _setError(
             _friendlyError(error, fallback: 'Chưa cập nhật được điểm danh.'),
           );
@@ -1052,9 +1170,24 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         _queue = queue;
         _commands = commands;
         _activeSession = activeSession ?? _activeSession;
+      });
+      // A just-synced mark is removed from the local queue right away (see
+      // applySyncSummary/_marksByStudent), but _statusForStudent's next fallback —
+      // _recordsByStudent, sourced from _sessionResults — is still whatever was fetched before
+      // this sync. Nothing else refreshes it, so the student's tick visibly disappears for a few
+      // seconds until some unrelated event reloads the page (e.g. exiting to the itinerary and
+      // tapping back in re-runs the full bootstrap). Refresh it here, before announcing success,
+      // so there's no gap and no risk of this call's own transient _message/_error clobbering the
+      // sync-result message set below.
+      if (_hasConnection) {
+        await _loadSessionResults();
+      }
+      if (!mounted) return;
+      setState(() {
         _message = automatic
             ? 'Đã tự động đồng bộ ${summary.synced} bản ghi, ${summary.conflicts} xung đột.'
             : 'Đã đồng bộ ${summary.synced} bản ghi, ${summary.conflicts} xung đột.';
+        _error = null;
       });
       if (!showSnackBar || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1116,9 +1249,17 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   }
 
   Map<String, AttendanceRecordItem> get _recordsByStudent {
+    final results = _sessionResults;
+    // Guard against showing results fetched for a DIFFERENT session — e.g. right after
+    // _startSession()/_selectSession() sets a new _activeSession while offline, before
+    // _loadSessionResults() has had a chance to run for it (it's skipped entirely while
+    // offline). Without this check, a student marked in a previous session could appear
+    // (wrongly) marked in a brand new one just because _sessionResults hadn't been cleared yet.
+    if (results == null || results.sessionId != _activeSession?.sessionId) {
+      return const {};
+    }
     return {
-      for (final record
-          in _sessionResults?.records ?? const <AttendanceRecordItem>[])
+      for (final record in results.records)
         if (record.rosterStudentId.isNotEmpty) record.rosterStudentId: record,
     };
   }
@@ -1154,15 +1295,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _queue.where((record) => !record.isPendingSync).length +
       _commands.where((command) => !command.isPendingSync).length;
 
-  int get _markedCount {
-    final records = _recordsByStudent;
-    if (_hasConnection && records.isNotEmpty) {
-      return records.values
-          .where((record) => record.status.toUpperCase() != 'PENDING')
-          .length;
-    }
-    return _marksByStudent.length;
-  }
+  // Reuses _statusForStudent (not a separate _hasConnection-gated calculation, which was the
+  // same bug as _statusForStudent itself had — see its comment) so the count shown in
+  // _StatusPanel/"Đã điểm danh x/n em" never disagrees with what each student's row actually
+  // displays, online or offline.
+  int get _markedCount => _students
+      .where((student) => _statusForStudent(student) != 'PENDING')
+      .length;
 
   bool get _canMark =>
       _activeSession != null &&
@@ -1195,8 +1334,15 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     if (localMark != null && localMark.isPendingSync) {
       return _normalizeAttendanceStatus(localMark.finalStatus);
     }
+    // No _hasConnection gate here (removed — was the actual bug): a student marked while
+    // online (via _markStudent()'s `overrideRecord` path, patched straight into
+    // _sessionResults — never queued locally at all, see _patchRecordLocally) would otherwise
+    // vanish back to "PENDING" the instant the device lost signal, even though the confirmed
+    // record was sitting right there in memory the whole time. Staleness is now guarded by
+    // _recordsByStudent itself checking the result's sessionId against the current active
+    // session, not by whether we happen to be connected right this moment.
     final onlineRecord = _recordsByStudent[student.rosterStudentId];
-    if (_hasConnection && onlineRecord != null) {
+    if (onlineRecord != null) {
       return _normalizeAttendanceStatus(onlineRecord.status);
     }
     return _normalizeAttendanceStatus(localMark?.finalStatus ?? 'PENDING');
@@ -1347,143 +1493,160 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                   _Panel(
                     child: Column(
                       children: [
-                        DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          key: ValueKey(
-                            'attendance-tour-${_selectedTourId ?? 'none'}-${_tours.length}',
-                          ),
-                          initialValue:
-                              _selectedTourId != null &&
-                                  _tours.any(
-                                    (tour) => tour.tourId == _selectedTourId,
-                                  )
-                              ? _selectedTourId
-                              : null,
-                          decoration: const InputDecoration(
-                            labelText: 'Tour',
-                            prefixIcon: Icon(Icons.route_outlined),
-                          ),
-                          items: _tours
-                              .map(
-                                (tour) => DropdownMenuItem(
-                                  value: tour.tourId,
-                                  child: Text(
-                                    tour.tourName,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: _loading || widget.fromItinerary
-                              ? null
-                              : (tourId) {
-                                  if (tourId == null) return;
-                                  Future.wait([
-                                    _loadCheckpoints(tourId, refresh: true),
-                                    _loadSessions(tourId),
-                                    _loadStudents(tourId, refresh: true),
-                                    _loadFaceTemplates(tourId, refresh: true),
-                                  ]);
-                                },
-                        ),
-                        const SizedBox(height: 10),
-                        DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          key: ValueKey(
-                            'attendance-plan-item-${_selectedPlanItemId ?? 'none'}-${_checkpoints.length}',
-                          ),
-                          initialValue:
-                              _selectedPlanItemId != null &&
-                                  _checkpoints.any(
-                                    (item) =>
-                                        item.planItemId == _selectedPlanItemId,
-                                  )
-                              ? _selectedPlanItemId
-                              : null,
-                          decoration: InputDecoration(
-                            labelText: 'Lịch điểm danh',
-                            prefixIcon: _loadingCheckpoints
-                                ? const Padding(
-                                    padding: EdgeInsets.all(12),
-                                    child: SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
+                        // Tour/checkpoint/vehicle/session-name are all pre-filled and locked
+                        // (onChanged: null / readOnly) whenever opened from the itinerary — which
+                        // is the ONLY way into this screen in the current app (no route pushes
+                        // here without fromItinerary=true). Showing 4 full-height dropdown-styled
+                        // fields the guide can never actually interact with was pure scroll-past
+                        // friction between them and the student list / scan button. The tour name
+                        // is still shown up top in _StatusPanel's title; the checkpoint/session
+                        // name reappears once a session is open via _ItinerarySessionBanner —
+                        // nothing here is silently lost, just not repeated a 3rd time as inert
+                        // form fields. Kept intact (unchanged) for the non-itinerary direct-entry
+                        // case, where these are genuinely the only way to pick them.
+                        if (!widget.fromItinerary) ...[
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            key: ValueKey(
+                              'attendance-tour-${_selectedTourId ?? 'none'}-${_tours.length}',
+                            ),
+                            initialValue:
+                                _selectedTourId != null &&
+                                    _tours.any(
+                                      (tour) => tour.tourId == _selectedTourId,
+                                    )
+                                ? _selectedTourId
+                                : null,
+                            decoration: const InputDecoration(
+                              labelText: 'Tour',
+                              prefixIcon: Icon(Icons.route_outlined),
+                            ),
+                            items: _tours
+                                .map(
+                                  (tour) => DropdownMenuItem(
+                                    value: tour.tourId,
+                                    child: Text(
+                                      tour.tourName,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                  )
-                                : const Icon(Icons.place_outlined),
-                          ),
-                          items: _checkpoints
-                              .map(
-                                (checkpoint) => DropdownMenuItem(
-                                  value: checkpoint.planItemId,
-                                  child: Text(
-                                    '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
-                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: _loadingCheckpoints || widget.fromItinerary
-                              ? null
-                              : (planItemId) {
-                                  final selected = _checkpoints
-                                      .where(
-                                        (item) => item.planItemId == planItemId,
-                                      )
-                                      .firstOrNull;
-                                  setState(() {
-                                    _selectedPlanItemId = planItemId;
-                                    _selectedCheckpointId =
-                                        selected?.checkpointId;
-                                    _sessionResults = null;
-                                  });
-                                },
-                        ),
-                        const SizedBox(height: 10),
-                        DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: _vehicleIds.contains(_selectedVehicleId)
-                              ? _selectedVehicleId
-                              : null,
-                          decoration: const InputDecoration(
-                            labelText: 'Xe điểm danh',
-                            prefixIcon: Icon(Icons.directions_bus_outlined),
+                                )
+                                .toList(),
+                            onChanged: _loading || widget.fromItinerary
+                                ? null
+                                : (tourId) {
+                                    if (tourId == null) return;
+                                    Future.wait([
+                                      _loadCheckpoints(tourId, refresh: true),
+                                      _loadSessions(tourId),
+                                      _loadStudents(tourId, refresh: true),
+                                      _loadFaceTemplates(tourId, refresh: true),
+                                    ]);
+                                  },
                           ),
-                          items: _vehicleIds
-                              .map(
-                                (vehicleId) => DropdownMenuItem(
-                                  value: vehicleId,
-                                  child: Text(
-                                    _vehicleDisplayLabel(vehicleId),
-                                    overflow: TextOverflow.ellipsis,
+                          const SizedBox(height: 10),
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            key: ValueKey(
+                              'attendance-plan-item-${_selectedPlanItemId ?? 'none'}-${_checkpoints.length}',
+                            ),
+                            initialValue:
+                                _selectedPlanItemId != null &&
+                                    _checkpoints.any(
+                                      (item) =>
+                                          item.planItemId ==
+                                          _selectedPlanItemId,
+                                    )
+                                ? _selectedPlanItemId
+                                : null,
+                            decoration: InputDecoration(
+                              labelText: 'Lịch điểm danh',
+                              prefixIcon: _loadingCheckpoints
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(12),
+                                      child: SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                    )
+                                  : const Icon(Icons.place_outlined),
+                            ),
+                            items: _checkpoints
+                                .map(
+                                  (checkpoint) => DropdownMenuItem(
+                                    value: checkpoint.planItemId,
+                                    child: Text(
+                                      '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: _loadingStudents || widget.fromItinerary
-                              ? null
-                              : (vehicleId) {
-                                  setState(() {
-                                    _selectedVehicleId = vehicleId;
-                                  });
-                                  final tourId = _selectedTourId;
-                                  if (tourId != null && vehicleId != null) {
-                                    _loadStudents(tourId, refresh: true);
-                                  }
-                                },
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _sessionNameController,
-                          readOnly: widget.fromItinerary,
-                          decoration: const InputDecoration(
-                            labelText: 'Tên session',
-                            prefixIcon: Icon(Icons.edit_note_outlined),
+                                )
+                                .toList(),
+                            onChanged:
+                                _loadingCheckpoints || widget.fromItinerary
+                                ? null
+                                : (planItemId) {
+                                    final selected = _checkpoints
+                                        .where(
+                                          (item) =>
+                                              item.planItemId == planItemId,
+                                        )
+                                        .firstOrNull;
+                                    setState(() {
+                                      _selectedPlanItemId = planItemId;
+                                      _selectedCheckpointId =
+                                          selected?.checkpointId;
+                                      _sessionResults = null;
+                                    });
+                                  },
                           ),
-                        ),
-                        const SizedBox(height: 10),
+                          const SizedBox(height: 10),
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue:
+                                _vehicleIds.contains(_selectedVehicleId)
+                                ? _selectedVehicleId
+                                : null,
+                            decoration: const InputDecoration(
+                              labelText: 'Xe điểm danh',
+                              prefixIcon: Icon(Icons.directions_bus_outlined),
+                            ),
+                            items: _vehicleIds
+                                .map(
+                                  (vehicleId) => DropdownMenuItem(
+                                    value: vehicleId,
+                                    child: Text(
+                                      _vehicleDisplayLabel(vehicleId),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: _loadingStudents || widget.fromItinerary
+                                ? null
+                                : (vehicleId) {
+                                    setState(() {
+                                      _selectedVehicleId = vehicleId;
+                                    });
+                                    final tourId = _selectedTourId;
+                                    if (tourId != null && vehicleId != null) {
+                                      _loadStudents(tourId, refresh: true);
+                                    }
+                                  },
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _sessionNameController,
+                            readOnly: widget.fromItinerary,
+                            decoration: const InputDecoration(
+                              labelText: 'Tên session',
+                              prefixIcon: Icon(Icons.edit_note_outlined),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         SizedBox(
                           width: double.infinity,
                           child: SegmentedButton<OfflineAttendanceMode>(
@@ -1666,6 +1829,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                       imageFile: _lastFaceFile,
                       onCaptured: _onOfflineFaceCaptured,
                       onNext: _resetFaceScan,
+                      // _StatusPanel up top already shows this same "$markedCount/$studentCount"
+                      // chip, but it scrolls out of view once the camera card is in frame — this
+                      // is the same numbers, just kept visible while actually looking at the
+                      // scanner instead of requiring a scroll-away-from-the-camera to check.
+                      markedCount: _markedCount,
+                      totalCount: filteredStudents.length,
                     ),
                   if (showStudentList) ...[
                     _Panel(
@@ -1935,6 +2104,8 @@ class _OfflineFaceModeView extends StatelessWidget {
     required this.imageFile,
     required this.onCaptured,
     required this.onNext,
+    required this.markedCount,
+    required this.totalCount,
   });
 
   final MobileFaceEmbeddingService faceService;
@@ -1951,6 +2122,11 @@ class _OfflineFaceModeView extends StatelessWidget {
   )
   onCaptured;
   final VoidCallback onNext;
+
+  /// Same numbers as _StatusPanel's "Đã điểm danh" chip, kept visible here too — that chip
+  /// scrolls out of view once the camera card fills the screen during active scanning.
+  final int markedCount;
+  final int totalCount;
 
   @override
   Widget build(BuildContext context) {
@@ -1971,6 +2147,25 @@ class _OfflineFaceModeView extends StatelessWidget {
             ],
           ),
         ),
+        if (activeSession != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(
+                Icons.fact_check_outlined,
+                size: 18,
+                color: AppTheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Đã điểm danh $markedCount/$totalCount em',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
         if (student == null)
           LiveFaceCapturePanel(

@@ -87,14 +87,29 @@ final authViewModelProvider =
     StateNotifierProvider<AuthViewModel, AuthViewState>((ref) {
       return AuthViewModel(
         ref.watch(authRepositoryProvider),
-        onSessionChanged: () => _resetAccountScopedState(ref),
+        onSessionChanged: (previousAccountId) =>
+            _resetAccountScopedState(ref, previousAccountId),
       );
     });
 
 /// Establish a strict boundary between two mobile accounts on one device.
 /// Tokens alone are insufficient because Riverpod and offline stores outlive a
 /// route change.
-Future<void> _resetAccountScopedState(Ref ref) async {
+///
+/// Only runs when the account actually changed (`previousAccountId` differs
+/// from the account now signed in). The same person re-authenticating after
+/// a connectivity hiccup — e.g. resuming offline attendance mid-tour — is not
+/// an account switch and must not wipe locally-cached, unsynced state such as
+/// the offline attendance queue.
+Future<void> _resetAccountScopedState(
+  Ref ref,
+  String? previousAccountId,
+) async {
+  final currentAccountId = await ref.read(authRepositoryProvider).getAccountId();
+  if (previousAccountId == currentAccountId) {
+    return;
+  }
+
   await ref.read(notificationRealtimeProvider.notifier).stop();
   await ref.read(guideLocationTrackingServiceProvider).stop();
   await AttendanceLocalDataSourceImpl.clearPersistedData();

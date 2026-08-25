@@ -15,17 +15,34 @@ import java.util.UUID;
 
 public interface AuthorizationRecordRepository extends JpaRepository<AuthorizationRecord, UUID> {
 
+    /**
+     * Active rows for plan+student+scope. Prefer authorized, then latest confirmation.
+     * Callers should use {@link #findActive} — this list form tolerates duplicate active
+     * rows if the partial unique index was missing or raced historically.
+     */
     @Query("""
             SELECT r FROM AuthorizationRecord r
             WHERE r.operationPlanId = :planId
               AND r.rosterStudentId = :studentId
               AND r.scope = :scope
               AND r.supersededAt IS NULL
+            ORDER BY CASE WHEN r.authorized = true THEN 0 ELSE 1 END,
+                     r.confirmedAt DESC,
+                     r.id DESC
             """)
-    Optional<AuthorizationRecord> findActive(
+    List<AuthorizationRecord> findActiveList(
             @Param("planId") UUID planId,
             @Param("studentId") UUID studentId,
             @Param("scope") AuthorizationScope scope);
+
+    default Optional<AuthorizationRecord> findActive(
+            UUID planId, UUID studentId, AuthorizationScope scope) {
+        List<AuthorizationRecord> rows = findActiveList(planId, studentId, scope);
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(rows.get(0));
+    }
 
     @Query("""
             SELECT r FROM AuthorizationRecord r

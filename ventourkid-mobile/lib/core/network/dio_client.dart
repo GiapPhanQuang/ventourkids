@@ -121,7 +121,20 @@ class DioClient {
       await _tokenStorage.saveAccessToken(accessToken);
       await _tokenStorage.saveRefreshToken(rotatedRefreshToken);
       return true;
+    } on DioException catch (error) {
+      if (error.response != null) {
+        // The refresh endpoint was actually reached and rejected the token
+        // (e.g. 400/401) — a real, trustworthy invalidation signal.
+        await _tokenStorage.clearTokens();
+      }
+      // No response at all (offline, timeout, DNS failure, ...) is not
+      // evidence the refresh token is invalid — just that it couldn't be
+      // confirmed right now. Keep it so the next attempt can succeed once
+      // connectivity returns.
+      return false;
     } on Object {
+      // Not even a Dio-level failure (e.g. malformed response body) — treat
+      // conservatively the same as a real rejection.
       await _tokenStorage.clearTokens();
       return false;
     }
