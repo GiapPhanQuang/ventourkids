@@ -12,7 +12,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
@@ -88,6 +88,8 @@ function resolveInitialTab(status) {
 function BookingDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const notificationNavAt = location.state?.notificationNavAt
   const user = useAuthStore((state) => state.user)
   const isSalesActor = getUserRole(user) === USER_ROLES.SALES_STAFF
   const canAssignSales = [USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN].includes(getUserRole(user))
@@ -142,8 +144,23 @@ function BookingDetailPage() {
 
   useEffect(() => {
     initializedTabForRef.current = null
+  }, [id])
+
+  useEffect(() => {
     setLoading(true)
     reload().finally(() => setLoading(false))
+  }, [id, notificationNavAt])
+
+  useEffect(() => {
+    const onNotificationsCreated = (event) => {
+      const payload = event?.detail?.notification?.payload
+      const bookingId = payload?.bookingId
+      if (bookingId && String(bookingId) === String(id)) {
+        reload()
+      }
+    }
+    window.addEventListener('notifications-created', onNotificationsCreated)
+    return () => window.removeEventListener('notifications-created', onNotificationsCreated)
   }, [id])
 
   useEffect(() => {
@@ -596,6 +613,11 @@ function BookingDetailPage() {
                         ? `${bookingStatusLabel(h.fromStatus)} → ${bookingStatusLabel(h.toStatus)}`
                         : `Tạo mới → ${bookingStatusLabel(h.toStatus)}`}
                     </p>
+                    {h.reason ? (
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
+                        Lý do: {h.reason}
+                      </p>
+                    ) : null}
                     <p className="mt-0.5 text-xs text-slate-500">
                       {new Date(h.occurredAt).toLocaleString('vi-VN')}
                     </p>

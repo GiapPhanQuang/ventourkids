@@ -362,6 +362,13 @@ public class AccompanyingFieldInvitationService {
                     HttpStatus.CONFLICT);
         } else {
             outcome = "LINKED_EXISTING";
+            String notifyEmail = StringUtils.hasText(account.getEmail()) ? account.getEmail() : normalizedEmail;
+            eventPublisher.publishEvent(new ParentInvitationService.ExistingAccountTourInviteAfterCommitEvent(
+                    notifyEmail,
+                    resolveTourName(operationPlanId),
+                    "người đi kèm / giáo viên",
+                    account.getId(),
+                    operationPlanId));
         }
 
         return new FieldInvitationItemResult(
@@ -675,6 +682,27 @@ public class AccompanyingFieldInvitationService {
             throw new AppException("PAR_INVITE_PLAN_NOT_FOUND",
                     "Operation plan not found", HttpStatus.NOT_FOUND);
         }
+    }
+
+    private String resolveTourName(UUID operationPlanId) {
+        try {
+            List<String> names = jdbcTemplate.query("""
+                    SELECT COALESCE(tp.name, 'Tour') AS tour_name
+                    FROM operation_plans op
+                    JOIN bookings b ON b.id = op.booking_id
+                    LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                    WHERE op.id = ?
+                    LIMIT 1
+                    """,
+                    (rs, rowNum) -> rs.getString("tour_name"),
+                    operationPlanId);
+            if (!names.isEmpty() && StringUtils.hasText(names.get(0))) {
+                return names.get(0);
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        return "Tour";
     }
 
     // =========================================================================

@@ -1,6 +1,7 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
+import com.ventourkids.management.operationplan.dto.CreateCheckpointRequest;
 import com.ventourkids.management.operationplan.dto.CreatePlanItemRequest;
 import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
@@ -102,6 +103,18 @@ public interface OperationPlanService {
     /** Tinh chỉnh checkpoint đã seed — thêm toạ độ (G-COORD)/sửa giờ. Chặn bởi BR-36 khi đã khoá. */
     OperationCheckpointResponse updateCheckpoint(UUID planId, UUID checkpointId, UpdateCheckpointRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin);
+
+    /**
+     * Thêm CONTENT checkpoint (activity catalog) vào điểm đến đã có trên plan.
+     * Không tạo destination mới; không cho PICKUP/DROPOFF.
+     */
+    OperationCheckpointResponse createCheckpoint(UUID planId, CreateCheckpointRequest req, UUID actorAccountId,
+            boolean actorIsManagerOrAdmin);
+
+    /**
+     * Xoá CONTENT checkpoint. Cấm PICKUP/DROPOFF và CONTENT cuối cùng trong destination.
+     */
+    void deleteCheckpoint(UUID planId, UUID checkpointId, UUID actorAccountId, boolean actorIsManagerOrAdmin);
 
     OperationPlanItemResponse createPlanItem(UUID planId, CreatePlanItemRequest req, UUID actorAccountId,
             boolean actorIsManagerOrAdmin);

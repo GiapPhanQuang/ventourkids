@@ -22,6 +22,7 @@ import {
 import { useNotificationBadgeStore } from '../store/notificationBadgeStore'
 import { parseUnreadCount } from '../utils/parseUnreadCount'
 import { resolveNotificationActionPath } from '../utils/resolveNotificationActionPath'
+import { navigateFromNotification } from '../utils/navigateFromNotification'
 
 function formatWhen(iso) {
   if (!iso) return ''
@@ -85,11 +86,7 @@ export default function NotificationBellPopover({
     }
     onClose()
     const actionPath = resolveNotificationActionPath(item.payload)
-    if (actionPath) {
-      navigate(actionPath)
-    } else {
-      navigate('/notifications')
-    }
+    navigateFromNotification(navigate, actionPath)
   }
 
   const handleMarkAll = async () => {

@@ -10,6 +10,7 @@ import com.ventourkids.features.authorization.dto.FaceEnrollmentReminderSchedule
 import com.ventourkids.features.authorization.dto.PublicConsentSubmitRequest;
 import com.ventourkids.features.authorization.entity.AuthorizationScope;
 import com.ventourkids.features.authorization.event.ConsentDeliveryRequestedEvent;
+import com.ventourkids.features.authorization.repository.AuthorizationRecordRepository;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
@@ -62,6 +63,7 @@ public class ParentConsentInvitationService {
     private final ConsentConfigurationService consentConfigurationService;
     private final FaceConsentDeadlinePolicy consentDeadlinePolicy;
     private final ConsentGateService consentGateService;
+    private final AuthorizationRecordRepository authorizationRecordRepository;
 
     public ParentConsentInvitationService(OperationPlanRepository planRepository,
             BookingRosterStudentRepository studentRepository, AuthorizationRecordService authorizationService,
@@ -69,7 +71,8 @@ public class ParentConsentInvitationService {
              EmailClient emailClient, ApplicationEventPublisher eventPublisher,
             ConsentConfigurationService consentConfigurationService,
             FaceConsentDeadlinePolicy consentDeadlinePolicy,
-            ConsentGateService consentGateService) {
+            ConsentGateService consentGateService,
+            AuthorizationRecordRepository authorizationRecordRepository) {
         this.planRepository = planRepository; this.studentRepository = studentRepository;
         this.authorizationService = authorizationService; this.jdbc = jdbc; this.objectMapper = objectMapper;
         this.redis = redis; this.authProperties = authProperties;
@@ -77,6 +80,7 @@ public class ParentConsentInvitationService {
         this.consentConfigurationService = consentConfigurationService;
         this.consentDeadlinePolicy = consentDeadlinePolicy;
         this.consentGateService = consentGateService;
+        this.authorizationRecordRepository = authorizationRecordRepository;
     }
 
     @Transactional
@@ -140,6 +144,10 @@ public class ParentConsentInvitationService {
                 skippedAlreadyConfirmed++;
                 continue;
             }
+            // Clear prior FACE declines/timeouts so resend starts a fresh PENDING cycle.
+            // Already-granted consent is skipped above and kept intact.
+            authorizationRecordRepository.supersedeActive(
+                    planId, student.getId(), AuthorizationScope.FACE_ATTENDANCE, Instant.now());
             String rawToken = token();
             String url = publicBaseUrl + "/consent/" + rawToken;
             Map<String, Object> patch = new LinkedHashMap<>();
@@ -147,6 +155,7 @@ public class ParentConsentInvitationService {
             patch.put("consentDeliveryStatus", "QUEUED"); patch.put("consentDeliveryChannels", List.of());
             patch.put("consentQueuedAt", Instant.now().toString()); patch.put("consentSentAt", Instant.now().toString());
             patch.put("consentStatus", "PENDING"); patch.put("consentRespondedAt", null);
+            patch.put("consentDeclineReason", null);
             updateAttrs(link.id(), patch);
             eventPublisher.publishEvent(new ConsentDeliveryRequestedEvent(link.id(), link.accountId(), student.getId(),
                     planId, normalizeParentEmail(student.getParentEmail()), student.getParentPhone(), student.getFullName(), tourName, url));

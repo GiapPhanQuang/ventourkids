@@ -2,6 +2,7 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
@@ -23,9 +24,11 @@ import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.event.OperationPlanEvents;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import jakarta.annotation.PreDestroy;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,6 +81,7 @@ public class RosterImportService {
     private final OperationPlanService operationPlanService;
     private final RosterStudentMedicalService medicalService;
     private final RosterVehicleAssignmentService vehicleAssignmentService;
+    private final ApplicationEventPublisher eventPublisher;
     private final ExecutorService asyncImportExecutor = Executors.newFixedThreadPool(2);
     private final Map<UUID, RosterImportResponse> asyncResults = new ConcurrentHashMap<>();
 
@@ -100,7 +104,8 @@ public class RosterImportService {
                                OperationPlanRepository operationPlanRepository,
                                OperationPlanService operationPlanService,
                                RosterStudentMedicalService medicalService,
-                               RosterVehicleAssignmentService vehicleAssignmentService) {
+                               RosterVehicleAssignmentService vehicleAssignmentService,
+                               ApplicationEventPublisher eventPublisher) {
         this.fileUploadSecurityValidator = fileUploadSecurityValidator;
         this.rosterFileParser = rosterFileParser;
         this.identityService = identityService;
@@ -121,6 +126,7 @@ public class RosterImportService {
         this.operationPlanService = operationPlanService;
         this.medicalService = medicalService;
         this.vehicleAssignmentService = vehicleAssignmentService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(noRollbackFor = RosterImportException.class)
@@ -503,7 +509,31 @@ public class RosterImportService {
         if (status == RosterImportStatus.FAILED) {
             throw new RosterImportException("Tất cả các dòng dữ liệu đều không hợp lệ", HttpStatus.BAD_REQUEST, response);
         }
+        maybePublishRosterConfirmRequested(work, operationPlan, status);
         return response;
+    }
+
+    private void maybePublishRosterConfirmRequested(
+            RosterImportWork work, OperationPlan operationPlan, RosterImportStatus status) {
+        if (status != RosterImportStatus.SUCCESS && status != RosterImportStatus.PARTIAL_SUCCESS) {
+            return;
+        }
+        Booking booking = work.booking();
+        if (booking == null || booking.getChannel() != BookingChannel.ONLINE) {
+            return;
+        }
+        if (operationPlan.getSchoolRosterConfirmedAt() != null) {
+            return;
+        }
+        // School-rep importing their own roster does not need a "please confirm" push.
+        boolean opsImporter = work.authorities().contains("OPERATIONPLAN_MANAGE")
+                || work.authorities().contains("BOOKING_MANAGE")
+                || work.authorities().contains("OPERATIONPLAN_APPROVE");
+        if (!opsImporter) {
+            return;
+        }
+        eventPublisher.publishEvent(new OperationPlanEvents.RosterConfirmRequested(
+                operationPlan.getId(), booking.getId(), work.uploadedByUserId(), Instant.now()));
     }
 
     private OperationPlan ensureOperationPlan(Booking booking) {

@@ -400,6 +400,7 @@ function OperationPlanWorkspacePage() {
               <ConsentStatusPanel
                 plan={plan}
                 canDispatch={canEdit || canVerifyInsurance}
+                onDispatched={reload}
               />
             )}
             {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}

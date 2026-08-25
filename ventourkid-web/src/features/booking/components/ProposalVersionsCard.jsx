@@ -125,6 +125,18 @@ function VersionRow({ version, defaultOpen }) {
               <p className="mt-1.5 whitespace-pre-wrap text-sm text-slate-700">{version.otherInfo}</p>
             </div>
           ) : null}
+
+          {version.status === 'VOID' && version.decisionNote ? (
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">Lý do từ chối</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-rose-950">{version.decisionNote}</p>
+              {version.decidedAt ? (
+                <p className="mt-1 text-xs text-rose-600">
+                  {new Date(version.decidedAt).toLocaleString('vi-VN')}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

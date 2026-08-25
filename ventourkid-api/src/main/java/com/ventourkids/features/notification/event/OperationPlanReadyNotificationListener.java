@@ -6,6 +6,7 @@ import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.GuideNotificationRecipientResolver;
+import com.ventourkids.features.notification.service.GuideTourAssignmentNotifier;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
@@ -39,6 +40,7 @@ public class OperationPlanReadyNotificationListener {
 
     private final NotificationService notificationService;
     private final GuideNotificationRecipientResolver guideRecipientResolver;
+    private final GuideTourAssignmentNotifier guideTourAssignmentNotifier;
     private final NotificationRecipientResolver recipientResolver;
     private final ParentNotificationRecipientResolver parentRecipientResolver;
     private final OperationPlanRepository operationPlanRepository;
@@ -48,6 +50,7 @@ public class OperationPlanReadyNotificationListener {
     public OperationPlanReadyNotificationListener(
             NotificationService notificationService,
             GuideNotificationRecipientResolver guideRecipientResolver,
+            GuideTourAssignmentNotifier guideTourAssignmentNotifier,
             NotificationRecipientResolver recipientResolver,
             ParentNotificationRecipientResolver parentRecipientResolver,
             OperationPlanRepository operationPlanRepository,
@@ -55,6 +58,7 @@ public class OperationPlanReadyNotificationListener {
             TourPackageRepository tourPackageRepository) {
         this.notificationService = notificationService;
         this.guideRecipientResolver = guideRecipientResolver;
+        this.guideTourAssignmentNotifier = guideTourAssignmentNotifier;
         this.recipientResolver = recipientResolver;
         this.parentRecipientResolver = parentRecipientResolver;
         this.operationPlanRepository = operationPlanRepository;
@@ -87,6 +91,10 @@ public class OperationPlanReadyNotificationListener {
                         "/guide/itinerary?tourId=" + planId),
                 "operation_plan.ready",
                 recipients);
+
+        if (plan != null) {
+            guideTourAssignmentNotifier.emailAssignedGuidesOnReady(plan, recipients);
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

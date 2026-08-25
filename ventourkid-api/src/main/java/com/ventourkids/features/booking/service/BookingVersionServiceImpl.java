@@ -620,7 +620,10 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 vehicles,
                 itineraryItems,
                 version.getCreatedAt(),
-                version.getUpdatedAt());
+                version.getUpdatedAt(),
+                version.getDecisionSource(),
+                version.getDecisionNote(),
+                version.getDecidedAt());
     }
 
     private String schoolSlotName(ActivityKind kind, String schoolName) {
