@@ -546,23 +546,23 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           operational: true,
           availableWhenUpcoming: true,
         ),
-      if (_tab != _TourListTab.active)
-        _ActionItem(
-          title: 'Xem lịch trình',
-          subtitle: completed
-              ? 'Xem lại đưa đón, điểm dừng và tiến độ đã chạy'
-              : 'Xem kế hoạch trước ngày đi (chưa điểm danh / chốt)',
-          icon: Iconsax.map,
-          accent: AppTheme.primary,
-          onTap: () => _openTourScopedRoute(
-            context,
-            '/guide/itinerary',
-            prep: upcoming,
-          ),
-          operational: false,
-          availableWhenUpcoming: true,
-          availableWhenCompleted: true,
+      _ActionItem(
+        title: 'Quản lý lịch trình',
+        subtitle: completed
+            ? 'Tour đã hoàn tất — thao tác lịch trình đã khóa'
+            : upcoming
+            ? 'Xem kế hoạch trước ngày đi (chưa điểm danh / chốt)'
+            : 'Đưa đón, điểm dừng và tiến độ',
+        icon: Iconsax.map,
+        accent: AppTheme.primary,
+        onTap: () => _openTourScopedRoute(
+          context,
+          '/guide/itinerary',
+          prep: upcoming,
         ),
+        operational: true,
+        availableWhenUpcoming: true,
+      ),
       _ActionItem(
         title: 'Ảnh chuyến đi',
         subtitle: completed

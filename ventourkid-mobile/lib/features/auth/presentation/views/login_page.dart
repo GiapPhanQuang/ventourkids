@@ -188,7 +188,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     AuthField(
                       label: 'Email hoặc số điện thoại',
                       controller: _accountController,
-                      placeholder: 'email hoặc 0901234567',
+                      placeholder: 'Nhập email hoặc số điện thoại',
                       icon: Icons.person,
                       keyboardType: TextInputType.text,
                       textInputAction: TextInputAction.next,

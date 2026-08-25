@@ -234,7 +234,7 @@ function LoginPage() {
                     : 'border-neutral-300 focus:border-amber-500'
                 }`}
                 id="login-identifier"
-                placeholder="email@school.edu.vn hoặc 0901234567"
+                placeholder="Nhập email hoặc số điện thoại"
                 {...register('identifier')}
               />
             </div>
