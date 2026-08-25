@@ -85,18 +85,6 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
     return cachedTours.isEmpty ? null : cachedTours.first.tourId;
   }
 
-  Future<void> _openItinerary() async {
-    final tourId = await _resolveTourId();
-    if (!mounted) return;
-    if (tourId == null || tourId.isEmpty) {
-      context.go(
-        _role == 'TEACHER' ? '/teacher/dashboard' : '/guide/dashboard',
-      );
-      return;
-    }
-    context.go('/guide/itinerary?tourId=$tourId');
-  }
-
   Future<void> _openTracking() async {
     final tourId = await _resolveTourId();
     if (!mounted) return;
@@ -105,9 +93,8 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
 
   int get _selectedIndex {
     final path = widget.location;
-    if (path.startsWith('/guide/itinerary')) return 1;
-    if (path.startsWith('/tracking')) return 2;
-    if (path.startsWith('/profile')) return 3;
+    if (path.startsWith('/tracking')) return 1;
+    if (path.startsWith('/profile')) return 2;
     return 0;
   }
 
@@ -131,12 +118,9 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
               );
               break;
             case 1:
-              _openItinerary();
-              break;
-            case 2:
               _openTracking();
               break;
-            case 3:
+            case 2:
               context.go('/profile');
               break;
           }
@@ -146,11 +130,6 @@ class _FieldAppShellState extends ConsumerState<FieldAppShell> {
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),
             label: 'Điều khiển',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.route_outlined),
-            selectedIcon: Icon(Icons.route),
-            label: 'Lịch trình',
           ),
           NavigationDestination(
             icon: Icon(Icons.location_on_outlined),

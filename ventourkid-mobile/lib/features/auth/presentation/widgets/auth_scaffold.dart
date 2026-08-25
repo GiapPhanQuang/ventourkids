@@ -39,7 +39,7 @@ class AuthSkyBackground extends StatelessWidget {
               colors: [
                 AppBootstrapSplash.skyTop,
                 AppBootstrapSplash.skyMid,
-                Color(0xFFE0F2FE),
+                AppBootstrapSplash.skyDeep,
                 AppBootstrapSplash.sea,
               ],
               stops: [0.0, 0.35, 0.72, 1.0],
@@ -195,7 +195,7 @@ class AuthHeader extends StatelessWidget {
           colors: [
             AppBootstrapSplash.skyTop,
             AppBootstrapSplash.skyMid,
-            Color(0xFFE0F2FE),
+            AppBootstrapSplash.skyDeep,
           ],
         ),
         borderRadius: BorderRadius.only(
