@@ -737,6 +737,36 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     );
   }
 
+  /// Replaces (or inserts/removes) one student's record in [_sessionResults] without
+  /// re-fetching the whole session — keeps [_recordsByStudent]/[_statusForStudent] in
+  /// sync for optimistic updates and for reconciling with the server's response.
+  /// Passing `record: null` removes any locally-patched entry (used to roll back an
+  /// optimistic update after a real failure).
+  void _patchRecordLocally(String rosterStudentId, AttendanceRecordItem? record) {
+    final current = _sessionResults;
+    if (current == null) return;
+    final records = [...current.records];
+    final index = records.indexWhere(
+      (r) => r.rosterStudentId == rosterStudentId,
+    );
+    if (record == null) {
+      if (index < 0) return;
+      records.removeAt(index);
+    } else if (index >= 0) {
+      records[index] = record;
+    } else {
+      records.add(record);
+    }
+    setState(() {
+      _sessionResults = AttendanceSessionResults(
+        sessionId: current.sessionId,
+        status: current.status,
+        summary: current.summary,
+        records: records,
+      );
+    });
+  }
+
   Future<void> _markStudent(
     AttendanceStudent student,
     String status, {
@@ -754,9 +784,27 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       return;
     }
 
+    // Optimistic update: reflect the tap in the UI immediately, before the network
+    // call resolves — the record already exists (seeded PENDING at session start),
+    // so this is a reconciled overwrite, reverted below only on a real (non-offline)
+    // failure. This is what actually fixes the felt latency; the network call below
+    // still happens, just no longer blocks the visible tick.
+    final previousRecord = _recordsByStudent[student.rosterStudentId];
+    _patchRecordLocally(
+      student.rosterStudentId,
+      AttendanceRecordItem(
+        rosterStudentId: student.rosterStudentId,
+        status: status,
+        checkpointId: previousRecord?.checkpointId ?? _selectedCheckpointId,
+        studentName: previousRecord?.studentName ?? student.fullName,
+        method: 'MANUAL_OVERRIDE',
+        overrideReason: reason ?? previousRecord?.overrideReason,
+      ),
+    );
+
     if (_hasConnection) {
       try {
-        await ref
+        final updated = await ref
             .read(offlineAttendanceRepositoryProvider)
             .overrideRecord(
               sessionId: session.sessionId,
@@ -765,8 +813,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
               checkpointId: _selectedCheckpointId,
               reason: reason ?? 'Cập nhật thủ công từ mobile',
             );
-        await _loadSessionResults();
         if (!mounted) return;
+        // Reconcile with the server's own record instead of re-fetching the whole
+        // session — the override response already carries everything needed.
+        _patchRecordLocally(student.rosterStudentId, updated);
         setState(() {
           _message =
               '${student.fullName}: ${_statusLabel(status)} đã cập nhật.';
@@ -775,6 +825,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         return;
       } on Object catch (error) {
         if (!_looksOffline(error)) {
+          if (mounted) {
+            _patchRecordLocally(student.rosterStudentId, previousRecord);
+          }
           _setError(
             _friendlyError(error, fallback: 'Chưa cập nhật được điểm danh.'),
           );

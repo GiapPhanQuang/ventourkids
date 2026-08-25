@@ -1,5 +1,6 @@
 package com.ventourkids.common.exception;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ConstraintViolation;
@@ -51,8 +52,17 @@ public class GlobalExceptionHandler {
      * @return
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException exception, Locale locale) {
+    public ResponseEntity<ErrorResponse> handleValidation(
+            MethodArgumentNotValidException exception, Locale locale, HttpServletRequest request) {
         FieldError fieldError = exception.getBindingResult().getFieldErrors().stream().findFirst().orElse(null);
+        // No log at all here previously — a 400 VALIDATION_FAILED gave zero server-side trail to
+        // find which field/value actually failed (unlike handleUnknown()'s log.error). Field-level
+        // detail only, never the full request body (may carry PII/roster data).
+        log.warn("Validation failed on {} {}: field={}, rejectedValue={}, message={}",
+                request.getMethod(), request.getRequestURI(),
+                fieldError == null ? null : fieldError.getField(),
+                fieldError == null ? null : fieldError.getRejectedValue(),
+                fieldError == null ? "no field errors" : fieldError.getDefaultMessage());
         String message = fieldError == null
                 ? resolve("VALIDATION_FAILED", "Validation failed", locale)
                 : resolve(fieldError.getDefaultMessage(), fieldError.getDefaultMessage(), locale);
@@ -68,7 +78,14 @@ public class GlobalExceptionHandler {
      * @return
      */
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException exception, Locale locale) {
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(
+            ConstraintViolationException exception, Locale locale, HttpServletRequest request) {
+        log.warn("Constraint violation on {} {}: {}",
+                request.getMethod(), request.getRequestURI(),
+                exception.getConstraintViolations().stream()
+                        .map(v -> v.getPropertyPath() + "=" + v.getInvalidValue() + " (" + v.getMessage() + ")")
+                        .reduce((a, b) -> a + "; " + b)
+                        .orElse("no violations"));
         String message = exception.getConstraintViolations().stream()
                 .findFirst()
                 .map(ConstraintViolation::getMessage)
@@ -151,7 +168,15 @@ public class GlobalExceptionHandler {
      * @return
      */
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(org.springframework.http.converter.HttpMessageNotReadableException exception, Locale locale) {
+    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(
+            org.springframework.http.converter.HttpMessageNotReadableException exception,
+            Locale locale,
+            HttpServletRequest request) {
+        // getMostSpecificCause() surfaces the actual Jackson complaint (bad enum value, wrong
+        // type for a field, malformed UUID string, ...) instead of the generic wrapper message.
+        log.warn("Malformed request body on {} {}: {}",
+                request.getMethod(), request.getRequestURI(),
+                exception.getMostSpecificCause().getMessage());
         return ResponseEntity
                 .badRequest()
                 .body(ErrorResponse.of("VALIDATION_FAILED", resolve("VALIDATION_FAILED", "Malformed JSON request or invalid values", locale), HttpStatus.BAD_REQUEST));
