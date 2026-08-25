@@ -33,6 +33,13 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
   bool _splashVisible = true;
   bool _splashGone = false;
 
+  /// Best-effort, background confirmation that the session is still valid on
+  /// the server (session cache design: see `AuthRepository.isAuthenticated`
+  /// vs `confirmSessionWithServer`). Deliberately never gates navigation —
+  /// only an explicit 401/403 response acts on it.
+  Timer? _sessionHealthTimer;
+  static const _sessionHealthCheckInterval = Duration(minutes: 12);
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +51,19 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
       await _syncGuideLocationTracking();
     });
     unawaited(preloadTranslations());
+    _sessionHealthTimer = Timer.periodic(
+      _sessionHealthCheckInterval,
+      (_) => unawaited(_confirmSessionHealth()),
+    );
+  }
+
+  Future<void> _confirmSessionHealth() async {
+    if (!await ref.read(routeGuardsProvider).isAuthenticated) return;
+    try {
+      await ref.read(authRepositoryProvider).confirmSessionWithServer();
+    } on Object {
+      // Best-effort — never surface this to the user.
+    }
   }
 
   /// Validate remembered session behind a single stable splash overlay.
@@ -129,6 +149,7 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_ensureNotificationStream());
+      unawaited(_confirmSessionHealth());
     }
   }
 
@@ -175,6 +196,7 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _linkSub?.cancel();
+    _sessionHealthTimer?.cancel();
     super.dispose();
   }
 

@@ -67,7 +67,7 @@ void main() {
       var sessionTransitions = 0;
       final viewModel = AuthViewModel(
         repository,
-        onSessionChanged: () async {
+        onSessionChanged: (previousAccountId) async {
           sessionTransitions++;
         },
       );
@@ -107,6 +107,9 @@ class _FakeAuthRepository implements AuthRepository {
 
   @override
   Future<bool> isAuthenticated() async => false;
+
+  @override
+  Future<void> confirmSessionWithServer() async {}
 
   @override
   Future<void> login({required String identifier, required String password}) {
