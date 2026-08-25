@@ -914,6 +914,13 @@ class AttendanceSessionResults {
           : const [],
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'sessionId': sessionId,
+    'status': status,
+    'summary': summary,
+    'records': records.map((record) => record.toJson()).toList(),
+  };
 }
 
 class AttendanceRecordItem {
@@ -944,6 +951,15 @@ class AttendanceRecordItem {
           json['overrideReason']?.toString() ?? json['reason']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'rosterStudentId': rosterStudentId,
+    'status': status,
+    'checkpointId': checkpointId,
+    'studentName': studentName,
+    'method': method,
+    'overrideReason': overrideReason,
+  };
 }
 
 class OfflineSyncRecordResult {
@@ -980,6 +996,8 @@ class GuideTourVehicle {
       label: json['label']?.toString() ?? 'Xe',
     );
   }
+
+  Map<String, dynamic> toJson() => {'id': id, 'label': label};
 }
 
 class GuideTourItineraryCheckpoint {
@@ -1032,6 +1050,21 @@ class GuideTourItineraryCheckpoint {
       completedAt: _parseDate(json['completedAt']),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'sortOrder': sortOrder,
+    'kind': kind,
+    'name': name,
+    'activityId': activityId,
+    'plannedStart': plannedStart?.toIso8601String(),
+    'activityName': activityName,
+    'destinationName': destinationName,
+    'destinationId': destinationId,
+    'progressStatus': progressStatus,
+    'arrivedAt': arrivedAt?.toIso8601String(),
+    'completedAt': completedAt?.toIso8601String(),
+  };
 }
 
 class GuideTourItineraryItem {
@@ -1103,6 +1136,27 @@ class GuideTourItineraryItem {
       legType: json['legType']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'planItemId': planItemId,
+    'itemKind': itemKind,
+    'title': title,
+    'sortOrder': sortOrder,
+    'required': required,
+    'executionStatus': executionStatus,
+    'completed': completed,
+    'checkpointId': checkpointId,
+    'checkpointName': checkpointName,
+    'checkpointKind': checkpointKind,
+    'operationVehicleId': operationVehicleId,
+    'vehicleLabel': vehicleLabel,
+    'plannedStart': plannedStart?.toIso8601String(),
+    'plannedEnd': plannedEnd?.toIso8601String(),
+    'activityId': activityId,
+    'activityName': activityName,
+    'destinationName': destinationName,
+    'legType': legType,
+  };
 
   String get itemKindLabel => switch (itemKind.toUpperCase()) {
     'LIVESTREAM' => 'Livestream',
@@ -1207,6 +1261,19 @@ class GuideTourItinerary {
       nextCheckpointName: json['nextCheckpointName']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'tourId': tourId,
+    'myVehicleIds': myVehicleIds,
+    'vehicles': vehicles.map((vehicle) => vehicle.toJson()).toList(),
+    'checkpoints': checkpoints.map((checkpoint) => checkpoint.toJson()).toList(),
+    'items': items.map((item) => item.toJson()).toList(),
+    'operationVehicleId': operationVehicleId,
+    'currentCheckpointId': currentCheckpointId,
+    'currentCheckpointName': currentCheckpointName,
+    'nextCheckpointId': nextCheckpointId,
+    'nextCheckpointName': nextCheckpointName,
+  };
 
   GuideTourItineraryCheckpoint? checkpointById(String? id) {
     if (id == null || id.isEmpty) return null;

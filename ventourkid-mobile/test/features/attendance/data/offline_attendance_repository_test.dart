@@ -60,6 +60,179 @@ void main() {
       },
     );
   });
+
+  group('OfflineAttendanceRepository.getTourItinerary', () {
+    test('caches the fetched itinerary locally so it can be read offline later', () async {
+      final itinerary = _itinerary();
+      final remote = _FakeAttendanceRemoteDataSource(
+        serverSession: _session('server-1'),
+        itineraryToReturn: itinerary,
+      );
+      final local = _FakeAttendanceLocalDataSource(
+        activeSession: null,
+        queue: const [],
+      );
+      final repository = OfflineAttendanceRepository(
+        remote: remote,
+        local: local,
+      );
+
+      final result = await repository.getTourItinerary('tour-1');
+
+      expect(result, same(itinerary));
+      expect(await repository.getCachedItinerary('tour-1'), same(itinerary));
+    });
+  });
+
+  group('OfflineAttendanceRepository.startSession (offline fallback)', () {
+    test(
+      'reuses an already-active matching OPEN session instead of minting a new local one',
+      () async {
+        final existingSession = _session('local-existing');
+        final remote = _FakeAttendanceRemoteDataSource(
+          serverSession: _session('server-1'),
+          startSessionError: Exception('SocketException: Failed host lookup'),
+        );
+        final local = _FakeAttendanceLocalDataSource(
+          activeSession: existingSession,
+          queue: const [],
+        );
+        final repository = OfflineAttendanceRepository(
+          remote: remote,
+          local: local,
+        );
+
+        final result = await repository.startSession(
+          planItemId: 'plan-item-1',
+          tourId: 'tour-1',
+          checkpointId: 'checkpoint-1',
+          operationVehicleId: 'vehicle-1',
+        );
+
+        // Must be the SAME session already active — not a freshly minted 'local-<timestamp>'
+        // one — otherwise every mark already queued against 'local-existing' becomes invisible
+        // (OfflineAttendancePage._marksByStudent filters strictly by the active session id) and
+        // later syncs as an orphaned, fragmented batch. This is the regression this test guards.
+        expect(result.sessionId, 'local-existing');
+        expect(remote.startedSessions, isEmpty);
+      },
+    );
+
+    test(
+      'mints a new local session when no matching active session exists offline',
+      () async {
+        final remote = _FakeAttendanceRemoteDataSource(
+          serverSession: _session('server-1'),
+          startSessionError: Exception('SocketException: Failed host lookup'),
+        );
+        final local = _FakeAttendanceLocalDataSource(
+          activeSession: null,
+          queue: const [],
+        );
+        final repository = OfflineAttendanceRepository(
+          remote: remote,
+          local: local,
+        );
+
+        final result = await repository.startSession(
+          planItemId: 'plan-item-1',
+          tourId: 'tour-1',
+          checkpointId: 'checkpoint-1',
+          operationVehicleId: 'vehicle-1',
+        );
+
+        expect(result.sessionId, startsWith('local-'));
+        expect(result.status, 'OPEN');
+      },
+    );
+  });
+
+  group('OfflineAttendanceRepository session results caching', () {
+    test('caches the fetched session results locally so they survive an offline page rebuild', () async {
+      final results = _results('server-1');
+      final remote = _FakeAttendanceRemoteDataSource(
+        serverSession: _session('server-1'),
+        sessionResultsToReturn: results,
+      );
+      final local = _FakeAttendanceLocalDataSource(
+        activeSession: null,
+        queue: const [],
+      );
+      final repository = OfflineAttendanceRepository(
+        remote: remote,
+        local: local,
+      );
+
+      final fetched = await repository.getSessionResults('server-1');
+
+      expect(fetched, same(results));
+      expect(await repository.getCachedSessionResults('server-1'), same(results));
+    });
+
+    test(
+      'cacheSessionResults() persists an in-memory patch immediately, without a network round-trip',
+      () async {
+        final remote = _FakeAttendanceRemoteDataSource(
+          serverSession: _session('server-1'),
+        );
+        final local = _FakeAttendanceLocalDataSource(
+          activeSession: null,
+          queue: const [],
+        );
+        final repository = OfflineAttendanceRepository(
+          remote: remote,
+          local: local,
+        );
+        final patched = _results('server-1');
+
+        await repository.cacheSessionResults(patched);
+
+        // No sessionResultsToReturn configured on the fake remote — if this had gone through
+        // getSessionResults() instead, it would have thrown UnimplementedError.
+        expect(await repository.getCachedSessionResults('server-1'), same(patched));
+      },
+    );
+  });
+}
+
+AttendanceSessionResults _results(String sessionId) {
+  return AttendanceSessionResults(
+    sessionId: sessionId,
+    status: 'OPEN',
+    summary: const {'PRESENT': 1},
+    records: const [
+      AttendanceRecordItem(rosterStudentId: 'student-1', status: 'PRESENT'),
+    ],
+  );
+}
+
+GuideTourItinerary _itinerary() {
+  return const GuideTourItinerary(
+    tourId: 'tour-1',
+    myVehicleIds: ['vehicle-1'],
+    vehicles: [GuideTourVehicle(id: 'vehicle-1', label: 'Xe 29A-123.45')],
+    checkpoints: [
+      GuideTourItineraryCheckpoint(
+        id: 'checkpoint-1',
+        sortOrder: 0,
+        kind: 'PICKUP',
+        name: 'Trường học',
+      ),
+    ],
+    items: [
+      GuideTourItineraryItem(
+        planItemId: 'plan-item-1',
+        itemKind: 'ATTENDANCE',
+        title: 'Điểm danh lên xe',
+        sortOrder: 0,
+        required: true,
+        executionStatus: 'NOT_STARTED',
+        completed: false,
+        checkpointId: 'checkpoint-1',
+      ),
+    ],
+    operationVehicleId: 'vehicle-1',
+  );
 }
 
 AttendanceSessionDraft _session(String id) {
@@ -93,7 +266,12 @@ OfflineAttendanceMark _mark({required String attendanceSessionId}) {
 }
 
 class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
-  _FakeAttendanceRemoteDataSource({required this.serverSession});
+  _FakeAttendanceRemoteDataSource({
+    required this.serverSession,
+    this.itineraryToReturn,
+    this.startSessionError,
+    this.sessionResultsToReturn,
+  });
 
   final AttendanceSessionDraft serverSession;
   final startedSessions = <AttendanceSessionDraft>[];
@@ -109,9 +287,15 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
     String sessionType = 'MANUAL',
     List<String> groupIds = const [],
   }) async {
+    final error = startSessionError;
+    if (error != null) throw error;
     startedSessions.add(serverSession);
     return serverSession;
   }
+
+  /// When set, startSession() throws this instead of succeeding — used to simulate the
+  /// offline fallback path in OfflineAttendanceRepository.startSession().
+  Object? startSessionError;
 
   @override
   Future<OfflineSyncSummary> syncOffline(
@@ -205,9 +389,13 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
     String? photoFilename,
   }) => throw UnimplementedError();
 
+  AttendanceSessionResults? sessionResultsToReturn;
+
   @override
-  Future<AttendanceSessionResults> getSessionResults(String sessionId) {
-    throw UnimplementedError();
+  Future<AttendanceSessionResults> getSessionResults(String sessionId) async {
+    final results = sessionResultsToReturn;
+    if (results == null) throw UnimplementedError();
+    return results;
   }
 
   @override
@@ -219,9 +407,13 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
     throw UnimplementedError();
   }
 
+  GuideTourItinerary? itineraryToReturn;
+
   @override
-  Future<GuideTourItinerary> getTourItinerary(String tourId) {
-    throw UnimplementedError();
+  Future<GuideTourItinerary> getTourItinerary(String tourId) async {
+    final itinerary = itineraryToReturn;
+    if (itinerary == null) throw UnimplementedError();
+    return itinerary;
   }
 
   @override
@@ -378,9 +570,7 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   Future<List<AttendanceStudent>> getCachedStudents(
     String tourId, {
     String? operationVehicleId,
-  }) {
-    throw UnimplementedError();
-  }
+  }) async => const [];
 
   @override
   Future<List<AttendanceTour>> getCachedTours() {
@@ -415,5 +605,34 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   @override
   Future<void> saveTours(List<AttendanceTour> tours) {
     throw UnimplementedError();
+  }
+
+  final Map<String, GuideTourItinerary> savedItineraries = {};
+
+  @override
+  Future<GuideTourItinerary?> getCachedItinerary(String tourId) async {
+    return savedItineraries[tourId];
+  }
+
+  @override
+  Future<void> saveItinerary(String tourId, GuideTourItinerary itinerary) async {
+    savedItineraries[tourId] = itinerary;
+  }
+
+  final Map<String, AttendanceSessionResults> savedSessionResults = {};
+
+  @override
+  Future<AttendanceSessionResults?> getCachedSessionResults(
+    String sessionId,
+  ) async {
+    return savedSessionResults[sessionId];
+  }
+
+  @override
+  Future<void> saveSessionResults(
+    String sessionId,
+    AttendanceSessionResults results,
+  ) async {
+    savedSessionResults[sessionId] = results;
   }
 }

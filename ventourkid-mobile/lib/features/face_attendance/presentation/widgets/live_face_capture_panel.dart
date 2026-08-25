@@ -630,7 +630,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
                         child: Center(child: CircularProgressIndicator()),
                       )
                     else
-                      CameraPreview(controller),
+                      _CoveredCameraPreview(controller: controller),
                     if (_cameras.length > 1)
                       Positioned(
                         top: 10,
@@ -672,6 +672,14 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
                         fraction: _liveBoxFraction!,
                         mirror: _liveBoxMirror,
                         locked: _liveBoxLocked,
+                        // previewSize is reported in the camera's native (landscape) orientation —
+                        // swap it for the portrait width/height ratio that _CoveredCameraPreview
+                        // below actually displays with, so the tracking box can compensate for its
+                        // BoxFit.cover crop (see _LiveFaceBox doc comment).
+                        imageAspectRatio: controller?.value.previewSize == null
+                            ? null
+                            : controller!.value.previewSize!.height /
+                                  controller.value.previewSize!.width,
                       ),
                     Align(
                       alignment: Alignment.bottomCenter,
@@ -702,25 +710,110 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   }
 }
 
+/// `CameraPreview` wraps itself in its own `AspectRatio` (matching the camera's *real* aspect
+/// ratio) — but that only works under loose constraints. Placed directly inside this panel's
+/// `Stack(fit: StackFit.expand)` (itself inside a fixed `AspectRatio(3/4)` box), it was getting
+/// tight constraints instead, which `AspectRatio` cannot honor at all: it was silently forced to
+/// fill the 3:4 box exactly, stretching the actual video texture non-uniformly whenever the
+/// camera's true (portrait) aspect ratio wasn't exactly 3:4 — the visible "stretched horizontally"
+/// bug. Fix: size a `SizedBox` to the camera's real (portrait-swapped) preview size first, so
+/// `CameraPreview`'s own `AspectRatio` has loose constraints to work with, then `FittedBox(cover)`
+/// scales that *uniformly* to fill the outer box, cropping any excess instead of distorting it.
+class _CoveredCameraPreview extends StatelessWidget {
+  const _CoveredCameraPreview({required this.controller});
+
+  final CameraController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    // previewSize is reported in the camera's native (landscape/sensor) orientation — swap
+    // width/height for the portrait ratio this panel actually displays at.
+    final previewSize = controller.value.previewSize;
+    if (previewSize == null || previewSize.width <= 0) {
+      // Defensive fallback only — previewSize should always be set once isInitialized is true.
+      return CameraPreview(controller);
+    }
+    return FittedBox(
+      fit: BoxFit.cover,
+      child: SizedBox(
+        width: previewSize.height,
+        height: previewSize.width,
+        child: CameraPreview(controller),
+      ),
+    );
+  }
+}
+
+/// Maps a face bounding box — [fraction], 0..1 relative to the *source image's* own
+/// width/height, same as [MobileFaceDetectionResult.boundingBoxFraction] — onto a container of
+/// size ([containerWidth], [containerHeight]) that displays that image with `BoxFit.cover`
+/// (uniform scale, centered, excess cropped) at aspect ratio [imageAspectRatio] (source image
+/// width/height; null when unknown, in which case this falls back to mapping [fraction] linearly
+/// onto the container — the old, only-correct-when-the-preview-was-being-stretched behavior).
+///
+/// Pure geometry, no Flutter rendering involved — kept as a standalone top-level function
+/// (`@visibleForTesting`, not baked into [_LiveFaceBox]'s build method) specifically so it can be
+/// unit tested without a widget/camera harness; this is the part most likely to silently drift out
+/// of sync with whatever fit/crop [_CoveredCameraPreview] actually applies.
+@visibleForTesting
+Rect coverFitFaceBoxRect({
+  required Rect fraction,
+  required bool mirror,
+  required double containerWidth,
+  required double containerHeight,
+  double? imageAspectRatio,
+}) {
+  // Same BoxFit.cover sizing _CoveredCameraPreview applies: the smallest scaled size of the
+  // source image (at imageAspectRatio) that still fully covers (containerWidth, containerHeight),
+  // centered — i.e. exactly what's actually visible of the source image inside the container.
+  var imageWidth = containerWidth;
+  var imageHeight = containerHeight;
+  if (imageAspectRatio != null && imageAspectRatio > 0) {
+    imageWidth = containerHeight * imageAspectRatio;
+    imageHeight = containerHeight;
+    if (imageWidth < containerWidth) {
+      imageWidth = containerWidth;
+      imageHeight = containerWidth / imageAspectRatio;
+    }
+  }
+  final offsetX = (containerWidth - imageWidth) / 2;
+  final offsetY = (containerHeight - imageHeight) / 2;
+
+  final left = mirror ? 1 - fraction.right : fraction.left;
+  return Rect.fromLTWH(
+    (left * imageWidth + offsetX).clamp(0, containerWidth),
+    (fraction.top * imageHeight + offsetY).clamp(0, containerHeight),
+    (fraction.width * imageWidth).clamp(0, containerWidth),
+    (fraction.height * imageHeight).clamp(0, containerHeight),
+  );
+}
+
 /// Draws a rectangle tracking the currently-detected face over the camera preview.
 ///
 /// [fraction] is 0..1 relative to the analyzed image's own width/height (see
-/// [MobileFaceDetectionResult.boundingBoxFraction]) — mapped here onto this widget's actual
-/// rendered size via [LayoutBuilder], so it works regardless of the camera's native resolution.
-/// This mapping assumes the analyzed image and the previewed camera feed share the same aspect
-/// ratio (true for this panel's `CameraPreview`, which is not independently cropped) — exact
-/// pixel alignment (especially the [mirror] flip on a front camera) should be confirmed on a
-/// real device; if it looks off, that's the first place to check.
+/// [MobileFaceDetectionResult.boundingBoxFraction]). The preview itself is shown with
+/// `BoxFit.cover` (see [_CoveredCameraPreview]) — uniformly scaled to fill this widget's bounds
+/// and center-cropped, NOT stretched to fill it directly — so [fraction] cannot be mapped linearly
+/// onto the raw [LayoutBuilder] constraints (that was correct only by accident while the preview
+/// itself was being stretched the same way). [imageAspectRatio] (source image width/height, same
+/// portrait orientation as [fraction]) lets this widget redo the same cover-fit scale+center-crop
+/// math so the box lines up with the actually-visible, cropped image instead of the full
+/// uncropped one. When null (aspect ratio not known yet), falls back to the old direct mapping.
+/// This still assumes the analyzed image and the previewed camera feed share the same aspect
+/// ratio — exact pixel alignment (especially the [mirror] flip on a front camera) should be
+/// confirmed on a real device; if it looks off, that's the first place to check.
 class _LiveFaceBox extends StatelessWidget {
   const _LiveFaceBox({
     required this.fraction,
     required this.mirror,
     required this.locked,
+    this.imageAspectRatio,
   });
 
   final Rect fraction;
   final bool mirror;
   final bool locked;
+  final double? imageAspectRatio;
 
   @override
   Widget build(BuildContext context) {
@@ -731,12 +824,12 @@ class _LiveFaceBox extends StatelessWidget {
         if (!width.isFinite || !height.isFinite) {
           return const SizedBox.shrink();
         }
-        final left = mirror ? 1 - fraction.right : fraction.left;
-        final rect = Rect.fromLTWH(
-          (left * width).clamp(0, width),
-          (fraction.top * height).clamp(0, height),
-          (fraction.width * width).clamp(0, width),
-          (fraction.height * height).clamp(0, height),
+        final rect = coverFitFaceBoxRect(
+          fraction: fraction,
+          mirror: mirror,
+          containerWidth: width,
+          containerHeight: height,
+          imageAspectRatio: imageAspectRatio,
         );
         final color = locked ? AppTheme.accentGreen : Colors.white;
         // AnimatedPositioned/Positioned MUST be a direct child of a Stack in the render tree —

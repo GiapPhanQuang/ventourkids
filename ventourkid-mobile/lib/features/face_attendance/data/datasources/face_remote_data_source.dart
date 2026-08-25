@@ -176,7 +176,20 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
     final response = await _dio.dio.post<Map<String, dynamic>>(
       path,
       data: form,
-      options: Options(contentType: 'multipart/form-data'),
+      // The shared client's default 15s send/receive timeout (dio_client.dart) is sized for
+      // ordinary JSON requests, not this endpoint: 5 images uploaded in one multipart request,
+      // processed server-side by 5 SEQUENTIAL InsightFace detection calls + 5 S3 uploads + DB
+      // writes, all within a single @Transactional method before any response is sent. On a
+      // real (non-wifi) connection this routinely exceeds 15s — the server keeps running and
+      // commits the enrollment successfully regardless, but the client already gave up and
+      // showed the teacher a DioException, even though the student ends up correctly enrolled
+      // (confirmed 2026-08-25: "enroll trả lỗi nhưng em vẫn được đánh dấu đã enroll"). A longer,
+      // endpoint-specific timeout here is a real UX fix, not a data-integrity one.
+      options: Options(
+        contentType: 'multipart/form-data',
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 60),
+      ),
     );
     final data = response.data?['data'];
     if (data is! Map<String, dynamic>) {

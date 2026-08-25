@@ -217,12 +217,41 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   }
 
   Future<void> _loadItinerary() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    final repo = ref.read(offlineAttendanceRepositoryProvider);
+
+    // Paint a cached itinerary immediately if we have one, before touching the
+    // network at all. Without this, going offline before ever loading a tour's
+    // itinerary leaves the guide stuck on a spinner/hard error with no
+    // checkpoints or plan items to pick from — unable to reach the attendance
+    // screen even though a session can technically be created offline. See
+    // [[project_offline_attendance_gaps]].
+    GuideTourItinerary? cachedItinerary;
     try {
-      final repo = ref.read(offlineAttendanceRepositoryProvider);
+      cachedItinerary = await repo.getCachedItinerary(widget.tourId);
+    } on Object {
+      cachedItinerary = null;
+    }
+    if (!mounted) return;
+    if (cachedItinerary != null) {
+      setState(() {
+        _itinerary = cachedItinerary;
+        _operationsLocked = _computeOperationsLocked(
+          meta: null,
+          itinerary: cachedItinerary!,
+        );
+        _loading = false;
+        _error = null;
+        _expandedOverride.clear();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
+    } else {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+
+    try {
       final results = await Future.wait<Object?>([
         repo.getTourItinerary(widget.tourId),
         _resolveTourMeta(),
@@ -237,11 +266,27 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           itinerary: itinerary,
         );
         _loading = false;
+        _error = null;
         _expandedOverride.clear();
       });
       WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
     } on Object catch (error) {
       if (!mounted) return;
+      if (cachedItinerary != null) {
+        // Already showing cached data — a failed refresh (offline or any
+        // transient error) must not blank the screen out from under the
+        // guide; just note the itinerary may not be current.
+        setState(() {
+          _loading = false;
+          _feedback = const _ItineraryFeedback(
+            title: 'Đang xem lịch trình đã lưu',
+            message:
+                'Không kết nối được máy chủ để cập nhật — dữ liệu có thể chưa mới nhất.',
+            isError: false,
+          );
+        });
+        return;
+      }
       final apiError = ApiException.maybeFrom(error);
       setState(() {
         _loading = false;
