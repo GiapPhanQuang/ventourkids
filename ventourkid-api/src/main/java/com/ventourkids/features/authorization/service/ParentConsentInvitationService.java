@@ -240,15 +240,11 @@ public class ParentConsentInvitationService {
             throw new AppException("CONSENT_TERMS_REQUIRED",
                     "Mandatory tour terms (GPS, media) must be accepted", HttpStatus.BAD_REQUEST);
         }
-        String key = HashUtils.sha256(token); String stored = redis.opsForValue().get(OTP_PREFIX + key);
-        if (stored == null) throw new AppException("CONSENT_OTP_EXPIRED", "Consent OTP expired", HttpStatus.BAD_REQUEST);
-        if (!stored.equals(HashUtils.sha256(key + ":" + request.otpCode()))) {
-            Long attempts = redis.opsForValue().increment(ATTEMPT_PREFIX + key);
-            if (attempts != null && attempts >= authProperties.otp().maxAttempts()) redis.delete(OTP_PREFIX + key);
-            throw new AppException("CONSENT_OTP_INVALID", "Consent OTP is incorrect", HttpStatus.BAD_REQUEST);
-        }
+        // Possession of the emailed consent link token is sufficient proof (no second OTP step).
+        String key = HashUtils.sha256(token);
         Map<String, Object> proof = new LinkedHashMap<>();
-        proof.put("otpTransactionId", UUID.randomUUID().toString());
+        proof.put("method", "PUBLIC_LINK_TOKEN");
+        proof.put("confirmationId", UUID.randomUUID().toString());
         proof.put("tokenHash", key);
         proof.put("noticeSnapshot", link.snapshot());
         proof.put("acceptedMandatoryTerms", true);
@@ -259,7 +255,8 @@ public class ParentConsentInvitationService {
         boolean faceDeclined = !Boolean.TRUE.equals(request.scopes().get("FACE_ATTENDANCE"));
         updateAttrs(link.linkId(), Map.of("consentStatus", faceDeclined ? "DECLINED" : "CONFIRMED",
                 "consentRespondedAt", Instant.now().toString()));
-        redis.delete(OTP_PREFIX + key); redis.delete(ATTEMPT_PREFIX + key);
+        redis.delete(OTP_PREFIX + key);
+        redis.delete(ATTEMPT_PREFIX + key);
         return result;
     }
 
