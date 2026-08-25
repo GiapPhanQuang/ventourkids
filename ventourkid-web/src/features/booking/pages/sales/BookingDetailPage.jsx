@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Building2,
   Calendar,
@@ -66,6 +66,25 @@ function InfoSection({ icon: Icon, title, children }) {
 
 const SALES_DECLINABLE_STATUSES = ['PENDING', 'IN_CONSULTATION', 'PROPOSAL_SENT']
 
+// Khi vừa mở booking, đưa thẳng người dùng đến tab khớp với tiến độ hiện tại thay vì luôn mở
+// "Thông tin" — vd. đang chờ tư vấn/đề xuất thì mở tab Đề xuất, đề xuất đã được chấp nhận thì
+// mở tab Hợp đồng để tiếp tục thao tác tiếp theo.
+function resolveInitialTab(status) {
+  switch (status) {
+    case 'PENDING':
+    case 'IN_CONSULTATION':
+    case 'PROPOSAL_SENT':
+      return 'Đề xuất'
+    case 'ACCEPTED':
+    case 'CONTRACT_UPLOADED':
+    case 'CONTRACT_APPROVED':
+    case 'CONFIRMED':
+      return 'Hợp đồng'
+    default:
+      return 'Thông tin'
+  }
+}
+
 function BookingDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -91,6 +110,9 @@ function BookingDetailPage() {
   const [claiming, setClaiming] = useState(false)
   const [assignOpen, setAssignOpen] = useState(false)
   const [declineOpen, setDeclineOpen] = useState(false)
+  // Chỉ tự động định tuyến tab một lần cho mỗi booking — tránh giật tab đang xem của người
+  // dùng mỗi khi họ bấm làm mới hoặc sau khi thao tác (nhận booking, ghi nhận từ chối, hủy hộ...).
+  const initializedTabForRef = useRef(null)
 
   const reload = async () => {
     try {
@@ -119,9 +141,17 @@ function BookingDetailPage() {
   }
 
   useEffect(() => {
+    initializedTabForRef.current = null
     setLoading(true)
     reload().finally(() => setLoading(false))
   }, [id])
+
+  useEffect(() => {
+    if (loading || !booking) return
+    if (initializedTabForRef.current === booking.id) return
+    initializedTabForRef.current = booking.id
+    setTab(resolveInitialTab(booking.status))
+  }, [booking, loading])
 
   const handleRefresh = async () => {
     setRefreshing(true)
