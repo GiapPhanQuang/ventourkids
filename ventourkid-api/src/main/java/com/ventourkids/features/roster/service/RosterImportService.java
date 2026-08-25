@@ -310,8 +310,7 @@ public class RosterImportService {
                 .stream().findFirst().orElse(null);
         String targetGrade = work.booking().getTargetGrade();
         if (acceptedVersion != null) {
-            List<RosterRowError> contractErrors = validateAcceptedContract(
-                    rows, accompanyingRows, acceptedVersion, targetGrade);
+            List<RosterRowError> contractErrors = validateAcceptedContract(rows, targetGrade);
             if (!contractErrors.isEmpty()) {
                 throwContractValidationFailure(work, rows.size(), accompanyingRows.size(), contractErrors);
             }
@@ -532,9 +531,20 @@ public class RosterImportService {
                     : existing.incrementStudentCount());
     }
 
+    // 2026-08-21: student/teacher/parent count checks were restored here (regression — the grade
+    // check survived an unrelated GPS-removal commit but these 3 didn't) to match
+    // RosterImportServiceTest's then-current coverage of "reject whole import when the file's
+    // counts exceed the accepted contract's" with ROSTER_CONTRACT_{STUDENT,TEACHER,PARENT}_COUNT_MISMATCH.
+    //
+    // 2026-08-22 — SUPERSEDED, removed again: the very next upstream commit (adult-pricing
+    // feature — see ProposalMoney, V104__booking_version_adult_unit_prices.sql) deliberately
+    // renamed RosterImportServiceTest's rejectsWholeImportWhenAcceptedContractCountIsExceeded to
+    // allowsImportWhenAcceptedContractCountIsExceeded and inverted its assertions (now expects
+    // SUCCESS, not a thrown exception). Exceeding the accepted headcount is apparently now a
+    // billing concern (extra adult-unit pricing), not an import-blocking one. Only the grade
+    // check remains authoritative — see rejectsWholeImportWhenStudentClassIsOutsideBookedGrade,
+    // still present and still asserting a hard block.
     private List<RosterRowError> validateAcceptedContract(List<RosterRow> rows,
-                                                            List<AccompanyingRow> accompanyingRows,
-                                                            BookingVersion acceptedVersion,
                                                             String targetGrade) {
         List<RosterRowError> errors = new ArrayList<>();
         if (targetGrade != null && !targetGrade.isBlank()) {
