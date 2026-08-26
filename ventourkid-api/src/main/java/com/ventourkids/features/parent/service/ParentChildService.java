@@ -426,6 +426,7 @@ public class ParentChildService {
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS planned_date,
                        ptl.status AS trip_link_status,
+                       ptl.expires_at AS trip_link_expires_at,
                        brs.full_name_encrypted,
                        brs.date_of_birth_encrypted,
                        COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS masked_full_name,
@@ -498,6 +499,7 @@ public class ParentChildService {
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS planned_date,
                        ptl.status AS trip_link_status,
+                       ptl.expires_at AS trip_link_expires_at,
                        brs.full_name_encrypted,
                        brs.date_of_birth_encrypted,
                        COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS masked_full_name,
@@ -550,6 +552,9 @@ public class ParentChildService {
                 rs.getString("tour_name"),
                 rs.getDate("planned_date") == null ? null : rs.getDate("planned_date").toLocalDate(),
                 rs.getString("trip_link_status"),
+                rs.getTimestamp("trip_link_expires_at") == null
+                        ? null
+                        : rs.getTimestamp("trip_link_expires_at").toInstant(),
                 fullName,
                 displayName(fullName),
                 dateOfBirth,

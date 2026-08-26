@@ -78,6 +78,7 @@ class RefreshTokenServiceTest {
         );
         verify(redisTemplate).expire(argThat(key -> key.startsWith(TOKEN_PREFIX)), eq(Duration.ofSeconds(3_600)));
         verify(setOps).add(eq(ACCOUNT_PREFIX + account.getId()), anyString());
+        verify(setOps).add(eq("auth:refresh:index"), anyString());
         verify(redisTemplate).expire(eq(ACCOUNT_PREFIX + account.getId()), eq(Duration.ofSeconds(3_600)));
     }
 
@@ -199,6 +200,51 @@ class RefreshTokenServiceTest {
 
         verify(redisTemplate).delete(tokenKey);
         verify(setOps).remove(ACCOUNT_PREFIX + account.getId(), tokenHash);
+        verify(setOps).remove("auth:refresh:index", tokenHash);
+    }
+
+    @Test
+    void listSessionsReadsIndexAndSkipsExpiredKeys() {
+        Account account = activeAccount();
+        String liveHash = "live-hash";
+        String staleHash = "stale-hash";
+        when(setOps.members("auth:refresh:index")).thenReturn(Set.of(liveHash, staleHash));
+        when(hashOps.entries(TOKEN_PREFIX + liveHash)).thenReturn(activeSession(account));
+        when(hashOps.entries(TOKEN_PREFIX + staleHash)).thenReturn(Map.of());
+
+        var sessions = refreshTokenService.listSessions();
+
+        assertEquals(1, sessions.size());
+        assertEquals(liveHash, sessions.get(0).tokenHash());
+        assertEquals(account.getId(), sessions.get(0).accountId());
+        verify(setOps).remove(eq("auth:refresh:index"), eq(staleHash));
+    }
+
+    @Test
+    void revokeByTokenHashRemovesIndexedSession() {
+        Account account = activeAccount();
+        String tokenHash = "admin-session-hash";
+        String tokenKey = TOKEN_PREFIX + tokenHash;
+        when(hashOps.entries(tokenKey)).thenReturn(activeSession(account));
+        when(hashOps.get(tokenKey, "accountId")).thenReturn(account.getId().toString());
+
+        var revoked = refreshTokenService.revokeByTokenHash(tokenHash);
+
+        assertEquals(account.getId(), revoked.accountId());
+        verify(redisTemplate).delete(tokenKey);
+        verify(setOps).remove(ACCOUNT_PREFIX + account.getId(), tokenHash);
+        verify(setOps).remove("auth:refresh:index", tokenHash);
+    }
+
+    @Test
+    void revokeByTokenHashRejectsUnknownSession() {
+        when(hashOps.entries(TOKEN_PREFIX + "missing")).thenReturn(Map.of());
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> refreshTokenService.revokeByTokenHash("missing"));
+
+        assertEquals("ADM_SESSION_NOT_FOUND", exception.getCode());
     }
 
     private Map<String, String> activeSession(Account account) {

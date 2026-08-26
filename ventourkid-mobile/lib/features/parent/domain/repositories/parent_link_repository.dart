@@ -10,7 +10,7 @@ abstract interface class ParentLinkRepository {
     required TripLinkStudentMatchRequest request,
   });
 
-  Future<void> verifyTripLinkOtp({
+  Future<TripLinkVerifyResultModel> verifyTripLinkOtp({
     required String rosterStudentId,
     required String otpCode,
   });

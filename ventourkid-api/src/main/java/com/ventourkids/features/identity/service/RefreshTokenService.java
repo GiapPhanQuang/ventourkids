@@ -5,7 +5,9 @@ import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.security.jwt.JwtTokenProvider;
+import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.HashOperations;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
@@ -16,9 +18,13 @@ import org.springframework.util.StringUtils;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -28,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 public class RefreshTokenService {
     private static final String TOKEN_PREFIX = "auth:refresh:token:";
     private static final String ACCOUNT_PREFIX = "auth:refresh:account:";
+    private static final String INDEX_KEY = "auth:refresh:index";
     private static final String FIELD_STATUS = "status";
     private static final String FIELD_ACCOUNT_ID = "accountId";
     private static final String FIELD_DEVICE_ID = "deviceId";
@@ -102,12 +109,64 @@ public class RefreshTokenService {
             return;
         }
         String tokenHash = HashUtils.sha256(refreshToken);
-        String tokenKey = tokenKey(tokenHash);
-        String accountId = hashOps().get(tokenKey, FIELD_ACCOUNT_ID);
-        redisTemplate.delete(tokenKey);
-        if (StringUtils.hasText(accountId)) {
-            setOps().remove(accountKey(accountId), tokenHash);
+        removeSession(tokenHash);
+    }
+
+    public Optional<RefreshSessionView> findByTokenHash(String tokenHash) {
+        if (!StringUtils.hasText(tokenHash)) {
+            return Optional.empty();
         }
+        Map<String, String> values = hashOps().entries(tokenKey(tokenHash.trim()));
+        if (values == null || values.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(toView(tokenHash.trim(), values));
+    }
+
+    public List<RefreshSessionView> listSessions() {
+        Set<String> tokenHashes = setOps().members(INDEX_KEY);
+        if (tokenHashes == null || tokenHashes.isEmpty()) {
+            tokenHashes = scanExistingTokenHashes();
+            if (!tokenHashes.isEmpty()) {
+                setOps().add(INDEX_KEY, tokenHashes.toArray(String[]::new));
+            }
+        }
+        List<RefreshSessionView> sessions = new ArrayList<>();
+        List<String> staleHashes = new ArrayList<>();
+        for (String tokenHash : tokenHashes) {
+            if (!StringUtils.hasText(tokenHash)) {
+                continue;
+            }
+            Map<String, String> values = hashOps().entries(tokenKey(tokenHash));
+            if (values == null || values.isEmpty()) {
+                staleHashes.add(tokenHash);
+                continue;
+            }
+            sessions.add(toView(tokenHash, values));
+        }
+        if (!staleHashes.isEmpty()) {
+            setOps().remove(INDEX_KEY, staleHashes.toArray(String[]::new));
+        }
+        sessions.sort((left, right) -> {
+            Instant rightCreated = right.createdAt() == null ? Instant.EPOCH : right.createdAt();
+            Instant leftCreated = left.createdAt() == null ? Instant.EPOCH : left.createdAt();
+            return rightCreated.compareTo(leftCreated);
+        });
+        return sessions;
+    }
+
+    public long countActive() {
+        return listSessions().stream().filter(RefreshSessionView::active).count();
+    }
+
+    public RefreshSessionView revokeByTokenHash(String tokenHash) {
+        RefreshSessionView session = findByTokenHash(tokenHash)
+                .orElseThrow(() -> new AppException(
+                        "ADM_SESSION_NOT_FOUND",
+                        "Session not found",
+                        HttpStatus.NOT_FOUND));
+        removeSession(tokenHash.trim());
+        return session;
     }
 
     @Transactional
@@ -145,6 +204,7 @@ public class RefreshTokenService {
         redisTemplate.expire(tokenKey, Duration.ofSeconds(ttlSeconds));
         setOps().add(accountKey, tokenHash);
         redisTemplate.expire(accountKey, Duration.ofSeconds(ttlSeconds));
+        setOps().add(INDEX_KEY, tokenHash);
     }
 
     private void markRevokedUntilCurrentExpiry(String tokenKey) {
@@ -165,8 +225,71 @@ public class RefreshTokenService {
         Set<String> tokenHashes = setOps().members(accountKey);
         if (tokenHashes != null && !tokenHashes.isEmpty()) {
             redisTemplate.delete(tokenHashes.stream().map(this::tokenKey).toList());
+            setOps().remove(INDEX_KEY, tokenHashes.toArray(String[]::new));
         }
         redisTemplate.delete(accountKey);
+    }
+
+    private Set<String> scanExistingTokenHashes() {
+        Set<String> hashes = new LinkedHashSet<>();
+        ScanOptions options = ScanOptions.scanOptions().match(TOKEN_PREFIX + "*").count(200).build();
+        try (Cursor<String> cursor = redisTemplate.scan(options)) {
+            while (cursor.hasNext()) {
+                String key = cursor.next();
+                if (key != null && key.startsWith(TOKEN_PREFIX)) {
+                    hashes.add(key.substring(TOKEN_PREFIX.length()));
+                }
+            }
+        }
+        return hashes;
+    }
+
+    private void removeSession(String tokenHash) {
+        String tokenKey = tokenKey(tokenHash);
+        String accountId = hashOps().get(tokenKey, FIELD_ACCOUNT_ID);
+        redisTemplate.delete(tokenKey);
+        if (StringUtils.hasText(accountId)) {
+            setOps().remove(accountKey(accountId), tokenHash);
+        }
+        setOps().remove(INDEX_KEY, tokenHash);
+    }
+
+    private RefreshSessionView toView(String tokenHash, Map<String, String> values) {
+        Instant expiresAt = parseInstant(values.get(FIELD_EXPIRES_AT));
+        Instant revokedAt = parseInstant(values.get(FIELD_REVOKED_AT));
+        boolean active = STATUS_ACTIVE.equals(values.get(FIELD_STATUS))
+                && revokedAt == null
+                && (expiresAt == null || expiresAt.isAfter(Instant.now()));
+        UUID accountId = null;
+        String accountIdValue = values.get(FIELD_ACCOUNT_ID);
+        if (StringUtils.hasText(accountIdValue)) {
+            try {
+                accountId = UUID.fromString(accountIdValue);
+            } catch (IllegalArgumentException ignored) {
+                accountId = null;
+            }
+        }
+        return new RefreshSessionView(
+                tokenHash,
+                accountId,
+                values.get(FIELD_DEVICE_ID),
+                values.get(FIELD_IP_ADDRESS),
+                values.get(FIELD_USER_AGENT),
+                active,
+                parseInstant(values.get(FIELD_CREATED_AT)),
+                expiresAt,
+                revokedAt);
+    }
+
+    private Instant parseInstant(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        try {
+            return Instant.parse(value);
+        } catch (RuntimeException exception) {
+            return null;
+        }
     }
 
     private Account requireAccount(String accountId) {
@@ -214,5 +337,17 @@ public class RefreshTokenService {
     }
 
     public record RotatedRefreshToken(Account account, String refreshToken) {
+    }
+
+    public record RefreshSessionView(
+            String tokenHash,
+            UUID accountId,
+            String deviceId,
+            String ipAddress,
+            String userAgent,
+            boolean active,
+            Instant createdAt,
+            Instant expiresAt,
+            Instant revokedAt) {
     }
 }

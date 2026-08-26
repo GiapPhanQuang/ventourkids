@@ -41,6 +41,7 @@ void main() {
       });
       expect(model.locationKey, 'guide-only');
       expect(model.hasLiveSignal, isFalse);
+      expect(model.freshnessLabel, 'Mất tín hiệu');
       expect(model.matchesKey('guide-only'), isTrue);
     });
 

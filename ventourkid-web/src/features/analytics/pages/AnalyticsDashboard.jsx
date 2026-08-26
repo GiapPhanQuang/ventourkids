@@ -39,13 +39,12 @@ import SalesBookingMetricCard from '../../booking/components/SalesBookingMetricC
 import { SALES_BOOKING_UI } from '../../booking/components/salesBookingUi'
 import {
   getAnalyticsOverview,
-  getFeedbackAnalytics,
   getMonthlyRevenue,
   getMonthlyRevenueDetail,
-  getTourManagerDailyOps,
   getTourPackageStats,
   getTourStatusAnalytics,
 } from '../api/analyticsApi'
+import TourManagerDashboard from './TourManagerDashboard'
 
 const MONTH_LABELS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12']
 const PIE_COLORS = ['#0c4a6e', '#0369a1', '#0284c7', '#059669', '#d97706', '#7c3aed', '#dc2626', '#64748b']
@@ -89,14 +88,20 @@ function yearEndIso(year) {
 /**
  * @param {{ role: 'sales' | 'tour-manager', crumbs?: Array, title?: string, description?: string }} props
  */
-export default function AnalyticsDashboard({
-  role = 'sales',
+export default function AnalyticsDashboard(props) {
+  if (props.role === 'tour-manager') {
+    return <TourManagerDashboard />
+  }
+  return <SalesAnalyticsDashboard {...props} />
+}
+
+function SalesAnalyticsDashboard({
   crumbs = [],
   title = 'Phân tích',
   description = '',
 }) {
-  const audience = role === 'tour-manager' ? 'tour_manager' : 'sales'
-  const isSales = role === 'sales'
+  const audience = 'sales'
+  const isSales = true
   const nowYear = new Date().getFullYear()
   const [year, setYear] = useState(nowYear)
   // Default through year-end so upcoming visit dates (e.g. confirmed tours next week) still appear.
@@ -122,34 +127,18 @@ export default function AnalyticsDashboard({
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      if (isSales) {
-        const [ov, rev, status, pkgs] = await Promise.all([
-          getAnalyticsOverview({ audience, from, to }),
-          getMonthlyRevenue({ audience, year }),
-          getTourStatusAnalytics({ audience, from, to }),
-          getTourPackageStats({ audience, from, to, limit: 20 }),
-        ])
-        setOverview(ov)
-        setMonthly(rev)
-        setTourStatus(status)
-        setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
-        setFeedback(null)
-        setDailyOps(null)
-      } else {
-        const [ov, status, pkgs, fb, ops] = await Promise.all([
-          getAnalyticsOverview({ audience, from, to }),
-          getTourStatusAnalytics({ audience, from, to }),
-          getTourPackageStats({ audience, from, to, limit: 20 }),
-          getFeedbackAnalytics({ audience, from, to }),
-          getTourManagerDailyOps({ audience, from, to }),
-        ])
-        setOverview(ov)
-        setMonthly(null)
-        setTourStatus(status)
-        setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
-        setFeedback(fb)
-        setDailyOps(ops)
-      }
+      const [ov, rev, status, pkgs] = await Promise.all([
+        getAnalyticsOverview({ audience, from, to }),
+        getMonthlyRevenue({ audience, year }),
+        getTourStatusAnalytics({ audience, from, to }),
+        getTourPackageStats({ audience, from, to, limit: 20 }),
+      ])
+      setOverview(ov)
+      setMonthly(rev)
+      setTourStatus(status)
+      setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
+      setFeedback(null)
+      setDailyOps(null)
     } catch (error) {
       toast.error(error?.message || 'Không tải được dữ liệu phân tích.')
       setOverview(null)
@@ -161,7 +150,7 @@ export default function AnalyticsDashboard({
     } finally {
       setLoading(false)
     }
-  }, [audience, from, isSales, to, year])
+  }, [audience, from, to, year])
 
   useEffect(() => {
     void load()
@@ -215,19 +204,6 @@ export default function AnalyticsDashboard({
   const openPackageDrilldown = async (pkg) => {
     setSelectedPackage(pkg)
     setPackageFeedback(null)
-    if (!isSales) {
-      try {
-        const fb = await getFeedbackAnalytics({
-          audience: 'tour_manager',
-          from,
-          to,
-          tourPackageId: pkg.tourPackageId,
-        })
-        setPackageFeedback(fb)
-      } catch (error) {
-        toast.error(error?.message || 'Không tải phản hồi gói tour.')
-      }
-    }
   }
 
   const onYearChange = (nextYear) => {

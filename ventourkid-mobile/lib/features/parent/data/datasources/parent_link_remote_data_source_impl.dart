@@ -50,13 +50,18 @@ class ParentLinkRemoteDataSourceImpl implements ParentLinkRemoteDataSource {
   }
 
   @override
-  Future<void> verifyTripLinkOtp({
+  Future<TripLinkVerifyResultModel> verifyTripLinkOtp({
     required String rosterStudentId,
     required String otpCode,
   }) async {
-    await _dio.dio.post(
+    final response = await _dio.dio.post(
       '/v1/parents/trip-links/$rosterStudentId/verify',
       data: {'otpCode': otpCode},
     );
+    final raw = response.data['data'];
+    if (raw is! Map) {
+      return const TripLinkVerifyResultModel();
+    }
+    return TripLinkVerifyResultModel.fromJson(Map<String, dynamic>.from(raw));
   }
 }
