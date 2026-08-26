@@ -126,7 +126,9 @@ public class AttendanceSessionService {
     public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
         // Operational window: running today / in progress. Completed tours go to listTourHistory.
         // Prep beyond today lives in listUpcomingTours.
-        return sessionRepository.findActiveGuideTours(actorId, isSchoolRep(actorId));
+        // Staff (manager/ops with approve/manage) see all matching tours, not only assigned ones.
+        return sessionRepository.findActiveGuideTours(
+                actorId, isSchoolRep(actorId), hasStaffAttendanceOverride());
     }
 
     /**
@@ -138,16 +140,19 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 90));
-        return sessionRepository.findUpcomingGuideTours(actorId, window, isSchoolRep(actorId));
+        return sessionRepository.findUpcomingGuideTours(
+                actorId, window, isSchoolRep(actorId), hasStaffAttendanceOverride());
     }
 
     /**
      * Completed tours assigned to the actor within the last {@code days} days.
+     * Staff override lists all completed tours in the window (same scope as history detail).
      */
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listTourHistory(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 365));
-        return sessionRepository.findHistoricalGuideTours(actorId, window, isSchoolRep(actorId));
+        return sessionRepository.findHistoricalGuideTours(
+                actorId, window, isSchoolRep(actorId), hasStaffAttendanceOverride());
     }
 
     private boolean isSchoolRep(UUID actorId) {

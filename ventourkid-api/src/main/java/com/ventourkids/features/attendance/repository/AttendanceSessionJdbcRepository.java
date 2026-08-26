@@ -187,9 +187,10 @@ public class AttendanceSessionJdbcRepository {
     // Guide tour dashboards.
     // ---------------------------------------------------------------------
 
-    public List<ActiveAttendanceTourResponse> findActiveGuideTours(UUID actorId, boolean isSchoolRep) {
-        String assignmentFilter = assignmentFilterFor(isSchoolRep);
-        Object[] args = assignmentArgs(actorId, isSchoolRep);
+    public List<ActiveAttendanceTourResponse> findActiveGuideTours(
+            UUID actorId, boolean isSchoolRep, boolean staffOverride) {
+        String assignmentFilter = assignmentFilterFor(isSchoolRep, staffOverride);
+        Object[] args = assignmentArgs(actorId, isSchoolRep, staffOverride);
         return queryGuideTours("""
                 WHERE op.status <> 'CANCELLED'
                   AND op.status <> 'COMPLETED'
@@ -209,9 +210,10 @@ public class AttendanceSessionJdbcRepository {
                 args);
     }
 
-    public List<ActiveAttendanceTourResponse> findUpcomingGuideTours(UUID actorId, int windowDays, boolean isSchoolRep) {
-        String assignmentFilter = assignmentFilterFor(isSchoolRep);
-        Object[] assignmentArgs = assignmentArgs(actorId, isSchoolRep);
+    public List<ActiveAttendanceTourResponse> findUpcomingGuideTours(
+            UUID actorId, int windowDays, boolean isSchoolRep, boolean staffOverride) {
+        String assignmentFilter = assignmentFilterFor(isSchoolRep, staffOverride);
+        Object[] assignmentArgs = assignmentArgs(actorId, isSchoolRep, staffOverride);
         Object[] args = new Object[1 + assignmentArgs.length];
         args[0] = windowDays;
         System.arraycopy(assignmentArgs, 0, args, 1, assignmentArgs.length);
@@ -226,9 +228,10 @@ public class AttendanceSessionJdbcRepository {
                 args);
     }
 
-    public List<ActiveAttendanceTourResponse> findHistoricalGuideTours(UUID actorId, int windowDays, boolean isSchoolRep) {
-        String assignmentFilter = assignmentFilterFor(isSchoolRep);
-        Object[] assignmentArgs = assignmentArgs(actorId, isSchoolRep);
+    public List<ActiveAttendanceTourResponse> findHistoricalGuideTours(
+            UUID actorId, int windowDays, boolean isSchoolRep, boolean staffOverride) {
+        String assignmentFilter = assignmentFilterFor(isSchoolRep, staffOverride);
+        Object[] assignmentArgs = assignmentArgs(actorId, isSchoolRep, staffOverride);
         Object[] args = new Object[1 + assignmentArgs.length];
         args[0] = windowDays;
         System.arraycopy(assignmentArgs, 0, args, 1, assignmentArgs.length);
@@ -269,11 +272,17 @@ public class AttendanceSessionJdbcRepository {
                 actorId);
     }
 
-    private String assignmentFilterFor(boolean isSchoolRep) {
+    private String assignmentFilterFor(boolean isSchoolRep, boolean staffOverride) {
+        if (staffOverride) {
+            return "";
+        }
         return isSchoolRep ? SCHOOL_ASSIGNMENT_FILTER : GUIDE_ASSIGNMENT_FILTER;
     }
 
-    private Object[] assignmentArgs(UUID actorId, boolean isSchoolRep) {
+    private Object[] assignmentArgs(UUID actorId, boolean isSchoolRep, boolean staffOverride) {
+        if (staffOverride) {
+            return new Object[0];
+        }
         if (isSchoolRep) {
             return new Object[]{actorId};
         }
