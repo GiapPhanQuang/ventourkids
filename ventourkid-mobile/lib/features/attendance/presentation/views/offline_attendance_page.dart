@@ -6,7 +6,6 @@ import 'package:camera/camera.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
@@ -50,6 +49,9 @@ class OfflineAttendancePage extends ConsumerStatefulWidget {
 }
 
 class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
+  static const String _outOfVehicleAttendanceMessage =
+      'Học sinh được nhận diện không thuộc xe đang điểm danh. Vui lòng chọn đúng xe hoặc quét học sinh trong xe này.';
+
   final _searchController = TextEditingController();
   final _sessionNameController = TextEditingController();
 
@@ -66,8 +68,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   String? _selectedPlanItemId;
   String? _selectedCheckpointId;
   String? _selectedVehicleId;
-  AttendanceStudent? _lastFaceStudent;
-  XFile? _lastFaceFile;
   bool _loading = true;
   bool _loadingCheckpoints = false;
   bool _loadingStudents = false;
@@ -75,10 +75,14 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   bool _loadingResults = false;
   bool _startingSession = false;
   bool _closingSession = false;
-  bool _processingFace = false;
   bool _syncing = false;
   bool _hasConnection = true;
   int _faceScanRound = 0;
+  // Continuous scanning (mirrors face_attendance_page's online design, now unified into this one
+  // screen for both online and offline): the camera never stops for a capture to finish
+  // processing — each capture runs in the background and reports its own result via a SnackBar
+  // instead of hiding the live camera behind a single blocking result card.
+  int _inFlightCaptures = 0;
   late OfflineAttendanceMode _mode;
   _AttendanceContentView _contentView = _AttendanceContentView.students;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
@@ -135,6 +139,14 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       return;
     }
 
+    // _prepareItineraryLaunch is only ever reached via _bootstrap() after several awaited calls
+    // (_refreshConnectivity/_loadLocalSnapshot/_refreshTours) — plenty of time for the guide to
+    // navigate away (e.g. straight back to the itinerary) before this runs. This guard must come
+    // BEFORE any use of _sessionNameController below, not just before the setState further down —
+    // dispose() has already torn down the controller by then, so writing to `.text` throws "A
+    // TextEditingController was used after being disposed", not just the setState() error.
+    if (!mounted) return;
+
     if ((widget.initialSessionName ?? '').trim().isNotEmpty) {
       _sessionNameController.text = widget.initialSessionName!.trim();
     }
@@ -157,6 +169,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     setState(() {
       if (staleMismatch) {
         _activeSession = null;
+        // _sessionResults is keyed to whatever session _activeSession pointed at — a session from
+        // a DIFFERENT checkpoint (see _loadLocalSnapshot's matching cachedActiveSession/
+        // _sessionResults pair). Clearing it alongside _activeSession, rather than only on the
+        // next successful _loadSessionResults() fetch, closes the window where a rebuild in
+        // between could still render the previous checkpoint's marks via _recordsByStudent.
+        _sessionResults = null;
       }
       _selectedTourId = tourId;
       _selectedPlanItemId = planItemId;
@@ -192,29 +210,82 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
     if (!widget.autoStartSession) return;
 
-    // If a valid, matching, still-OPEN session is already active — it survived the stale-mismatch
-    // check above, meaning it's for this exact tour/planItem/checkpoint/vehicle — keep using it
-    // and stop here. This used to be skipped entirely: the code below only ever looked at the
-    // freshly-fetched `_sessions` list, which _loadSessions() sets to [] whenever offline (no
-    // cache) and which never contains a session that was only ever created locally (not yet
-    // synced) even when online. So re-entering this screen (back out to itinerary, tap back in)
-    // would silently mint a BRAND NEW session every time via _startSession() below — orphaning
-    // the one actually in progress along with every mark already queued against it (see
-    // _marksByStudent, which filters strictly by _activeSession.sessionId — those marks don't
-    // disappear from storage, they just stop showing, and later sync as a separate, fragmented
-    // batch under the abandoned session id). Reported 2026-08-25 as "mất dữ liệu điểm danh dở"
-    // + inflated pending/conflict counts after exiting to the itinerary and back.
+    // Recognizes (never creates) an already-open session for this exact tour/planItem/checkpoint/
+    // vehicle, so re-entering this screen (back out to itinerary, tap back in) doesn't force the
+    // guide to lose sight of a session they already started. This must stay read-only: opening a
+    // session is now ALWAYS an explicit tap on "Mở phiên" (_startSession(), wired to its own
+    // button) — auto-creating one here used to silently mint a BRAND NEW session on entry whenever
+    // none of the checks below matched (e.g. right after the guide had just closed the previous
+    // one), which orphaned in-progress marks (see _marksByStudent, filtered strictly by
+    // _activeSession.sessionId) and, worse, could leave the title showing "Đóng phiên" (i.e. a
+    // session IS open) while the roster below still rendered the stale all-absent snapshot of the
+    // session that was just closed — because _sessionResults hadn't caught up yet. Removing the
+    // auto-create removes that whole class of stale-session-identity bugs; the guide now always
+    // sees the true state (open, closed, or none) and decides explicitly when to open a new one.
     if (_activeSession?.status.toUpperCase() == 'OPEN') {
-      if (mounted) {
-        setState(() {
-          _message = 'Phiên điểm danh đang mở theo lịch trình.';
-        });
+      final cachedSession = _activeSession!;
+      // The cached copy can go stale in ways this client never learns about on its own — closed
+      // from another device/account, or a leftover bad value from before OfflineAttendanceRepository
+      // .closeSession() started persisting CLOSED locally. _sessions was just freshly fetched
+      // above (_loadSessions), so cross-check the cached "OPEN" claim against it instead of
+      // trusting the cache blindly — that blind trust is exactly what let the itinerary correctly
+      // show "Hoàn thành" while this screen still opened straight to "Đóng phiên".
+      final hasReliableServerSessionList =
+          _hasConnection && !cachedSession.sessionId.startsWith('local-');
+      final stillOpenOnServer = _sessionsForSelectedCheckpoint.any(
+        (session) =>
+            session.sessionId == cachedSession.sessionId &&
+            session.status.toUpperCase() == 'OPEN',
+      );
+      if (!hasReliableServerSessionList || stillOpenOnServer) {
+        if (mounted) {
+          setState(() {
+            _message = 'Phiên điểm danh đang mở theo lịch trình.';
+          });
+        }
+        return;
       }
-      return;
+
+      // Server disagrees — correct both the in-memory state and the persisted cache so this
+      // doesn't keep resurfacing on every re-entry.
+      final corrected = AttendanceSessionDraft(
+        sessionId: cachedSession.sessionId,
+        planItemId: cachedSession.planItemId,
+        tourId: cachedSession.tourId,
+        checkpointId: cachedSession.checkpointId,
+        operationVehicleId: cachedSession.operationVehicleId,
+        status: 'CLOSED',
+        studentCount: cachedSession.studentCount,
+        startedAt: cachedSession.startedAt,
+        closedAt: cachedSession.closedAt ?? DateTime.now().toUtc(),
+        sessionName: cachedSession.sessionName,
+        sessionType: cachedSession.sessionType,
+      );
+      unawaited(
+        ref.read(offlineAttendanceRepositoryProvider).saveActiveSession(corrected),
+      );
+      if (mounted) {
+        setState(() => _activeSession = corrected);
+      }
     }
 
+    // A checkpoint can have more than one OPEN session at once — one per vehicle (a stale one
+    // left open from a previous test/run, plus today's). Only auto-adopt a session whose own
+    // recorded vehicle actually matches the vehicle currently selected here; otherwise a leftover
+    // OPEN session from a DIFFERENT vehicle gets silently reused as "this vehicle's active
+    // session", so online face captures then get matched/scoped against the wrong roster while
+    // the UI still shows the right vehicle selected (see AttendanceSessionSummary.operationVehicleId).
+    // Sessions from before this field existed report it as null — still adopted, same as before.
     final existingOpen = _sessionsForSelectedCheckpoint
-        .where((session) => session.status.toUpperCase() == 'OPEN')
+        .where(
+          (session) =>
+              session.status.toUpperCase() == 'OPEN' &&
+              (session.operationVehicleId == null ||
+                  session.operationVehicleId!.isEmpty ||
+                  _selectedVehicleId == null ||
+                  _selectedVehicleId!.isEmpty ||
+                  session.operationVehicleId == _selectedVehicleId),
+        )
         .firstOrNull;
     if (existingOpen != null) {
       await _selectSession(existingOpen);
@@ -223,14 +294,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           _message = 'Phiên điểm danh đang mở theo lịch trình.';
         });
       }
-      return;
-    }
-
-    await _startSession();
-    if (mounted && _activeSession?.status.toUpperCase() == 'OPEN') {
-      setState(() {
-        _message = 'Phiên điểm danh đang mở theo lịch trình.';
-      });
     }
   }
 
@@ -268,7 +331,24 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   Future<void> _loadLocalSnapshot() async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
-    final activeSession = await repository.getActiveSession();
+    // Storage is scoped per (tourId, planItemId) — see AttendanceLocalDataSource.getActiveSession
+    // — so there is no longer a single app-wide slot to accidentally read a DIFFERENT checkpoint's
+    // session/results from (the root cause behind several earlier bugs here). When opened from the
+    // itinerary the checkpoint is always already known up front (widget.initialPlanItemId, from
+    // the router); the non-itinerary manual entry path has no specific checkpoint yet at
+    // bootstrap, so there is nothing meaningful to restore until the guide picks one.
+    final tourIdForActiveSession = widget.initialTourId;
+    final planItemIdForActiveSession = widget.initialPlanItemId;
+    final activeSession =
+        (tourIdForActiveSession != null &&
+            tourIdForActiveSession.isNotEmpty &&
+            planItemIdForActiveSession != null &&
+            planItemIdForActiveSession.isNotEmpty)
+        ? await repository.getActiveSession(
+            tourId: tourIdForActiveSession,
+            planItemId: planItemIdForActiveSession,
+          )
+        : null;
     final tours = await repository.getCachedTours();
     final selectedTourId =
         activeSession?.tourId ??
@@ -299,7 +379,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           );
     final faceTemplates = selectedTourId == null
         ? const <OfflineFaceTemplate>[]
-        : await repository.getCachedFaceTemplates(selectedTourId);
+        : await repository.getCachedFaceTemplates(
+            selectedTourId,
+            operationVehicleId: vehicleId,
+          );
     final queue = await repository.getQueue();
     final commands = await repository.getCommandQueue();
     // Marks made while ONLINE never touch _queue at all (patched straight into in-memory session
@@ -521,13 +604,21 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     required bool refresh,
   }) async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
+    // Scoped to the vehicle this screen is already on — see FaceVectorService
+    // .listOfflineFaceTemplates's comment: downloading every student's biometric vector for the
+    // whole tour was both unnecessary (bigger on-device search space, slower) and more data than
+    // the device needs to hold.
+    final vehicleId = _selectedVehicleId;
     setState(() {
       _loadingFaceTemplates = true;
       _selectedTourId = tourId;
       _error = null;
     });
 
-    final cachedTemplates = await repository.getCachedFaceTemplates(tourId);
+    final cachedTemplates = await repository.getCachedFaceTemplates(
+      tourId,
+      operationVehicleId: vehicleId,
+    );
     if (mounted) {
       setState(() => _faceTemplates = cachedTemplates);
     }
@@ -540,7 +631,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
 
     try {
-      final templates = await repository.refreshFaceTemplates(tourId);
+      final templates = await repository.refreshFaceTemplates(
+        tourId,
+        operationVehicleId: vehicleId,
+      );
       if (!mounted) return;
       setState(() {
         _faceTemplates = templates;
@@ -612,7 +706,14 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         _activeSession = session;
         _queue = queue;
         _mode = mode ?? _mode;
-        _contentView = _mode == OfflineAttendanceMode.face && !_hasConnection
+        // showFaceScanner (see build()) is `_mode == face && _contentView == scanner` — the stray
+        // `&& !_hasConnection` here used to matter when there was a separate online-only face
+        // screen, but now that online+offline both scan in-page, gating on connectivity meant
+        // opening a NEW session while online (in face mode) flipped _contentView to `students`
+        // while the tab still showed `face` selected: the roster list rendered under a
+        // still-highlighted face tab. Reported 2026-08-26 — repro: closed session's checkpoint →
+        // face tab → "Mở phiên mới" while online.
+        _contentView = _mode == OfflineAttendanceMode.face
             ? _AttendanceContentView.scanner
             : _AttendanceContentView.students;
         _message =
@@ -656,7 +757,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           '',
       tourId: tourId,
       checkpointId: summary.checkpointId,
-      operationVehicleId: _selectedVehicleId ?? '',
+      // Trust the backend's own record of which vehicle this session belongs to over whatever
+      // happens to be selected locally right now — see AttendanceSessionSummary.operationVehicleId.
+      // Only falls back to the local selection for sessions from before that field existed.
+      operationVehicleId: summary.operationVehicleId ?? _selectedVehicleId ?? '',
       status: summary.status,
       studentCount: _filteredStudents.length,
       startedAt: summary.startedAt ?? DateTime.now().toUtc(),
@@ -711,7 +815,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     try {
       final results = await ref
           .read(offlineAttendanceRepositoryProvider)
-          .closeSession(session.sessionId);
+          .closeSession(session);
       if (!mounted) return;
       setState(() {
         _sessionResults = results;
@@ -759,7 +863,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         .getCommandQueue();
     final activeSession = await ref
         .read(offlineAttendanceRepositoryProvider)
-        .getActiveSession();
+        .getActiveSession(tourId: session.tourId, planItemId: session.planItemId);
     if (!mounted) return;
     setState(() {
       _commands = commands;
@@ -802,6 +906,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     String rosterStudentId,
     AttendanceRecordItem? record,
   ) {
+    if (!mounted) return;
     final current = _sessionResults;
     if (current == null) return;
     final records = [...current.records];
@@ -926,6 +1031,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   Future<void> _loadSessionResults() async {
     final sessionId = _activeSession?.sessionId;
     if (sessionId == null || sessionId.isEmpty || !_hasConnection) return;
+    // Called both from a mounted-guarded context (_handleConnectivityChanged) and directly from
+    // _bootstrap()'s tail end, after several of its own awaits with no fresh mounted check right
+    // before this call — so this entry-point setState needs its own guard too (see the same
+    // "setState() called after dispose()" note on _prepareItineraryLaunch above).
+    if (!mounted) return;
     setState(() {
       _loadingResults = true;
       _error = null;
@@ -958,61 +1068,147 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
   }
 
-  Future<void> _onOfflineFaceCaptured(
+  // Unified capture entry point: the camera stays live continuously (LiveFaceCapturePanel's
+  // continuousMode — see _OfflineFaceModeView below) regardless of connectivity. Each capture is
+  // handed off in the background (not awaited by the caller) so scanning never pauses for a
+  // result; the match itself branches on _hasConnection — server-side (authoritative, matches the
+  // full enrolled roster) when online, on-device against the cached templates when offline — but
+  // both report through the same SnackBar-based _showFaceResultSnackBar, matching what used to be
+  // the online-only face_attendance_page's UX.
+  Future<void> _onFaceCaptured(
     XFile file,
     MobileFaceDetectionResult detection,
     DateTime stableDetectedAt,
   ) async {
+    if (!mounted) return;
     final session = _activeSession;
-    if (!mounted || _processingFace) return;
-    if (_hasConnection) {
-      _setError(
-        'Thiết bị đang có mạng. Chỉ dùng khuôn mặt offline khi mất kết nối.',
-      );
-      await _deleteQuietly(file.path);
-      return;
-    }
     if (session == null || session.tourId != _selectedTourId) {
-      _setError('Mở phiên điểm danh trước khi quét khuôn mặt offline.');
       await _deleteQuietly(file.path);
+      _showFaceResultSnackBar(
+        'Mở phiên điểm danh trước khi quét khuôn mặt.',
+        isError: true,
+      );
       return;
     }
+
+    setState(() => _inFlightCaptures += 1);
+    try {
+      if (_hasConnection) {
+        await _submitOnlineFaceCapture(file, session);
+      } else {
+        await _submitOfflineFaceCapture(file, session);
+      }
+    } finally {
+      await _deleteQuietly(file.path);
+      if (mounted) {
+        setState(() => _inFlightCaptures -= 1);
+      }
+    }
+  }
+
+  Future<void> _submitOnlineFaceCapture(
+    XFile file,
+    AttendanceSessionDraft session,
+  ) async {
+    final tourId = _selectedTourId;
+    final checkpointId = _selectedCheckpointId;
+    if (tourId == null || checkpointId == null || checkpointId.isEmpty) {
+      _showFaceResultSnackBar(
+        'Thiếu thông tin tour/checkpoint. Kiểm tra lại lựa chọn.',
+        isError: true,
+      );
+      return;
+    }
+    AttendanceTour? tour;
+    for (final candidate in _tours) {
+      if (candidate.tourId == tourId) {
+        tour = candidate;
+        break;
+      }
+    }
+
+    try {
+      final face = await ref
+          .read(mobileFaceEmbeddingServiceProvider)
+          .createEmbedding(file.path);
+      // TEMP DIAGNOSTIC (2026-08-26): tracking down "OUT_OF_VEHICLE" reported online but not
+      // offline for a same-vehicle test scan — compares the vehicle the session was opened for
+      // against the vehicle this screen is currently scoped to. Safe to remove once resolved.
+      debugPrint(
+        '[AttendanceDebug] online capture -> tourId=$tourId checkpointId=$checkpointId '
+        'sessionId=${session.sessionId} sessionCheckpointId=${session.checkpointId} '
+        'sessionVehicleId=${session.operationVehicleId} selectedVehicleId=$_selectedVehicleId',
+      );
+      final result = await ref
+          .read(faceRemoteDataSourceProvider)
+          .captureAttendance(
+            tourId: tourId,
+            schoolId: tour?.schoolId,
+            checkpointId: checkpointId,
+            attendanceSessionId: session.sessionId.startsWith('local-')
+                ? null
+                : session.sessionId,
+            face: face,
+            topK: 1,
+          );
+      debugPrint(
+        '[AttendanceDebug] online capture result=${result.result} '
+        'confidence=${result.confidence} detectedStudentId=${result.detectedStudentId} '
+        'candidates=${result.candidates.map((c) => '${c.studentId}/${c.rosterStudentId}').toList()}',
+      );
+      if (!mounted) return;
+      final matchedStudent = _studentForFaceResult(result);
+      final recognized = _isFaceAttendanceAccepted(result);
+      if (recognized && matchedStudent != null) {
+        final className = matchedStudent.className;
+        _showFaceResultSnackBar(
+          '${matchedStudent.fullName}${className == null ? '' : ' - lớp $className'} đã điểm danh.',
+        );
+        unawaited(_loadSessionResults());
+      } else {
+        final message = recognized && matchedStudent == null
+            ? _outOfVehicleAttendanceMessage
+            : _faceAttendanceResultMessage(result);
+        _showFaceResultSnackBar(message, isError: true);
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      _showFaceResultSnackBar(
+        _friendlyError(error, fallback: 'Chưa quét được khuôn mặt.'),
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _submitOfflineFaceCapture(
+    XFile file,
+    AttendanceSessionDraft session,
+  ) async {
     if (_faceTemplates.isEmpty) {
-      _setError('Chưa có mẫu khuôn mặt offline cho tour này.');
-      await _deleteQuietly(file.path);
+      _showFaceResultSnackBar(
+        'Chưa có mẫu khuôn mặt offline cho tour này.',
+        isError: true,
+      );
       return;
     }
-
-    setState(() {
-      _processingFace = true;
-      _lastFaceFile = file;
-      _lastFaceStudent = null;
-      _message = 'Đang nhận diện khuôn mặt trên máy…';
-      _error = null;
-    });
-
     try {
       final probe = await ref
           .read(mobileFaceEmbeddingServiceProvider)
           .createEmbedding(file.path);
       final match = _bestFaceMatch(probe.embedding);
       if (match == null || match.score < 0.72) {
-        if (!mounted) return;
-        setState(() {
-          _message = null;
-          _error = 'Không tìm thấy học sinh phù hợp trong cache offline.';
-          _faceScanRound += 1;
-        });
+        _showFaceResultSnackBar(
+          'Không tìm thấy học sinh phù hợp trong cache offline.',
+          isError: true,
+        );
         return;
       }
       final student = _studentByRosterId(match.template.rosterStudentId);
       if (student == null) {
-        if (!mounted) return;
-        setState(() {
-          _message = null;
-          _error = 'Mẫu khuôn mặt không khớp roster đã cache.';
-          _faceScanRound += 1;
-        });
+        _showFaceResultSnackBar(
+          'Mẫu khuôn mặt không khớp roster đã cache.',
+          isError: true,
+        );
         return;
       }
 
@@ -1027,89 +1223,73 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           .read(offlineAttendanceRepositoryProvider)
           .getQueue();
       if (!mounted) return;
-      setState(() {
-        _queue = queue;
-        _lastFaceStudent = student;
-        _message =
-            '${student.fullName}${student.className == null ? '' : ' - lớp ${student.className}'} đã điểm danh thành công. Chuẩn bị quét học sinh tiếp theo.';
-        _error = null;
-      });
-      Future<void>.delayed(const Duration(milliseconds: 1400), () {
-        if (mounted &&
-            _mode == OfflineAttendanceMode.face &&
-            !_processingFace) {
-          _resetFaceScan();
-        }
-      });
+      setState(() => _queue = queue);
+      final className = student.className;
+      _showFaceResultSnackBar(
+        '${student.fullName}${className == null ? '' : ' - lớp $className'} đã điểm danh (offline).',
+      );
     } on Object catch (error) {
       if (!mounted) return;
-      _setError(_friendlyError(error, fallback: 'Chưa quét được khuôn mặt.'));
-    } finally {
-      if (mounted) {
-        setState(() => _processingFace = false);
-      }
+      _showFaceResultSnackBar(
+        _friendlyError(error, fallback: 'Chưa quét được khuôn mặt.'),
+        isError: true,
+      );
     }
   }
 
-  Future<void> _resetFaceScan() async {
-    final file = _lastFaceFile;
-    if (file != null) {
-      await _deleteQuietly(file.path);
-    }
+  void _showFaceResultSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
-    setState(() {
-      _lastFaceFile = null;
-      _lastFaceStudent = null;
-      _message = null;
-      _error = null;
-      _faceScanRound += 1;
-    });
-  }
-
-  Future<void> _openOnlineFaceScanner() async {
-    final tourId = _selectedTourId;
-    if (tourId == null || tourId.isEmpty) {
-      _setError('Chọn tour trước khi quét khuôn mặt.');
-      return;
-    }
-    if (_selectedCheckpointId == null || _selectedCheckpointId!.isEmpty) {
-      _setError('Chọn lịch điểm danh trước khi quét khuôn mặt.');
-      return;
-    }
-    if (_selectedVehicleId == null || _selectedVehicleId!.isEmpty) {
-      _setError('Chọn xe điểm danh trước khi quét khuôn mặt.');
-      return;
-    }
-
-    AttendanceTour? selectedTour;
-    for (final tour in _tours) {
-      if (tour.tourId == tourId) {
-        selectedTour = tour;
-        break;
-      }
-    }
-    final checkpoint = _checkpoints
-        .where((item) => item.checkpointId == _selectedCheckpointId)
-        .firstOrNull;
-    final vehicleId = _selectedVehicleId!;
-
-    await context.push(
-      Uri(
-        path: '/face-attendance',
-        queryParameters: {
-          'tourId': tourId,
-          'tourName': selectedTour?.tourName ?? '',
-          'checkpointId': _selectedCheckpointId!,
-          if (checkpoint != null)
-            'checkpointLabel':
-                '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
-          'vehicleId': vehicleId,
-          'vehicleLabel': _vehicleDisplayLabel(vehicleId),
-        },
-      ).toString(),
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: Duration(seconds: isError ? 4 : 3),
+        backgroundColor: isError ? AppTheme.accentRed : AppTheme.accentGreen,
+        content: Text(
+          message,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
     );
-    if (!mounted) return;
-    await _loadSessionResults();
+  }
+
+  // _students is already scoped to _selectedVehicleId (see _loadStudents' operationVehicleId
+  // param) — equivalent to face_attendance_page's old _studentsForVehicle.
+  AttendanceStudent? _studentForFaceResult(FaceAttendanceCaptureResult? result) {
+    if (result == null) return null;
+    final ids = <String>{
+      if (result.detectedStudentId != null) result.detectedStudentId!,
+      for (final candidate in result.candidates) ...[
+        if (candidate.rosterStudentId != null) candidate.rosterStudentId!,
+        candidate.studentId,
+      ],
+    }.where((id) => id.trim().isNotEmpty).toSet();
+    for (final student in _students) {
+      if (ids.contains(student.rosterStudentId)) return student;
+    }
+    return null;
+  }
+
+  bool _isFaceAttendanceAccepted(FaceAttendanceCaptureResult result) {
+    final value = result.result.toUpperCase();
+    return value == 'MATCHED' ||
+        (value == 'LOW_CONFIDENCE' && result.confidence >= 0.60);
+  }
+
+  String _faceAttendanceResultMessage(FaceAttendanceCaptureResult result) {
+    final value = result.result.toUpperCase();
+    if (value == 'OUT_OF_VEHICLE') {
+      return _outOfVehicleAttendanceMessage;
+    }
+    if (value == 'LOW_CONFIDENCE') {
+      return 'Khuôn mặt gần giống học sinh trong roster nhưng chưa đủ chắc chắn để điểm danh. '
+          'Vui lòng quét lại với mặt rõ hơn.';
+    }
+    if (value == 'NOT_MATCHED') {
+      return 'Chưa tìm thấy học sinh phù hợp trong roster của tour này.';
+    }
+    return 'Chưa điểm danh được. Vui lòng quét lại.';
   }
 
   Future<void> _deleteQuietly(String path) async {
@@ -1164,7 +1344,18 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       final summary = await repository.syncPending();
       final queue = await repository.getQueue();
       final commands = await repository.getCommandQueue();
-      final activeSession = await repository.getActiveSession();
+      final syncTourId = _selectedTourId;
+      final syncPlanItemId = _selectedPlanItemId;
+      final activeSession =
+          (syncTourId != null &&
+              syncTourId.isNotEmpty &&
+              syncPlanItemId != null &&
+              syncPlanItemId.isNotEmpty)
+          ? await repository.getActiveSession(
+              tourId: syncTourId,
+              planItemId: syncPlanItemId,
+            )
+          : null;
       if (!mounted) return;
       setState(() {
         _queue = queue;
@@ -1303,6 +1494,48 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       .where((student) => _statusForStudent(student) != 'PENDING')
       .length;
 
+  int get _presentCount => _students
+      .where((student) => _statusForStudent(student) == 'PRESENT')
+      .length;
+
+  int get _absentCount => _students
+      .where((student) => _statusForStudent(student) == 'ABSENT')
+      .length;
+
+  int get _pendingStudentCount => _students.length - _markedCount;
+
+  // Roster students who actually have a face enrolled — the population the face scanner can ever
+  // possibly recognize. _faceTemplates is already scoped to the selected vehicle (see
+  // _loadFaceTemplates); intersecting with _students means a stray/stale template for a roster row
+  // that no longer exists on this vehicle can't inflate the count.
+  Set<String> get _faceEnrolledStudentIds {
+    final enrolledIds = _faceTemplates.map((template) => template.rosterStudentId).toSet();
+    return _students
+        .map((student) => student.rosterStudentId)
+        .where(enrolledIds.contains)
+        .toSet();
+  }
+
+  // Denominator for the face-scanner's "$markedCount/$total em" counter — how many of the roster
+  // have a face enrolled, not the whole roster. A student with no enrolled face can never be
+  // recognized by this scanner no matter what, so counting them against the total here would read
+  // as the scanner failing on them instead of just having nothing to match.
+  int get _faceEnrolledStudentCount => _faceEnrolledStudentIds.length;
+
+  // Matching numerator — marked count restricted to the same enrolled population as
+  // _faceEnrolledStudentCount, so this specific counter never shows more marked than its own
+  // total (e.g. "9/8") just because some OTHER, non-enrolled student got marked manually.
+  int get _faceEnrolledMarkedCount {
+    final enrolledIds = _faceEnrolledStudentIds;
+    return _students
+        .where(
+          (student) =>
+              enrolledIds.contains(student.rosterStudentId) &&
+              _statusForStudent(student) != 'PENDING',
+        )
+        .length;
+  }
+
   bool get _canMark =>
       _activeSession != null &&
       _activeSession!.tourId == _selectedTourId &&
@@ -1313,15 +1546,14 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _activeSession!.tourId == _selectedTourId &&
       _activeSession!.status.toUpperCase() == 'CLOSED';
 
+  // Continuous mode (see _onFaceCaptured) doesn't need to gate on a single in-flight capture or
+  // "last recognized student" the way the old blocking flow did — the camera panel manages its
+  // own per-capture cooldown internally.
   bool get _canFaceScan =>
       _mode == OfflineAttendanceMode.face &&
-      !_hasConnection &&
       _canMark &&
       !_loading &&
-      !_loadingStudents &&
-      !_loadingFaceTemplates &&
-      !_processingFace &&
-      _lastFaceStudent == null;
+      !_loadingStudents;
 
   bool get _showFaceControls => _mode == OfflineAttendanceMode.face;
 
@@ -1431,14 +1663,17 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
     final filteredStudents = _filteredStudents;
     final marksByStudent = _marksByStudent;
+    // Both now unified under the same in-page camera regardless of connectivity (see
+    // _onFaceCaptured) — showStudentList no longer force-shows the roster just because the
+    // device is online: that used to be the only way to reach the manual Có/Vắng buttons while a
+    // separate online-only scanner screen existed, and it was also what let a manual "Vắng" tap
+    // slip past the reason-dialog check (_mode == manual) while still nominally in face mode.
     final showFaceScanner =
         _mode == OfflineAttendanceMode.face &&
-        _contentView == _AttendanceContentView.scanner &&
-        !_hasConnection;
+        _contentView == _AttendanceContentView.scanner;
     final showStudentList =
         _mode == OfflineAttendanceMode.manual ||
-        _contentView == _AttendanceContentView.students ||
-        _hasConnection;
+        _contentView == _AttendanceContentView.students;
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -1475,6 +1710,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                     conflictCount: _conflictCount,
                     markedCount: _markedCount,
                     studentCount: filteredStudents.length,
+                    presentCount: _presentCount,
+                    absentCount: _absentCount,
+                    pendingStudentCount: _pendingStudentCount,
                   ),
                   const SizedBox(height: 12),
                   if (_itinerarySessionOpen) ...[
@@ -1773,31 +2011,19 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                       children: [
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: _hasConnection
-                                ? _openOnlineFaceScanner
-                                : () {
-                                    setState(() {
-                                      _contentView =
-                                          _AttendanceContentView.scanner;
-                                      _lastFaceStudent = null;
-                                      _lastFaceFile = null;
-                                      _faceScanRound += 1;
-                                    });
-                                  },
-                            icon: Icon(
-                              _hasConnection
-                                  ? Icons.cloud_upload_outlined
-                                  : Icons.camera_alt_outlined,
-                            ),
+                            onPressed: () {
+                              setState(() {
+                                _contentView = _AttendanceContentView.scanner;
+                                _faceScanRound += 1;
+                              });
+                            },
+                            icon: const Icon(Icons.camera_alt_outlined),
                             label: Text(
-                              _hasConnection
-                                  ? 'Quét khuôn mặt'
-                                  : 'Quét offline',
+                              _hasConnection ? 'Quét khuôn mặt' : 'Quét offline',
                             ),
                           ),
                         ),
-                        if (!_hasConnection &&
-                            _contentView == _AttendanceContentView.scanner) ...[
+                        if (_contentView == _AttendanceContentView.scanner) ...[
                           const SizedBox(width: 8),
                           IconButton.outlined(
                             tooltip: 'Xem danh sách',
@@ -1822,19 +2048,20 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                         mobileFaceEmbeddingServiceProvider,
                       ),
                       enabled: _canFaceScan,
-                      processing: _processingFace,
+                      hasConnection: _hasConnection,
+                      inFlightCaptures: _inFlightCaptures,
                       activeSession: _activeSession,
                       templateCount: _faceTemplates.length,
-                      student: _lastFaceStudent,
-                      imageFile: _lastFaceFile,
-                      onCaptured: _onOfflineFaceCaptured,
-                      onNext: _resetFaceScan,
-                      // _StatusPanel up top already shows this same "$markedCount/$studentCount"
-                      // chip, but it scrolls out of view once the camera card is in frame — this
-                      // is the same numbers, just kept visible while actually looking at the
-                      // scanner instead of requiring a scroll-away-from-the-camera to check.
-                      markedCount: _markedCount,
-                      totalCount: filteredStudents.length,
+                      onCaptured: _onFaceCaptured,
+                      // Unlike _StatusPanel's "$markedCount/$studentCount" chip up top (which
+                      // counts the WHOLE vehicle roster), both numbers here are restricted to
+                      // students who actually have a face enrolled — see _faceEnrolledMarkedCount
+                      // /_faceEnrolledStudentCount. A student who was never enrolled can't be
+                      // recognized by this scanner no matter what, so counting them against the
+                      // total would make the scanner look like it's failing on them instead of
+                      // just having nothing to match.
+                      markedCount: _faceEnrolledMarkedCount,
+                      totalCount: _faceEnrolledStudentCount,
                     ),
                   if (showStudentList) ...[
                     _Panel(
@@ -1945,6 +2172,9 @@ class _StatusPanel extends StatelessWidget {
     required this.conflictCount,
     required this.markedCount,
     required this.studentCount,
+    required this.presentCount,
+    required this.absentCount,
+    required this.pendingStudentCount,
   });
 
   final AttendanceSessionDraft? session;
@@ -1953,6 +2183,9 @@ class _StatusPanel extends StatelessWidget {
   final int conflictCount;
   final int markedCount;
   final int studentCount;
+  final int presentCount;
+  final int absentCount;
+  final int pendingStudentCount;
 
   @override
   Widget build(BuildContext context) {
@@ -2001,6 +2234,21 @@ class _StatusPanel extends StatelessWidget {
               _MetricChip(
                 label: 'Đã điểm danh',
                 value: '$markedCount/$studentCount',
+              ),
+              _MetricChip(
+                label: 'Có mặt',
+                value: '$presentCount em',
+                color: AppTheme.accentGreen,
+              ),
+              _MetricChip(
+                label: 'Vắng mặt',
+                value: '$absentCount em',
+                color: AppTheme.accentRed,
+              ),
+              _MetricChip(
+                label: 'Chưa điểm danh',
+                value: '$pendingStudentCount em',
+                color: AppTheme.onSurfaceVariant,
               ),
               _MetricChip(label: 'Chờ đồng bộ', value: '$pendingCount'),
               _MetricChip(label: 'Xung đột', value: '$conflictCount'),
@@ -2092,36 +2340,36 @@ class _ConnectionModeBanner extends StatelessWidget {
   }
 }
 
+// Unified face-scan panel (used both online and offline — see _onFaceCaptured). Continuous
+// scanning: the camera never stops for a capture to finish processing (matches what used to be
+// face_attendance_page's online-only UX) — each capture reports its own result via SnackBar
+// (_showFaceResultSnackBar) instead of hiding the camera behind a single blocking result card.
 class _OfflineFaceModeView extends StatelessWidget {
   const _OfflineFaceModeView({
     super.key,
     required this.faceService,
     required this.enabled,
-    required this.processing,
+    required this.hasConnection,
+    required this.inFlightCaptures,
     required this.activeSession,
     required this.templateCount,
-    required this.student,
-    required this.imageFile,
     required this.onCaptured,
-    required this.onNext,
     required this.markedCount,
     required this.totalCount,
   });
 
   final MobileFaceEmbeddingService faceService;
   final bool enabled;
-  final bool processing;
+  final bool hasConnection;
+  final int inFlightCaptures;
   final AttendanceSessionDraft? activeSession;
   final int templateCount;
-  final AttendanceStudent? student;
-  final XFile? imageFile;
   final void Function(
     XFile file,
     MobileFaceDetectionResult detection,
     DateTime stableDetectedAt,
   )
   onCaptured;
-  final VoidCallback onNext;
 
   /// Same numbers as _StatusPanel's "Đã điểm danh" chip, kept visible here too — that chip
   /// scrolls out of view once the camera card fills the screen during active scanning.
@@ -2135,13 +2383,19 @@ class _OfflineFaceModeView extends StatelessWidget {
         _Panel(
           child: Row(
             children: [
-              const Icon(Icons.offline_bolt_outlined),
+              Icon(
+                hasConnection
+                    ? Icons.cloud_upload_outlined
+                    : Icons.offline_bolt_outlined,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   activeSession == null
-                      ? 'Chọn tour đã tải roster và mẫu khuôn mặt trước đó, rồi mở phiên để quét offline.'
-                      : 'Nhận diện ngay trên máy. Đã lưu $templateCount mẫu khuôn mặt.',
+                      ? 'Chọn tour đã tải roster trước đó, rồi mở phiên để quét khuôn mặt.'
+                      : (hasConnection
+                            ? 'Đang so khớp trên server (chính xác nhất, dùng toàn bộ dữ liệu đã enroll).'
+                            : 'Nhận diện ngay trên máy. Đã lưu $templateCount mẫu khuôn mặt.'),
                 ),
               ),
             ],
@@ -2157,106 +2411,35 @@ class _OfflineFaceModeView extends StatelessWidget {
                 color: AppTheme.onSurfaceVariant,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Đã điểm danh $markedCount/$totalCount em',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+              // Spelled out explicitly (not just "$markedCount/$totalCount") so it reads as its
+              // own population, not a typo/undercount against _StatusPanel's whole-roster chip up
+              // top — totalCount here is students who HAVE a face enrolled, see
+              // _faceEnrolledStudentCount's comment for why that's the right denominator.
+              Expanded(
+                child: Text(
+                  'Đã điểm danh $markedCount/$totalCount em (có khuôn mặt để điểm danh)',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
               ),
             ],
           ),
         ],
         const SizedBox(height: 12),
-        if (student == null)
-          LiveFaceCapturePanel(
-            faceService: faceService,
-            pose: MobileFacePose.center,
-            enabled: enabled,
-            title: 'Khuôn mặt offline',
-            subtitle:
-                'Camera sẽ tự chụp khi có khuôn mặt ổn định, rồi so khớp trên máy.',
-            onCaptured: onCaptured,
-          ),
-        if (processing) ...[
-          const SizedBox(height: 12),
-          const LinearProgressIndicator(),
-        ],
-        if (imageFile != null) ...[
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Image.file(File(imageFile!.path), fit: BoxFit.cover),
-            ),
-          ),
-        ],
-        if (student != null) ...[
-          const SizedBox(height: 12),
-          _StudentInfoPanel(student: student!),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onNext,
-              icon: const Icon(Icons.camera_alt_outlined),
-              label: const Text('Quét học sinh tiếp theo'),
-            ),
-          ),
-        ],
+        LiveFaceCapturePanel(
+          faceService: faceService,
+          pose: MobileFacePose.center,
+          enabled: enabled,
+          continuousMode: true,
+          normalizeCapture: true,
+          title: 'Tự quét khuôn mặt',
+          subtitle: inFlightCaptures > 0
+              ? 'Đang xử lý $inFlightCaptures lượt quét — vẫn có thể đưa học sinh tiếp theo vào khung.'
+              : 'Đưa từng học sinh vào khung. Camera luôn quét — không cần chờ giữa các lượt.',
+          onCaptured: onCaptured,
+        ),
       ],
-    );
-  }
-}
-
-class _StudentInfoPanel extends StatelessWidget {
-  const _StudentInfoPanel({required this.student});
-
-  final AttendanceStudent student;
-
-  @override
-  Widget build(BuildContext context) {
-    final details = [
-      if (student.className != null && student.className!.trim().isNotEmpty)
-        student.className!,
-      if (student.studentCode != null && student.studentCode!.trim().isNotEmpty)
-        student.studentCode!,
-    ].join(' - ');
-    return _Panel(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const CircleAvatar(
-            radius: 22,
-            backgroundColor: AppTheme.surfaceContainerHigh,
-            child: Icon(Icons.person_outline),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  student.fullName,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (details.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    details,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppTheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const Icon(Icons.check_circle_outline, color: AppTheme.accentGreen),
-        ],
-      ),
     );
   }
 }
@@ -2428,24 +2611,29 @@ class _Panel extends StatelessWidget {
 }
 
 class _MetricChip extends StatelessWidget {
-  const _MetricChip({required this.label, required this.value});
+  const _MetricChip({required this.label, required this.value, this.color});
 
   final String label;
   final String value;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final tint = color;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceContainer,
+        color: tint == null
+            ? AppTheme.surfaceContainer
+            : tint.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         '$label $value',
-        style: Theme.of(
-          context,
-        ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w800),
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.w800,
+          color: tint,
+        ),
       ),
     );
   }

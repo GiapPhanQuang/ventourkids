@@ -16,7 +16,6 @@ import '../features/legal/presentation/views/legal_document_page.dart';
 import '../features/attendance/presentation/views/offline_attendance_page.dart';
 import '../features/attendance/presentation/views/attendance_history_page.dart';
 import '../features/consent/presentation/public_consent_page.dart';
-import '../features/face_attendance/presentation/views/face_attendance_page.dart';
 import '../features/face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/guide/presentation/views/food_allergy_alerts_page.dart';
@@ -95,8 +94,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         }
       }
       if (isAuthenticated &&
-          (path == '/face-attendance' ||
-              path == '/attendance/offline' ||
+          (path == '/attendance/offline' ||
               path == '/attendance/history' ||
               path == '/field/food-allergy-alerts')) {
         final role = await routeGuards.userRole;
@@ -349,17 +347,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             studentName: state.uri.queryParameters['studentName'],
           );
         },
-      ),
-      GoRoute(
-        path: '/face-attendance',
-        builder: (context, state) => FaceAttendancePage(
-          initialTourId: state.uri.queryParameters['tourId'],
-          initialCheckpointId: state.uri.queryParameters['checkpointId'],
-          initialVehicleId: state.uri.queryParameters['vehicleId'],
-          initialTourName: state.uri.queryParameters['tourName'],
-          initialCheckpointLabel: state.uri.queryParameters['checkpointLabel'],
-          initialVehicleLabel: state.uri.queryParameters['vehicleLabel'],
-        ),
       ),
       GoRoute(
         path: '/face-enroll',

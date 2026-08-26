@@ -92,7 +92,10 @@ abstract interface class AttendanceRemoteDataSource {
 
   Future<AttendanceSessionResults> closeSession(String sessionId);
 
-  Future<List<OfflineFaceTemplate>> listFaceTemplates(String tourId);
+  Future<List<OfflineFaceTemplate>> listFaceTemplates(
+    String tourId, {
+    String? operationVehicleId,
+  });
 
   Future<AttendanceSessionResults> getSessionResults(String sessionId);
 
@@ -416,9 +419,16 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   }
 
   @override
-  Future<List<OfflineFaceTemplate>> listFaceTemplates(String tourId) async {
+  Future<List<OfflineFaceTemplate>> listFaceTemplates(
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/face/offline/active-tours/$tourId/embeddings',
+      queryParameters: {
+        if (operationVehicleId != null && operationVehicleId.isNotEmpty)
+          'operationVehicleId': operationVehicleId,
+      },
     );
     return _dataList(response.data).map(OfflineFaceTemplate.fromJson).toList();
   }
@@ -538,12 +548,16 @@ abstract interface class AttendanceLocalDataSource {
     String? operationVehicleId,
   });
 
-  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(String tourId);
+  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(
+    String tourId, {
+    String? operationVehicleId,
+  });
 
   Future<void> saveFaceTemplates(
     String tourId,
-    List<OfflineFaceTemplate> templates,
-  );
+    List<OfflineFaceTemplate> templates, {
+    String? operationVehicleId,
+  });
 
   /// The itinerary (checkpoints + plan items + vehicle) is what lets the
   /// guide pick which activity/checkpoint to open attendance for — without a
@@ -568,11 +582,26 @@ abstract interface class AttendanceLocalDataSource {
 
   Future<void> saveItinerary(String tourId, GuideTourItinerary itinerary);
 
-  Future<AttendanceSessionDraft?> getActiveSession();
+  // Scoped per (tourId, planItemId) — NOT a single app-wide slot. A session belongs to exactly
+  // one checkpoint; storing "whatever was active last" in one shared slot is what let a stale
+  // session from a DIFFERENT checkpoint leak into the one currently being viewed (root cause of
+  // several related bugs — see OfflineAttendancePage._loadLocalSnapshot's history).
+  Future<AttendanceSessionDraft?> getActiveSession({
+    required String tourId,
+    required String planItemId,
+  });
 
   Future<void> saveActiveSession(AttendanceSessionDraft session);
 
-  Future<void> clearActiveSession();
+  Future<void> clearActiveSession({
+    required String tourId,
+    required String planItemId,
+  });
+
+  /// Looks up an active session by its id alone, without knowing which (tourId, planItemId) slot
+  /// it lives under — needed when a caller only has a bare session id in hand (e.g. remapping a
+  /// `local-*` id queued before the current run, during sync).
+  Future<AttendanceSessionDraft?> findActiveSessionBySessionId(String sessionId);
 
   Future<List<OfflineAttendanceMark>> getQueue();
 
@@ -597,7 +626,8 @@ abstract interface class AttendanceLocalDataSource {
 class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   static const storagePrefix = 'attendance.offline.';
   static const _toursKey = 'attendance.offline.tours';
-  static const _activeSessionKey = 'attendance.offline.activeSession';
+  static const _activeSessionPrefix = 'attendance.offline.activeSession.';
+  static const _activeSessionIndexKey = 'attendance.offline.activeSession.index';
   static const _queueKey = 'attendance.offline.queue';
   static const _commandsKey = 'attendance.offline.commands';
   static const _checkpointsPrefix = 'attendance.offline.checkpoints.';
@@ -677,21 +707,32 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
     );
   }
 
+  String _faceTemplatesCacheKey(String tourId, String? operationVehicleId) {
+    if (operationVehicleId == null || operationVehicleId.isEmpty) {
+      return '$_faceTemplatesPrefix$tourId';
+    }
+    return '$_faceTemplatesPrefix$tourId::$operationVehicleId';
+  }
+
   @override
   Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(
-    String tourId,
-  ) async {
-    final rows = await _readList('$_faceTemplatesPrefix$tourId');
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
+    final rows = await _readList(
+      _faceTemplatesCacheKey(tourId, operationVehicleId),
+    );
     return rows.map(OfflineFaceTemplate.fromJson).toList();
   }
 
   @override
   Future<void> saveFaceTemplates(
     String tourId,
-    List<OfflineFaceTemplate> templates,
-  ) async {
+    List<OfflineFaceTemplate> templates, {
+    String? operationVehicleId,
+  }) async {
     await _writeList(
-      '$_faceTemplatesPrefix$tourId',
+      _faceTemplatesCacheKey(tourId, operationVehicleId),
       templates.map((template) => template.toJson()).toList(),
     );
   }
@@ -751,10 +792,48 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
     );
   }
 
+  String _activeSessionKey(String tourId, String planItemId) =>
+      '$_activeSessionPrefix$tourId::$planItemId';
+
+  /// The index is the only way to answer "is there an active session anywhere with this id"
+  /// without knowing its (tourId, planItemId) slot up front — each entry is just the pair of
+  /// keys needed to look that slot back up.
+  Future<List<Map<String, String>>> _readActiveSessionIndex(
+    SharedPreferences preferences,
+  ) async {
+    final raw = preferences.getString(_activeSessionIndexKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map(
+            (entry) => entry.map(
+              (key, value) => MapEntry(key.toString(), value.toString()),
+            ),
+          )
+          .toList();
+    } on FormatException {
+      return [];
+    }
+  }
+
+  Future<void> _writeActiveSessionIndex(
+    SharedPreferences preferences,
+    List<Map<String, String>> index,
+  ) {
+    return preferences.setString(_activeSessionIndexKey, jsonEncode(index));
+  }
+
   @override
-  Future<AttendanceSessionDraft?> getActiveSession() async {
+  Future<AttendanceSessionDraft?> getActiveSession({
+    required String tourId,
+    required String planItemId,
+  }) async {
     final preferences = await SharedPreferences.getInstance();
-    final raw = preferences.getString(_activeSessionKey);
+    final key = _activeSessionKey(tourId, planItemId);
+    final raw = preferences.getString(key);
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);
@@ -762,7 +841,7 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
         return AttendanceSessionDraft.fromJson(decoded);
       }
     } on FormatException {
-      await preferences.remove(_activeSessionKey);
+      await preferences.remove(key);
     }
     return null;
   }
@@ -771,15 +850,53 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   Future<void> saveActiveSession(AttendanceSessionDraft session) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(
-      _activeSessionKey,
+      _activeSessionKey(session.tourId, session.planItemId),
       jsonEncode(session.toJson()),
     );
+    final index = await _readActiveSessionIndex(preferences);
+    final alreadyIndexed = index.any(
+      (entry) =>
+          entry['tourId'] == session.tourId &&
+          entry['planItemId'] == session.planItemId,
+    );
+    if (!alreadyIndexed) {
+      index.add({'tourId': session.tourId, 'planItemId': session.planItemId});
+      await _writeActiveSessionIndex(preferences, index);
+    }
   }
 
   @override
-  Future<void> clearActiveSession() async {
+  Future<void> clearActiveSession({
+    required String tourId,
+    required String planItemId,
+  }) async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.remove(_activeSessionKey);
+    await preferences.remove(_activeSessionKey(tourId, planItemId));
+    final index = await _readActiveSessionIndex(preferences);
+    index.removeWhere(
+      (entry) => entry['tourId'] == tourId && entry['planItemId'] == planItemId,
+    );
+    await _writeActiveSessionIndex(preferences, index);
+  }
+
+  @override
+  Future<AttendanceSessionDraft?> findActiveSessionBySessionId(
+    String sessionId,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    for (final entry in await _readActiveSessionIndex(preferences)) {
+      final tourId = entry['tourId'];
+      final planItemId = entry['planItemId'];
+      if (tourId == null || planItemId == null) continue;
+      final session = await getActiveSession(
+        tourId: tourId,
+        planItemId: planItemId,
+      );
+      if (session != null && session.sessionId == sessionId) {
+        return session;
+      }
+    }
+    return null;
   }
 
   @override
@@ -880,7 +997,7 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
     }).toList();
     await _saveCommandQueue(nextCommands);
 
-    final activeSession = await getActiveSession();
+    final activeSession = await findActiveSessionBySessionId(localSessionId);
     if (activeSession?.sessionId == localSessionId) {
       await saveActiveSession(
         AttendanceSessionDraft(
@@ -1156,8 +1273,19 @@ class OfflineAttendanceRepository {
     return _remote.listFoodAllergyAlerts(tourId);
   }
 
-  Future<AttendanceSessionDraft?> getActiveSession() {
-    return _local.getActiveSession();
+  Future<AttendanceSessionDraft?> getActiveSession({
+    required String tourId,
+    required String planItemId,
+  }) {
+    return _local.getActiveSession(tourId: tourId, planItemId: planItemId);
+  }
+
+  /// Lets a caller correct the persisted "active session" snapshot directly — used when the
+  /// cached copy is found to disagree with the server's own session list (see
+  /// OfflineAttendancePage._prepareItineraryLaunch's cross-check against _sessionsForSelectedCheckpoint)
+  /// instead of trusting a stale local status forever.
+  Future<void> saveActiveSession(AttendanceSessionDraft session) {
+    return _local.saveActiveSession(session);
   }
 
   Future<AttendanceSessionDraft> startSession({
@@ -1189,11 +1317,12 @@ class OfflineAttendanceRepository {
       // backstop for any caller of startSession(); the main trigger for re-entering an
       // already-open session (itinerary tap while offline) is fixed at the call site in
       // OfflineAttendancePage._prepareItineraryLaunch().
-      final existing = await _local.getActiveSession();
+      final existing = await _local.getActiveSession(
+        tourId: tourId,
+        planItemId: planItemId,
+      );
       if (existing != null &&
           existing.status.toUpperCase() == 'OPEN' &&
-          existing.tourId == tourId &&
-          existing.planItemId == planItemId &&
           existing.checkpointId == checkpointId &&
           existing.operationVehicleId == operationVehicleId) {
         return existing;
@@ -1220,13 +1349,29 @@ class OfflineAttendanceRepository {
     return session;
   }
 
-  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(String tourId) {
-    return _local.getCachedFaceTemplates(tourId);
+  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(
+    String tourId, {
+    String? operationVehicleId,
+  }) {
+    return _local.getCachedFaceTemplates(
+      tourId,
+      operationVehicleId: operationVehicleId,
+    );
   }
 
-  Future<List<OfflineFaceTemplate>> refreshFaceTemplates(String tourId) async {
-    final templates = await _remote.listFaceTemplates(tourId);
-    await _local.saveFaceTemplates(tourId, templates);
+  Future<List<OfflineFaceTemplate>> refreshFaceTemplates(
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
+    final templates = await _remote.listFaceTemplates(
+      tourId,
+      operationVehicleId: operationVehicleId,
+    );
+    await _local.saveFaceTemplates(
+      tourId,
+      templates,
+      operationVehicleId: operationVehicleId,
+    );
     return templates;
   }
 
@@ -1261,8 +1406,39 @@ class OfflineAttendanceRepository {
     );
   }
 
-  Future<AttendanceSessionResults> closeSession(String sessionId) {
-    return _remote.closeSession(sessionId);
+  // Unlike queueCloseSession() (the offline path, below), this online path used to only hit the
+  // server and never touch the local `activeSession` cache — so the cached copy kept reporting
+  // OPEN forever after a real close, until the next _local.saveActiveSession() call (i.e. the
+  // next startSession()) happened to overwrite it. Any screen load in between (_loadLocalSnapshot
+  // -> getActiveSession()) would repaint the stale OPEN session: title shows "Đóng phiên" as if
+  // live, but the server rejects every further close/mark attempt with "already closed" (ATT-003)
+  // since it really is closed. Persisting the CLOSED status here closes that gap.
+  Future<AttendanceSessionResults> closeSession(
+    AttendanceSessionDraft session,
+  ) async {
+    final results = await _remote.closeSession(session.sessionId);
+    final existing = await _local.getActiveSession(
+      tourId: session.tourId,
+      planItemId: session.planItemId,
+    );
+    if (existing != null && existing.sessionId == session.sessionId) {
+      await _local.saveActiveSession(
+        AttendanceSessionDraft(
+          sessionId: existing.sessionId,
+          planItemId: existing.planItemId,
+          tourId: existing.tourId,
+          checkpointId: existing.checkpointId,
+          operationVehicleId: existing.operationVehicleId,
+          status: 'CLOSED',
+          studentCount: existing.studentCount,
+          startedAt: existing.startedAt,
+          closedAt: DateTime.now().toUtc(),
+          sessionName: existing.sessionName,
+          sessionType: existing.sessionType,
+        ),
+      );
+    }
+    return results;
   }
 
   Future<void> queueCloseSession(AttendanceSessionDraft session) async {
@@ -1429,7 +1605,9 @@ class OfflineAttendanceRepository {
   Future<AttendanceSessionDraft> _resolveLocalSessionForSync(
     String localSessionId,
   ) async {
-    final activeSession = await _local.getActiveSession();
+    final activeSession = await _local.findActiveSessionBySessionId(
+      localSessionId,
+    );
     if (activeSession != null && activeSession.sessionId == localSessionId) {
       return activeSession;
     }

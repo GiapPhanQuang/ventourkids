@@ -847,7 +847,16 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 Map<String, Object> merged = new HashMap<>(readConfig(item.getActiveConfig()));
                 merged.putAll(req.getConfig());
                 merged.put("perVehicle", true);
-                merged.put("legType", "BOARDING");
+                // Do NOT force legType here — required ATTENDANCE items are BOARDING ("Điểm danh
+                // lên xe") AND ALIGHTING/HEADCOUNT ("Kiểm soát sĩ số xuống xe"), and `merged`
+                // already carries whatever legType the item was seeded with (read from its current
+                // config above). Forcing "BOARDING" unconditionally used to silently flip an
+                // ALIGHTING item's legType to BOARDING on any edit that touched its config (e.g.
+                // rescheduling its time) — the item then looked un-seeded to
+                // seedBoardingAttendanceIfEmpty's anchorsWithAlightingHeadcount check, which
+                // created a second, duplicate ALIGHTING item at the same checkpoint. Reported
+                // 2026-08-26. A caller that explicitly wants to change legType still can — it's in
+                // req.getConfig() and applied via putAll above.
                 item.setActiveConfig(writeConfig(merged));
             } else {
                 Map<String, Object> normalized = new HashMap<>(req.getConfig());

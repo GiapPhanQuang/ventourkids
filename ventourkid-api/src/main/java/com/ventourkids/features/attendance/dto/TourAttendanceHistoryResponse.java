@@ -44,7 +44,15 @@ public record TourAttendanceHistoryResponse(
             String status,
             Instant startedAt,
             Instant closedAt,
-            String startedByName
+            String startedByName,
+            UUID operationVehicleId,
+            String vehicleLabel,
+            // Per-session attendance snapshot, scoped to just this session's own vehicle and own
+            // records (not merged with any other session/vehicle at this checkpoint) — lets the
+            // app drill into "what did attendance look like on this one bus, in this one session"
+            // instead of only ever showing the one latest/preferred record merged across every
+            // vehicle and every session ever opened here.
+            List<StudentHistory> students
     ) {
     }
 

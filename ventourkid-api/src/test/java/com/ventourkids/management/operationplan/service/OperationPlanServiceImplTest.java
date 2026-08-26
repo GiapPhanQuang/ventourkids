@@ -29,8 +29,10 @@ import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
+import com.ventourkids.management.operationplan.dto.UpdatePlanItemRequest;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
@@ -49,6 +51,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -387,6 +390,53 @@ class OperationPlanServiceImplTest {
         cp.setName(name);
         cp.setSortOrder(sortOrder);
         return cp;
+    }
+
+    // ===== updatePlanItem — legType preservation regression (2026-08-26) =====
+    // Editing a required ATTENDANCE item's config used to unconditionally force legType to
+    // "BOARDING", silently corrupting ALIGHTING/HEADCOUNT items ("Kiểm soát sĩ số xuống xe"). That
+    // then made seedBoardingAttendanceIfEmpty's anchorsWithAlightingHeadcount check think the
+    // checkpoint had no alighting item and seed a duplicate — which then blocked
+    // ensureRequiredAttendanceDone forever (a session nobody knew to open for the phantom
+    // duplicate). See OperationPlanServiceImpl.updatePlanItem.
+
+    @Test
+    void updatePlanItem_preservesAlightingLegType_whenEditingRequiredAttendanceItemConfig() {
+        UUID planId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
+
+        OperationPlan plan = makePlan(OperationPlanStatus.PENDING_PLANNING, null);
+        plan.setId(planId);
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+
+        OperationCheckpoint checkpoint = checkpoint("DROPOFF", "Trường Đại Học FPT", 3);
+        checkpoint.setId(checkpointId);
+        checkpoint.setOperationPlanId(planId);
+        when(operationCheckpointRepository.findById(checkpointId)).thenReturn(Optional.of(checkpoint));
+
+        OperationPlanItem item = new OperationPlanItem();
+        item.setId(itemId);
+        item.setOperationPlanId(planId);
+        item.setItemKind("ATTENDANCE");
+        item.setAnchorCheckpointId(checkpointId);
+        item.setRequired(true);
+        item.setTitle("Kiểm soát sĩ số xuống xe");
+        item.setAttendanceConfig(
+                "{\"perVehicle\":true,\"legType\":\"ALIGHTING\",\"attendanceMode\":\"HEADCOUNT\","
+                        + "\"faceRecognitionRequired\":false}");
+        when(operationPlanItemRepository.findById(itemId)).thenReturn(Optional.of(item));
+        lenient().when(executionService.hasRuntimeSessions(itemId)).thenReturn(false);
+        when(operationPlanItemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdatePlanItemRequest req = new UpdatePlanItemRequest();
+        // Only touches faceRecognitionRequired — legType must survive untouched.
+        req.setConfig(Map.of("faceRecognitionRequired", true));
+
+        operationPlanService.updatePlanItem(planId, itemId, req, UUID.randomUUID(), true);
+
+        assertThat(item.getActiveConfig()).contains("\"legType\":\"ALIGHTING\"");
+        assertThat(item.getActiveConfig()).doesNotContain("\"legType\":\"BOARDING\"");
     }
 
     // ===== Nhóm C — Self-claim (EDS-002 §5, ADR-OPPLAN-operator-self-claim) =====

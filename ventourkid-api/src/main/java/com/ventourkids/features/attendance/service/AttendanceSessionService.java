@@ -783,11 +783,19 @@ public class AttendanceSessionService {
         String planItemSelect = hasAttendanceSessionPlanItemColumn()
                 ? "s.operation_plan_item_id"
                 : "NULL::uuid";
+        // Exposed so the mobile client can tell whether an OPEN session it finds for this
+        // checkpoint actually belongs to the vehicle it currently has selected before silently
+        // reusing it as "the" active session — see FaceVectorService.resolveOperationVehicleIdForSession
+        // for the same source column used server-side during face-attendance capture.
+        String vehicleSelect = hasAttendanceSessionVehicleColumn()
+                ? "s.operation_vehicle_id"
+                : "NULL::uuid";
         return jdbcTemplate.query("""
                 SELECT
                     s.id AS session_id,
                     s.operation_checkpoint_id AS checkpoint_id,
                     %s AS plan_item_id,
+                    %s AS operation_vehicle_id,
                     %s AS session_name,
                     s.session_type,
                     s.status,
@@ -796,7 +804,7 @@ public class AttendanceSessionService {
                 FROM attendance_sessions s
                 WHERE s.tour_id = ?
                 ORDER BY s.started_at DESC
-                """.formatted(planItemSelect, sessionNameSelect),
+                """.formatted(planItemSelect, vehicleSelect, sessionNameSelect),
                 (rs, rowNum) -> {
                     UUID sessionId = rs.getObject("session_id", UUID.class);
                     Timestamp startedAt = rs.getTimestamp("started_at");
@@ -805,6 +813,7 @@ public class AttendanceSessionService {
                             sessionId,
                             rs.getObject("checkpoint_id", UUID.class),
                             rs.getObject("plan_item_id", UUID.class),
+                            rs.getObject("operation_vehicle_id", UUID.class),
                             rs.getString("session_name"),
                             rs.getString("session_type"),
                             rs.getString("status"),
@@ -845,6 +854,14 @@ public class AttendanceSessionService {
         Map<UUID, HistorySessionRow> sessionsById = new LinkedHashMap<>();
         for (HistorySessionRow session : sessions) {
             sessionsById.put(session.sessionId(), session);
+        }
+        // A session doesn't carry its own vehicle label (only the roster rows do) — build the
+        // lookup once from whichever roster row happens to be on that vehicle.
+        Map<UUID, String> vehicleLabelByVehicleId = new LinkedHashMap<>();
+        for (HistoryStudentRow student : roster) {
+            if (student.operationVehicleId() != null && student.vehicleLabel() != null) {
+                vehicleLabelByVehicleId.putIfAbsent(student.operationVehicleId(), student.vehicleLabel());
+            }
         }
 
         List<HistoryActivityRow> activities = allActivities;
@@ -915,14 +932,57 @@ public class AttendanceSessionService {
 
             Map<String, Integer> summary = summarizeStudents(students);
             List<TourAttendanceHistoryResponse.SessionHistory> sessionHistories = activitySessions.stream()
-                    .map(session -> new TourAttendanceHistoryResponse.SessionHistory(
-                            session.sessionId(),
-                            session.sessionName(),
-                            session.sessionType(),
-                            session.status(),
-                            session.startedAt(),
-                            session.closedAt(),
-                            session.startedByName()))
+                    .map(session -> {
+                        // Each session is opened for exactly one vehicle (_startSession requires a
+                        // vehicleId) — scope its snapshot to that vehicle's own roster instead of
+                        // activityRoster, which is the union across every vehicle that ever ran a
+                        // session at this checkpoint. Falls back to the unscoped roster only for
+                        // legacy sessions recorded without a vehicle at all.
+                        List<HistoryStudentRow> sessionRoster = session.operationVehicleId() != null
+                                ? activityRoster.stream()
+                                        .filter(student -> session.operationVehicleId()
+                                                .equals(student.operationVehicleId()))
+                                        .toList()
+                                : activityRoster;
+
+                        Map<UUID, HistoryRecordRow> recordsForSession = new LinkedHashMap<>();
+                        for (HistoryRecordRow record : records) {
+                            if (!session.sessionId().equals(record.sessionId())) {
+                                continue;
+                            }
+                            HistoryRecordRow existing = recordsForSession.get(record.rosterStudentId());
+                            if (existing == null || AttendanceHistoryBinder.preferRecord(
+                                    record.status(),
+                                    record.recordedAt(),
+                                    existing.status(),
+                                    existing.recordedAt())) {
+                                recordsForSession.put(record.rosterStudentId(), record);
+                            }
+                        }
+                        List<TourAttendanceHistoryResponse.StudentHistory> sessionStudents = new ArrayList<>();
+                        for (HistoryStudentRow student : sessionRoster) {
+                            sessionStudents.add(toStudentHistory(
+                                    student, recordsForSession.get(student.rosterStudentId())));
+                        }
+                        sessionStudents.sort(Comparator
+                                .comparing(TourAttendanceHistoryResponse.StudentHistory::className,
+                                        Comparator.nullsLast(String::compareToIgnoreCase))
+                                .thenComparing(TourAttendanceHistoryResponse.StudentHistory::fullName,
+                                        Comparator.nullsLast(String::compareToIgnoreCase)));
+                        return new TourAttendanceHistoryResponse.SessionHistory(
+                                session.sessionId(),
+                                session.sessionName(),
+                                session.sessionType(),
+                                session.status(),
+                                session.startedAt(),
+                                session.closedAt(),
+                                session.startedByName(),
+                                session.operationVehicleId(),
+                                session.operationVehicleId() == null
+                                        ? null
+                                        : vehicleLabelByVehicleId.get(session.operationVehicleId()),
+                                sessionStudents);
+                    })
                     .toList();
 
             activityHistories.add(new TourAttendanceHistoryResponse.ActivityHistory(

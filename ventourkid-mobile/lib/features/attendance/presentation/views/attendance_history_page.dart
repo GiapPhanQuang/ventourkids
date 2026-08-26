@@ -299,6 +299,58 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
       );
     }
 
+    // Sessions are the primary (and, per checkpoint, usually only meaningful) view now — the old
+    // merged "current status across every session/vehicle" list + search/filter only remains as a
+    // fallback for the rare case where this checkpoint has attendance records but no session was
+    // ever tracked for it (legacy data), since there'd otherwise be nothing to show at all.
+    if (activity.sessions.isNotEmpty) {
+      return _buildSessionListBody(activity);
+    }
+    return _buildMergedStudentListBody(activity);
+  }
+
+  Widget _buildSessionListBody(TourAttendanceActivityHistory activity) {
+    // Backend already returns these newest-first (ORDER BY startedAt DESC) — no re-sort needed.
+    final sessions = activity.sessions;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Các phiên điểm danh (${sessions.length})',
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: AppTheme.neutral500,
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            color: AppTheme.primary,
+            onRefresh: _load,
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+              itemCount: sessions.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final session = sessions[index];
+                return _SessionCard(
+                  session: session,
+                  onTap: () => _openSessionSnapshot(activity, session),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMergedStudentListBody(TourAttendanceActivityHistory activity) {
     final students = _visibleStudents(activity);
     final counts = _statusCounts(activity);
     final searching = _query.trim().isNotEmpty;
@@ -481,6 +533,27 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
       ),
     );
   }
+
+  // "Danh sách các phiên điểm danh đã mở, ấn vào xem kết quả điểm danh của phiên đó" — unlike
+  // the merged student list above (one preferred record per student across every session ever
+  // opened at this checkpoint), this shows the roster exactly as it stood in that one session.
+  void _openSessionSnapshot(
+    TourAttendanceActivityHistory activity,
+    TourAttendanceSessionHistory session,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => _SessionSnapshotSheet(
+        session: session,
+        onOpenStudent: (student) => _openStudentDetail(activity, student),
+      ),
+    );
+  }
 }
 
 class _ListEntry {
@@ -599,6 +672,346 @@ class _StatusFilterBar extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _SessionCard extends StatelessWidget {
+  const _SessionCard({required this.session, required this.onTap});
+
+  final TourAttendanceSessionHistory session;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = session.status.toUpperCase() == 'OPEN';
+    final title = _hasText(session.sessionName)
+        ? session.sessionName!.trim()
+        : (session.startedAt != null
+              ? 'Phiên ${DateFormat('HH:mm dd/MM').format(session.startedAt!.toLocal())}'
+              : 'Phiên điểm danh');
+    final timeLabel = !open && session.closedAt != null
+        ? 'Đóng ${DateFormat('HH:mm dd/MM').format(session.closedAt!.toLocal())}'
+        : (session.startedAt != null
+              ? 'Mở ${DateFormat('HH:mm dd/MM').format(session.startedAt!.toLocal())}'
+              : (open ? 'Đang mở' : 'Đã đóng'));
+    final subtitle = [
+      timeLabel,
+      _vehicleAndStarterLabel(session),
+    ].where((value) => value.isNotEmpty).join(' · ');
+
+    final presentCount = session.students
+        .where((student) => student.normalizedStatus == 'PRESENT')
+        .length;
+    final absentCount = session.students
+        .where((student) => student.normalizedStatus == 'ABSENT')
+        .length;
+    // A session only has PENDING students while it's still open — closeSession() flips every
+    // unrecorded roster row to ABSENT server-side the moment it closes (see closeSession's
+    // "Auto absent when attendance session closed" update), so a closed session can only ever
+    // land on PRESENT or ABSENT. Hiding this chip when it's 0 (instead of hard-coding "only the
+    // newest session shows it") lets the real data decide, rather than an assumption about order.
+    final pendingCount = session.students
+        .where((student) => student.normalizedStatus == 'PENDING')
+        .length;
+
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            border: Border.all(color: AppTheme.neutral200),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (open ? AppTheme.accentGreen : AppTheme.neutral400)
+                          .withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      open ? 'Đang mở' : 'Đã đóng',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: open ? AppTheme.accentGreen : AppTheme.neutral500,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Iconsax.arrow_right_3,
+                    size: 16,
+                    color: AppTheme.neutral400,
+                  ),
+                ],
+              ),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppTheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _MiniCountChip(
+                    label: 'Có mặt',
+                    count: presentCount,
+                    color: AppTheme.accentGreen,
+                  ),
+                  _MiniCountChip(
+                    label: 'Vắng mặt',
+                    count: absentCount,
+                    color: AppTheme.accentRed,
+                  ),
+                  if (pendingCount > 0)
+                    _MiniCountChip(
+                      label: 'Chưa điểm danh',
+                      count: pendingCount,
+                      color: AppTheme.accentOrange,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _vehicleAndStarterLabel(TourAttendanceSessionHistory session) {
+  return [
+    if (_hasText(session.vehicleLabel)) session.vehicleLabel!.trim(),
+    if (_hasText(session.startedByName)) session.startedByName!.trim(),
+  ].join(' · ');
+}
+
+class _SessionSnapshotSheet extends StatelessWidget {
+  const _SessionSnapshotSheet({
+    required this.session,
+    required this.onOpenStudent,
+  });
+
+  final TourAttendanceSessionHistory session;
+  final ValueChanged<TourAttendanceStudentHistory> onOpenStudent;
+
+  @override
+  Widget build(BuildContext context) {
+    final students = [...session.students]..sort((a, b) {
+      final rank = _statusRank(
+        a.normalizedStatus,
+      ).compareTo(_statusRank(b.normalizedStatus));
+      if (rank != 0) return rank;
+      return a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase());
+    });
+    final presentCount = students
+        .where((student) => student.normalizedStatus == 'PRESENT')
+        .length;
+    final absentCount = students
+        .where((student) => student.normalizedStatus == 'ABSENT')
+        .length;
+    final pendingCount = students
+        .where((student) => student.normalizedStatus == 'PENDING')
+        .length;
+    final open = session.status.toUpperCase() == 'OPEN';
+    final title = _hasText(session.sessionName)
+        ? session.sessionName!.trim()
+        : 'Phiên điểm danh';
+    final subtitle = [
+      if (_hasText(session.vehicleLabel)) session.vehicleLabel!.trim(),
+      if (session.startedAt != null)
+        'Mở ${DateFormat('HH:mm dd/MM').format(session.startedAt!.toLocal())}',
+      if (!open && session.closedAt != null)
+        'Đóng ${DateFormat('HH:mm dd/MM').format(session.closedAt!.toLocal())}',
+      if (_hasText(session.startedByName)) session.startedByName!.trim(),
+    ].join(' · ');
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.72,
+      minChildSize: 0.45,
+      maxChildSize: 0.94,
+      builder: (context, scrollController) {
+        return SafeArea(
+          child: Column(
+            children: [
+              const SizedBox(height: 12),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.neutral200,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          if (subtitle.isNotEmpty)
+                            Text(
+                              subtitle,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppTheme.onSurfaceVariant),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (open ? AppTheme.accentGreen : AppTheme.neutral400)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        open ? 'Đang mở' : 'Đã đóng',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: open ? AppTheme.accentGreen : AppTheme.neutral500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _MiniCountChip(
+                      label: 'Có mặt',
+                      count: presentCount,
+                      color: AppTheme.accentGreen,
+                    ),
+                    _MiniCountChip(
+                      label: 'Vắng mặt',
+                      count: absentCount,
+                      color: AppTheme.accentRed,
+                    ),
+                    // Only a still-OPEN session can have any PENDING students — closeSession()
+                    // auto-resolves every unrecorded row to ABSENT the moment it closes. Hiding
+                    // this chip when it's 0 lets the real data decide instead of assuming position.
+                    if (pendingCount > 0)
+                      _MiniCountChip(
+                        label: 'Chưa điểm danh',
+                        count: pendingCount,
+                        color: AppTheme.accentOrange,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: students.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Phiên này chưa có học sinh nào.',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: AppTheme.onSurfaceVariant),
+                        ),
+                      )
+                    : ListView.builder(
+                        controller: scrollController,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        itemCount: students.length,
+                        itemBuilder: (context, index) {
+                          final student = students[index];
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _StudentRow(
+                              key: ValueKey(
+                                '${session.sessionId}-${student.rosterStudentId}',
+                              ),
+                              student: student,
+                              onTap: () => onOpenStudent(student),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _MiniCountChip extends StatelessWidget {
+  const _MiniCountChip({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
+
+  final String label;
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '$label $count',
+        style: Theme.of(
+          context,
+        ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w800, color: color),
       ),
     );
   }
