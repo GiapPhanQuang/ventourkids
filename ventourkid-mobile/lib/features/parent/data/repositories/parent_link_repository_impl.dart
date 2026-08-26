@@ -35,7 +35,7 @@ class ParentLinkRepositoryImpl implements ParentLinkRepository {
   }
 
   @override
-  Future<void> verifyTripLinkOtp({
+  Future<TripLinkVerifyResultModel> verifyTripLinkOtp({
     required String rosterStudentId,
     required String otpCode,
   }) {

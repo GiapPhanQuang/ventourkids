@@ -15,7 +15,6 @@ import com.ventourkids.features.tourclosing.dto.ClosingReadyCheckResponse;
 import com.ventourkids.features.tourclosing.dto.CompleteTourRequest;
 import com.ventourkids.features.tourclosing.dto.CompleteTourResponse;
 import com.ventourkids.features.tourclosing.dto.ConfirmFinalAttendanceRequest;
-import com.ventourkids.features.tourclosing.dto.ConfirmHandoverRequest;
 import com.ventourkids.features.tourclosing.dto.RejectReportRequest;
 import com.ventourkids.features.tourclosing.dto.SubmitFeedbackRequest;
 import com.ventourkids.features.tourclosing.dto.TourClosingChecklistResponse;
@@ -253,44 +252,6 @@ public class TourClosingService {
         gate.setSessionId(request.sessionId());
 
         checklist.getGates().setFinalAttendance(gate);
-        refreshReadyStatus(checklist);
-        TourClosingChecklist saved = checklistRepository.save(checklist);
-        scheduleAutoComplete(operationPlanId, actorAccountId);
-        return TourClosingChecklistResponse.from(
-                checklistRepository.findByOperationPlanId(operationPlanId).orElse(saved));
-    }
-
-    @Transactional
-    public TourClosingChecklistResponse confirmHandover(
-            UUID operationPlanId, UUID actorAccountId, ConfirmHandoverRequest request) {
-        return confirmHandover(operationPlanId, actorAccountId, true, request);
-    }
-
-    @Transactional
-    public TourClosingChecklistResponse confirmHandover(
-            UUID operationPlanId, UUID actorAccountId, boolean actorIsManagerOrAdmin,
-            ConfirmHandoverRequest request) {
-        TourClosingChecklist checklist = loadOrCreate(operationPlanId);
-        assertMutable(checklist);
-        requireVehicleClosingEligible(operationPlanId, request.operationVehicleId());
-        requireGuideOwnsVehicleUnlessManager(operationPlanId, request.operationVehicleId(), actorAccountId,
-                actorIsManagerOrAdmin);
-
-        ClosingGates.HandoverGate handover = checklist.getGates().getHandover();
-        ensureHandoverVehiclesSeeded(operationPlanId, handover);
-
-        ClosingGates.HandoverVehicleEntry entry = handover.getByVehicle().stream()
-                .filter(v -> request.operationVehicleId().equals(v.getOperationVehicleId()))
-                .findFirst()
-                .orElseThrow(() -> new AppException("CLS-004",
-                        "Operation vehicle not part of this plan handover list", HttpStatus.BAD_REQUEST));
-
-        entry.setConfirmed(true);
-        entry.setConfirmedAt(Instant.now());
-        entry.setConfirmedBy(actorAccountId);
-        entry.setConfirmedSource("MANUAL");
-        handover.recomputeOk();
-
         refreshReadyStatus(checklist);
         TourClosingChecklist saved = checklistRepository.save(checklist);
         scheduleAutoComplete(operationPlanId, actorAccountId);
@@ -777,64 +738,6 @@ public class TourClosingService {
             return Boolean.TRUE.equals(exists);
         } catch (RuntimeException ex) {
             return true;
-        }
-    }
-
-    /** A vehicle may hand over students only after its own required attendance and DROPOFF close. */
-    private void requireVehicleClosingEligible(UUID operationPlanId, UUID operationVehicleId) {
-        if (findVehicle(operationPlanId, operationVehicleId) == null) {
-            throw new AppException("CLS-004", "Xe không thuộc kế hoạch vận hành này", HttpStatus.BAD_REQUEST);
-        }
-        List<UUID> incompleteItems = jdbcTemplate.query("""
-                SELECT i.id
-                FROM operation_plan_items i
-                WHERE i.operation_plan_id = ?
-                  AND i.item_kind = 'ATTENDANCE'
-                  AND i.required = true
-                  AND (i.operation_vehicle_id IS NULL OR i.operation_vehicle_id = ?)
-                  AND NOT EXISTS (
-                      SELECT 1 FROM attendance_sessions s
-                      WHERE s.operation_plan_item_id = i.id
-                        AND s.operation_vehicle_id = ?
-                        AND s.status = 'CLOSED'
-                  )
-                """, (rs, rowNum) -> rs.getObject(1, UUID.class),
-                operationPlanId, operationVehicleId, operationVehicleId);
-        if (!incompleteItems.isEmpty()) {
-            throw new AppException("CLS_VEHICLE_REQUIRED_ATTENDANCE_INCOMPLETE",
-                    "Xe vẫn còn điểm danh bắt buộc chưa hoàn tất: " + incompleteItems, HttpStatus.CONFLICT);
-        }
-        Boolean dropoffClosed = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM attendance_sessions s
-                    JOIN operation_checkpoints c ON c.id = s.operation_checkpoint_id
-                    WHERE s.tour_id = ?
-                      AND s.operation_vehicle_id = ?
-                      AND s.status = 'CLOSED'
-                      AND UPPER(TRIM(c.kind)) = 'DROPOFF'
-                )
-                """, Boolean.class, operationPlanId, operationVehicleId);
-        if (!Boolean.TRUE.equals(dropoffClosed)) {
-            throw new AppException("CLS_VEHICLE_DROPOFF_INCOMPLETE",
-                    "Xe phải hoàn tất điểm danh trả khách trước khi bàn giao học sinh",
-                    HttpStatus.CONFLICT);
-        }
-    }
-
-    private void requireGuideOwnsVehicleUnlessManager(UUID operationPlanId, UUID operationVehicleId,
-            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        if (actorIsManagerOrAdmin) {
-            return;
-        }
-        UUID guideProfileId = tourGuideProfileRepository.findByAccount_Id(actorAccountId)
-                .map(profile -> profile.getId())
-                .orElseThrow(() -> new AppException("CLS_VEHICLE_ACTION_FORBIDDEN",
-                        "Chỉ HDV được phân công cho xe này hoặc quản lý/quản trị viên mới được thực hiện thao tác",
-                        HttpStatus.FORBIDDEN));
-        OperationVehicle vehicle = findVehicle(operationPlanId, operationVehicleId);
-        if (vehicle == null || !guideProfileId.equals(vehicle.getTourGuideProfileId())) {
-            throw new AppException("CLS_VEHICLE_ACTION_FORBIDDEN",
-                    "HDV chỉ được bàn giao học sinh của xe được phân công", HttpStatus.FORBIDDEN);
         }
     }
 

@@ -61,7 +61,7 @@ export const getSessions = async (params) =>
   unwrap(await axiosClient.get(`${BASE_URL}/sessions`, { params }))
 
 export const revokeSession = async (sessionId) =>
-  unwrap(await axiosClient.delete(`${BASE_URL}/sessions/${sessionId}`))
+  unwrap(await axiosClient.delete(`${BASE_URL}/sessions/${encodeURIComponent(sessionId)}`))
 
 export const getSchools = async (params) =>
   unwrap(await axiosClient.get(`${BASE_URL}/schools`, { params }))

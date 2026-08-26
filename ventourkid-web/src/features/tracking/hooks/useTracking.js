@@ -11,6 +11,21 @@ function unwrap(response) {
   return response?.data?.data ?? response?.data ?? null
 }
 
+function prependRecentFix(existing = [], value) {
+  if (Array.isArray(value.recentPositions) && value.recentPositions.length) {
+    return value.recentPositions.slice(0, 5)
+  }
+  if (value.latitude == null || value.longitude == null) return existing.slice(0, 5)
+  const incoming = {
+    latitude: value.latitude,
+    longitude: value.longitude,
+    accuracyMeters: value.accuracyMeters,
+    recordedAt: value.recordedAt,
+  }
+  const rest = existing.filter((point) => point.recordedAt !== incoming.recordedAt)
+  return [incoming, ...rest].slice(0, 5)
+}
+
 function upsertBy(items, value, key = 'operationVehicleId') {
   if (key === 'id') {
     if (!value?.id) return items
@@ -30,13 +45,15 @@ function upsertBy(items, value, key = 'operationVehicleId') {
     return [...items, {
       ...value,
       freshness: value.freshness || 'LIVE',
+      recentPositions: prependRecentFix([], value),
     }]
   }
   const next = [...items]
   next[index] = {
     ...items[index],
     ...value,
-    freshness: value.freshness || items[index].freshness || 'LIVE',
+    freshness: value.freshness || 'LIVE',
+    recentPositions: prependRecentFix(items[index].recentPositions, value),
   }
   return next
 }

@@ -18,7 +18,7 @@ class ParentLinkChildFlow extends ConsumerStatefulWidget {
   });
 
   final ParentChildSummary? linkedChild;
-  final VoidCallback onLinked;
+  final void Function({DateTime? expiresAt}) onLinked;
 
   @override
   ConsumerState<ParentLinkChildFlow> createState() =>
@@ -174,9 +174,9 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
             onOtpChanged: notifier.updateOtpCode,
             onBack: notifier.backToStudentForm,
             onVerify: () async {
-              final success = await notifier.verifyOtp();
-              if (success && mounted) {
-                widget.onLinked();
+              final result = await notifier.verifyOtp();
+              if (result != null && mounted) {
+                widget.onLinked(expiresAt: result.expiresAt);
               }
             },
           ),

@@ -6,7 +6,6 @@ import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AnonymizationRequestStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
-import com.ventourkids.features.identity.entity.RefreshSession;
 import com.ventourkids.features.identity.entity.Role;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.entity.SchoolStatus;
@@ -14,10 +13,10 @@ import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import com.ventourkids.features.identity.repository.DataAnonymizationRequestRepository;
-import com.ventourkids.features.identity.repository.RefreshSessionRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.features.identity.service.AuditEventService;
+import com.ventourkids.features.identity.service.RefreshTokenService;
 import com.ventourkids.management.admin.dto.AdminDashboardResponse;
 import com.ventourkids.management.admin.dto.AdminSessionResponse;
 import com.ventourkids.management.admin.dto.AuditLogResponse;
@@ -38,6 +37,7 @@ import com.ventourkids.management.admin.repository.SystemPolicyRepository;
 import com.ventourkids.features.appdistribution.service.AppDistributionPolicyService;
 import com.ventourkids.features.authorization.service.ConsentConfigurationService;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -59,7 +59,7 @@ import java.util.stream.Collectors;
 public class AdminManagementService {
     private final AccountRepository accountRepository;
     private final SchoolRepository schoolRepository;
-    private final RefreshSessionRepository refreshSessionRepository;
+    private final RefreshTokenService refreshTokenService;
     private final DataAnonymizationRequestRepository anonymizationRequestRepository;
     private final AuditLogRepository auditLogRepository;
     private final RoleRepository roleRepository;
@@ -70,7 +70,7 @@ public class AdminManagementService {
 
     public AdminManagementService(AccountRepository accountRepository,
                                   SchoolRepository schoolRepository,
-                                  RefreshSessionRepository refreshSessionRepository,
+                                  RefreshTokenService refreshTokenService,
                                   DataAnonymizationRequestRepository anonymizationRequestRepository,
                                   AuditLogRepository auditLogRepository,
                                   RoleRepository roleRepository,
@@ -80,7 +80,7 @@ public class AdminManagementService {
                                   ObjectMapper objectMapper) {
         this.accountRepository = accountRepository;
         this.schoolRepository = schoolRepository;
-        this.refreshSessionRepository = refreshSessionRepository;
+        this.refreshTokenService = refreshTokenService;
         this.anonymizationRequestRepository = anonymizationRequestRepository;
         this.auditLogRepository = auditLogRepository;
         this.roleRepository = roleRepository;
@@ -100,7 +100,7 @@ public class AdminManagementService {
                 accountRepository.countByStatus(AccountStatus.LOCKED),
                 schoolRepository.count(),
                 schoolRepository.countByStatus(SchoolStatus.ACTIVE),
-                refreshSessionRepository.countActive(Instant.now()),
+                refreshTokenService.countActive(),
                 anonymizationRequestRepository.countByStatus(AnonymizationRequestStatus.REQUESTED),
                 listRoles(),
                 recentAudit,
@@ -233,27 +233,32 @@ public class AdminManagementService {
     }
 
     @Transactional(readOnly = true)
-    public Page<AdminSessionResponse> listSessions(Boolean active, Pageable pageable) {
-        Specification<RefreshSession> spec = (root, query, cb) -> {
-            if (active == null) {
-                return cb.conjunction();
-            }
-            Instant now = Instant.now();
-            return active
-                    ? cb.and(cb.isNull(root.get("revokedAt")), cb.greaterThan(root.get("expiresAt"), now))
-                    : cb.or(cb.isNotNull(root.get("revokedAt")), cb.lessThanOrEqualTo(root.get("expiresAt"), now));
-        };
-        return refreshSessionRepository.findAll(spec, pageable).map(this::toSessionResponse);
+    public Page<AdminSessionResponse> listSessions(Boolean active, String keyword, Pageable pageable) {
+        List<RefreshTokenService.RefreshSessionView> sessions = refreshTokenService.listSessions();
+        if (active != null) {
+            sessions = sessions.stream().filter((session) -> session.active() == active).toList();
+        }
+        Map<UUID, Account> accounts = loadSessionAccounts(sessions);
+        String query = keyword == null ? "" : keyword.trim().toLowerCase();
+        List<AdminSessionResponse> mapped = sessions.stream()
+                .map((session) -> toSessionResponse(session, accounts.get(session.accountId())))
+                .filter((session) -> matchesSessionKeyword(session, query))
+                .toList();
+        int page = Math.max(pageable.getPageNumber(), 0);
+        int size = Math.max(pageable.getPageSize(), 1);
+        int fromIndex = Math.min(page * size, mapped.size());
+        int toIndex = Math.min(fromIndex + size, mapped.size());
+        return new PageImpl<>(mapped.subList(fromIndex, toIndex), PageRequest.of(page, size), mapped.size());
     }
 
     @Transactional
-    public void revokeSession(UUID actorId, UUID sessionId) {
-        RefreshSession session = refreshSessionRepository.findById(sessionId)
-                .orElseThrow(() -> new AppException("ADM_SESSION_NOT_FOUND", "Session not found", HttpStatus.NOT_FOUND));
-        if (session.getRevokedAt() == null) {
-            session.setRevokedAt(Instant.now());
-        }
-        auditEventService.write(actorId, session.getAccount().getId(), "SESSION_REVOKED", sessionId.toString());
+    public void revokeSession(UUID actorId, String sessionId) {
+        RefreshTokenService.RefreshSessionView session = refreshTokenService.revokeByTokenHash(sessionId);
+        auditEventService.write(
+                actorId,
+                session.accountId(),
+                "SESSION_REVOKED",
+                session.tokenHash());
     }
 
     @Transactional(readOnly = true)
@@ -355,21 +360,50 @@ public class AdminManagementService {
         );
     }
 
-    private AdminSessionResponse toSessionResponse(RefreshSession session) {
-        Account account = session.getAccount();
+    private AdminSessionResponse toSessionResponse(
+            RefreshTokenService.RefreshSessionView session,
+            Account account) {
         return new AdminSessionResponse(
-                session.getId(),
-                account.getId(),
-                account.getFullName(),
-                account.getEmail(),
-                session.getDeviceId(),
-                session.getIpAddress(),
-                session.getUserAgent(),
-                session.isActive(),
-                session.getCreatedAt(),
-                session.getExpiresAt(),
-                session.getRevokedAt()
+                session.tokenHash(),
+                session.accountId(),
+                account == null ? "—" : account.getFullName(),
+                account == null ? null : account.getEmail(),
+                session.deviceId(),
+                session.ipAddress(),
+                session.userAgent(),
+                session.active(),
+                session.createdAt(),
+                session.expiresAt(),
+                session.revokedAt()
         );
+    }
+
+    private Map<UUID, Account> loadSessionAccounts(List<RefreshTokenService.RefreshSessionView> sessions) {
+        List<UUID> accountIds = sessions.stream()
+                .map(RefreshTokenService.RefreshSessionView::accountId)
+                .filter((id) -> id != null)
+                .distinct()
+                .toList();
+        if (accountIds.isEmpty()) {
+            return Map.of();
+        }
+        return accountRepository.findAllById(accountIds).stream()
+                .collect(Collectors.toMap(Account::getId, Function.identity()));
+    }
+
+    private boolean matchesSessionKeyword(AdminSessionResponse session, String query) {
+        if (!StringUtils.hasText(query)) {
+            return true;
+        }
+        return List.of(
+                        session.accountName(),
+                        session.email(),
+                        session.deviceId(),
+                        session.ipAddress(),
+                        session.userAgent())
+                .stream()
+                .filter(StringUtils::hasText)
+                .anyMatch((value) -> value.toLowerCase().contains(query));
     }
 
     private RegisteredSchoolResponse toSchoolResponse(School school) {

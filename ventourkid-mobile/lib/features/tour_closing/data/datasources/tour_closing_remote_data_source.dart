@@ -28,17 +28,6 @@ class TourClosingRemoteDataSource {
     return Map<String, dynamic>.from(response.data['data'] as Map);
   }
 
-  Future<Map<String, dynamic>> confirmHandover(
-    String planId,
-    String operationVehicleId,
-  ) async {
-    final response = await _dio.dio.post(
-      '${_base(planId)}/handover',
-      data: {'operationVehicleId': operationVehicleId},
-    );
-    return Map<String, dynamic>.from(response.data['data'] as Map);
-  }
-
   Future<Map<String, dynamic>> refreshIncidents(String planId) async {
     final response = await _dio.dio.post('${_base(planId)}/incidents/refresh');
     return Map<String, dynamic>.from(response.data['data'] as Map);

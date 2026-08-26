@@ -48,11 +48,25 @@ public class TrackingContractDto {
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
         private String qualityStatus;
-        /** LIVE if last fix within freshness window; STALE / UNKNOWN otherwise. */
+        /** LIVE = phone still sending GPS; LOST = no recent ping (phone GPS is binary). */
         private String freshness;
         private Integer batteryLevel;
         private Instant recordedAt;
+        /** Seconds since last POSITION. UI should format this; not a network RTT. */
         private Long lastSeenAgeSeconds;
+        @Builder.Default
+        private List<RecentFixView> recentPositions = List.of();
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class RecentFixView {
+        private BigDecimal latitude;
+        private BigDecimal longitude;
+        private BigDecimal accuracyMeters;
+        private Instant recordedAt;
     }
 
     @Data

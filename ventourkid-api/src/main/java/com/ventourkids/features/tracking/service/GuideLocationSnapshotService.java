@@ -1,5 +1,6 @@
 package com.ventourkids.features.tracking.service;
 
+import com.ventourkids.features.tracking.dto.TrackingContractDto;
 import com.ventourkids.features.tracking.dto.TrackingContractDto.AlertView;
 import com.ventourkids.features.tracking.dto.TrackingContractDto.CheckpointView;
 import com.ventourkids.features.tracking.dto.TrackingContractDto.TrackerLocationView;
@@ -33,7 +34,11 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class GuideLocationSnapshotService {
 
-    private static final Duration LIVE_WINDOW = Duration.ofMinutes(2);
+    /**
+     * Phone GPS is binary: LIVE or LOST.
+     * Guide app heartbeats every ~40s, so missing two heartbeats means the phone stopped sending.
+     */
+    private static final Duration SIGNAL_WINDOW = Duration.ofSeconds(90);
 
     private final OperationVehicleRepository operationVehicleRepository;
     private final TrackingAlertRepository trackingAlertRepository;
@@ -87,6 +92,7 @@ public class GuideLocationSnapshotService {
         BigDecimal accuracy = null;
         Integer battery = null;
         String quality = null;
+        List<TrackingContractDto.RecentFixView> recentPositions = List.of();
 
         if (vehicle.getTourGuideProfileId() != null) {
             List<Object[]> guideRows = jdbcTemplate.query(
@@ -111,7 +117,7 @@ public class GuideLocationSnapshotService {
                       AND event_type = 'POSITION'
                       AND latitude IS NOT NULL
                     ORDER BY recorded_at DESC
-                    LIMIT 1
+                    LIMIT 5
                     """,
                     (rs, rowNum) -> new Object[]{
                             rs.getBigDecimal("latitude"),
@@ -124,13 +130,24 @@ public class GuideLocationSnapshotService {
                     vehicle.getOperationPlanId(),
                     vehicle.getTourGuideProfileId());
             if (!telem.isEmpty()) {
-                Object[] row = telem.get(0);
-                lat = (BigDecimal) row[0];
-                lng = (BigDecimal) row[1];
-                accuracy = (BigDecimal) row[2];
-                battery = (Integer) row[3];
-                quality = (String) row[4];
-                Timestamp ts = (Timestamp) row[5];
+                List<TrackingContractDto.RecentFixView> fixes = new ArrayList<>();
+                for (Object[] row : telem) {
+                    Timestamp ts = (Timestamp) row[5];
+                    fixes.add(TrackingContractDto.RecentFixView.builder()
+                            .latitude((BigDecimal) row[0])
+                            .longitude((BigDecimal) row[1])
+                            .accuracyMeters((BigDecimal) row[2])
+                            .recordedAt(ts != null ? ts.toInstant() : null)
+                            .build());
+                }
+                recentPositions = fixes;
+                Object[] latest = telem.get(0);
+                lat = (BigDecimal) latest[0];
+                lng = (BigDecimal) latest[1];
+                accuracy = (BigDecimal) latest[2];
+                battery = (Integer) latest[3];
+                quality = (String) latest[4];
+                Timestamp ts = (Timestamp) latest[5];
                 recordedAt = ts != null ? ts.toInstant() : null;
             }
         }
@@ -140,10 +157,10 @@ public class GuideLocationSnapshotService {
                 : (vehicle.getExternalLabel() != null ? vehicle.getExternalLabel() : vehicle.getVehicleType());
 
         Long ageSeconds = null;
-        String freshness = "UNKNOWN";
+        String freshness = "LOST";
         if (recordedAt != null) {
             ageSeconds = Duration.between(recordedAt, Instant.now()).getSeconds();
-            freshness = ageSeconds <= LIVE_WINDOW.getSeconds() ? "LIVE" : "STALE";
+            freshness = ageSeconds <= SIGNAL_WINDOW.getSeconds() ? "LIVE" : "LOST";
         }
 
         return TrackerLocationView.builder()
@@ -162,6 +179,7 @@ public class GuideLocationSnapshotService {
                 .batteryLevel(battery)
                 .recordedAt(recordedAt)
                 .lastSeenAgeSeconds(ageSeconds)
+                .recentPositions(recentPositions)
                 .build();
     }
 

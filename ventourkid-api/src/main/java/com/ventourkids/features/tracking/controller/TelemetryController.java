@@ -1,9 +1,9 @@
 package com.ventourkids.features.tracking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
-import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryBatchRequest;
-import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryIngestRequest;
-import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryIngestResponse;
+import com.ventourkids.features.tracking.dto.TelemetryBatchRequest;
+import com.ventourkids.features.tracking.dto.TelemetryIngestRequest;
+import com.ventourkids.features.tracking.dto.TelemetryIngestResponse;
 import com.ventourkids.features.tracking.service.TelemetryIngestService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;

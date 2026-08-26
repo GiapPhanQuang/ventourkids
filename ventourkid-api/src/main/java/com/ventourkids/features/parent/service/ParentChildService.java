@@ -15,11 +15,7 @@ import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.service.FaceVectorService;
 import com.ventourkids.features.parent.dto.ChildProfileResponse;
-import com.ventourkids.features.parent.dto.CreateParentTripLinkRequest;
-import com.ventourkids.features.parent.dto.LinkChildByFaceRequest;
-import com.ventourkids.features.parent.dto.LinkChildByFaceResponse;
 import com.ventourkids.features.parent.dto.LinkChildDetailsRequest;
-import com.ventourkids.features.parent.dto.LinkChildRequest;
 import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
@@ -115,14 +111,6 @@ public class ParentChildService {
         this.mediaRetentionStatusService = mediaRetentionStatusService;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
         this.eventPublisher = eventPublisher;
-    }
-
-    @Transactional
-    public LinkChildResponse linkChild(UUID parentId, LinkChildRequest request) {
-        throw new AppException(
-                "PAR_CHILD_LINK_DEPRECATED",
-                "Long-term CHILD linking is deprecated. Use the trip OTP flow instead.",
-                HttpStatus.GONE);
     }
 
     @Transactional(readOnly = true)
@@ -254,28 +242,6 @@ public class ParentChildService {
                 args.toArray());
     }
 
-    @Transactional
-    public LinkChildResponse linkChildByStudentId(UUID parentId, UUID studentId, LinkChildDetailsRequest request) {
-        throw tripLinkOtpRequired();
-    }
-
-    /**
-     * @deprecated Direct TRIP create without OTP is removed. Use {@link ParentTripLinkService#verifyOtp}
-     *             or staff invitation upsert.
-     */
-    @Deprecated
-    @Transactional
-    public LinkChildResponse createParentTripLink(UUID parentId, CreateParentTripLinkRequest request) {
-        throw tripLinkOtpRequired();
-    }
-
-    private static AppException tripLinkOtpRequired() {
-        return new AppException(
-                "PAR_TRIP_LINK_OTP_REQUIRED",
-                "Parent trip links must be created via OTP verification",
-                HttpStatus.GONE);
-    }
-
     private List<ParentStudentSearchResponse> searchChildrenByNameWithElasticsearch(
             UUID parentId,
             String name,
@@ -299,14 +265,6 @@ public class ParentChildService {
             studentSearchRow(parentId, studentId).ifPresent(results::add);
         }
         return results;
-    }
-
-    @Transactional
-    public LinkChildByFaceResponse linkChildByFace(UUID parentId, LinkChildByFaceRequest request) {
-        throw new AppException(
-                "PAR_CHILD_LINK_DEPRECATED",
-                "Long-term CHILD linking is deprecated. Use the trip OTP flow instead.",
-                HttpStatus.GONE);
     }
 
     private LinkChildResponse createActiveLink(
@@ -468,6 +426,7 @@ public class ParentChildService {
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS planned_date,
                        ptl.status AS trip_link_status,
+                       ptl.expires_at AS trip_link_expires_at,
                        brs.full_name_encrypted,
                        brs.date_of_birth_encrypted,
                        COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS masked_full_name,
@@ -540,6 +499,7 @@ public class ParentChildService {
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS planned_date,
                        ptl.status AS trip_link_status,
+                       ptl.expires_at AS trip_link_expires_at,
                        brs.full_name_encrypted,
                        brs.date_of_birth_encrypted,
                        COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS masked_full_name,
@@ -592,6 +552,9 @@ public class ParentChildService {
                 rs.getString("tour_name"),
                 rs.getDate("planned_date") == null ? null : rs.getDate("planned_date").toLocalDate(),
                 rs.getString("trip_link_status"),
+                rs.getTimestamp("trip_link_expires_at") == null
+                        ? null
+                        : rs.getTimestamp("trip_link_expires_at").toInstant(),
                 fullName,
                 displayName(fullName),
                 dateOfBirth,
