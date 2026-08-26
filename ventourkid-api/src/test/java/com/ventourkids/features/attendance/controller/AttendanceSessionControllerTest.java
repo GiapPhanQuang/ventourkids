@@ -247,6 +247,7 @@ class AttendanceSessionControllerTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
+                UUID.randomUUID(),
                 "Morning",
                 "CHECKPOINT",
                 "OPEN",

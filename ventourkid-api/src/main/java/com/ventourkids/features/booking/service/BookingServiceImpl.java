@@ -25,6 +25,7 @@ import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.features.identity.repository.TourOperatorStaffProfileRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
@@ -315,10 +316,22 @@ public class BookingServiceImpl implements BookingService {
                     "A reason is required when reassigning a booking", HttpStatus.BAD_REQUEST);
         }
         Booking booking = getOrThrow(bookingId);
+        requireSalesChangeAllowed(booking);
         bookingAssignmentService.managerReassign(booking, toSalesProfileId, managerAccountId, reason);
         return toResponse(bookingRepository.save(booking));
     }
 
+    private void requireSalesChangeAllowed(Booking booking) {
+        operationPlanRepository.findByBookingId(booking.getId()).ifPresent(plan -> {
+            if (plan.getStatus() == OperationPlanStatus.COMPLETED
+                    || plan.getStatus() == OperationPlanStatus.CANCELLED) {
+                throw new AppException("BKG_SALES_LOCKED",
+                        "Cannot change sales staff when the operation plan is "
+                                + plan.getStatus().name(),
+                        HttpStatus.CONFLICT);
+            }
+        });
+    }
 
     private SalesStaffProfile requireActiveSalesStaff(UUID salesStaffProfileId) {
         if (salesStaffProfileId == null) {
@@ -383,6 +396,7 @@ public class BookingServiceImpl implements BookingService {
             throw new AppException("BKG_REASON_REQUIRED",
                     "A reason is required when declining a booking", HttpStatus.BAD_REQUEST);
         }
+        requireSalesChangeAllowed(booking);
         // ADR-ALT-ASSIGN: Sale từ chối → ghi nhận vào danh sách loại trừ, rồi auto-assign sang người tiếp theo.
         // Không giới hạn trạng thái PENDING — Sale có thể bận khi đang IN_CONSULTATION.
         bookingAssignmentService.reassignOnDecline(booking, salesProfileId, actorAccountId, reason.trim());
@@ -568,6 +582,9 @@ public class BookingServiceImpl implements BookingService {
                 : tourOperatorStaffProfileRepository.findById(operatorStaffProfileId)
                         .map(operator -> operator.getAccount() != null ? operator.getAccount().getFullName() : null)
                         .orElse(null);
+        String operationPlanStatus = operationPlan != null && operationPlan.getStatus() != null
+                ? operationPlan.getStatus().name()
+                : null;
 
         return new BookingResponse(
                 booking.getId(),
@@ -591,6 +608,7 @@ public class BookingServiceImpl implements BookingService {
                 operationPlanId,
                 operatorStaffProfileId,
                 operatorStaffName,
+                operationPlanStatus,
                 null,
                 school != null ? "Đón học sinh tại " + school.getName() : "Đón học sinh tại trường",
                 null,

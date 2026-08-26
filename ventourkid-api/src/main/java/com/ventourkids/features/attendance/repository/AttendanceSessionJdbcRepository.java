@@ -187,9 +187,10 @@ public class AttendanceSessionJdbcRepository {
     // Guide tour dashboards.
     // ---------------------------------------------------------------------
 
-    public List<ActiveAttendanceTourResponse> findActiveGuideTours(UUID actorId, boolean isSchoolRep) {
-        String assignmentFilter = assignmentFilterFor(isSchoolRep);
-        Object[] args = assignmentArgs(actorId, isSchoolRep);
+    public List<ActiveAttendanceTourResponse> findActiveGuideTours(
+            UUID actorId, boolean isSchoolRep, boolean staffOverride) {
+        String assignmentFilter = assignmentFilterFor(isSchoolRep, staffOverride);
+        Object[] args = assignmentArgs(actorId, isSchoolRep, staffOverride);
         return queryGuideTours("""
                 WHERE op.status <> 'CANCELLED'
                   AND op.status <> 'COMPLETED'
@@ -209,9 +210,10 @@ public class AttendanceSessionJdbcRepository {
                 args);
     }
 
-    public List<ActiveAttendanceTourResponse> findUpcomingGuideTours(UUID actorId, int windowDays, boolean isSchoolRep) {
-        String assignmentFilter = assignmentFilterFor(isSchoolRep);
-        Object[] assignmentArgs = assignmentArgs(actorId, isSchoolRep);
+    public List<ActiveAttendanceTourResponse> findUpcomingGuideTours(
+            UUID actorId, int windowDays, boolean isSchoolRep, boolean staffOverride) {
+        String assignmentFilter = assignmentFilterFor(isSchoolRep, staffOverride);
+        Object[] assignmentArgs = assignmentArgs(actorId, isSchoolRep, staffOverride);
         Object[] args = new Object[1 + assignmentArgs.length];
         args[0] = windowDays;
         System.arraycopy(assignmentArgs, 0, args, 1, assignmentArgs.length);
@@ -226,9 +228,10 @@ public class AttendanceSessionJdbcRepository {
                 args);
     }
 
-    public List<ActiveAttendanceTourResponse> findHistoricalGuideTours(UUID actorId, int windowDays, boolean isSchoolRep) {
-        String assignmentFilter = assignmentFilterFor(isSchoolRep);
-        Object[] assignmentArgs = assignmentArgs(actorId, isSchoolRep);
+    public List<ActiveAttendanceTourResponse> findHistoricalGuideTours(
+            UUID actorId, int windowDays, boolean isSchoolRep, boolean staffOverride) {
+        String assignmentFilter = assignmentFilterFor(isSchoolRep, staffOverride);
+        Object[] assignmentArgs = assignmentArgs(actorId, isSchoolRep, staffOverride);
         Object[] args = new Object[1 + assignmentArgs.length];
         args[0] = windowDays;
         System.arraycopy(assignmentArgs, 0, args, 1, assignmentArgs.length);
@@ -269,11 +272,17 @@ public class AttendanceSessionJdbcRepository {
                 actorId);
     }
 
-    private String assignmentFilterFor(boolean isSchoolRep) {
+    private String assignmentFilterFor(boolean isSchoolRep, boolean staffOverride) {
+        if (staffOverride) {
+            return "";
+        }
         return isSchoolRep ? SCHOOL_ASSIGNMENT_FILTER : GUIDE_ASSIGNMENT_FILTER;
     }
 
-    private Object[] assignmentArgs(UUID actorId, boolean isSchoolRep) {
+    private Object[] assignmentArgs(UUID actorId, boolean isSchoolRep, boolean staffOverride) {
+        if (staffOverride) {
+            return new Object[0];
+        }
         if (isSchoolRep) {
             return new Object[]{actorId};
         }
@@ -626,11 +635,19 @@ public class AttendanceSessionJdbcRepository {
         String planItemSelect = hasAttendanceSessionPlanItemColumn()
                 ? "s.operation_plan_item_id"
                 : "NULL::uuid";
+        // Exposed so the mobile client can tell whether an OPEN session it finds for this
+        // checkpoint actually belongs to the vehicle it currently has selected before silently
+        // reusing it as "the" active session — see FaceVectorService.resolveOperationVehicleIdForSession
+        // for the same source column used server-side during face-attendance capture.
+        String vehicleSelect = hasAttendanceSessionVehicleColumn()
+                ? "s.operation_vehicle_id"
+                : "NULL::uuid";
         return jdbcTemplate.query("""
                 SELECT
                     s.id AS session_id,
                     s.operation_checkpoint_id AS checkpoint_id,
                     %s AS plan_item_id,
+                    %s AS operation_vehicle_id,
                     %s AS session_name,
                     s.session_type,
                     s.status,
@@ -639,7 +656,7 @@ public class AttendanceSessionJdbcRepository {
                 FROM attendance_sessions s
                 WHERE s.tour_id = ?
                 ORDER BY s.started_at DESC
-                """.formatted(planItemSelect, sessionNameSelect),
+                """.formatted(planItemSelect, vehicleSelect, sessionNameSelect),
                 (rs, rowNum) -> {
                     Timestamp startedAt = rs.getTimestamp("started_at");
                     Timestamp closedAt = rs.getTimestamp("closed_at");
@@ -647,6 +664,7 @@ public class AttendanceSessionJdbcRepository {
                             rs.getObject("session_id", UUID.class),
                             rs.getObject("checkpoint_id", UUID.class),
                             rs.getObject("plan_item_id", UUID.class),
+                            rs.getObject("operation_vehicle_id", UUID.class),
                             rs.getString("session_name"),
                             rs.getString("session_type"),
                             rs.getString("status"),
@@ -1192,26 +1210,6 @@ public class AttendanceSessionJdbcRepository {
         }
     }
 
-    public void markPendingRecordsAsAbsent(UUID actorId, UUID sessionId) {
-        jdbcTemplate.update("""
-                UPDATE attendance_records
-                SET final_status = 'ABSENT',
-                    method = CASE
-                        WHEN method = 'MANUAL_REQUIRED' THEN 'MANUAL_OVERRIDE'
-                        ELSE method
-                    END,
-                    override_reason = COALESCE(override_reason, 'Auto absent when attendance session closed'),
-                    overridden_by = COALESCE(overridden_by, ?),
-                    overridden_at = COALESCE(overridden_at, now()),
-                    recorded_at = COALESCE(recorded_at, now()),
-                    updated_at = now()
-                WHERE session_id = ?
-                  AND final_status = 'PENDING'
-                """,
-                actorId,
-                sessionId);
-    }
-
     public void closeSessionRow(UUID sessionId, UUID actorId, Timestamp closedAt, String summaryJson) {
         jdbcTemplate.update("""
                 UPDATE attendance_sessions
@@ -1656,6 +1654,7 @@ public class AttendanceSessionJdbcRepository {
             UUID sessionId,
             UUID checkpointId,
             UUID planItemId,
+            UUID operationVehicleId,
             String sessionName,
             String sessionType,
             String status,

@@ -126,7 +126,9 @@ public class AttendanceSessionService {
     public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
         // Operational window: running today / in progress. Completed tours go to listTourHistory.
         // Prep beyond today lives in listUpcomingTours.
-        return sessionRepository.findActiveGuideTours(actorId, isSchoolRep(actorId));
+        // Staff (manager/ops with approve/manage) see all matching tours, not only assigned ones.
+        return sessionRepository.findActiveGuideTours(
+                actorId, isSchoolRep(actorId), hasStaffAttendanceOverride());
     }
 
     /**
@@ -138,16 +140,19 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 90));
-        return sessionRepository.findUpcomingGuideTours(actorId, window, isSchoolRep(actorId));
+        return sessionRepository.findUpcomingGuideTours(
+                actorId, window, isSchoolRep(actorId), hasStaffAttendanceOverride());
     }
 
     /**
      * Completed tours assigned to the actor within the last {@code days} days.
+     * Staff override lists all completed tours in the window (same scope as history detail).
      */
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listTourHistory(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 365));
-        return sessionRepository.findHistoricalGuideTours(actorId, window, isSchoolRep(actorId));
+        return sessionRepository.findHistoricalGuideTours(
+                actorId, window, isSchoolRep(actorId), hasStaffAttendanceOverride());
     }
 
     private boolean isSchoolRep(UUID actorId) {
@@ -292,7 +297,7 @@ public class AttendanceSessionService {
         if (!actorVehicleIds.isEmpty() && !actorVehicleIds.contains(operationVehicleId)) {
             throw new AppException(
                     "ATT_VEHICLE_FORBIDDEN",
-                    "You are not assigned to this vehicle",
+                    "Bạn không được phân công cho xe này",
                     HttpStatus.FORBIDDEN);
         }
         return checkpointProgressService.completeCheckpoint(
@@ -309,7 +314,7 @@ public class AttendanceSessionService {
         ensureManagedActiveTour(actorId, tourId);
         List<UUID> actorVehicleIds = sessionRepository.findActorVehicleIds(actorId, tourId);
         if (!actorVehicleIds.isEmpty() && !actorVehicleIds.contains(operationVehicleId)) {
-            throw new AppException("ATT_VEHICLE_FORBIDDEN", "You are not assigned to this vehicle", HttpStatus.FORBIDDEN);
+            throw new AppException("ATT_VEHICLE_FORBIDDEN", "Bạn không được phân công cho xe này", HttpStatus.FORBIDDEN);
         }
         return checkpointProgressService.recordManualArrival(
                 actorId, tourId, operationVehicleId, checkpointId, request);
@@ -318,11 +323,16 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceSessionResponse> listActiveTourSessions(UUID actorId, UUID tourId) {
         ensureManagedTourInPrepWindow(actorId, tourId);
+        // operationVehicleId lets the mobile client tell whether an OPEN session it finds for this
+        // checkpoint actually belongs to the vehicle it currently has selected before silently
+        // reusing it as "the" active session — see FaceVectorService.resolveOperationVehicleIdForSession
+        // for the same source column used server-side during face-attendance capture.
         return sessionRepository.findActiveTourSessions(tourId).stream()
                 .map(row -> new ActiveAttendanceSessionResponse(
                         row.sessionId(),
                         row.checkpointId(),
                         row.planItemId(),
+                        row.operationVehicleId(),
                         row.sessionName(),
                         row.sessionType(),
                         row.status(),
@@ -362,6 +372,14 @@ public class AttendanceSessionService {
         Map<UUID, HistorySessionRow> sessionsById = new LinkedHashMap<>();
         for (HistorySessionRow session : sessions) {
             sessionsById.put(session.sessionId(), session);
+        }
+        // A session doesn't carry its own vehicle label (only the roster rows do) — build the
+        // lookup once from whichever roster row happens to be on that vehicle.
+        Map<UUID, String> vehicleLabelByVehicleId = new LinkedHashMap<>();
+        for (HistoryStudentRow student : roster) {
+            if (student.operationVehicleId() != null && student.vehicleLabel() != null) {
+                vehicleLabelByVehicleId.putIfAbsent(student.operationVehicleId(), student.vehicleLabel());
+            }
         }
 
         List<HistoryActivityRow> activities = allActivities;
@@ -432,14 +450,57 @@ public class AttendanceSessionService {
 
             Map<String, Integer> summary = summarizeStudents(students);
             List<TourAttendanceHistoryResponse.SessionHistory> sessionHistories = activitySessions.stream()
-                    .map(session -> new TourAttendanceHistoryResponse.SessionHistory(
-                            session.sessionId(),
-                            session.sessionName(),
-                            session.sessionType(),
-                            session.status(),
-                            session.startedAt(),
-                            session.closedAt(),
-                            session.startedByName()))
+                    .map(session -> {
+                        // Each session is opened for exactly one vehicle (_startSession requires a
+                        // vehicleId) — scope its snapshot to that vehicle's own roster instead of
+                        // activityRoster, which is the union across every vehicle that ever ran a
+                        // session at this checkpoint. Falls back to the unscoped roster only for
+                        // legacy sessions recorded without a vehicle at all.
+                        List<HistoryStudentRow> sessionRoster = session.operationVehicleId() != null
+                                ? activityRoster.stream()
+                                        .filter(student -> session.operationVehicleId()
+                                                .equals(student.operationVehicleId()))
+                                        .toList()
+                                : activityRoster;
+
+                        Map<UUID, HistoryRecordRow> recordsForSession = new LinkedHashMap<>();
+                        for (HistoryRecordRow record : records) {
+                            if (!session.sessionId().equals(record.sessionId())) {
+                                continue;
+                            }
+                            HistoryRecordRow existing = recordsForSession.get(record.rosterStudentId());
+                            if (existing == null || AttendanceHistoryBinder.preferRecord(
+                                    record.status(),
+                                    record.recordedAt(),
+                                    existing.status(),
+                                    existing.recordedAt())) {
+                                recordsForSession.put(record.rosterStudentId(), record);
+                            }
+                        }
+                        List<TourAttendanceHistoryResponse.StudentHistory> sessionStudents = new ArrayList<>();
+                        for (HistoryStudentRow student : sessionRoster) {
+                            sessionStudents.add(toStudentHistory(
+                                    student, recordsForSession.get(student.rosterStudentId())));
+                        }
+                        sessionStudents.sort(Comparator
+                                .comparing(TourAttendanceHistoryResponse.StudentHistory::className,
+                                        Comparator.nullsLast(String::compareToIgnoreCase))
+                                .thenComparing(TourAttendanceHistoryResponse.StudentHistory::fullName,
+                                        Comparator.nullsLast(String::compareToIgnoreCase)));
+                        return new TourAttendanceHistoryResponse.SessionHistory(
+                                session.sessionId(),
+                                session.sessionName(),
+                                session.sessionType(),
+                                session.status(),
+                                session.startedAt(),
+                                session.closedAt(),
+                                session.startedByName(),
+                                session.operationVehicleId(),
+                                session.operationVehicleId() == null
+                                        ? null
+                                        : vehicleLabelByVehicleId.get(session.operationVehicleId()),
+                                sessionStudents);
+                    })
                     .toList();
 
             activityHistories.add(new TourAttendanceHistoryResponse.ActivityHistory(
@@ -482,11 +543,11 @@ public class AttendanceSessionService {
         UUID planItemId = item.planItemId();
         if (request.tourId() != null && !operationPlanId.equals(request.tourId())) {
             throw new AppException("ATT_PLAN_ITEM_MISMATCH",
-                    "tourId does not match planItemId", HttpStatus.BAD_REQUEST);
+                    "tourId không khớp với planItemId", HttpStatus.BAD_REQUEST);
         }
         if (request.checkpointId() != null && !checkpointId.equals(request.checkpointId())) {
             throw new AppException("ATT_PLAN_ITEM_MISMATCH",
-                    "checkpointId does not match planItemId", HttpStatus.BAD_REQUEST);
+                    "checkpointId không khớp với planItemId", HttpStatus.BAD_REQUEST);
         }
         ensureManagedActiveTour(actorId, operationPlanId);
         ensurePlanExecutable(operationPlanId);
@@ -505,7 +566,7 @@ public class AttendanceSessionService {
             if (sessionRepository.hasActiveFieldGrant(actorId, operationPlanId)) {
                 throw new AppException(
                         "ATT_GRANT_REQUIRED",
-                        "No active attendance grant for this vehicle",
+                        "Không có quyền điểm danh đang hiệu lực cho xe này",
                         HttpStatus.FORBIDDEN);
             }
         }
@@ -623,7 +684,7 @@ public class AttendanceSessionService {
             if (item == null) {
                 throw new AppException(
                         "ATT_PLAN_ITEM_INVALID",
-                        "Attendance plan item not found",
+                        "Không tìm thấy hoạt động điểm danh trong lịch trình",
                         HttpStatus.NOT_FOUND);
             }
             return item;
@@ -639,7 +700,7 @@ public class AttendanceSessionService {
 
         throw new AppException(
                 "ATT_PLAN_ITEM_INVALID",
-                "Attendance plan item not found",
+                "Không tìm thấy hoạt động điểm danh trong lịch trình",
                 HttpStatus.NOT_FOUND);
     }
 
@@ -647,7 +708,7 @@ public class AttendanceSessionService {
         String status = sessionRepository.findOperationPlanStatus(operationPlanId);
         if (!List.of("READY", "IN_PROGRESS").contains(status)) {
             throw new AppException("ATT_PLAN_NOT_EXECUTABLE",
-                    "Operation plan must be READY or IN_PROGRESS", HttpStatus.CONFLICT);
+                    "Kế hoạch vận hành phải ở trạng thái sẵn sàng hoặc đang thực hiện", HttpStatus.CONFLICT);
         }
     }
 
@@ -679,11 +740,11 @@ public class AttendanceSessionService {
     private void ensureVehicleOnPlan(UUID operationPlanId, UUID operationVehicleId) {
         if (operationVehicleId == null) {
             throw new AppException("ATT_VEHICLE_REQUIRED",
-                    "operationVehicleId is required", HttpStatus.BAD_REQUEST);
+                    "Cần chọn xe", HttpStatus.BAD_REQUEST);
         }
         if (sessionRepository.countVehicleOnPlan(operationVehicleId, operationPlanId) == 0) {
             throw new AppException("ATT_VEHICLE_INVALID",
-                    "Vehicle does not belong to this operation plan", HttpStatus.BAD_REQUEST);
+                    "Xe không thuộc kế hoạch vận hành này", HttpStatus.BAD_REQUEST);
         }
     }
 
@@ -730,7 +791,7 @@ public class AttendanceSessionService {
         assertSessionOpen(sessionId);
         String finalStatus = normalizeFinalStatus(request.finalStatus());
         if (!StringUtils.hasText(request.reason())) {
-            throw new AppException("ATT-004", "Override reason is required", HttpStatus.BAD_REQUEST);
+            throw new AppException("ATT-004", "Cần nhập lý do khi chỉnh sửa thủ công", HttpStatus.BAD_REQUEST);
         }
         ensureRosterStudentInSession(sessionId, rosterStudentId);
         UUID checkpointId = resolveRecordCheckpointId(sessionId, request.checkpointId());
@@ -760,9 +821,20 @@ public class AttendanceSessionService {
     public CloseAttendanceSessionResponse closeSession(UUID actorId, UUID sessionId) {
         rejectSchoolRepOperate(actorId);
         assertSessionOpen(sessionId);
-        sessionRepository.markPendingRecordsAsAbsent(actorId, sessionId);
-
         Map<String, Integer> summary = summarize(sessionId);
+        // Used to auto-mark every PENDING student ABSENT here and close anyway — silently
+        // deciding "no scan = absent" for the guide. Now the guide must explicitly account for
+        // every student (mark them present or override them absent with a reason) before the
+        // session can close at all; closing is refused instead of guessing on their behalf.
+        int pendingCount = summary.getOrDefault("pending", 0);
+        if (pendingCount > 0) {
+            throw new AppException(
+                    "ATT-010",
+                    "Bạn cần điểm danh hết học sinh trước khi đóng phiên (còn "
+                            + pendingCount + " em chưa điểm danh)",
+                    HttpStatus.CONFLICT);
+        }
+
         Instant closedAt = Instant.now();
         sessionRepository.closeSessionRow(sessionId, actorId, Timestamp.from(closedAt), toJson(summary));
 
@@ -894,6 +966,19 @@ public class AttendanceSessionService {
                         if ("ATT-003".equals(ex.getCode())) {
                             synced++;
                             commandResults.add(OfflineSyncResponse.CommandResult.synced(command.clientMutationId(), type));
+                        } else if ("ATT-010".equals(ex.getCode())) {
+                            // Queued while offline before every student got marked — surface as a
+                            // conflict on THIS command instead of aborting the whole sync batch
+                            // (any other queued marks/commands in the same request must still go
+                            // through). The guide sees it and marks the rest, then closes again.
+                            conflicts++;
+                            commandResults.add(OfflineSyncResponse.CommandResult.conflict(
+                                    command.clientMutationId(),
+                                    type,
+                                    ex.getCode(),
+                                    null,
+                                    null,
+                                    Map.of("message", ex.getMessage())));
                         } else {
                             throw ex;
                         }
@@ -925,14 +1010,14 @@ public class AttendanceSessionService {
         Object raw = payload.get(key);
         if (raw == null || !StringUtils.hasText(raw.toString())) {
             throw new AppException("OFFLINE_COMMAND_INVALID",
-                    "Offline command is missing required payload field: " + key,
+                    "Lệnh offline thiếu trường bắt buộc: " + key,
                     HttpStatus.BAD_REQUEST);
         }
         try {
             return UUID.fromString(raw.toString());
         } catch (IllegalArgumentException ex) {
             throw new AppException("OFFLINE_COMMAND_INVALID",
-                    "Offline command payload field is not a valid UUID: " + key,
+                    "Trường dữ liệu lệnh offline không phải UUID hợp lệ: " + key,
                     HttpStatus.BAD_REQUEST);
         }
     }
@@ -945,7 +1030,7 @@ public class AttendanceSessionService {
                 item.attendanceSessionId(), item.planItemId());
         if (sessionMatch == 0) {
             throw new AppException("ATT_PLAN_ITEM_MISMATCH",
-                    "Offline record does not match its attendance plan item",
+                    "Bản ghi offline không khớp với hoạt động điểm danh",
                     HttpStatus.BAD_REQUEST);
         }
 
@@ -1100,7 +1185,7 @@ public class AttendanceSessionService {
     /**
      * Nới tới cửa sổ chuẩn bị ({@code prepLeadDays}) cho các màn đọc/chuẩn bị trước chuyến. Phải
      * khớp cửa sổ của {@link #listActiveTours(UUID)}: dashboard đã hiện tour thì mọi màn chuẩn bị
-     * của tour đó phải mở được, nếu không HDV bấm vào đâu cũng nhận "Active tour not found".
+     * của tour đó phải mở được, nếu không HDV bấm vào đâu cũng nhận "Không tìm thấy tour đang hoạt động".
      */
     private void ensureManagedTourInPrepWindow(UUID actorId, UUID tourId) {
         ensureManagedTour(actorId, tourId, prepLeadDays);
@@ -1110,7 +1195,7 @@ public class AttendanceSessionService {
         if (schoolTourAccessService.isSchoolRepresentative(actorId) && !hasStaffAttendanceOverride()) {
             throw new AppException(
                     "ATT_SCHOOL_READ_ONLY",
-                    "School representatives can view attendance history but cannot operate sessions",
+                    "Đại diện trường chỉ được xem lịch sử điểm danh, không được thao tác phiên",
                     HttpStatus.FORBIDDEN);
         }
     }
@@ -1118,20 +1203,20 @@ public class AttendanceSessionService {
     private void ensureManagedTour(UUID actorId, UUID tourId, int leadDays) {
         if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
             if (!schoolTourAccessService.canAccessTourAsSchoolRep(actorId, tourId)) {
-                throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+                throw new AppException("ATT-006", "Không tìm thấy tour đang hoạt động", HttpStatus.NOT_FOUND);
             }
             // Read paths already gate via school ownership; mutate paths call rejectSchoolRepOperate.
             if (sessionRepository.countSchoolRepAccessibleActiveTour(tourId, leadDays) == 0) {
-                throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+                throw new AppException("ATT-006", "Không tìm thấy tour đang hoạt động", HttpStatus.NOT_FOUND);
             }
             return;
         }
         try {
             if (!sessionRepository.existsActiveTourForActor(actorId, tourId, leadDays)) {
-                throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+                throw new AppException("ATT-006", "Không tìm thấy tour đang hoạt động", HttpStatus.NOT_FOUND);
             }
         } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+            throw new AppException("ATT-006", "Không tìm thấy tour đang hoạt động", HttpStatus.NOT_FOUND);
         }
     }
 
@@ -1163,7 +1248,7 @@ public class AttendanceSessionService {
     private void assertSessionOpen(UUID sessionId) {
         String status = sessionStatus(sessionId);
         if (!"OPEN".equals(status)) {
-            throw new AppException("ATT-003", "Attendance session is already closed", HttpStatus.CONFLICT);
+            throw new AppException("ATT-003", "Phiên điểm danh đã đóng", HttpStatus.CONFLICT);
         }
     }
 
@@ -1171,20 +1256,20 @@ public class AttendanceSessionService {
         try {
             return sessionRepository.findSessionStatus(sessionId);
         } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND);
+            throw new AppException("ATT-001", "Không tìm thấy phiên điểm danh", HttpStatus.NOT_FOUND);
         }
     }
 
     private void ensureRosterStudentInSession(UUID sessionId, UUID rosterStudentId) {
         if (sessionRepository.countRosterStudentInSession(sessionId, rosterStudentId) == 0) {
-            throw new AppException("ATT-002", "Roster student not found in attendance session", HttpStatus.NOT_FOUND);
+            throw new AppException("ATT-002", "Không tìm thấy học sinh này trong phiên điểm danh", HttpStatus.NOT_FOUND);
         }
     }
 
     private String normalizeSessionType(String sessionType) {
         String normalized = StringUtils.hasText(sessionType) ? sessionType.trim().toUpperCase(Locale.ROOT) : "FACE";
         if (!List.of("FACE", "MANUAL", "MIXED").contains(normalized)) {
-            throw new AppException("ATT-006", "Invalid attendance session type", HttpStatus.BAD_REQUEST);
+            throw new AppException("ATT-006", "Loại phiên điểm danh không hợp lệ", HttpStatus.BAD_REQUEST);
         }
         return normalized;
     }
@@ -1195,7 +1280,7 @@ public class AttendanceSessionService {
             normalized = "ABSENT";
         }
         if (!VALID_FINAL_STATUSES.contains(normalized) || "PENDING".equals(normalized)) {
-            throw new AppException("ATT-007", "Invalid final attendance status", HttpStatus.BAD_REQUEST);
+            throw new AppException("ATT-007", "Trạng thái điểm danh không hợp lệ", HttpStatus.BAD_REQUEST);
         }
         return normalized;
     }
@@ -1224,7 +1309,7 @@ public class AttendanceSessionService {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException exception) {
-            throw new AppException("ATT-008", "Unable to serialize attendance payload", HttpStatus.INTERNAL_SERVER_ERROR);
+            throw new AppException("ATT-008", "Không xử lý được dữ liệu điểm danh", HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -1238,15 +1323,15 @@ public class AttendanceSessionService {
                 return checkpointId;
             }
         } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND);
+            throw new AppException("ATT-001", "Không tìm thấy phiên điểm danh", HttpStatus.NOT_FOUND);
         }
-        throw new AppException("ATT-009", "Checkpoint is required for attendance record", HttpStatus.BAD_REQUEST);
+        throw new AppException("ATT-009", "Cần checkpoint cho bản ghi điểm danh", HttpStatus.BAD_REQUEST);
     }
 
     private void ensureCanViewAttendanceHistory(UUID actorId, UUID tourId) {
         if (hasStaffAttendanceOverride()) {
             if (sessionRepository.countActiveOperationPlan(tourId) == 0) {
-                throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+                throw new AppException("ATT-006", "Không tìm thấy tour đang hoạt động", HttpStatus.NOT_FOUND);
             }
             return;
         }
@@ -1260,7 +1345,7 @@ public class AttendanceSessionService {
         List<ActiveAttendanceTourResponse> rows = sessionRepository.loadGuideTourMeta(
                 actorId, tourId, hasStaffAttendanceOverride(), isSchoolRep(actorId));
         if (rows.isEmpty()) {
-            throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+            throw new AppException("ATT-006", "Không tìm thấy tour đang hoạt động", HttpStatus.NOT_FOUND);
         }
         return rows.get(0);
     }

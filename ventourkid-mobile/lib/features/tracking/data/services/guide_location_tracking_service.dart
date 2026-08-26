@@ -35,6 +35,9 @@ class GuideLocationTrackingService {
   Timer? _tourRefresh;
   List<String> _planIds = const [];
   bool _starting = false;
+  DateTime? _lastFixAt;
+
+  DateTime? get lastFixAt => _lastFixAt;
 
   Future<void> sync() async {
     final role = await _readRole();
@@ -126,11 +129,17 @@ class GuideLocationTrackingService {
     }
   }
 
+  /// One-shot lock attempt before itinerary actions (does not bypass GPS-off).
+  Future<void> tryRefreshFix() async {
+    await _sendCurrentPosition();
+  }
+
   Future<void> _sendCurrentPosition() async {
     try {
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 8),
         ),
       );
       _broadcast(position);
@@ -140,6 +149,7 @@ class GuideLocationTrackingService {
   }
 
   void _broadcast(Position position) {
+    _lastFixAt = position.timestamp;
     for (final planId in _planIds) {
       unawaited(
         _remote

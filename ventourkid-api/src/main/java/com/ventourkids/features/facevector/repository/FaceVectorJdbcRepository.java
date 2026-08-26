@@ -337,7 +337,26 @@ public class FaceVectorJdbcRepository {
      * downloaded template set must be the MOBILE_ONNX vectors — matching them against a
      * server-InsightFace vector would silently degrade accuracy (different preprocessing).
      */
-    public List<OfflineFaceTemplateRawRow> listOfflineFaceTemplates(UUID tourId, String embeddingSource) {
+    public List<OfflineFaceTemplateRawRow> listOfflineFaceTemplates(
+            UUID tourId, String embeddingSource, UUID operationVehicleId) {
+        // Scoped to operationVehicleId when the caller has one (the normal case — the guide's
+        // screen always knows its own vehicle): downloading every student's face vector for the
+        // WHOLE tour onto the device was unnecessary both for speed (on-device search over a much
+        // larger set) and for biometric-data minimization (the phone had no business holding
+        // vectors for students it will never actually need to match). Falls back to unscoped
+        // (whole-tour) when no vehicle is known, same as the online search does.
+        boolean scopeToVehicle = operationVehicleId != null
+                && hasTable("public", "operation_vehicle_rosters");
+        String vehicleJoin = scopeToVehicle
+                ? "JOIN operation_vehicle_rosters ovr ON ovr.roster_student_id = brs.id AND ovr.active = true"
+                : "";
+        String vehicleFilter = scopeToVehicle ? "AND ovr.operation_vehicle_id = ?" : "";
+        List<Object> params = new ArrayList<>();
+        params.add(tourId);
+        params.add(embeddingSource);
+        if (scopeToVehicle) {
+            params.add(operationVehicleId);
+        }
         return jdbcTemplate.query("""
                 SELECT
                     brs.id AS roster_student_id,
@@ -348,13 +367,15 @@ public class FaceVectorJdbcRepository {
                     fe.embedding::text AS embedding
                 FROM face_embedding fe
                 JOIN booking_roster_students brs ON brs.id = fe.roster_student_id
+                %s
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND fe.status = 'ACTIVE'
                   AND fe.is_primary = true
                   AND fe.embedding_source = ?
+                  %s
                 ORDER BY brs.row_number NULLS LAST, brs.id
-                """,
+                """.formatted(vehicleJoin, vehicleFilter),
                 (rs, rowNum) -> new OfflineFaceTemplateRawRow(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getObject("embedding_id", UUID.class),
@@ -362,8 +383,7 @@ public class FaceVectorJdbcRepository {
                         rs.getString("model_version"),
                         rs.getBigDecimal("quality_score"),
                         rs.getString("embedding")),
-                tourId,
-                embeddingSource);
+                params.toArray());
     }
 
     /**
@@ -375,6 +395,7 @@ public class FaceVectorJdbcRepository {
             UUID schoolId,
             UUID tourId,
             UUID groupId,
+            UUID operationVehicleId,
             String vectorLiteral,
             int topK,
             String embeddingSource) {
@@ -418,6 +439,23 @@ public class FaceVectorJdbcRepository {
                 sql.append("  AND brs.").append(groupColumn).append(" = ?\n");
                 params.add(groupId);
             }
+        }
+        // Attendance capture passes the session's own vehicle here so the vector search itself
+        // only ever considers students actually assigned to that vehicle — cheaper (smaller
+        // candidate set) and, more importantly, makes an OUT_OF_VEHICLE result structurally
+        // impossible instead of relying solely on studentBelongsToAttendanceSessionVehicle() as a
+        // post-hoc check. Uses the same brs.operation_plan_id source as that check (not
+        // ovr.operation_plan_id) for the same reason — see its comment.
+        if (operationVehicleId != null && hasTable("public", "operation_vehicle_rosters")) {
+            sql.append("""
+                      AND EXISTS (
+                          SELECT 1 FROM operation_vehicle_rosters ovr
+                          WHERE ovr.roster_student_id = brs.id
+                            AND ovr.operation_vehicle_id = ?
+                            AND ovr.active = true
+                      )
+                    """);
+            params.add(operationVehicleId);
         }
         sql.append("""
                 ORDER BY fe.embedding OPERATOR(extensions.<=>) ?::extensions.vector
@@ -503,6 +541,26 @@ public class FaceVectorJdbcRepository {
         }
     }
 
+    /**
+     * The vehicle a capture's attendance session is actually bound to — used to narrow the face
+     * vector search to that vehicle's own roster (see searchSimilarEmbeddings/
+     * listOfflineFaceTemplates) instead of searching the whole tour and filtering after.
+     */
+    public Optional<UUID> findOperationVehicleIdForSession(UUID attendanceSessionId) {
+        if (attendanceSessionId == null
+                || !hasColumn("public", "attendance_sessions", "operation_vehicle_id")) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(jdbcTemplate.queryForObject(
+                    "SELECT operation_vehicle_id FROM attendance_sessions WHERE id = ?",
+                    UUID.class,
+                    attendanceSessionId));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
     public Optional<UUID> findOpenAttendanceSessionForTour(UUID tourId, UUID checkpointId) {
         List<Object> params = new ArrayList<>();
         params.add(tourId);
@@ -559,6 +617,16 @@ public class FaceVectorJdbcRepository {
                 || !hasTable("public", "operation_vehicle_rosters")) {
             return true;
         }
+        // Deliberately joins booking_roster_students and checks brs.operation_plan_id here —
+        // NOT ovr.operation_plan_id — to match the exact same source of truth every other roster
+        // query in the codebase uses for "does this student belong to this tour" (see
+        // AttendanceSessionService.loadRosterByVehicle and the attendance-history roster query).
+        // ovr.operation_plan_id is set once at assignment time and isn't guaranteed to stay in
+        // sync if a roster row is ever reused/reassigned across tours — trusting it here (as this
+        // query originally did) let a student who is genuinely on this vehicle for THIS tour still
+        // get rejected as OUT_OF_VEHICLE by a stale value on their own assignment row, while every
+        // other screen (including offline attendance, which never re-checks this at all) correctly
+        // showed them as present on the vehicle.
         Boolean belongs = jdbcTemplate.queryForObject("""
                 SELECT COALESCE((
                     SELECT CASE
@@ -566,10 +634,13 @@ public class FaceVectorJdbcRepository {
                         ELSE EXISTS (
                             SELECT 1
                             FROM operation_vehicle_rosters ovr
-                            WHERE ovr.operation_plan_id = s.tour_id
-                              AND ovr.operation_vehicle_id = s.operation_vehicle_id
+                            JOIN booking_roster_students brs ON brs.id = ovr.roster_student_id
+                            WHERE ovr.operation_vehicle_id = s.operation_vehicle_id
                               AND ovr.roster_student_id = ?
                               AND ovr.active = true
+                              AND brs.operation_plan_id = s.tour_id
+                              AND brs.roster_status = 'ACTIVE'
+                              AND brs.anonymized_at IS NULL
                         )
                     END
                     FROM attendance_sessions s

@@ -543,12 +543,17 @@ public class FaceVectorService {
     }
 
     @Transactional(readOnly = true)
-    public List<OfflineFaceTemplateResponse> listOfflineFaceTemplates(UUID actorId, UUID tourId) {
+    public List<OfflineFaceTemplateResponse> listOfflineFaceTemplates(
+            UUID actorId, UUID tourId, UUID operationVehicleId) {
         ensureManagedActiveTour(actorId, tourId);
         // KTBMS-FACE-IMP-007: offline on-device matching always runs the mobile ONNX model, so the
         // downloaded template set must be the MOBILE_ONNX vectors — matching them against a
         // server-InsightFace vector would silently degrade accuracy (different preprocessing).
-        return faceVectorJdbcRepository.listOfflineFaceTemplates(tourId, EMBEDDING_SOURCE_MOBILE_ONNX)
+        //
+        // Scoped to operationVehicleId when the caller has one — see
+        // FaceVectorJdbcRepository.listOfflineFaceTemplates's comment.
+        return faceVectorJdbcRepository
+                .listOfflineFaceTemplates(tourId, EMBEDDING_SOURCE_MOBILE_ONNX, operationVehicleId)
                 .stream()
                 .map(row -> new OfflineFaceTemplateResponse(
                         row.rosterStudentId(),
@@ -568,6 +573,10 @@ public class FaceVectorService {
                 request.checkpointId());
         assertAttendanceSessionOpen(effectiveAttendanceSessionId);
         UUID schoolId = resolveSchoolIdForTour(request.tourId(), request.schoolId());
+        // Narrows the vector search itself to this session's own vehicle — see searchSimilar's
+        // comment on operationVehicleId. Falls back to unscoped (whole-tour) search when the
+        // session has no vehicle recorded, same as studentBelongsToAttendanceSessionVehicle does.
+        UUID sessionOperationVehicleId = resolveOperationVehicleIdForSession(effectiveAttendanceSessionId);
         Instant startedAt = Instant.now();
         List<FaceSearchResult> candidates = List.of();
         String result = "MANUAL_REQUIRED";
@@ -585,6 +594,7 @@ public class FaceVectorService {
                     schoolId,
                     request.tourId(),
                     request.groupId(),
+                    sessionOperationVehicleId,
                     embedding,
                     normalizeTopK(request.topK()),
                     embeddingSource(request.modelVersion()));
@@ -705,9 +715,9 @@ public class FaceVectorService {
             return;
         }
         String status = faceVectorJdbcRepository.findAttendanceSessionStatus(attendanceSessionId)
-                .orElseThrow(() -> new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new AppException("ATT-001", "Không tìm thấy phiên điểm danh", HttpStatus.NOT_FOUND));
         if (!"OPEN".equals(status)) {
-            throw new AppException("ATT-003", "Attendance session is already closed", HttpStatus.CONFLICT);
+            throw new AppException("ATT-003", "Phiên điểm danh đã đóng", HttpStatus.CONFLICT);
         }
     }
 
@@ -723,13 +733,13 @@ public class FaceVectorService {
             return providedSchoolId;
         }
         if (tourId == null) {
-            throw new AppException("FACE-011", "Tour is required for face matching", HttpStatus.BAD_REQUEST);
+            throw new AppException("FACE-011", "Cần tour để so khớp khuôn mặt", HttpStatus.BAD_REQUEST);
         }
         return faceVectorJdbcRepository.findSchoolIdForTourFromRoster(tourId)
                 .or(() -> faceVectorJdbcRepository.findSchoolIdForTourFromBooking(tourId))
                 .orElseThrow(() -> new AppException(
                         "FACE-012",
-                        "Cannot resolve school for selected tour",
+                        "Không xác định được trường cho tour đã chọn",
                         HttpStatus.BAD_REQUEST));
     }
 
@@ -737,10 +747,17 @@ public class FaceVectorService {
         return "MATCHED".equals(result) || "LOW_CONFIDENCE".equals(result);
     }
 
+    private UUID resolveOperationVehicleIdForSession(UUID attendanceSessionId) {
+        return faceVectorJdbcRepository.findOperationVehicleIdForSession(attendanceSessionId).orElse(null);
+    }
+
     private boolean studentBelongsToAttendanceSessionVehicle(UUID attendanceSessionId, UUID rosterStudentId) {
         if (attendanceSessionId == null || rosterStudentId == null) {
             return true;
         }
+        // See FaceVectorJdbcRepository.studentBelongsToAttendanceSessionVehicle's comment for why
+        // this joins booking_roster_students and checks brs.operation_plan_id, not
+        // ovr.operation_plan_id.
         return faceVectorJdbcRepository.studentBelongsToAttendanceSessionVehicle(
                 attendanceSessionId, rosterStudentId);
     }
@@ -828,7 +845,7 @@ public class FaceVectorService {
         return faceVectorJdbcRepository.findAttendanceSessionCheckpointId(attendanceSessionId)
                 .orElseThrow(() -> new AppException(
                         "ATT-009",
-                        "Checkpoint is required for attendance record",
+                        "Cần checkpoint cho bản ghi điểm danh",
                         HttpStatus.BAD_REQUEST));
     }
 
@@ -1128,18 +1145,23 @@ public class FaceVectorService {
     }
 
     private List<FaceSearchResult> searchSimilar(UUID schoolId, List<Double> embedding, int topK, String embeddingSource) {
-        return searchSimilar(schoolId, null, null, embedding, topK, embeddingSource);
+        return searchSimilar(schoolId, null, null, null, embedding, topK, embeddingSource);
     }
 
     private List<FaceSearchResult> searchSimilar(
             UUID schoolId,
             UUID tourId,
             UUID groupId,
+            UUID operationVehicleId,
             List<Double> embedding,
             int topK,
             String embeddingSource) {
+        // Scoped to operationVehicleId when the caller has one — see
+        // FaceVectorJdbcRepository.searchSimilarEmbeddings's comment.
         return faceVectorJdbcRepository
-                .searchSimilarEmbeddings(schoolId, tourId, groupId, vectorLiteral(embedding), topK, embeddingSource)
+                .searchSimilarEmbeddings(
+                        schoolId, tourId, groupId, operationVehicleId, vectorLiteral(embedding), topK,
+                        embeddingSource)
                 .stream()
                 .map(row -> new FaceSearchResult(
                         row.studentId(),
@@ -1558,6 +1580,7 @@ public class FaceVectorService {
         List<FaceSearchResult> results = searchSimilar(
                 schoolId,
                 tourId,
+                null,
                 null,
                 validateEmbedding(embedding),
                 1,

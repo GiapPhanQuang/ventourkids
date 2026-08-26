@@ -147,6 +147,147 @@ void main() {
     );
   });
 
+  group('OfflineAttendanceRepository.closeSession', () {
+    test(
+      'persists CLOSED to the local active-session cache after an online close',
+      () async {
+        // Regression: closeSession() used to only hit the server, never updating the local
+        // activeSession cache — so a later _loadLocalSnapshot()/getActiveSession() call kept
+        // reading the stale OPEN copy. Symptom reported: screen re-shows "Đóng phiên" as if the
+        // session were still live, but every further close/mark attempt is rejected server-side
+        // with "attendance session already closed".
+        final openSession = _session('server-1');
+        final remote = _FakeAttendanceRemoteDataSource(
+          serverSession: openSession,
+          closeSessionResultsToReturn: AttendanceSessionResults(
+            sessionId: 'server-1',
+            status: 'CLOSED',
+            summary: const {'ABSENT': 1},
+            records: const [
+              AttendanceRecordItem(
+                rosterStudentId: 'student-1',
+                status: 'ABSENT',
+              ),
+            ],
+          ),
+        );
+        final local = _FakeAttendanceLocalDataSource(
+          activeSession: openSession,
+          queue: const [],
+        );
+        final repository = OfflineAttendanceRepository(
+          remote: remote,
+          local: local,
+        );
+
+        await repository.closeSession(openSession);
+
+        expect(remote.closedSessionIds, ['server-1']);
+        final cached = await repository.getActiveSession(
+          tourId: 'tour-1',
+          planItemId: 'plan-item-1',
+        );
+        expect(cached?.sessionId, 'server-1');
+        expect(cached?.status, 'CLOSED');
+      },
+    );
+
+    test(
+      'leaves the local cache untouched when the closed session id does not match it',
+      () async {
+        final otherSession = _session('server-other');
+        final remote = _FakeAttendanceRemoteDataSource(
+          serverSession: otherSession,
+          closeSessionResultsToReturn: _results('server-1'),
+        );
+        final local = _FakeAttendanceLocalDataSource(
+          activeSession: otherSession,
+          queue: const [],
+        );
+        final repository = OfflineAttendanceRepository(
+          remote: remote,
+          local: local,
+        );
+
+        // Same (tourId, planItemId) slot as otherSession (both use _session()'s fixed
+        // tour-1/plan-item-1) but a different sessionId — the mismatch this guards.
+        await repository.closeSession(_session('server-1'));
+
+        final cached = await repository.getActiveSession(
+          tourId: 'tour-1',
+          planItemId: 'plan-item-1',
+        );
+        expect(cached?.sessionId, 'server-other');
+        expect(cached?.status, 'OPEN');
+      },
+    );
+  });
+
+  group('OfflineAttendanceRepository.getActiveSession (scoped per checkpoint)', () {
+    test(
+      "a session opened at one checkpoint is invisible to a different checkpoint's slot",
+      () async {
+        // The bug this design guards against: a single app-wide "active session" cache
+        // meant re-entering a NEW checkpoint could read back whatever session was active at a
+        // DIFFERENT checkpoint (e.g. the one the guide just backed out of), showing that
+        // checkpoint's final marks instead of a blank/new one. Reported 2026-08-26.
+        final firstCheckpointSession = _session(
+          'session-a',
+          planItemId: 'plan-item-1',
+        );
+        final secondCheckpointSession = _session(
+          'session-b',
+          planItemId: 'plan-item-2',
+        );
+        final local = _FakeAttendanceLocalDataSource(
+          activeSession: null,
+          queue: const [],
+        );
+        final repository = OfflineAttendanceRepository(
+          remote: _FakeAttendanceRemoteDataSource(
+            serverSession: firstCheckpointSession,
+          ),
+          local: local,
+        );
+
+        await repository.saveActiveSession(firstCheckpointSession);
+        await repository.saveActiveSession(secondCheckpointSession);
+
+        final atCheckpointOne = await repository.getActiveSession(
+          tourId: 'tour-1',
+          planItemId: 'plan-item-1',
+        );
+        final atCheckpointTwo = await repository.getActiveSession(
+          tourId: 'tour-1',
+          planItemId: 'plan-item-2',
+        );
+        expect(atCheckpointOne?.sessionId, 'session-a');
+        expect(atCheckpointTwo?.sessionId, 'session-b');
+      },
+    );
+
+    test(
+      'findActiveSessionBySessionId locates a session without knowing its checkpoint up front',
+      () async {
+        final session = _session('session-b', planItemId: 'plan-item-2');
+        final local = _FakeAttendanceLocalDataSource(
+          activeSession: null,
+          queue: const [],
+        );
+        final repository = OfflineAttendanceRepository(
+          remote: _FakeAttendanceRemoteDataSource(serverSession: session),
+          local: local,
+        );
+
+        await repository.saveActiveSession(_session('session-a'));
+        await repository.saveActiveSession(session);
+
+        final found = await local.findActiveSessionBySessionId('session-b');
+        expect(found?.planItemId, 'plan-item-2');
+      },
+    );
+  });
+
   group('OfflineAttendanceRepository session results caching', () {
     test('caches the fetched session results locally so they survive an offline page rebuild', () async {
       final results = _results('server-1');
@@ -235,12 +376,17 @@ GuideTourItinerary _itinerary() {
   );
 }
 
-AttendanceSessionDraft _session(String id) {
+AttendanceSessionDraft _session(
+  String id, {
+  String tourId = 'tour-1',
+  String planItemId = 'plan-item-1',
+  String checkpointId = 'checkpoint-1',
+}) {
   return AttendanceSessionDraft(
     sessionId: id,
-    planItemId: 'plan-item-1',
-    tourId: 'tour-1',
-    checkpointId: 'checkpoint-1',
+    planItemId: planItemId,
+    tourId: tourId,
+    checkpointId: checkpointId,
     operationVehicleId: 'vehicle-1',
     status: 'OPEN',
     studentCount: 1,
@@ -271,11 +417,13 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
     this.itineraryToReturn,
     this.startSessionError,
     this.sessionResultsToReturn,
+    this.closeSessionResultsToReturn,
   });
 
   final AttendanceSessionDraft serverSession;
   final startedSessions = <AttendanceSessionDraft>[];
   final syncedRecords = <OfflineAttendanceMark>[];
+  final closedSessionIds = <String>[];
 
   @override
   Future<AttendanceSessionDraft> startSession({
@@ -319,8 +467,15 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
     );
   }
 
+  /// When set, closeSession() returns this instead of throwing — mirrors sessionResultsToReturn's
+  /// convention for the other results-fetching methods on this fake.
+  AttendanceSessionResults? closeSessionResultsToReturn;
+
   @override
-  Future<AttendanceSessionResults> closeSession(String sessionId) {
+  Future<AttendanceSessionResults> closeSession(String sessionId) async {
+    closedSessionIds.add(sessionId);
+    final results = closeSessionResultsToReturn;
+    if (results != null) return results;
     throw UnimplementedError();
   }
 
@@ -426,7 +581,10 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }
 
   @override
-  Future<List<OfflineFaceTemplate>> listFaceTemplates(String tourId) {
+  Future<List<OfflineFaceTemplate>> listFaceTemplates(
+    String tourId, {
+    String? operationVehicleId,
+  }) {
     throw UnimplementedError();
   }
 
@@ -462,12 +620,32 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
 
 class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   _FakeAttendanceLocalDataSource({
-    required this.activeSession,
+    AttendanceSessionDraft? activeSession,
     required List<OfflineAttendanceMark> queue,
-  }) : _queue = [...queue];
+  }) : _queue = [...queue] {
+    if (activeSession != null) {
+      _activeSessions[_slotKey(
+            activeSession.tourId,
+            activeSession.planItemId,
+          )] =
+          activeSession;
+    }
+  }
 
-  AttendanceSessionDraft? activeSession;
+  /// Mirrors the real AttendanceLocalDataSourceImpl: one slot per (tourId, planItemId), not a
+  /// single global one — this is the exact thing under test in the "scoped by checkpoint" group
+  /// below.
+  final Map<String, AttendanceSessionDraft> _activeSessions = {};
   List<OfflineAttendanceMark> _queue;
+
+  static String _slotKey(String tourId, String planItemId) =>
+      '$tourId::$planItemId';
+
+  /// Test-inspection convenience for the tour-1/plan-item-1 slot that every existing test using
+  /// the `_session()` helper's default ids lives in. Tests exercising more than one checkpoint use
+  /// getActiveSession()/findActiveSessionBySessionId() directly instead.
+  AttendanceSessionDraft? get activeSession =>
+      _activeSessions[_slotKey('tour-1', 'plan-item-1')];
 
   @override
   Future<void> applySyncSummary(OfflineSyncSummary summary) async {
@@ -481,13 +659,29 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   }
 
   @override
-  Future<void> clearActiveSession() async {
-    activeSession = null;
+  Future<void> clearActiveSession({
+    required String tourId,
+    required String planItemId,
+  }) async {
+    _activeSessions.remove(_slotKey(tourId, planItemId));
   }
 
   @override
-  Future<AttendanceSessionDraft?> getActiveSession() async {
-    return activeSession;
+  Future<AttendanceSessionDraft?> getActiveSession({
+    required String tourId,
+    required String planItemId,
+  }) async {
+    return _activeSessions[_slotKey(tourId, planItemId)];
+  }
+
+  @override
+  Future<AttendanceSessionDraft?> findActiveSessionBySessionId(
+    String sessionId,
+  ) async {
+    for (final session in _activeSessions.values) {
+      if (session.sessionId == sessionId) return session;
+    }
+    return null;
   }
 
   @override
@@ -527,14 +721,18 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
               : record,
         )
         .toList();
-    if (activeSession?.sessionId == localSessionId) {
-      activeSession = serverSession;
+    final existingKey = _activeSessions.entries
+        .where((entry) => entry.value.sessionId == localSessionId)
+        .map((entry) => entry.key)
+        .firstOrNull;
+    if (existingKey != null) {
+      _activeSessions[existingKey] = serverSession;
     }
   }
 
   @override
   Future<void> saveActiveSession(AttendanceSessionDraft session) async {
-    activeSession = session;
+    _activeSessions[_slotKey(session.tourId, session.planItemId)] = session;
   }
 
   @override
@@ -551,7 +749,10 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   }
 
   @override
-  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(String tourId) {
+  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(
+    String tourId, {
+    String? operationVehicleId,
+  }) {
     throw UnimplementedError();
   }
 
@@ -577,8 +778,9 @@ class _FakeAttendanceLocalDataSource implements AttendanceLocalDataSource {
   @override
   Future<void> saveFaceTemplates(
     String tourId,
-    List<OfflineFaceTemplate> templates,
-  ) {
+    List<OfflineFaceTemplate> templates, {
+    String? operationVehicleId,
+  }) {
     throw UnimplementedError();
   }
 

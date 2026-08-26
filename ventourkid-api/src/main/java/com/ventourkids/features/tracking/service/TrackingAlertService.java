@@ -1,6 +1,7 @@
 package com.ventourkids.features.tracking.service;
 
-import com.ventourkids.features.tracking.dto.OpsDto.*;
+import com.ventourkids.features.tracking.dto.OpsDto.AcknowledgeAlertRequest;
+import com.ventourkids.features.tracking.dto.OpsDto.ResolveAlertRequest;
 import com.ventourkids.features.tracking.entity.TrackingAlert;
 import com.ventourkids.features.tracking.event.TrackingAlertRaisedEvent;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
@@ -17,8 +18,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TrackingAlertService {
 
+    public static final String TYPE_LOW_BATTERY = "LOW_BATTERY";
+    public static final String TYPE_GPS_SIGNAL_LOST = "GPS_SIGNAL_LOST";
+    public static final String TYPE_GPS_GAP_OVERRIDE = "GPS_GAP_OVERRIDE";
+
     private final TrackingAlertRepository trackingAlertRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final TrackingSseService trackingSseService;
 
     public List<TrackingAlert> getAlertsByPlan(UUID operationPlanId, String status) {
         if (status != null && !status.isEmpty()) {
@@ -52,7 +58,68 @@ public class TrackingAlertService {
         alert.setResolvedAt(Instant.now());
         alert.setResolutionNote(request.getResolutionNote());
 
-        return trackingAlertRepository.save(alert);
+        TrackingAlert saved = trackingAlertRepository.save(alert);
+        trackingSseService.publishEvent(saved.getOperationPlanId(), "alert.updated", saved);
+        return saved;
+    }
+
+    @Transactional
+    public TrackingAlert raiseOrRefresh(
+            UUID operationPlanId,
+            UUID tourGuideId,
+            String type,
+            String severity,
+            String title,
+            String message) {
+        if (operationPlanId == null) {
+            throw new IllegalArgumentException("operationPlanId is required");
+        }
+        Instant now = Instant.now();
+        String dedupeKey = type + ":" + (tourGuideId != null ? tourGuideId : "plan");
+        TrackingAlert saved = trackingAlertRepository
+                .findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, dedupeKey, "OPEN")
+                .map(existing -> {
+                    existing.setLastOccurredAt(now);
+                    existing.setSeverity(severity);
+                    existing.setTitle(title);
+                    existing.setMessage(message);
+                    return trackingAlertRepository.save(existing);
+                })
+                .orElseGet(() -> {
+                    TrackingAlert created = trackingAlertRepository.save(TrackingAlert.builder()
+                            .operationPlanId(operationPlanId)
+                            .tourGuideId(tourGuideId)
+                            .alertType(type)
+                            .severity(severity)
+                            .status("OPEN")
+                            .dedupeKey(dedupeKey)
+                            .title(title)
+                            .message(message)
+                            .firstOccurredAt(now)
+                            .lastOccurredAt(now)
+                            .build());
+                    publishRaised(created);
+                    return created;
+                });
+        trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
+        return saved;
+    }
+
+    @Transactional
+    public void resolveOpen(UUID operationPlanId, UUID tourGuideId, String type, String note) {
+        if (operationPlanId == null || type == null) {
+            return;
+        }
+        String dedupeKey = type + ":" + (tourGuideId != null ? tourGuideId : "plan");
+        trackingAlertRepository
+                .findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, dedupeKey, "OPEN")
+                .ifPresent(alert -> {
+                    alert.setStatus("RESOLVED");
+                    alert.setResolvedAt(Instant.now());
+                    alert.setResolutionNote(note);
+                    TrackingAlert saved = trackingAlertRepository.save(alert);
+                    trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
+                });
     }
 
     private void publishRaised(TrackingAlert alert) {

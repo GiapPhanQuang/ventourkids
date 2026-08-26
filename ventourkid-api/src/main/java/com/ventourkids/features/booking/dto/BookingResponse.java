@@ -43,6 +43,9 @@ public record BookingResponse(
         UUID operatorStaffProfileId,
         String operatorStaffName,
 
+        /** Status of linked operation plan — null if booking has no plan yet. */
+        String operationPlanStatus,
+
         // --- Slot đón/trả HS tại trường. ID giữ legacy; mô hình mới dùng kind PICKUP/DROPOFF trong proposal. ---
         UUID pickupActivityId,
         String pickupActivityName,

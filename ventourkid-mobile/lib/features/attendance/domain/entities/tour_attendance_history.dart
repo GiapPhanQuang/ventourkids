@@ -139,6 +139,9 @@ class TourAttendanceSessionHistory {
     this.startedAt,
     this.closedAt,
     this.startedByName,
+    this.operationVehicleId,
+    this.vehicleLabel,
+    this.students = const [],
   });
 
   final String sessionId;
@@ -148,6 +151,14 @@ class TourAttendanceSessionHistory {
   final DateTime? startedAt;
   final DateTime? closedAt;
   final String? startedByName;
+  final String? operationVehicleId;
+  final String? vehicleLabel;
+  // Attendance snapshot scoped to just this session's own vehicle (roster status as it stood on
+  // that one bus, in this one session) — separate from TourAttendanceActivityHistory.students,
+  // which merges the single latest/preferred record across every vehicle and every session ever
+  // opened at this checkpoint. Lets the UI drill into "what did attendance look like on this
+  // bus, in this session" instead of only ever showing the one merged current record.
+  final List<TourAttendanceStudentHistory> students;
 
   factory TourAttendanceSessionHistory.fromJson(Map<String, dynamic> json) {
     return TourAttendanceSessionHistory(
@@ -158,6 +169,9 @@ class TourAttendanceSessionHistory {
       startedAt: _parseDate(json['startedAt']),
       closedAt: _parseDate(json['closedAt']),
       startedByName: json['startedByName']?.toString(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
+      vehicleLabel: json['vehicleLabel']?.toString(),
+      students: _mapList(json['students'], TourAttendanceStudentHistory.fromJson),
     );
   }
 }

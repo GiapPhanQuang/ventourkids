@@ -332,7 +332,7 @@ function AttendanceHistoryDetailPage() {
                   <DetailRow label="Độ tin cậy" value={formatConfidence(selectedStudent.confidence)} />
                   <DetailRow label="Phiên điểm danh" value={selectedStudent.sessionName || '—'} />
                   {selectedStudent.overrideReason ? (
-                    <DetailRow label="Lý do ghi đè" value={selectedStudent.overrideReason} />
+                    <DetailRow label="Lý do vắng" value={selectedStudent.overrideReason} />
                   ) : null}
                 </div>
 

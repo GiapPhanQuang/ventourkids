@@ -80,10 +80,25 @@ function SalesOwnerCell({ booking }) {
   return <span className="font-medium text-slate-800">{booking.salesStaffName || 'Sales'}</span>
 }
 
-const OPERATOR_ASSIGNABLE_STATUSES = ['CONFIRMED', 'ONGOING', 'COMPLETED']
+const OPERATOR_ASSIGNABLE_STATUSES = ['CONFIRMED', 'ONGOING']
+const TERMINAL_PLAN_STATUSES = ['COMPLETED', 'CANCELLED']
+
+function isTerminalPlan(booking) {
+  return TERMINAL_PLAN_STATUSES.includes(booking?.operationPlanStatus)
+}
 
 function canAssignOperatorToBooking(booking) {
-  return OPERATOR_ASSIGNABLE_STATUSES.includes(booking.status) && !booking.operatorStaffProfileId
+  return OPERATOR_ASSIGNABLE_STATUSES.includes(booking.status)
+    && !booking.operatorStaffProfileId
+    && !isTerminalPlan(booking)
+}
+
+function canReassignOperatorToBooking(booking) {
+  return Boolean(
+    booking.operationPlanId
+    && booking.operatorStaffProfileId
+    && !isTerminalPlan(booking),
+  )
 }
 
 function OperatorOwnerCell({ booking }) {
@@ -97,7 +112,23 @@ function OperatorOwnerCell({ booking }) {
 }
 
 function needsAssign(booking, allowReassignSales = false) {
-  return isUnclaimed(booking) || canAssignOperatorToBooking(booking) || (allowReassignSales && booking.salesStaffProfileId)
+  const canReassign = allowReassignSales && booking.salesStaffProfileId && !isTerminalPlan(booking)
+  const canReassignOperator = allowReassignSales && canReassignOperatorToBooking(booking)
+  return isUnclaimed(booking)
+    || canAssignOperatorToBooking(booking)
+    || canReassign
+    || canReassignOperator
+}
+
+function assignActionLabel(booking, allowReassignSales) {
+  const canReassignSales = allowReassignSales && booking.salesStaffProfileId && !isTerminalPlan(booking)
+  const canReassignOperator = allowReassignSales && canReassignOperatorToBooking(booking)
+  const canAssignOperator = canAssignOperatorToBooking(booking)
+  if (canReassignSales && canReassignOperator) return 'Đổi'
+  if (canReassignOperator && !canAssignOperator) return 'Đổi VH'
+  if (booking.salesStaffProfileId && canAssignOperator) return 'Gán VH'
+  if (canReassignSales) return 'Đổi sale'
+  return 'Gán'
 }
 
 function BookingQueuePage() {
@@ -294,12 +325,13 @@ function BookingQueuePage() {
         <Button
           size="sm"
           variant="outline"
+          className="min-w-[5.5rem] whitespace-nowrap"
           onClick={(event) => {
             event.stopPropagation()
             setAssignTarget(b)
           }}
         >
-          {b.salesStaffProfileId && canAssignOperatorToBooking(b) ? 'Phân công' : b.salesStaffProfileId ? 'Đổi sales' : 'Gán'}
+          {assignActionLabel(b, canAssignSales)}
         </Button>
       ) : null,
   }
@@ -534,6 +566,7 @@ function BookingQueuePage() {
         onClose={() => setAssignTarget(null)}
         onAssigned={fetchBookings}
         allowReassignSales={canAssignSales}
+        allowReassignOperator={canAssignSales}
       />
     </>
   )

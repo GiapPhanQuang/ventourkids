@@ -490,6 +490,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     @Transactional
     public OperationPlanDetailResponse claim(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId) {
         OperationPlan plan = getOrThrow(planId);
+        requireLeadChangeAllowed(plan);
         if (plan.getLeadOperatorStaffProfileId() != null) {
             throw new AppException("OPPLAN_ALREADY_CLAIMED",
                     "This operation plan already has a lead operator", HttpStatus.CONFLICT);
@@ -506,13 +507,39 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     @Transactional
     public OperationPlanDetailResponse assignLead(UUID planId, AssignLeadRequest req, UUID tmAccountId) {
         OperationPlan plan = getOrThrow(planId);
+        requireLeadChangeAllowed(plan);
+        UUID newLead = req.getOperatorProfileId();
+        UUID previousLead = plan.getLeadOperatorStaffProfileId();
+        boolean isReassign = previousLead != null;
+        if (isReassign) {
+            if (previousLead.equals(newLead)) {
+                throw new AppException("OPPLAN_LEAD_UNCHANGED",
+                        "Choose a different lead operator", HttpStatus.CONFLICT);
+            }
+            if (req.getReason() == null || req.getReason().isBlank()) {
+                throw new AppException("OPPLAN_LEAD_REASON_REQUIRED",
+                        "A reason is required when changing the lead operator", HttpStatus.BAD_REQUEST);
+            }
+        }
         // Override thuần đổi lead, KHÔNG đi qua state machine — đây không phải 1 transition status
         // (ADR-OPPLAN-operator-self-claim §Decision 3), nên ghi history tay với from=to=status hiện
         // tại để vẫn có dấu vết ai đổi lead khi nào (BR-118) mà không cần bảng audit riêng.
-        plan.setLeadOperatorStaffProfileId(req.getOperatorProfileId());
+        plan.setLeadOperatorStaffProfileId(newLead);
         OperationPlan saved = operationPlanRepository.save(plan);
-        stateMachine.recordLeadReassignment(saved, tmAccountId, req.getReason());
+        stateMachine.recordLeadReassignment(saved, tmAccountId,
+                isReassign ? req.getReason().trim() : req.getReason());
         return toDetail(saved);
+    }
+
+    /** COMPLETED / CANCELLED plans keep ownership frozen (sale + lead). */
+    private void requireLeadChangeAllowed(OperationPlan plan) {
+        if (plan.getStatus() == OperationPlanStatus.COMPLETED
+                || plan.getStatus() == OperationPlanStatus.CANCELLED) {
+            throw new AppException("OPPLAN_LEAD_LOCKED",
+                    "Cannot change lead operator when the operation plan is "
+                            + plan.getStatus().name(),
+                    HttpStatus.CONFLICT);
+        }
     }
 
     @Override
@@ -1206,7 +1233,16 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 Map<String, Object> merged = new HashMap<>(readConfig(item.getActiveConfig()));
                 merged.putAll(req.getConfig());
                 merged.put("perVehicle", true);
-                merged.put("legType", "BOARDING");
+                // Do NOT force legType here — required ATTENDANCE items are BOARDING ("Điểm danh
+                // lên xe") AND ALIGHTING/HEADCOUNT ("Kiểm soát sĩ số xuống xe"), and `merged`
+                // already carries whatever legType the item was seeded with (read from its current
+                // config above). Forcing "BOARDING" unconditionally used to silently flip an
+                // ALIGHTING item's legType to BOARDING on any edit that touched its config (e.g.
+                // rescheduling its time) — the item then looked un-seeded to
+                // seedBoardingAttendanceIfEmpty's anchorsWithAlightingHeadcount check, which
+                // created a second, duplicate ALIGHTING item at the same checkpoint. Reported
+                // 2026-08-26. A caller that explicitly wants to change legType still can — it's in
+                // req.getConfig() and applied via putAll above.
                 item.setActiveConfig(writeConfig(merged));
             } else {
                 Map<String, Object> normalized = new HashMap<>(req.getConfig());

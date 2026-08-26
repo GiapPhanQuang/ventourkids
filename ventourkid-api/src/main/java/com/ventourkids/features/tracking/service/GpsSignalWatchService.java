@@ -1,0 +1,102 @@
+package com.ventourkids.features.tracking.service;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * While a tour is IN_PROGRESS, phone GPS is binary: a POSITION in the last ~90s (two missed
+ * 40s heartbeats) or lost. Raises {@code GPS_SIGNAL_LOST} without waiting for the guide to tap.
+ */
+@Service
+public class GpsSignalWatchService {
+
+    static final Duration SIGNAL_WINDOW = Duration.ofSeconds(90);
+    private static final Duration STARTUP_GRACE = Duration.ofSeconds(90);
+
+    private static final Logger log = LoggerFactory.getLogger(GpsSignalWatchService.class);
+
+    private final JdbcTemplate jdbcTemplate;
+    private final TrackingAlertService trackingAlertService;
+
+    public GpsSignalWatchService(JdbcTemplate jdbcTemplate, TrackingAlertService trackingAlertService) {
+        this.jdbcTemplate = jdbcTemplate;
+        this.trackingAlertService = trackingAlertService;
+    }
+
+    @Scheduled(fixedDelayString = "${ventourkids.tracking.gps-watch-ms:30000}")
+    public void scanInProgressTours() {
+        try {
+            List<GuideFixRow> rows = jdbcTemplate.query(
+                    """
+                    SELECT ov.operation_plan_id,
+                           ov.tour_guide_profile_id,
+                           MAX(te.recorded_at) AS last_fix_at,
+                           op.updated_at AS plan_updated_at
+                    FROM operation_vehicles ov
+                    JOIN operation_plans op ON op.id = ov.operation_plan_id
+                    LEFT JOIN telemetry_events te
+                      ON te.operation_plan_id = ov.operation_plan_id
+                     AND te.tour_guide_id = ov.tour_guide_profile_id
+                     AND te.event_type = 'POSITION'
+                     AND te.latitude IS NOT NULL
+                    WHERE op.status = 'IN_PROGRESS'
+                      AND ov.tour_guide_profile_id IS NOT NULL
+                    GROUP BY ov.operation_plan_id, ov.tour_guide_profile_id, op.updated_at
+                    """,
+                    (rs, rowNum) -> new GuideFixRow(
+                            rs.getObject("operation_plan_id", UUID.class),
+                            rs.getObject("tour_guide_profile_id", UUID.class),
+                            toInstant(rs.getTimestamp("last_fix_at")),
+                            toInstant(rs.getTimestamp("plan_updated_at"))));
+            Instant now = Instant.now();
+            for (GuideFixRow row : rows) {
+                apply(row, now);
+            }
+        } catch (RuntimeException exception) {
+            log.warn("GPS signal watch scan failed", exception);
+        }
+    }
+
+    void apply(GuideFixRow row, Instant now) {
+        boolean live = row.lastFixAt() != null
+                && Duration.between(row.lastFixAt(), now).compareTo(SIGNAL_WINDOW) <= 0;
+        if (live) {
+            trackingAlertService.resolveOpen(
+                    row.planId(),
+                    row.guideId(),
+                    TrackingAlertService.TYPE_GPS_SIGNAL_LOST,
+                    "Tín hiệu GPS điện thoại HDV đã trở lại");
+            return;
+        }
+        if (row.lastFixAt() == null
+                && row.planUpdatedAt() != null
+                && Duration.between(row.planUpdatedAt(), now).compareTo(STARTUP_GRACE) < 0) {
+            return;
+        }
+        trackingAlertService.raiseOrRefresh(
+                row.planId(),
+                row.guideId(),
+                TrackingAlertService.TYPE_GPS_SIGNAL_LOST,
+                "WARNING",
+                "Mất tín hiệu GPS điện thoại HDV",
+                row.lastFixAt() == null
+                        ? "Chuyến đang chạy nhưng điện thoại HDV chưa gửi vị trí."
+                        : "Không nhận vị trí mới từ điện thoại HDV trong hơn 90 giây.");
+    }
+
+    private static Instant toInstant(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
+    }
+
+    record GuideFixRow(UUID planId, UUID guideId, Instant lastFixAt, Instant planUpdatedAt) {
+    }
+}
