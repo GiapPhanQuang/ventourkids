@@ -8,6 +8,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
+import '../../../tracking/presentation/widgets/guide_gps_gate.dart';
 import '../utils/guide_itinerary_now_bar.dart';
 import '../utils/guide_itinerary_tree.dart';
 
@@ -297,6 +298,18 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     }
   }
 
+  Future<bool> _ensureGuideGps(String actionLabel, {String? checkpointId}) async {
+    if (_isTeacher) return true;
+    return ensureGuideGpsForItineraryAction(
+      context: context,
+      tracking: ref.read(guideLocationTrackingServiceProvider),
+      remote: ref.read(trackingRemoteDataSourceProvider),
+      operationPlanId: widget.tourId,
+      actionLabel: actionLabel,
+      checkpointId: checkpointId,
+    );
+  }
+
   Future<void> _completeCurrentCheckpoint(GuideTourItinerary itinerary) async {
     if (_operationsLocked) {
       _showPrepLockedSnack();
@@ -307,6 +320,11 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     if (checkpointId == null || checkpointId.isEmpty || vehicleId.isEmpty) {
       return;
     }
+    final gpsOk = await _ensureGuideGps(
+      'hoàn thành mốc',
+      checkpointId: checkpointId,
+    );
+    if (!gpsOk || !mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       barrierDismissible: !_completingCheckpoint,
@@ -408,6 +426,11 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     if (checkpointId == null || checkpointId.isEmpty || vehicleId.isEmpty) {
       return;
     }
+    final gpsOk = await _ensureGuideGps(
+      'xác nhận xe đến',
+      checkpointId: checkpointId,
+    );
+    if (!gpsOk || !mounted) return;
     final reason = await showDialog<String>(
       context: context,
       builder: (context) => _ManualArrivalDialog(
@@ -499,6 +522,15 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       return;
     }
     if (_openingPlanItemId != null) return;
+    if (item.itemKind.toUpperCase() != 'VEHICLE_INSPECTION') {
+      final gpsOk = await _ensureGuideGps(
+        item.itemKind.toUpperCase() == 'ACTUAL_HEADCOUNT'
+            ? 'điểm sĩ số thực tế'
+            : 'điểm danh',
+        checkpointId: item.checkpointId,
+      );
+      if (!gpsOk || !mounted) return;
+    }
     setState(() => _openingPlanItemId = item.planItemId);
     try {
       final anchorId = item.checkpointId;

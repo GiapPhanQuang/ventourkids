@@ -55,7 +55,7 @@ public class TrackingNotificationListener {
         notificationService.createInApp(
                 NotificationType.TRACKER_ALERT,
                 mapPriority(event.severity()),
-                notificationCategory(event.alertType()),
+                NotificationCategory.SAFETY,
                 event.title(),
                 event.message(),
                 event.alertId(),
@@ -75,10 +75,4 @@ public class TrackingNotificationListener {
         return NotificationPriority.NORMAL;
     }
 
-    private static NotificationCategory notificationCategory(String alertType) {
-        // A successful geofence entry is an itinerary event, not a safety incident.
-        return "GEOFENCE_ENTER".equalsIgnoreCase(alertType)
-                ? NotificationCategory.ACTIVITY
-                : NotificationCategory.SAFETY;
-    }
 }
