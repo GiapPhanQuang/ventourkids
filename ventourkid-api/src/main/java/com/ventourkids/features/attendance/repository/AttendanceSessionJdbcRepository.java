@@ -1210,26 +1210,6 @@ public class AttendanceSessionJdbcRepository {
         }
     }
 
-    public void markPendingRecordsAsAbsent(UUID actorId, UUID sessionId) {
-        jdbcTemplate.update("""
-                UPDATE attendance_records
-                SET final_status = 'ABSENT',
-                    method = CASE
-                        WHEN method = 'MANUAL_REQUIRED' THEN 'MANUAL_OVERRIDE'
-                        ELSE method
-                    END,
-                    override_reason = COALESCE(override_reason, 'Auto absent when attendance session closed'),
-                    overridden_by = COALESCE(overridden_by, ?),
-                    overridden_at = COALESCE(overridden_at, now()),
-                    recorded_at = COALESCE(recorded_at, now()),
-                    updated_at = now()
-                WHERE session_id = ?
-                  AND final_status = 'PENDING'
-                """,
-                actorId,
-                sessionId);
-    }
-
     public void closeSessionRow(UUID sessionId, UUID actorId, Timestamp closedAt, String summaryJson) {
         jdbcTemplate.update("""
                 UPDATE attendance_sessions

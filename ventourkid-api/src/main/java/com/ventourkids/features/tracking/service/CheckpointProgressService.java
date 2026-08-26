@@ -428,7 +428,7 @@ public class CheckpointProgressService {
         if (count == 0) {
             throw new AppException(
                     "CP_VEHICLE_NOT_FOUND",
-                    "Vehicle does not belong to this tour",
+                    "Xe không thuộc tour này",
                     HttpStatus.NOT_FOUND);
         }
     }
@@ -437,7 +437,7 @@ public class CheckpointProgressService {
         return trackingQueryJdbcRepository.findCheckpointByIdAndPlan(checkpointId, tourId)
                 .orElseThrow(() -> new AppException(
                         "CP_CHECKPOINT_NOT_FOUND",
-                        "Checkpoint not found on this tour",
+                        "Không tìm thấy checkpoint trong tour này",
                         HttpStatus.NOT_FOUND));
     }
 

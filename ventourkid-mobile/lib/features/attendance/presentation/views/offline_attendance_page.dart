@@ -800,6 +800,16 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _setError('Chọn hoặc mở session trước khi kết thúc.');
       return;
     }
+    // Fail fast, client-side, before even attempting the network call/offline queue — matches
+    // the backend's ATT-010 refusal (closeSession() no longer auto-marks PENDING students ABSENT
+    // and closes anyway; every student must be explicitly accounted for first). Checking here too
+    // avoids queuing a close that would only fail hours later, once synced, when offline.
+    if (_pendingStudentCount > 0) {
+      _setError(
+        'Bạn cần điểm danh hết học sinh trước khi đóng phiên (còn $_pendingStudentCount em chưa điểm danh).',
+      );
+      return;
+    }
     setState(() {
       _closingSession = true;
       _message = null;
@@ -831,9 +841,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           sessionName: session.sessionName,
           sessionType: session.sessionType,
         );
-        _message =
-            'Đã đóng phiên. Học sinh chưa điểm danh được đánh vắng tự động. '
-            'Danh sách bên dưới là kết quả đã chốt.';
+        // Backend now refuses to close while any student is still PENDING (ATT-010) instead of
+        // auto-marking them ABSENT — reaching this line means every student was already
+        // accounted for before the tap.
+        _message = 'Đã đóng phiên. Danh sách bên dưới là kết quả đã chốt.';
       });
       await _loadSessions(session.tourId);
     } on Object catch (error) {

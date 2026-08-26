@@ -715,9 +715,9 @@ public class FaceVectorService {
             return;
         }
         String status = faceVectorJdbcRepository.findAttendanceSessionStatus(attendanceSessionId)
-                .orElseThrow(() -> new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new AppException("ATT-001", "Không tìm thấy phiên điểm danh", HttpStatus.NOT_FOUND));
         if (!"OPEN".equals(status)) {
-            throw new AppException("ATT-003", "Attendance session is already closed", HttpStatus.CONFLICT);
+            throw new AppException("ATT-003", "Phiên điểm danh đã đóng", HttpStatus.CONFLICT);
         }
     }
 
@@ -733,13 +733,13 @@ public class FaceVectorService {
             return providedSchoolId;
         }
         if (tourId == null) {
-            throw new AppException("FACE-011", "Tour is required for face matching", HttpStatus.BAD_REQUEST);
+            throw new AppException("FACE-011", "Cần tour để so khớp khuôn mặt", HttpStatus.BAD_REQUEST);
         }
         return faceVectorJdbcRepository.findSchoolIdForTourFromRoster(tourId)
                 .or(() -> faceVectorJdbcRepository.findSchoolIdForTourFromBooking(tourId))
                 .orElseThrow(() -> new AppException(
                         "FACE-012",
-                        "Cannot resolve school for selected tour",
+                        "Không xác định được trường cho tour đã chọn",
                         HttpStatus.BAD_REQUEST));
     }
 
@@ -845,7 +845,7 @@ public class FaceVectorService {
         return faceVectorJdbcRepository.findAttendanceSessionCheckpointId(attendanceSessionId)
                 .orElseThrow(() -> new AppException(
                         "ATT-009",
-                        "Checkpoint is required for attendance record",
+                        "Cần checkpoint cho bản ghi điểm danh",
                         HttpStatus.BAD_REQUEST));
     }
 
