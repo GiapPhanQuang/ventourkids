@@ -199,8 +199,34 @@ function BookingDetailPage() {
     Boolean(booking.salesStaffProfileId) &&
     ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
+  const isTerminalPlan = ['COMPLETED', 'CANCELLED'].includes(booking.operationPlanStatus)
   const canAssignOperatorFromDetail =
-    ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status) && !booking.operatorStaffProfileId
+    ['CONFIRMED', 'ONGOING'].includes(booking.status)
+    && !booking.operatorStaffProfileId
+    && !isTerminalPlan
+  const canReassignSalesFromDetail = canAssignSales && Boolean(booking.salesStaffProfileId) && !isTerminalPlan
+  const canReassignOperatorFromDetail =
+    canAssignSales
+    && Boolean(booking.operationPlanId)
+    && Boolean(booking.operatorStaffProfileId)
+    && !isTerminalPlan
+  const showAssignDialog =
+    canAssignSales && (
+      isUnclaimed
+      || canAssignOperatorFromDetail
+      || canReassignSalesFromDetail
+      || canReassignOperatorFromDetail
+      || !booking.salesStaffProfileId
+    )
+
+  const assignButtonLabel = (() => {
+    if (canReassignSalesFromDetail && canReassignOperatorFromDetail) return 'Đổi'
+    if (canReassignOperatorFromDetail && !canAssignOperatorFromDetail) return 'Đổi VH'
+    if (booking.salesStaffProfileId && canAssignOperatorFromDetail) return 'Gán VH'
+    if (canReassignSalesFromDetail) return 'Đổi sale'
+    if (!booking.salesStaffProfileId) return 'Gán sale'
+    return 'Gán'
+  })()
 
   const tabs = [
     { id: 'Thông tin', icon: Building2 },
@@ -293,16 +319,12 @@ function BookingDetailPage() {
                 {claiming ? 'Đang nhận…' : 'Nhận booking'}
               </Button>
             ) : null}
-            {canAssignSales ? (
-              <Button size="sm" onClick={() => setAssignOpen(true)}>
-                {booking.salesStaffProfileId && canAssignOperatorFromDetail
-                  ? 'Phân công'
-                  : booking.salesStaffProfileId
-                    ? 'Đổi sales'
-                    : 'Gán cho sales'}
+            {showAssignDialog ? (
+              <Button size="sm" className="min-w-[5.5rem] whitespace-nowrap" onClick={() => setAssignOpen(true)}>
+                {assignButtonLabel}
               </Button>
             ) : null}
-            {canDecline ? (
+            {canDecline && !isTerminalPlan ? (
               <Button variant="outline" size="sm" onClick={() => setDeclineOpen(true)}>
                 Bận / chuyển sales
               </Button>
@@ -640,7 +662,8 @@ function BookingDetailPage() {
         booking={booking}
         onClose={() => setAssignOpen(false)}
         onAssigned={reload}
-        allowReassignSales={canAssignSales}
+        allowReassignSales={canReassignSalesFromDetail}
+        allowReassignOperator={canReassignOperatorFromDetail}
       />
       <DeclineBookingDialog
         open={declineOpen}

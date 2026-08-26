@@ -450,6 +450,83 @@ class OperationPlanServiceImplTest {
         verify(stateMachine, never()).transition(any(), any(), any(), any());
     }
 
+    @Test
+    void assignLead_firstAssignWithoutReason_succeeds() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PENDING_PLANNING, null);
+        UUID newLead = UUID.randomUUID();
+        UUID tmAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(newLead);
+        operationPlanService.assignLead(plan.getId(), req, tmAccountId);
+
+        assertThat(plan.getLeadOperatorStaffProfileId()).isEqualTo(newLead);
+        verify(stateMachine).recordLeadReassignment(plan, tmAccountId, null);
+    }
+
+    @Test
+    void assignLead_whenReassignWithoutReason_throwsReasonRequired() {
+        OperationPlan plan = makePlan(OperationPlanStatus.READY, UUID.randomUUID());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(UUID.randomUUID());
+        req.setReason("   ");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_REASON_REQUIRED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void assignLead_whenSameLead_throwsUnchanged() {
+        UUID existingLead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, existingLead);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(existingLead);
+        req.setReason("Trùng người");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_UNCHANGED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void assignLead_whenPlanCompleted_throwsLeadLocked() {
+        OperationPlan plan = makePlan(OperationPlanStatus.COMPLETED, UUID.randomUUID());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(UUID.randomUUID());
+        req.setReason("Không được đổi");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_LOCKED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void claim_whenPlanCancelled_throwsLeadLocked() {
+        OperationPlan plan = makePlan(OperationPlanStatus.CANCELLED, null);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.claim(plan.getId(), UUID.randomUUID(), UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_LOCKED");
+        verify(stateMachine, never()).transition(any(), any(), any(), any());
+    }
+
     // TC-113 — sai role/không phải lead submit → OPPLAN_NOT_LEAD 403 (qua submitForReview)
     @Test
     void submitForReview_whenActorNotLeadNorManager_throwsNotLead() {
