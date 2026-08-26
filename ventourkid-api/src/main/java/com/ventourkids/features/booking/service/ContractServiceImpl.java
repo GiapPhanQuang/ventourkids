@@ -266,11 +266,21 @@ public class ContractServiceImpl implements ContractService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ContractRevenueItemResponse> listRecognizedRevenue() {
+    public List<ContractRevenueItemResponse> listRecognizedRevenue(UUID salesStaffProfileId) {
         return contractRepository.findByRevenueRecognizedAtIsNotNullOrderByRevenueRecognizedAtDesc().stream()
                 .filter(c -> c.getConfirmedTotalAmount() != null)
+                .filter(c -> matchesSalesPortfolio(c, salesStaffProfileId))
                 .map(this::toRevenueItem)
                 .toList();
+    }
+
+    private static boolean matchesSalesPortfolio(Contract contract, UUID salesStaffProfileId) {
+        if (salesStaffProfileId == null) {
+            return true;
+        }
+        BookingVersion version = contract.getBookingVersion();
+        Booking booking = version != null ? version.getBooking() : null;
+        return booking != null && salesStaffProfileId.equals(booking.getSalesStaffProfileId());
     }
 
     private ContractRevenueItemResponse toRevenueItem(Contract contract) {

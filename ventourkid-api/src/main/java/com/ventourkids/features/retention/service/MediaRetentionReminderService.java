@@ -7,10 +7,10 @@ import com.ventourkids.features.notification.repository.NotificationRepository;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
 import com.ventourkids.features.retention.entity.RetentionCategory;
+import com.ventourkids.features.retention.repository.RetentionJdbcRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -31,7 +31,7 @@ public class MediaRetentionReminderService {
 
     private static final Logger log = LoggerFactory.getLogger(MediaRetentionReminderService.class);
 
-    private final JdbcTemplate jdbcTemplate;
+    private final RetentionJdbcRepository retentionJdbcRepository;
     private final RetentionPolicyResolver policyResolver;
     private final NotificationService notificationService;
     private final ParentNotificationRecipientResolver parentRecipientResolver;
@@ -39,13 +39,13 @@ public class MediaRetentionReminderService {
     private final List<Integer> reminderDays;
 
     public MediaRetentionReminderService(
-            JdbcTemplate jdbcTemplate,
+            RetentionJdbcRepository retentionJdbcRepository,
             RetentionPolicyResolver policyResolver,
             NotificationService notificationService,
             ParentNotificationRecipientResolver parentRecipientResolver,
             NotificationRepository notificationRepository,
             @Value("${ventourkids.retention.media-reminder-days:7,3,1}") String reminderDaysConfig) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.retentionJdbcRepository = retentionJdbcRepository;
         this.policyResolver = policyResolver;
         this.notificationService = notificationService;
         this.parentRecipientResolver = parentRecipientResolver;
@@ -60,7 +60,8 @@ public class MediaRetentionReminderService {
             if (daysBefore < 0 || daysBefore > retentionDays) {
                 continue;
             }
-            List<Map<String, Object>> plans = findPlansDue(today, retentionDays, daysBefore);
+            List<Map<String, Object>> plans =
+                    retentionJdbcRepository.findCompletedPlansDueForMediaReminder(retentionDays, today, daysBefore);
             for (Map<String, Object> plan : plans) {
                 if (sendIfNeeded(plan, daysBefore)) {
                     sent++;
@@ -71,29 +72,6 @@ public class MediaRetentionReminderService {
             log.info("Media retention reminder: sent for {} plan/day combo(s)", sent);
         }
         return sent;
-    }
-
-    private List<Map<String, Object>> findPlansDue(LocalDate today, int retentionDays, int daysBefore) {
-        // expires_date = updated_at::date + retentionDays; days_remaining = expires_date - today
-        return jdbcTemplate.queryForList("""
-                SELECT op.id AS plan_id,
-                       COALESCE(tp.name, 'Chuyến trải nghiệm') AS tour_name,
-                       (
-                           SELECT count(*)
-                           FROM tour_media tm
-                           WHERE tm.tour_id = op.id
-                             AND tm.status = 'APPROVED'
-                             AND tm.incident_id IS NULL
-                       ) AS media_count
-                FROM operation_plans op
-                JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                WHERE op.status = 'COMPLETED'
-                  AND (op.updated_at::date + CAST(? AS int)) = (CAST(? AS date) + CAST(? AS int))
-                """,
-                retentionDays,
-                today,
-                daysBefore);
     }
 
     private boolean sendIfNeeded(Map<String, Object> plan, int daysBefore) {

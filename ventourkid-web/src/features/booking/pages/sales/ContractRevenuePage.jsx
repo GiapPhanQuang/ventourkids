@@ -52,7 +52,7 @@ export default function ContractRevenuePage() {
           { label: 'Doanh thu HĐ' },
         ]}
         title="Doanh thu từ hợp đồng đã ký"
-        description="Ghi nhận khi Sales xác nhận số tiền và hoàn tất hợp đồng (không phải cổng thanh toán)."
+        description="Tổng giá trị HĐ bạn đã finalize. Ghi nhận khi xác nhận số tiền rồi hoàn tất hợp đồng — không phải cổng thanh toán, không gồm HĐ của sale khác."
         onRefresh={load}
         refreshing={loading}
       />

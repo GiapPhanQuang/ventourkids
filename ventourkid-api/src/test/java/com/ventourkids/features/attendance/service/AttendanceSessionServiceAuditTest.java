@@ -1,6 +1,7 @@
 package com.ventourkids.features.attendance.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
@@ -19,13 +20,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 /**
  * Phase 0 (raw-SQL-to-repository migration): {@code writeAudit} used to hand-roll
@@ -33,11 +32,14 @@ import static org.mockito.Mockito.when;
  * {@link AuditLogRepository}/{@link AuditLog} (same pattern as {@code RosterAuditService}).
  * This test only covers that one method — the rest of the raw SQL in this class is unrelated
  * and untouched (see Phase 1+ of the migration plan).
+ *
+ * <p>Post Phase 1 migration: the raw JDBC surface moved into {@link AttendanceSessionJdbcRepository},
+ * so this test mocks that repository instead of the underlying {@code JdbcTemplate}.
  */
 @ExtendWith(MockitoExtension.class)
 class AttendanceSessionServiceAuditTest {
 
-    @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private AttendanceSessionJdbcRepository sessionRepository;
     @Mock private ObjectMapper objectMapper;
     @Mock private KafkaEventPublisher kafkaEventPublisher;
     @Mock private OperationPlanRepository operationPlanRepository;
@@ -56,7 +58,7 @@ class AttendanceSessionServiceAuditTest {
     @BeforeEach
     void setUp() {
         service = new AttendanceSessionService(
-                jdbcTemplate, objectMapper, kafkaEventPublisher, operationPlanRepository,
+                sessionRepository, objectMapper, kafkaEventPublisher, operationPlanRepository,
                 operationPlanStateMachine, tripFieldGrantService, operationPlanExecutionService,
                 eventPublisher, checkpointProgressService, trackingIncidentService,
                 schoolTourAccessService, rosterStudentNameResolver,
@@ -87,8 +89,8 @@ class AttendanceSessionServiceAuditTest {
                 .containsEntry("checkpointId", checkpointId)
                 .containsEntry("rosterStudentId", rosterStudentId)
                 .containsEntry("detail", java.util.Map.of("studentCount", 12));
-        // No jdbcTemplate.update() call for audit_logs anymore.
-        org.mockito.Mockito.verifyNoInteractions(jdbcTemplate);
+        // The JDBC surface now lives on AttendanceSessionJdbcRepository — writeAudit must never touch it.
+        org.mockito.Mockito.verifyNoInteractions(sessionRepository);
     }
 
     @Test

@@ -21,6 +21,14 @@ import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository.AttendanceRecordSnapshot;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository.HistoryActivityRow;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository.HistoryRecordRow;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository.HistorySessionRow;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository.HistoryStudentRow;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository.PlannedAttendanceItem;
+import com.ventourkids.features.attendance.repository.AttendanceSessionJdbcRepository.StudentRosterItem;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
@@ -44,20 +52,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.math.BigDecimal;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -72,7 +75,7 @@ import java.util.stream.Collectors;
 public class AttendanceSessionService {
     private static final List<String> VALID_FINAL_STATUSES = List.of("PENDING", "PRESENT", "ABSENT");
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AttendanceSessionJdbcRepository sessionRepository;
     private final ObjectMapper objectMapper;
     private final KafkaEventPublisher kafkaEventPublisher;
     private final OperationPlanRepository operationPlanRepository;
@@ -89,7 +92,7 @@ public class AttendanceSessionService {
     private final int prepLeadDays;
 
     public AttendanceSessionService(
-            JdbcTemplate jdbcTemplate,
+            AttendanceSessionJdbcRepository sessionRepository,
             ObjectMapper objectMapper,
             KafkaEventPublisher kafkaEventPublisher,
             OperationPlanRepository operationPlanRepository,
@@ -104,7 +107,7 @@ public class AttendanceSessionService {
             AuditLogRepository auditLogRepository,
             @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
         this.rosterStudentNameResolver = rosterStudentNameResolver;
-        this.jdbcTemplate = jdbcTemplate;
+        this.sessionRepository = sessionRepository;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.operationPlanRepository = operationPlanRepository;
@@ -119,117 +122,11 @@ public class AttendanceSessionService {
         this.prepLeadDays = Math.max(0, prepLeadDays);
     }
 
-    private static final String GUIDE_TOUR_SELECT = """
-                SELECT
-                    op.id AS tour_id,
-                    COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
-                    b.status AS booking_status,
-                    op.status AS operation_plan_status,
-                    tcc.status AS closing_checklist_status,
-                    CASE
-                        WHEN op.status = 'COMPLETED' THEN op.updated_at
-                        ELSE tcc.completed_at
-                    END AS completed_at,
-                    b.desired_tour_date,
-                    COALESCE(b.school_id, srp.school_id) AS school_id,
-                    s.name AS school_name,
-                    count(DISTINCT brs.id)::int AS roster_count
-                FROM operation_plans op
-                JOIN bookings b
-                    ON b.id = op.booking_id
-                LEFT JOIN user_profiles srp
-                    ON srp.id = b.school_representative_profile_id
-                LEFT JOIN schools s
-                    ON s.id = COALESCE(b.school_id, srp.school_id)
-                LEFT JOIN tour_packages tp
-                    ON tp.id = b.tour_package_id
-                LEFT JOIN tour_closing_checklists tcc
-                    ON tcc.operation_plan_id = op.id
-                LEFT JOIN booking_roster_students brs
-                    ON brs.operation_plan_id = op.id
-                   AND brs.roster_status = 'ACTIVE'
-                """;
-
-    private static final String GUIDE_ASSIGNMENT_FILTER = """
-                  AND (
-                      EXISTS (
-                          SELECT 1
-                          FROM user_profiles guide
-                          JOIN operation_vehicles ov
-                            ON ov.tour_guide_profile_id = guide.id
-                           AND ov.operation_plan_id = op.id
-                          WHERE guide.account_id = ?
-                            AND guide.role_type = 'TOUR_GUIDE'
-                            AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                      )
-                      OR EXISTS (
-                          SELECT 1
-                          FROM booking_roster_accompanying bra
-                          JOIN user_profiles guide
-                            ON guide.id = bra.user_profile_id
-                          WHERE bra.operation_plan_id = op.id
-                            AND bra.participant_role = 'TOUR_GUIDE'
-                            AND bra.roster_status = 'ACTIVE'
-                            AND bra.operation_vehicle_id IS NOT NULL
-                            AND guide.account_id = ?
-                            AND guide.role_type = 'TOUR_GUIDE'
-                            AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                      )
-                      OR EXISTS (
-                          SELECT 1
-                          FROM jsonb_array_elements(COALESCE(op.staff, '[]'::jsonb)) staff_entry
-                          WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
-                            AND COALESCE((staff_entry->>'active')::boolean, true)
-                      )
-                      OR EXISTS (
-                          SELECT 1
-                          FROM booking_roster_accompanying accompanying
-                          WHERE accompanying.operation_plan_id = op.id
-                            AND accompanying.account_id = ?
-                            AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
-                            AND accompanying.roster_status = 'ACTIVE'
-                      )
-                  )
-                """;
-
-    private static final String SCHOOL_ASSIGNMENT_FILTER = """
-                  AND EXISTS (
-                      SELECT 1
-                      FROM user_profiles actor_srp
-                      WHERE actor_srp.account_id = ?
-                        AND actor_srp.role_type = 'SCHOOL_REP'
-                        AND actor_srp.school_id = COALESCE(b.school_id, srp.school_id)
-                  )
-                """;
-
-    private static final String GUIDE_TOUR_GROUP_BY = """
-                GROUP BY op.id, b.id, tp.name, b.status, op.status, tcc.status, tcc.completed_at,
-                         op.updated_at, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
-                """;
-
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
         // Operational window: running today / in progress. Completed tours go to listTourHistory.
         // Prep beyond today lives in listUpcomingTours.
-        String assignmentFilter = assignmentFilterFor(actorId);
-        Object[] args = assignmentArgs(actorId);
-        return queryGuideTours("""
-                WHERE op.status <> 'CANCELLED'
-                  AND op.status <> 'COMPLETED'
-                  AND (
-                      b.status = 'ONGOING'
-                      OR op.status = 'IN_PROGRESS'
-                      OR (
-                          b.status = 'CONFIRMED'
-                          AND b.desired_tour_date = current_date
-                      )
-                  )
-                """ + assignmentFilter + GUIDE_TOUR_GROUP_BY + """
-                ORDER BY
-                    b.desired_tour_date ASC,
-                    tour_name ASC
-                """,
-                args);
+        return sessionRepository.findActiveGuideTours(actorId, isSchoolRep(actorId));
     }
 
     /**
@@ -241,20 +138,7 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 90));
-        String assignmentFilter = assignmentFilterFor(actorId);
-        Object[] assignmentArgs = assignmentArgs(actorId);
-        Object[] args = new Object[1 + assignmentArgs.length];
-        args[0] = window;
-        System.arraycopy(assignmentArgs, 0, args, 1, assignmentArgs.length);
-        return queryGuideTours("""
-                WHERE op.status = 'READY'
-                  AND b.status = 'CONFIRMED'
-                  AND b.desired_tour_date > current_date
-                  AND b.desired_tour_date <= current_date + ?
-                """ + assignmentFilter + GUIDE_TOUR_GROUP_BY + """
-                ORDER BY b.desired_tour_date ASC, tour_name ASC
-                """,
-                args);
+        return sessionRepository.findUpcomingGuideTours(actorId, window, isSchoolRep(actorId));
     }
 
     /**
@@ -263,80 +147,19 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listTourHistory(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 365));
-        String assignmentFilter = assignmentFilterFor(actorId);
-        Object[] assignmentArgs = assignmentArgs(actorId);
-        Object[] args = new Object[1 + assignmentArgs.length];
-        args[0] = window;
-        System.arraycopy(assignmentArgs, 0, args, 1, assignmentArgs.length);
-        return queryGuideTours("""
-                WHERE op.status = 'COMPLETED'
-                  AND op.updated_at >= now() - make_interval(days => ?)
-                """ + assignmentFilter + GUIDE_TOUR_GROUP_BY + """
-                ORDER BY op.updated_at DESC, tour_name ASC
-                """,
-                args);
+        return sessionRepository.findHistoricalGuideTours(actorId, window, isSchoolRep(actorId));
     }
 
-    private String assignmentFilterFor(UUID actorId) {
-        return schoolTourAccessService.isSchoolRepresentative(actorId)
-                ? SCHOOL_ASSIGNMENT_FILTER
-                : GUIDE_ASSIGNMENT_FILTER;
-    }
-
-    private Object[] assignmentArgs(UUID actorId) {
-        if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
-            return new Object[]{actorId};
-        }
-        return new Object[]{actorId, actorId, actorId, actorId};
-    }
-
-    private List<ActiveAttendanceTourResponse> queryGuideTours(String whereAndOrder, Object... args) {
-        return jdbcTemplate.query(
-                GUIDE_TOUR_SELECT + whereAndOrder,
-                (rs, rowNum) -> mapGuideTourRow(rs),
-                args);
-    }
-
-    private static ActiveAttendanceTourResponse mapGuideTourRow(java.sql.ResultSet rs) throws java.sql.SQLException {
-        String bookingStatus = rs.getString("booking_status");
-        String planStatus = rs.getString("operation_plan_status");
-        String closingStatus = rs.getString("closing_checklist_status");
-        Instant completedAt = rs.getTimestamp("completed_at") != null
-                ? rs.getTimestamp("completed_at").toInstant()
-                : null;
-        return new ActiveAttendanceTourResponse(
-                rs.getObject("tour_id", UUID.class),
-                rs.getString("tour_name"),
-                resolveDisplayTourStatus(bookingStatus, planStatus, closingStatus),
-                rs.getObject("desired_tour_date", LocalDate.class),
-                rs.getObject("school_id", UUID.class),
-                rs.getString("school_name"),
-                rs.getInt("roster_count"),
-                bookingStatus,
-                planStatus,
-                closingStatus,
-                completedAt);
+    private boolean isSchoolRep(UUID actorId) {
+        return schoolTourAccessService.isSchoolRepresentative(actorId);
     }
 
     /**
-     * Prefer closing checklist / operation plan over booking status so HDV chips
-     * do not stay on CONFIRMED while the tour is already running or completed.
+     * Package-private delegate kept for tests — the actual logic now lives on the repository so
+     * both the JDBC row mapper and the service map fields consistently.
      */
     static String resolveDisplayTourStatus(String bookingStatus, String planStatus, String closingStatus) {
-        if ("COMPLETED".equalsIgnoreCase(planStatus) || "COMPLETED".equalsIgnoreCase(closingStatus)) {
-            return "COMPLETED";
-        }
-        if ("READY_TO_COMPLETE".equalsIgnoreCase(closingStatus)) {
-            return "READY_TO_COMPLETE";
-        }
-        if (planStatus != null && !planStatus.isBlank()) {
-            String plan = planStatus.trim().toUpperCase();
-            if ("IN_PROGRESS".equals(plan) || "READY".equals(plan) || "APPROVED".equals(plan)
-                    || "PLANNING".equals(plan) || "DRAFT".equals(plan)) {
-                return plan;
-            }
-        }
-        return bookingStatus != null && !bookingStatus.isBlank() ? bookingStatus.trim().toUpperCase() : "UNKNOWN";
+        return AttendanceSessionJdbcRepository.resolveDisplayTourStatus(bookingStatus, planStatus, closingStatus);
     }
 
     @Transactional(readOnly = true)
@@ -345,202 +168,46 @@ public class AttendanceSessionService {
             UUID tourId,
             UUID operationVehicleId) {
         ensureManagedTourInPrepWindow(actorId, tourId);
-        List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
+        List<UUID> actorVehicleIds = sessionRepository.findActorVehicleIds(actorId, tourId);
         List<UUID> vehicleFilters = resolveStudentVehicleFilters(
                 actorVehicleIds, operationVehicleId);
         // Giáo viên đi cùng đoàn phụ trách cả chuyến đi, không riêng xe mình: khi client
         // không chỉ định xe (màn đăng ký khuôn mặt) thì trả toàn bộ học sinh của tour.
         // Có chỉ định xe (màn điểm danh) thì vẫn lọc theo xe đó như cũ.
-        if (operationVehicleId == null && isAccompanyingTeacher(actorId, tourId)) {
+        if (operationVehicleId == null && sessionRepository.isAccompanyingTeacher(actorId, tourId)) {
             vehicleFilters = List.of();
         }
 
-        String groupColumn = rosterGroupColumn();
-        String groupSelect = groupColumn == null
-                ? "NULL::uuid AS class_id"
-                : "brs.%s AS class_id".formatted(groupColumn);
-
-        String vehicleJoin = vehicleFilters.isEmpty()
-                ? """
-                LEFT JOIN operation_vehicle_rosters ovr
-                    ON ovr.roster_student_id = brs.id
-                   AND ovr.active = true
-                """
-                : """
-                JOIN operation_vehicle_rosters ovr
-                    ON ovr.roster_student_id = brs.id
-                   AND ovr.active = true
-                """;
-
-        String vehicleClause = vehicleFilters.isEmpty()
-                ? ""
-                : " AND ovr.operation_vehicle_id IN (%s)".formatted(
-                        vehicleFilters.stream()
-                                .map(id -> "?")
-                                .collect(java.util.stream.Collectors.joining(", ")));
-
-        List<Object> args = new ArrayList<>();
-        args.add(tourId);
-        args.addAll(vehicleFilters);
-
-        return jdbcTemplate.query("""
-                SELECT DISTINCT
-                    brs.id AS roster_student_id,
-                    brs.student_code_hash AS student_code,
-                    brs.full_name_encrypted,
-                    brs.full_name_masked,
-                    brs.row_number,
-                    NULL::date AS date_of_birth,
-                    brs.gender,
-                    %s,
-                    brs.class_name,
-                    ovr.operation_vehicle_id,
-                    CASE
-                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                             AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                            THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
-                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                            THEN TRIM(ov.plate_number)
-                        WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                            THEN TRIM(ov.external_label)
-                        ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
-                    END AS vehicle_label
-                FROM booking_roster_students brs
-                %s
-                LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
-                WHERE brs.operation_plan_id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                  %s
-                ORDER BY brs.class_name, brs.row_number
-                """.formatted(groupSelect, vehicleJoin, vehicleClause),
-                (rs, rowNum) -> new ActiveAttendanceStudentResponse(
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getString("student_code"),
-                        // Giải mã trong Java: JdbcTemplate không chạy @Convert của entity.
+        return sessionRepository.findActiveTourStudents(tourId, vehicleFilters).stream()
+                .map(row -> new ActiveAttendanceStudentResponse(
+                        row.rosterStudentId(),
+                        row.studentCode(),
+                        // Giải mã trong Java: raw rows từ repository không chạy @Convert của entity.
                         rosterStudentNameResolver.resolve(
-                                rs.getString("full_name_encrypted"),
-                                rs.getString("full_name_masked"),
-                                (Integer) rs.getObject("row_number")),
-                        rs.getObject("date_of_birth", LocalDate.class),
-                        rs.getString("gender"),
-                        rs.getObject("class_id", UUID.class),
-                        rs.getString("class_name"),
-                        rs.getObject("operation_vehicle_id", UUID.class),
-                        rs.getString("vehicle_label")),
-                args.toArray());
+                                row.fullNameEncrypted(),
+                                row.fullNameMasked(),
+                                row.rowNumber()),
+                        row.dateOfBirth(),
+                        row.gender(),
+                        row.classId(),
+                        row.className(),
+                        row.operationVehicleId(),
+                        row.vehicleLabel()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<ActiveAttendanceCheckpointResponse> listActiveTourCheckpoints(UUID actorId, UUID tourId) {
         ensureManagedTourInPrepWindow(actorId, tourId);
-        return jdbcTemplate.query("""
-                SELECT
-                    i.id AS plan_item_id,
-                    oc.id AS checkpoint_id,
-                    i.title AS name,
-                    i.sort_order,
-                    oc.kind,
-                    i.planned_start,
-                    i.planned_end
-                FROM operation_plan_items i
-                JOIN operation_checkpoints oc ON oc.id = i.anchor_checkpoint_id
-                WHERE i.operation_plan_id = ?
-                  AND i.item_kind = 'ATTENDANCE'
-                ORDER BY i.sort_order ASC, i.title ASC
-                """,
-                (rs, rowNum) -> new ActiveAttendanceCheckpointResponse(
-                        rs.getObject("plan_item_id", UUID.class),
-                        rs.getObject("checkpoint_id", UUID.class),
-                        rs.getString("name"),
-                        rs.getInt("sort_order"),
-                        rs.getString("kind"),
-                        rs.getTimestamp("planned_start") == null
-                                ? null
-                                : rs.getTimestamp("planned_start").toInstant(),
-                        rs.getTimestamp("planned_end") == null
-                                ? null
-                                : rs.getTimestamp("planned_end").toInstant()),
-                tourId);
+        return sessionRepository.findActiveTourCheckpoints(tourId);
     }
 
     @Transactional(readOnly = true)
     public ActiveAttendanceItineraryResponse getActiveTourItinerary(UUID actorId, UUID tourId) {
         ensureManagedTourInPrepWindow(actorId, tourId);
-        List<ActiveAttendanceItineraryVehicleResponse> myVehicles = jdbcTemplate.query("""
-                SELECT ov.id,
-                       CASE
-                       WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                            AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                           THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
-                       WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                           THEN TRIM(ov.plate_number)
-                       WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                           THEN TRIM(ov.external_label)
-                       ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
-                   END AS label
-                FROM operation_vehicles ov
-                WHERE ov.operation_plan_id = ?
-                  AND (
-                      EXISTS (
-                          SELECT 1
-                          FROM user_profiles guide
-                          WHERE guide.id = ov.tour_guide_profile_id
-                            AND guide.account_id = ?
-                            AND guide.role_type = 'TOUR_GUIDE'
-                            AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                      )
-                      OR EXISTS (
-                          SELECT 1
-                          FROM booking_roster_accompanying bra
-                          LEFT JOIN user_profiles guide
-                            ON guide.id = bra.user_profile_id
-                          WHERE bra.operation_plan_id = ov.operation_plan_id
-                            AND bra.operation_vehicle_id = ov.id
-                            AND bra.participant_role = 'TOUR_GUIDE'
-                            AND bra.roster_status = 'ACTIVE'
-                            AND (
-                                bra.account_id = ?
-                                OR (
-                                    guide.account_id = ?
-                                    AND guide.role_type = 'TOUR_GUIDE'
-                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                                )
-                            )
-                      )
-                      OR EXISTS (
-                          SELECT 1
-                          FROM booking_roster_accompanying accompanying
-                          WHERE accompanying.operation_plan_id = ov.operation_plan_id
-                            AND accompanying.operation_vehicle_id = ov.id
-                            AND accompanying.account_id = ?
-                            AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
-                            AND accompanying.roster_status = 'ACTIVE'
-                      )
-                  )
-                ORDER BY ov.created_at ASC
-                """,
-                (rs, rowNum) -> new ActiveAttendanceItineraryVehicleResponse(
-                        rs.getObject("id", UUID.class),
-                        rs.getString("label")),
-                tourId,
-                actorId,
-                actorId,
-                actorId,
-                actorId);
+        List<ActiveAttendanceItineraryVehicleResponse> myVehicles =
+                sessionRepository.findItineraryVehicles(actorId, tourId);
         List<UUID> myVehicleIds = myVehicles.stream().map(ActiveAttendanceItineraryVehicleResponse::id).toList();
-
-        String vehicleFilter = myVehicleIds.isEmpty()
-                ? ""
-                : """
-                  AND (
-                      i.operation_vehicle_id IS NULL
-                      OR i.operation_vehicle_id IN (%s)
-                  )
-                  """.formatted(myVehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", ")));
-
-        List<Object> args = new ArrayList<>();
-        args.add(tourId);
-        args.addAll(myVehicleIds);
 
         UUID primaryVehicleId = myVehicleIds.isEmpty() ? null : myVehicleIds.get(0);
         CheckpointProgressResponse progress = primaryVehicleId == null
@@ -553,114 +220,53 @@ public class AttendanceSessionService {
             }
         }
 
-        List<ActiveAttendanceItineraryCheckpointResponse> checkpoints = jdbcTemplate.query("""
-                SELECT
-                    oc.id,
-                    oc.sort_order,
-                    oc.kind,
-                    oc.activity_id,
-                    oc.name,
-                    oc.planned_start,
-                    act.name AS activity_name,
-                    dest.destination_name AS destination_name,
-                    dest.id AS destination_id
-                FROM operation_checkpoints oc
-                LEFT JOIN activity_templates act ON act.id = oc.activity_id
-                LEFT JOIN destinations dest ON dest.id = act.destination_id
-                WHERE oc.operation_plan_id = ?
-                ORDER BY oc.sort_order ASC, oc.name ASC
-                """,
-                (rs, rowNum) -> {
-                    UUID checkpointId = rs.getObject("id", UUID.class);
-                    CheckpointProgressResponse.CheckpointStopStatus stop = progressById.get(checkpointId);
-                    return new ActiveAttendanceItineraryCheckpointResponse(
-                            checkpointId,
-                            rs.getInt("sort_order"),
-                            rs.getString("kind"),
-                            rs.getObject("activity_id", UUID.class),
-                            rs.getString("name"),
-                            rs.getTimestamp("planned_start") == null
-                                    ? null
-                                    : rs.getTimestamp("planned_start").toInstant(),
-                            rs.getString("activity_name"),
-                            rs.getString("destination_name"),
-                            rs.getObject("destination_id", UUID.class),
-                            stop == null ? "PENDING" : stop.status(),
-                            stop == null ? null : stop.arrivedAt(),
-                            stop == null ? null : stop.completedAt());
-                },
-                tourId);
+        List<ActiveAttendanceItineraryCheckpointResponse> checkpoints =
+                sessionRepository.findItineraryCheckpoints(tourId).stream()
+                        .map(row -> {
+                            CheckpointProgressResponse.CheckpointStopStatus stop = progressById.get(row.id());
+                            return new ActiveAttendanceItineraryCheckpointResponse(
+                                    row.id(),
+                                    row.sortOrder(),
+                                    row.kind(),
+                                    row.activityId(),
+                                    row.name(),
+                                    row.plannedStart(),
+                                    row.activityName(),
+                                    row.destinationName(),
+                                    row.destinationId(),
+                                    stop == null ? "PENDING" : stop.status(),
+                                    stop == null ? null : stop.arrivedAt(),
+                                    stop == null ? null : stop.completedAt());
+                        })
+                        .toList();
 
-        List<ActiveAttendanceItineraryItemResponse> rawItems = jdbcTemplate.query("""
-                SELECT
-                    i.id AS plan_item_id,
-                    i.item_kind,
-                    i.anchor_checkpoint_id AS checkpoint_id,
-                    oc.name AS checkpoint_name,
-                    oc.kind AS checkpoint_kind,
-                    i.operation_vehicle_id,
-                    CASE
-                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                             AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                            THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
-                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                            THEN TRIM(ov.plate_number)
-                        WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                            THEN TRIM(ov.external_label)
-                        ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
-                    END AS vehicle_label,
-                    i.title,
-                    i.required,
-                    i.planned_start,
-                    i.planned_end,
-                    i.sort_order,
-                    COALESCE(i.activity_id, oc.activity_id) AS activity_id,
-                    COALESCE(act.name, act_anchor.name) AS activity_name,
-                    COALESCE(dest.destination_name, dest_anchor.destination_name) AS destination_name,
-                    NULLIF(TRIM(i.attendance_config->>'legType'), '') AS leg_type
-                FROM operation_plan_items i
-                LEFT JOIN operation_checkpoints oc ON oc.id = i.anchor_checkpoint_id
-                LEFT JOIN operation_vehicles ov ON ov.id = i.operation_vehicle_id
-                LEFT JOIN activity_templates act ON act.id = i.activity_id
-                LEFT JOIN destinations dest ON dest.id = act.destination_id
-                LEFT JOIN activity_templates act_anchor ON act_anchor.id = oc.activity_id
-                LEFT JOIN destinations dest_anchor ON dest_anchor.id = act_anchor.destination_id
-                WHERE i.operation_plan_id = ?
-                %s
-                ORDER BY i.planned_start ASC NULLS LAST, i.sort_order ASC, i.title ASC
-                """.formatted(vehicleFilter),
-                (rs, rowNum) -> {
-                    UUID planItemId = rs.getObject("plan_item_id", UUID.class);
-                    String itemKind = rs.getString("item_kind");
-                    UUID itemVehicleId = rs.getObject("operation_vehicle_id", UUID.class);
-                    String executionStatus = operationPlanExecutionService.guideExecutionStatus(
-                            itemKind, planItemId, itemVehicleId, myVehicleIds);
-                    boolean completed = "COMPLETED".equals(executionStatus);
-                    return new ActiveAttendanceItineraryItemResponse(
-                            planItemId,
-                            itemKind,
-                            rs.getObject("checkpoint_id", UUID.class),
-                            rs.getString("checkpoint_name"),
-                            rs.getString("checkpoint_kind"),
-                            itemVehicleId,
-                            rs.getString("vehicle_label"),
-                            rs.getString("title"),
-                            rs.getBoolean("required"),
-                            rs.getTimestamp("planned_start") == null
-                                    ? null
-                                    : rs.getTimestamp("planned_start").toInstant(),
-                            rs.getTimestamp("planned_end") == null
-                                    ? null
-                                    : rs.getTimestamp("planned_end").toInstant(),
-                            rs.getInt("sort_order"),
-                            rs.getObject("activity_id", UUID.class),
-                            rs.getString("activity_name"),
-                            rs.getString("destination_name"),
-                            executionStatus,
-                            completed,
-                            rs.getString("leg_type"));
-                },
-                args.toArray());
+        List<ActiveAttendanceItineraryItemResponse> rawItems =
+                sessionRepository.findItineraryItems(tourId, myVehicleIds).stream()
+                        .map(row -> {
+                            String executionStatus = operationPlanExecutionService.guideExecutionStatus(
+                                    row.itemKind(), row.planItemId(), row.operationVehicleId(), myVehicleIds);
+                            boolean completed = "COMPLETED".equals(executionStatus);
+                            return new ActiveAttendanceItineraryItemResponse(
+                                    row.planItemId(),
+                                    row.itemKind(),
+                                    row.checkpointId(),
+                                    row.checkpointName(),
+                                    row.checkpointKind(),
+                                    row.operationVehicleId(),
+                                    row.vehicleLabel(),
+                                    row.title(),
+                                    row.required(),
+                                    row.plannedStart(),
+                                    row.plannedEnd(),
+                                    row.sortOrder(),
+                                    row.activityId(),
+                                    row.activityName(),
+                                    row.destinationName(),
+                                    executionStatus,
+                                    completed,
+                                    row.legType());
+                        })
+                        .toList();
 
         return new ActiveAttendanceItineraryResponse(
                 tourId,
@@ -682,7 +288,7 @@ public class AttendanceSessionService {
             UUID operationVehicleId,
             UUID checkpointId) {
         ensureManagedActiveTour(actorId, tourId);
-        List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
+        List<UUID> actorVehicleIds = sessionRepository.findActorVehicleIds(actorId, tourId);
         if (!actorVehicleIds.isEmpty() && !actorVehicleIds.contains(operationVehicleId)) {
             throw new AppException(
                     "ATT_VEHICLE_FORBIDDEN",
@@ -701,7 +307,7 @@ public class AttendanceSessionService {
             UUID checkpointId,
             ManualCheckpointArrivalRequest request) {
         ensureManagedActiveTour(actorId, tourId);
-        List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
+        List<UUID> actorVehicleIds = sessionRepository.findActorVehicleIds(actorId, tourId);
         if (!actorVehicleIds.isEmpty() && !actorVehicleIds.contains(operationVehicleId)) {
             throw new AppException("ATT_VEHICLE_FORBIDDEN", "You are not assigned to this vehicle", HttpStatus.FORBIDDEN);
         }
@@ -712,42 +318,18 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceSessionResponse> listActiveTourSessions(UUID actorId, UUID tourId) {
         ensureManagedTourInPrepWindow(actorId, tourId);
-        String sessionNameSelect = hasAttendanceSessionNameColumn()
-                ? "s.session_name"
-                : "NULL::text";
-        String planItemSelect = hasAttendanceSessionPlanItemColumn()
-                ? "s.operation_plan_item_id"
-                : "NULL::uuid";
-        return jdbcTemplate.query("""
-                SELECT
-                    s.id AS session_id,
-                    s.operation_checkpoint_id AS checkpoint_id,
-                    %s AS plan_item_id,
-                    %s AS session_name,
-                    s.session_type,
-                    s.status,
-                    s.started_at,
-                    s.closed_at
-                FROM attendance_sessions s
-                WHERE s.tour_id = ?
-                ORDER BY s.started_at DESC
-                """.formatted(planItemSelect, sessionNameSelect),
-                (rs, rowNum) -> {
-                    UUID sessionId = rs.getObject("session_id", UUID.class);
-                    Timestamp startedAt = rs.getTimestamp("started_at");
-                    Timestamp closedAt = rs.getTimestamp("closed_at");
-                    return new ActiveAttendanceSessionResponse(
-                            sessionId,
-                            rs.getObject("checkpoint_id", UUID.class),
-                            rs.getObject("plan_item_id", UUID.class),
-                            rs.getString("session_name"),
-                            rs.getString("session_type"),
-                            rs.getString("status"),
-                            startedAt == null ? null : startedAt.toInstant(),
-                            closedAt == null ? null : closedAt.toInstant(),
-                            summarize(sessionId));
-                },
-                tourId);
+        return sessionRepository.findActiveTourSessions(tourId).stream()
+                .map(row -> new ActiveAttendanceSessionResponse(
+                        row.sessionId(),
+                        row.checkpointId(),
+                        row.planItemId(),
+                        row.sessionName(),
+                        row.sessionType(),
+                        row.status(),
+                        row.startedAt(),
+                        row.closedAt(),
+                        summarize(row.sessionId())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -755,10 +337,10 @@ public class AttendanceSessionService {
             UUID actorId, UUID tourId, UUID planItemId, UUID checkpointId) {
         ensureCanViewAttendanceHistory(actorId, tourId);
         ActiveAttendanceTourResponse tour = loadTourMeta(actorId, tourId);
-        List<HistoryActivityRow> allActivities = loadHistoryActivities(tourId);
-        List<HistorySessionRow> sessions = loadHistorySessions(tourId);
-        List<HistoryStudentRow> roster = loadHistoryRoster(tourId);
-        List<HistoryRecordRow> records = loadHistoryRecords(tourId);
+        List<HistoryActivityRow> allActivities = sessionRepository.loadHistoryActivities(tourId);
+        List<HistorySessionRow> sessions = sessionRepository.loadHistorySessions(tourId);
+        List<HistoryStudentRow> roster = sessionRepository.loadHistoryRoster(tourId);
+        List<HistoryRecordRow> records = sessionRepository.loadHistoryRecords(tourId);
 
         List<AttendanceHistoryBinder.ActivityRef> activityRefs = allActivities.stream()
                 .map(activity -> new AttendanceHistoryBinder.ActivityRef(
@@ -920,7 +502,7 @@ public class AttendanceSessionService {
             // Field adults must have an active grant; staff/guide paths keep working without grants.
             // If actor has neither grant nor staff override, still allow authenticated users for MVP
             // when they are guides — grant check only blocks when grant table says they are field adults.
-            if (hasAnyFieldGrant(actorId, operationPlanId)) {
+            if (sessionRepository.hasActiveFieldGrant(actorId, operationPlanId)) {
                 throw new AppException(
                         "ATT_GRANT_REQUIRED",
                         "No active attendance grant for this vehicle",
@@ -928,19 +510,16 @@ public class AttendanceSessionService {
             }
         }
 
-        if (operationVehicleId != null && hasAttendanceSessionVehicleColumn()) {
-            UUID existingOpen = findOpenSession(
+        if (operationVehicleId != null && sessionRepository.hasAttendanceSessionVehicleColumn()) {
+            UUID existingOpen = sessionRepository.findOpenSession(
                     operationPlanId, checkpointId, operationVehicleId, planItemId);
             if (existingOpen != null) {
-                Integer studentCount = jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM attendance_records WHERE session_id = ?",
-                        Integer.class,
-                        existingOpen);
+                int studentCount = sessionRepository.countSessionRecords(existingOpen);
                 return new StartAttendanceSessionResponse(
                         existingOpen,
                         checkpointId,
                         "OPEN",
-                        studentCount == null ? 0 : studentCount,
+                        studentCount,
                         OperationPlanExecutionService.scheduleWarning(
                                 item.plannedStart(), item.plannedEnd(), Instant.now()));
             }
@@ -950,83 +529,28 @@ public class AttendanceSessionService {
 
         UUID sessionId = UUID.randomUUID();
         List<StudentRosterItem> students = operationVehicleId != null
-                ? loadRosterByVehicle(operationPlanId, operationVehicleId)
-                : loadRoster(operationPlanId, request.groupIds());
+                ? sessionRepository.loadRosterByVehicle(operationPlanId, operationVehicleId)
+                : sessionRepository.loadRoster(operationPlanId, request.groupIds());
         UUID schoolId = students.isEmpty() ? null : students.get(0).schoolId();
         String sessionType = normalizeSessionType(request.sessionType());
-        String studentColumn = attendanceRecordStudentColumn();
-        boolean hasCheckpointColumn = hasAttendanceRecordCheckpointColumn();
-        String recordColumns = hasCheckpointColumn
-                ? "id, session_id, checkpoint_id, %s, final_status, method, created_at, updated_at".formatted(studentColumn)
-                : "id, session_id, %s, final_status, method, created_at, updated_at".formatted(studentColumn);
-        String recordValues = hasCheckpointColumn
-                ? "?, ?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now()"
-                : "?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now()";
-        String conflictTarget = attendanceRecordConflictTarget(studentColumn);
 
-        if (hasAttendanceSessionVehicleColumn()) {
-            jdbcTemplate.update("""
-                    INSERT INTO attendance_sessions
-                        (id, tour_id, school_id, operation_checkpoint_id, operation_vehicle_id, operation_plan_item_id,
-                         session_type, status, started_by, started_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, now(), now(), now())
-                    """,
-                    sessionId,
-                    operationPlanId,
-                    schoolId,
-                    checkpointId,
-                    operationVehicleId,
-                    planItemId,
-                    sessionType,
-                    actorId);
-        } else {
-            jdbcTemplate.update("""
-                    INSERT INTO attendance_sessions
-                        (id, tour_id, school_id, operation_checkpoint_id, operation_plan_item_id, session_type, status, started_by, started_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 'OPEN', ?, now(), now(), now())
-                    """,
-                    sessionId,
-                    operationPlanId,
-                    schoolId,
-                    checkpointId,
-                    planItemId,
-                    sessionType,
-                    actorId);
-        }
-
-        for (StudentRosterItem student : students) {
-            if (hasCheckpointColumn) {
-                jdbcTemplate.update("""
-                    INSERT INTO attendance_records
-                        (%s)
-                    VALUES (%s)
-                    ON CONFLICT %s DO NOTHING
-                    """.formatted(recordColumns, recordValues, conflictTarget),
-                        UUID.randomUUID(),
-                        sessionId,
-                        checkpointId,
-                        student.rosterStudentId());
-            } else {
-                jdbcTemplate.update("""
-                    INSERT INTO attendance_records
-                        (%s)
-                    VALUES (%s)
-                    ON CONFLICT %s DO NOTHING
-                    """.formatted(recordColumns, recordValues, conflictTarget),
-                        UUID.randomUUID(),
+        sessionRepository.insertAttendanceSession(
                 sessionId,
-                student.rosterStudentId());
-            }
-        }
+                operationPlanId,
+                schoolId,
+                checkpointId,
+                operationVehicleId,
+                planItemId,
+                sessionType,
+                actorId);
 
-        if (hasAttendanceSessionNameColumn() && StringUtils.hasText(request.sessionName())) {
-            jdbcTemplate.update("""
-                    UPDATE attendance_sessions
-                    SET session_name = ?, updated_at = now()
-                    WHERE id = ?
-                    """,
-                    request.sessionName().trim(),
-                    sessionId);
+        sessionRepository.insertPendingAttendanceRecords(
+                sessionId,
+                checkpointId,
+                students.stream().map(StudentRosterItem::rosterStudentId).toList());
+
+        if (sessionRepository.hasAttendanceSessionNameColumn() && StringUtils.hasText(request.sessionName())) {
+            sessionRepository.updateSessionName(sessionId, request.sessionName().trim());
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -1065,8 +589,7 @@ public class AttendanceSessionService {
      */
     private void tryAutoStartPlan(UUID operationPlanId, UUID checkpointId, UUID actorId) {
         try {
-            String kind = jdbcTemplate.queryForObject(
-                    "SELECT kind FROM operation_checkpoints WHERE id = ?", String.class, checkpointId);
+            String kind = sessionRepository.findCheckpointKind(checkpointId);
             if (!"PICKUP".equals(kind)) {
                 return;
             }
@@ -1074,7 +597,7 @@ public class AttendanceSessionService {
             if (plan == null || plan.getStatus() != OperationPlanStatus.READY) {
                 return;
             }
-            LocalDate today = jdbcTemplate.queryForObject("SELECT current_date", LocalDate.class);
+            LocalDate today = sessionRepository.findDatabaseCurrentDate();
             if (plan.getPlannedDate() == null || !plan.getPlannedDate().equals(today)) {
                 return;
             }
@@ -1090,70 +613,27 @@ public class AttendanceSessionService {
         }
     }
 
-    private UUID findOpenSession(
-            UUID tourId, UUID checkpointId, UUID operationVehicleId, UUID planItemId) {
-        List<UUID> rows = jdbcTemplate.query("""
-                SELECT id FROM attendance_sessions
-                WHERE tour_id = ?
-                  AND operation_checkpoint_id = ?
-                  AND operation_vehicle_id = ?
-                  AND operation_plan_item_id = ?
-                  AND status = 'OPEN'
-                LIMIT 1
-                """,
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                tourId, checkpointId, operationVehicleId, planItemId);
-        return rows.isEmpty() ? null : rows.get(0);
-    }
-
     private PlannedAttendanceItem loadPlannedAttendanceItem(
             UUID planItemId,
             UUID tourId,
             UUID checkpointId,
             UUID operationVehicleId) {
         if (planItemId != null) {
-            try {
-                return jdbcTemplate.queryForObject("""
-                        SELECT id, operation_plan_id, anchor_checkpoint_id, planned_start, planned_end
-                        FROM operation_plan_items
-                        WHERE id = ? AND item_kind = 'ATTENDANCE'
-                        """, this::mapPlannedAttendanceItem, planItemId);
-            } catch (EmptyResultDataAccessException ignored) {
+            PlannedAttendanceItem item = sessionRepository.findPlannedAttendanceItemById(planItemId);
+            if (item == null) {
                 throw new AppException(
                         "ATT_PLAN_ITEM_INVALID",
                         "Attendance plan item not found",
                         HttpStatus.NOT_FOUND);
             }
+            return item;
         }
 
         if (tourId != null && checkpointId != null) {
-            List<PlannedAttendanceItem> matches = jdbcTemplate.query("""
-                    SELECT id, operation_plan_id, anchor_checkpoint_id, planned_start, planned_end
-                    FROM operation_plan_items
-                    WHERE operation_plan_id = ?
-                      AND anchor_checkpoint_id = ?
-                      AND item_kind = 'ATTENDANCE'
-                      AND (
-                          ?::uuid IS NULL
-                          OR operation_vehicle_id IS NULL
-                          OR operation_vehicle_id = ?
-                      )
-                    ORDER BY
-                      CASE WHEN operation_vehicle_id = ? THEN 0
-                           WHEN operation_vehicle_id IS NULL THEN 1
-                           ELSE 2 END,
-                      ABS(EXTRACT(EPOCH FROM (COALESCE(planned_start, now()) - now()))) ASC,
-                      sort_order ASC
-                    LIMIT 1
-                    """,
-                    this::mapPlannedAttendanceItem,
-                    tourId,
-                    checkpointId,
-                    operationVehicleId,
-                    operationVehicleId,
-                    operationVehicleId);
-            if (!matches.isEmpty()) {
-                return matches.get(0);
+            PlannedAttendanceItem item = sessionRepository.findPlannedAttendanceItemByTourAndCheckpoint(
+                    tourId, checkpointId, operationVehicleId);
+            if (item != null) {
+                return item;
             }
         }
 
@@ -1163,20 +643,8 @@ public class AttendanceSessionService {
                 HttpStatus.NOT_FOUND);
     }
 
-    private PlannedAttendanceItem mapPlannedAttendanceItem(ResultSet rs, int rowNum) throws SQLException {
-        return new PlannedAttendanceItem(
-                rs.getObject("id", UUID.class),
-                rs.getObject("operation_plan_id", UUID.class),
-                rs.getObject("anchor_checkpoint_id", UUID.class),
-                rs.getTimestamp("planned_start") == null
-                        ? null : rs.getTimestamp("planned_start").toInstant(),
-                rs.getTimestamp("planned_end") == null
-                        ? null : rs.getTimestamp("planned_end").toInstant());
-    }
-
     private void ensurePlanExecutable(UUID operationPlanId) {
-        String status = jdbcTemplate.queryForObject(
-                "SELECT status FROM operation_plans WHERE id = ?", String.class, operationPlanId);
+        String status = sessionRepository.findOperationPlanStatus(operationPlanId);
         if (!List.of("READY", "IN_PROGRESS").contains(status)) {
             throw new AppException("ATT_PLAN_NOT_EXECUTABLE",
                     "Operation plan must be READY or IN_PROGRESS", HttpStatus.CONFLICT);
@@ -1195,25 +663,13 @@ public class AttendanceSessionService {
         if (checkpointId == null || operationVehicleId == null) {
             return;
         }
-        String kind = jdbcTemplate.queryForObject(
-                "SELECT kind FROM operation_checkpoints WHERE id = ?", String.class, checkpointId);
+        String kind = sessionRepository.findCheckpointKind(checkpointId);
         if (!"PICKUP".equals(kind)) {
             return;
         }
-        Integer unconfirmed = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM operation_plan_items i
-                WHERE i.operation_plan_id = ?
-                  AND i.anchor_checkpoint_id = ?
-                  AND i.item_kind = 'VEHICLE_INSPECTION'
-                  AND i.required = true
-                  AND (i.operation_vehicle_id IS NULL OR i.operation_vehicle_id = ?)
-                  AND NOT (
-                      jsonb_exists(coalesce(i.vehicle_inspection_config -> 'confirmations', '{}'::jsonb), 'ALL')
-                      OR jsonb_exists(coalesce(i.vehicle_inspection_config -> 'confirmations', '{}'::jsonb), ?)
-                  )
-                """, Integer.class,
-                operationPlanId, checkpointId, operationVehicleId, operationVehicleId.toString());
-        if (unconfirmed != null && unconfirmed > 0) {
+        int unconfirmed = sessionRepository.countUnconfirmedVehicleInspections(
+                operationPlanId, checkpointId, operationVehicleId);
+        if (unconfirmed > 0) {
             throw new AppException("ATT_VEHICLE_INSPECTION_REQUIRED",
                     "Giáo viên chưa xác nhận kiểm tra tình trạng xe cho xe này — hoàn thành kiểm tra xe trước khi mở điểm danh.",
                     HttpStatus.CONFLICT);
@@ -1225,50 +681,10 @@ public class AttendanceSessionService {
             throw new AppException("ATT_VEHICLE_REQUIRED",
                     "operationVehicleId is required", HttpStatus.BAD_REQUEST);
         }
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM operation_vehicles
-                WHERE id = ? AND operation_plan_id = ?
-                """, Integer.class, operationVehicleId, operationPlanId);
-        if (count == null || count == 0) {
+        if (sessionRepository.countVehicleOnPlan(operationVehicleId, operationPlanId) == 0) {
             throw new AppException("ATT_VEHICLE_INVALID",
                     "Vehicle does not belong to this operation plan", HttpStatus.BAD_REQUEST);
         }
-    }
-
-    private List<StudentRosterItem> loadRosterByVehicle(UUID tourId, UUID operationVehicleId) {
-        return jdbcTemplate.query("""
-                SELECT brs.id AS roster_student_id, brs.school_id
-                FROM operation_vehicle_rosters ovr
-                JOIN booking_roster_students brs ON brs.id = ovr.roster_student_id
-                WHERE ovr.operation_vehicle_id = ?
-                  AND ovr.active = true
-                  AND brs.operation_plan_id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                  AND brs.anonymized_at IS NULL
-                ORDER BY brs.row_number ASC NULLS LAST
-                """,
-                (rs, rowNum) -> new StudentRosterItem(
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getObject("school_id", UUID.class)),
-                operationVehicleId,
-                tourId);
-    }
-
-    private boolean hasAttendanceSessionVehicleColumn() {
-        return hasColumn("public", "attendance_sessions", "operation_vehicle_id");
-    }
-
-    private boolean hasAnyFieldGrant(UUID accountId, UUID tourId) {
-        return !jdbcTemplate.query("""
-                SELECT 1 FROM trip_field_grants
-                WHERE account_id = ?
-                  AND operation_plan_id = ?
-                  AND status = 'ACTIVE'
-                  AND expires_at > now()
-                LIMIT 1
-                """,
-                (rs, rowNum) -> 1,
-                accountId, tourId).isEmpty();
     }
 
     private boolean hasStaffAttendanceOverride() {
@@ -1286,41 +702,20 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public AttendanceSessionResultsResponse getResults(UUID sessionId) {
         String status = sessionStatus(sessionId);
-        String studentColumn = attendanceRecordStudentColumn();
-        String checkpointSelect = hasAttendanceRecordCheckpointColumn()
-                ? "r.checkpoint_id"
-                : "s.operation_checkpoint_id";
-        List<AttendanceSessionResultsResponse.RecordItem> records = jdbcTemplate.query("""
-                SELECT
-                    r.%1$s AS roster_student_id,
-                    %2$s AS checkpoint_id,
-                    brs.full_name_encrypted,
-                    brs.full_name_masked,
-                    brs.row_number,
-                    r.final_status,
-                    r.method,
-                    r.confidence,
-                    r.override_reason
-                FROM attendance_records r
-                JOIN attendance_sessions s
-                    ON s.id = r.session_id
-                LEFT JOIN booking_roster_students brs
-                    ON brs.id = r.%1$s
-                WHERE r.session_id = ?
-                ORDER BY checkpoint_id ASC, brs.row_number ASC
-                """.formatted(studentColumn, checkpointSelect),
-                (rs, rowNum) -> new AttendanceSessionResultsResponse.RecordItem(
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getObject("checkpoint_id", UUID.class),
-                        rosterStudentNameResolver.resolve(
-                                rs.getString("full_name_encrypted"),
-                                rs.getString("full_name_masked"),
-                                (Integer) rs.getObject("row_number")),
-                        rs.getString("final_status"),
-                        rs.getString("method"),
-                        rs.getBigDecimal("confidence"),
-                        rs.getString("override_reason")),
-                sessionId);
+        List<AttendanceSessionResultsResponse.RecordItem> records =
+                sessionRepository.findSessionResults(sessionId).stream()
+                        .map(row -> new AttendanceSessionResultsResponse.RecordItem(
+                                row.rosterStudentId(),
+                                row.checkpointId(),
+                                rosterStudentNameResolver.resolve(
+                                        row.fullNameEncrypted(),
+                                        row.fullNameMasked(),
+                                        row.rowNumber()),
+                                row.finalStatus(),
+                                row.method(),
+                                row.confidence(),
+                                row.overrideReason()))
+                        .toList();
 
         return new AttendanceSessionResultsResponse(sessionId, status, summarize(sessionId), records);
     }
@@ -1338,54 +733,15 @@ public class AttendanceSessionService {
             throw new AppException("ATT-004", "Override reason is required", HttpStatus.BAD_REQUEST);
         }
         ensureRosterStudentInSession(sessionId, rosterStudentId);
-        String studentColumn = attendanceRecordStudentColumn();
         UUID checkpointId = resolveRecordCheckpointId(sessionId, request.checkpointId());
-        boolean hasCheckpointColumn = hasAttendanceRecordCheckpointColumn();
-        String conflictTarget = attendanceRecordConflictTarget(studentColumn);
 
-        if (hasCheckpointColumn) {
-            jdbcTemplate.update("""
-                INSERT INTO attendance_records
-                    (id, session_id, checkpoint_id, %s, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'MANUAL_OVERRIDE', ?, ?, now(), now(), now(), now())
-                ON CONFLICT %s DO UPDATE SET
-                    final_status = EXCLUDED.final_status,
-                    method = 'MANUAL_OVERRIDE',
-                    checkpoint_id = EXCLUDED.checkpoint_id,
-                    override_reason = EXCLUDED.override_reason,
-                    overridden_by = EXCLUDED.overridden_by,
-                    overridden_at = now(),
-                    recorded_at = now(),
-                    updated_at = now()
-                """.formatted(studentColumn, conflictTarget),
-                    UUID.randomUUID(),
-                    sessionId,
-                    checkpointId,
-                    rosterStudentId,
-                    finalStatus,
-                    request.reason().trim(),
-                    actorId);
-        } else {
-            jdbcTemplate.update("""
-                INSERT INTO attendance_records
-                    (id, session_id, %s, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'MANUAL_OVERRIDE', ?, ?, now(), now(), now(), now())
-                ON CONFLICT %s DO UPDATE SET
-                    final_status = EXCLUDED.final_status,
-                    method = 'MANUAL_OVERRIDE',
-                    override_reason = EXCLUDED.override_reason,
-                    overridden_by = EXCLUDED.overridden_by,
-                    overridden_at = now(),
-                    recorded_at = now(),
-                    updated_at = now()
-                """.formatted(studentColumn, conflictTarget),
-                    UUID.randomUUID(),
-                    sessionId,
-                    rosterStudentId,
-                    finalStatus,
-                    request.reason().trim(),
-                    actorId);
-        }
+        sessionRepository.upsertAttendanceRecordOverride(
+                sessionId,
+                checkpointId,
+                rosterStudentId,
+                finalStatus,
+                request.reason().trim(),
+                actorId);
 
         Map<String, Object> payload = Map.of(
                 "sessionId", sessionId,
@@ -1404,35 +760,11 @@ public class AttendanceSessionService {
     public CloseAttendanceSessionResponse closeSession(UUID actorId, UUID sessionId) {
         rejectSchoolRepOperate(actorId);
         assertSessionOpen(sessionId);
-        jdbcTemplate.update("""
-                UPDATE attendance_records
-                SET final_status = 'ABSENT',
-                    method = CASE
-                        WHEN method = 'MANUAL_REQUIRED' THEN 'MANUAL_OVERRIDE'
-                        ELSE method
-                    END,
-                    override_reason = COALESCE(override_reason, 'Auto absent when attendance session closed'),
-                    overridden_by = COALESCE(overridden_by, ?),
-                    overridden_at = COALESCE(overridden_at, now()),
-                    recorded_at = COALESCE(recorded_at, now()),
-                    updated_at = now()
-                WHERE session_id = ?
-                  AND final_status = 'PENDING'
-                """,
-                actorId,
-                sessionId);
+        sessionRepository.markPendingRecordsAsAbsent(actorId, sessionId);
 
         Map<String, Integer> summary = summarize(sessionId);
         Instant closedAt = Instant.now();
-        jdbcTemplate.update("""
-                UPDATE attendance_sessions
-                SET status = 'CLOSED', closed_by = ?, closed_at = ?, summary = ?::jsonb, updated_at = now()
-                WHERE id = ?
-                """,
-                actorId,
-                Timestamp.from(closedAt),
-                toJson(summary),
-                sessionId);
+        sessionRepository.closeSessionRow(sessionId, actorId, Timestamp.from(closedAt), toJson(summary));
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventType", "ATTENDANCE_SESSION_CLOSED");
@@ -1609,11 +941,9 @@ public class AttendanceSessionService {
             UUID actorId,
             OfflineSyncRequest.RecordItem item,
             String type) {
-        Integer sessionMatch = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM attendance_sessions
-                WHERE id = ? AND operation_plan_item_id = ?
-                """, Integer.class, item.attendanceSessionId(), item.planItemId());
-        if (sessionMatch == null || sessionMatch == 0) {
+        int sessionMatch = sessionRepository.countSessionMatchingPlanItem(
+                item.attendanceSessionId(), item.planItemId());
+        if (sessionMatch == 0) {
             throw new AppException("ATT_PLAN_ITEM_MISMATCH",
                     "Offline record does not match its attendance plan item",
                     HttpStatus.BAD_REQUEST);
@@ -1659,7 +989,7 @@ public class AttendanceSessionService {
                     "CONFLICT_RECORD_MODIFIED",
                     currentRecord.serverVersion(),
                     currentRecord.updatedAt(),
-                    currentRecord.toServerValue());
+                    toServerValue(currentRecord));
         }
 
         OverrideAttendanceRecordRequest overrideRequest = new OverrideAttendanceRecordRequest(
@@ -1679,7 +1009,23 @@ public class AttendanceSessionService {
                 null,
                 updatedRecord == null ? null : updatedRecord.serverVersion(),
                 updatedRecord == null ? null : updatedRecord.updatedAt(),
-                updatedRecord == null ? null : updatedRecord.toServerValue());
+                updatedRecord == null ? null : toServerValue(updatedRecord));
+    }
+
+    /**
+     * Shape offline-sync conflicts previously produced by {@code AttendanceRecordSnapshot.toServerValue()}.
+     * Kept in the service since the field naming targets the offline client's payload contract.
+     */
+    private Map<String, Object> toServerValue(AttendanceRecordSnapshot snapshot) {
+        Map<String, Object> value = new LinkedHashMap<>();
+        value.put("attendanceSessionId", snapshot.sessionId());
+        value.put("checkpointId", snapshot.checkpointId());
+        value.put("rosterStudentId", snapshot.rosterStudentId());
+        value.put("finalStatus", snapshot.finalStatus());
+        value.put("method", snapshot.method());
+        value.put("overrideReason", snapshot.overrideReason());
+        value.put("updatedAt", snapshot.updatedAt());
+        return value;
     }
 
     private OfflineSyncRequest.RecordItem attendanceRecordFromCommand(OfflineSyncRequest.CommandItem command) {
@@ -1722,162 +1068,8 @@ public class AttendanceSessionService {
     }
 
     private AttendanceRecordSnapshot findCurrentAttendanceRecord(UUID sessionId, UUID rosterStudentId) {
-        String studentColumn = attendanceRecordStudentColumn();
-        try {
-            if (hasAttendanceRecordCheckpointColumn()) {
-                UUID checkpointId = resolveRecordCheckpointId(sessionId, null);
-                return jdbcTemplate.queryForObject("""
-                        SELECT session_id, checkpoint_id, %1$s AS roster_student_id, final_status, method, override_reason, updated_at
-                        FROM attendance_records
-                        WHERE session_id = ? AND checkpoint_id = ? AND %1$s = ?
-                        """.formatted(studentColumn),
-                        (rs, rowNum) -> new AttendanceRecordSnapshot(
-                                rs.getObject("session_id", UUID.class),
-                                rs.getObject("checkpoint_id", UUID.class),
-                                rs.getObject("roster_student_id", UUID.class),
-                                rs.getString("final_status"),
-                                rs.getString("method"),
-                                rs.getString("override_reason"),
-                                rs.getTimestamp("updated_at") == null ? null : rs.getTimestamp("updated_at").toInstant()),
-                        sessionId,
-                        checkpointId,
-                        rosterStudentId);
-            }
-            UUID checkpointId = resolveRecordCheckpointId(sessionId, null);
-            return jdbcTemplate.queryForObject("""
-                    SELECT session_id, %1$s AS roster_student_id, final_status, method, override_reason, updated_at
-                    FROM attendance_records
-                    WHERE session_id = ? AND %1$s = ?
-                    """.formatted(studentColumn),
-                    (rs, rowNum) -> new AttendanceRecordSnapshot(
-                            rs.getObject("session_id", UUID.class),
-                            checkpointId,
-                            rs.getObject("roster_student_id", UUID.class),
-                            rs.getString("final_status"),
-                            rs.getString("method"),
-                            rs.getString("override_reason"),
-                            rs.getTimestamp("updated_at") == null ? null : rs.getTimestamp("updated_at").toInstant()),
-                    sessionId,
-                    rosterStudentId);
-        } catch (EmptyResultDataAccessException exception) {
-            return null;
-        }
-    }
-
-    private List<StudentRosterItem> loadRoster(UUID tourId, List<UUID> groupIds) {
-        if (groupIds != null && !groupIds.isEmpty()) {
-            String groupColumn = rosterGroupColumn();
-            if (groupColumn == null) {
-                return List.of();
-            }
-            String placeholders = String.join(",", groupIds.stream().map(id -> "?").toList());
-            List<Object> params = new ArrayList<>();
-            params.add(tourId);
-            params.addAll(groupIds);
-            return jdbcTemplate.query("""
-                    SELECT DISTINCT
-                        brs.id AS roster_student_id,
-                        brs.school_id
-                    FROM booking_roster_students brs
-                    WHERE brs.operation_plan_id = ?
-                      AND brs.%s IN (%s)
-                      AND brs.roster_status = 'ACTIVE'
-                    ORDER BY roster_student_id
-                    """.formatted(groupColumn, placeholders),
-                    (rs, rowNum) -> new StudentRosterItem(
-                            rs.getObject("roster_student_id", UUID.class),
-                            rs.getObject("school_id", UUID.class)),
-                    params.toArray());
-        }
-
-        return jdbcTemplate.query("""
-                SELECT DISTINCT
-                    brs.id AS roster_student_id,
-                    brs.school_id
-                FROM booking_roster_students brs
-                WHERE brs.operation_plan_id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                ORDER BY roster_student_id
-                """,
-                (rs, rowNum) -> new StudentRosterItem(
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getObject("school_id", UUID.class)),
-                tourId);
-    }
-
-    private List<UUID> findActorVehicleIds(UUID actorId, UUID tourId) {
-        return jdbcTemplate.query("""
-                SELECT ov.id
-                FROM operation_vehicles ov
-                WHERE ov.operation_plan_id = ?
-                  AND (
-                      EXISTS (
-                          SELECT 1
-                          FROM user_profiles guide
-                          WHERE guide.id = ov.tour_guide_profile_id
-                            AND guide.account_id = ?
-                            AND guide.role_type = 'TOUR_GUIDE'
-                            AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                      )
-                      OR EXISTS (
-                          SELECT 1
-                          FROM booking_roster_accompanying bra
-                          LEFT JOIN user_profiles guide
-                            ON guide.id = bra.user_profile_id
-                          WHERE bra.operation_plan_id = ov.operation_plan_id
-                            AND bra.operation_vehicle_id = ov.id
-                            AND bra.participant_role = 'TOUR_GUIDE'
-                            AND bra.roster_status = 'ACTIVE'
-                            AND (
-                                bra.account_id = ?
-                                OR (
-                                    guide.account_id = ?
-                                    AND guide.role_type = 'TOUR_GUIDE'
-                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                                )
-                            )
-                      )
-                      OR EXISTS (
-                          SELECT 1
-                          FROM booking_roster_accompanying accompanying
-                          WHERE accompanying.operation_plan_id = ov.operation_plan_id
-                            AND accompanying.operation_vehicle_id = ov.id
-                            AND accompanying.account_id = ?
-                            AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
-                            AND accompanying.roster_status = 'ACTIVE'
-                      )
-                  )
-                ORDER BY ov.created_at ASC
-                """,
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                tourId,
-                actorId,
-                actorId,
-                actorId,
-                actorId);
-    }
-
-    /**
-     * Tài khoản có phải giáo viên/GVCN được phân công đi cùng chuyến đi này không.
-     * Phạm vi của giáo viên là cả tour — trùng với quy tắc mà FaceVectorService
-     * .hasAssignedTeacherFaceCaptureScope đang áp dụng cho việc đăng ký khuôn mặt.
-     */
-    private boolean isAccompanyingTeacher(UUID actorId, UUID tourId) {
-        if (actorId == null || tourId == null) {
-            return false;
-        }
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM booking_roster_accompanying
-                WHERE operation_plan_id = ?
-                  AND account_id = ?
-                  AND participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
-                  AND roster_status = 'ACTIVE'
-                """,
-                Integer.class,
-                tourId,
-                actorId);
-        return count != null && count > 0;
+        UUID checkpointId = resolveRecordCheckpointId(sessionId, null);
+        return sessionRepository.findCurrentAttendanceRecord(sessionId, rosterStudentId, checkpointId);
     }
 
     private List<UUID> resolveStudentVehicleFilters(
@@ -1929,106 +1121,13 @@ public class AttendanceSessionService {
                 throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
             }
             // Read paths already gate via school ownership; mutate paths call rejectSchoolRepOperate.
-            Integer count = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*)
-                    FROM operation_plans op
-                    JOIN bookings b ON b.id = op.booking_id
-                    WHERE op.id = ?
-                      AND op.status <> 'CANCELLED'
-                      AND (
-                          b.status = 'ONGOING'
-                          OR op.status = 'IN_PROGRESS'
-                          OR (
-                              b.status = 'CONFIRMED'
-                              AND b.desired_tour_date >= current_date
-                              AND b.desired_tour_date <= current_date + ?
-                              AND op.status <> 'COMPLETED'
-                          )
-                          OR (
-                              op.status = 'COMPLETED'
-                              AND op.updated_at >= now() - interval '30 days'
-                          )
-                      )
-                    """,
-                    Integer.class,
-                    tourId,
-                    leadDays);
-            if (count == null || count == 0) {
+            if (sessionRepository.countSchoolRepAccessibleActiveTour(tourId, leadDays) == 0) {
                 throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
             }
             return;
         }
         try {
-            Boolean active = jdbcTemplate.queryForObject("""
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM operation_plans op
-                        JOIN bookings b ON b.id = op.booking_id
-                        WHERE op.id = ?
-                          AND op.status <> 'CANCELLED'
-                          AND (
-                              b.status = 'ONGOING'
-                              OR op.status = 'IN_PROGRESS'
-                              OR (
-                                  b.status = 'CONFIRMED'
-                                  AND b.desired_tour_date >= current_date
-                                  AND b.desired_tour_date <= current_date + ?
-                                  AND op.status <> 'COMPLETED'
-                              )
-                              OR (
-                                  op.status = 'COMPLETED'
-                                  AND op.updated_at >= now() - interval '30 days'
-                              )
-                          )
-                          AND (
-                              EXISTS (
-                                  SELECT 1
-                                  FROM user_profiles guide
-                                  JOIN operation_vehicles ov
-                                    ON ov.tour_guide_profile_id = guide.id
-                                   AND ov.operation_plan_id = op.id
-                                  WHERE guide.account_id = ?
-                                    AND guide.role_type = 'TOUR_GUIDE'
-                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                              )
-                              OR EXISTS (
-                                  SELECT 1
-                                  FROM booking_roster_accompanying bra
-                                  JOIN user_profiles guide
-                                    ON guide.id = bra.user_profile_id
-                                  WHERE bra.operation_plan_id = op.id
-                                    AND bra.participant_role = 'TOUR_GUIDE'
-                                    AND bra.roster_status = 'ACTIVE'
-                                    AND bra.operation_vehicle_id IS NOT NULL
-                                    AND guide.account_id = ?
-                                    AND guide.role_type = 'TOUR_GUIDE'
-                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
-                              )
-                              OR EXISTS (
-                                  SELECT 1
-                                  FROM jsonb_array_elements(COALESCE(op.staff, '[]'::jsonb)) staff_entry
-                                  WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
-                                    AND COALESCE((staff_entry->>'active')::boolean, true)
-                              )
-                              OR EXISTS (
-                                  SELECT 1
-                                  FROM booking_roster_accompanying accompanying
-                                  WHERE accompanying.operation_plan_id = op.id
-                                    AND accompanying.account_id = ?
-                                    AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
-                                    AND accompanying.roster_status = 'ACTIVE'
-                              )
-                          )
-                    )
-                    """,
-                    Boolean.class,
-                    tourId,
-                    leadDays,
-                    actorId,
-                    actorId,
-                    actorId,
-                    actorId);
-            if (!Boolean.TRUE.equals(active)) {
+            if (!sessionRepository.existsActiveTourForActor(actorId, tourId, leadDays)) {
                 throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
             }
         } catch (EmptyResultDataAccessException exception) {
@@ -2037,44 +1136,10 @@ public class AttendanceSessionService {
     }
 
     private AttendanceRecordResponse loadRecord(UUID sessionId, UUID checkpointId, UUID rosterStudentId) {
-        String studentColumn = attendanceRecordStudentColumn();
-        if (hasAttendanceRecordCheckpointColumn()) {
-            return jdbcTemplate.queryForObject("""
-                SELECT session_id, checkpoint_id, %1$s AS roster_student_id, final_status, method, confidence, override_reason, recorded_at
-                FROM attendance_records
-                WHERE session_id = ? AND checkpoint_id = ? AND %1$s = ?
-                """.formatted(studentColumn),
-                    (rs, rowNum) -> new AttendanceRecordResponse(
-                            rs.getObject("session_id", UUID.class),
-                            rs.getObject("checkpoint_id", UUID.class),
-                            rs.getObject("roster_student_id", UUID.class),
-                            rs.getString("final_status"),
-                            rs.getString("method"),
-                            rs.getBigDecimal("confidence"),
-                            rs.getString("override_reason"),
-                            rs.getTimestamp("recorded_at") == null ? null : rs.getTimestamp("recorded_at").toInstant()),
-                    sessionId,
-                    checkpointId,
-                    rosterStudentId);
-        }
-
-        UUID sessionCheckpointId = resolveRecordCheckpointId(sessionId, checkpointId);
-        return jdbcTemplate.queryForObject("""
-                SELECT session_id, %1$s AS roster_student_id, final_status, method, confidence, override_reason, recorded_at
-                FROM attendance_records
-                WHERE session_id = ? AND %1$s = ?
-                """.formatted(studentColumn),
-                (rs, rowNum) -> new AttendanceRecordResponse(
-                        rs.getObject("session_id", UUID.class),
-                        sessionCheckpointId,
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getString("final_status"),
-                        rs.getString("method"),
-                        rs.getBigDecimal("confidence"),
-                        rs.getString("override_reason"),
-                        rs.getTimestamp("recorded_at") == null ? null : rs.getTimestamp("recorded_at").toInstant()),
-                sessionId,
-                rosterStudentId);
+        UUID fallbackCheckpointId = sessionRepository.hasAttendanceRecordCheckpointColumn()
+                ? null
+                : resolveRecordCheckpointId(sessionId, checkpointId);
+        return sessionRepository.findAttendanceRecord(sessionId, checkpointId, rosterStudentId, fallbackCheckpointId);
     }
 
     private Map<String, Integer> summarize(UUID sessionId) {
@@ -2085,14 +1150,7 @@ public class AttendanceSessionService {
         summary.put("late", 0);
         summary.put("pending", 0);
         summary.put("overridden", 0);
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT final_status, count(*) AS count, count(overridden_by) AS overridden
-                FROM attendance_records
-                WHERE session_id = ?
-                GROUP BY final_status
-                """,
-                sessionId);
-        for (Map<String, Object> row : rows) {
+        for (Map<String, Object> row : sessionRepository.queryStatusCounts(sessionId)) {
             int count = ((Number) row.get("count")).intValue();
             int overridden = ((Number) row.get("overridden")).intValue();
             summary.computeIfPresent("total", (key, value) -> value + count);
@@ -2111,30 +1169,14 @@ public class AttendanceSessionService {
 
     private String sessionStatus(UUID sessionId) {
         try {
-            return jdbcTemplate.queryForObject(
-                    "SELECT status FROM attendance_sessions WHERE id = ?",
-                    String.class,
-                    sessionId);
+            return sessionRepository.findSessionStatus(sessionId);
         } catch (EmptyResultDataAccessException exception) {
             throw new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND);
         }
     }
 
     private void ensureRosterStudentInSession(UUID sessionId, UUID rosterStudentId) {
-        Integer count = jdbcTemplate.queryForObject(
-                """
-                SELECT count(*)
-                FROM attendance_sessions session_row
-                JOIN booking_roster_students brs
-                  ON brs.operation_plan_id = session_row.tour_id
-                WHERE session_row.id = ?
-                  AND brs.id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                """,
-                Integer.class,
-                sessionId,
-                rosterStudentId);
-        if (count == null || count == 0) {
+        if (sessionRepository.countRosterStudentInSession(sessionId, rosterStudentId) == 0) {
             throw new AppException("ATT-002", "Roster student not found in attendance session", HttpStatus.NOT_FOUND);
         }
     }
@@ -2186,46 +1228,12 @@ public class AttendanceSessionService {
         }
     }
 
-    private String attendanceRecordStudentColumn() {
-        return hasColumn("public", "attendance_records", "roster_student_id")
-                ? "roster_student_id"
-                : "student_id";
-    }
-
-    private String rosterGroupColumn() {
-        if (hasColumn("public", "booking_roster_students", "operation_group_id")) {
-            return "operation_group_id";
-        }
-        if (hasColumn("public", "booking_roster_students", "class_id")) {
-            return "class_id";
-        }
-        return null;
-    }
-
-    private boolean hasAttendanceRecordCheckpointColumn() {
-        return hasColumn("public", "attendance_records", "checkpoint_id");
-    }
-
-    private boolean hasAttendanceSessionNameColumn() {
-        return hasColumn("public", "attendance_sessions", "session_name");
-    }
-
-    private String attendanceRecordConflictTarget(String studentColumn) {
-        if (hasAttendanceRecordCheckpointColumn()) {
-            return "(session_id, checkpoint_id, %s)".formatted(studentColumn);
-        }
-        return "(session_id, %s)".formatted(studentColumn);
-    }
-
     private UUID resolveRecordCheckpointId(UUID sessionId, UUID requestedCheckpointId) {
         if (requestedCheckpointId != null) {
             return requestedCheckpointId;
         }
         try {
-            UUID checkpointId = jdbcTemplate.queryForObject(
-                    "SELECT operation_checkpoint_id FROM attendance_sessions WHERE id = ?",
-                    UUID.class,
-                    sessionId);
+            UUID checkpointId = sessionRepository.findSessionOperationCheckpointId(sessionId);
             if (checkpointId != null) {
                 return checkpointId;
             }
@@ -2235,30 +1243,9 @@ public class AttendanceSessionService {
         throw new AppException("ATT-009", "Checkpoint is required for attendance record", HttpStatus.BAD_REQUEST);
     }
 
-    private boolean hasColumn(String schema, String table, String column) {
-        Boolean exists = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM information_schema.columns
-                    WHERE table_schema = ?
-                      AND table_name = ?
-                      AND column_name = ?
-                )
-                """,
-                Boolean.class,
-                schema,
-                table,
-                column);
-        return Boolean.TRUE.equals(exists);
-    }
-
     private void ensureCanViewAttendanceHistory(UUID actorId, UUID tourId) {
         if (hasStaffAttendanceOverride()) {
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM operation_plans WHERE id = ? AND status <> 'CANCELLED'",
-                    Integer.class,
-                    tourId);
-            if (count == null || count == 0) {
+            if (sessionRepository.countActiveOperationPlan(tourId) == 0) {
                 throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
             }
             return;
@@ -2270,28 +1257,8 @@ public class AttendanceSessionService {
     }
 
     private ActiveAttendanceTourResponse loadTourMeta(UUID actorId, UUID tourId) {
-        List<ActiveAttendanceTourResponse> rows;
-        if (hasStaffAttendanceOverride()) {
-            rows = jdbcTemplate.query(
-                    GUIDE_TOUR_SELECT + " WHERE op.id = ? " + GUIDE_TOUR_GROUP_BY,
-                    (rs, rowNum) -> mapGuideTourRow(rs),
-                    tourId);
-        } else if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
-            rows = jdbcTemplate.query(
-                    GUIDE_TOUR_SELECT + " WHERE op.id = ? " + SCHOOL_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY,
-                    (rs, rowNum) -> mapGuideTourRow(rs),
-                    tourId,
-                    actorId);
-        } else {
-            rows = jdbcTemplate.query(
-                    GUIDE_TOUR_SELECT + " WHERE op.id = ? " + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY,
-                    (rs, rowNum) -> mapGuideTourRow(rs),
-                    tourId,
-                    actorId,
-                    actorId,
-                    actorId,
-                    actorId);
-        }
+        List<ActiveAttendanceTourResponse> rows = sessionRepository.loadGuideTourMeta(
+                actorId, tourId, hasStaffAttendanceOverride(), isSchoolRep(actorId));
         if (rows.isEmpty()) {
             throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
         }
@@ -2312,205 +1279,20 @@ public class AttendanceSessionService {
         return true;
     }
 
-    private List<HistoryActivityRow> loadHistoryActivities(UUID tourId) {
-        String planItemExists = hasAttendanceSessionPlanItemColumn()
-                ? """
-                  OR EXISTS (
-                      SELECT 1 FROM attendance_sessions s
-                      WHERE s.operation_plan_item_id = i.id
-                  )
-                  """
-                : "";
-        return jdbcTemplate.query("""
-                SELECT
-                    i.id AS plan_item_id,
-                    i.item_kind,
-                    i.anchor_checkpoint_id AS checkpoint_id,
-                    oc.name AS checkpoint_name,
-                    oc.kind AS checkpoint_kind,
-                    i.operation_vehicle_id,
-                    CASE
-                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                             AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                            THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
-                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                            THEN TRIM(ov.plate_number)
-                        WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                            THEN TRIM(ov.external_label)
-                        ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
-                    END AS vehicle_label,
-                    i.title,
-                    i.planned_start,
-                    i.planned_end,
-                    i.sort_order,
-                    COALESCE(act.name, act_anchor.name) AS activity_name,
-                    COALESCE(dest.destination_name, dest_anchor.destination_name) AS destination_name,
-                    NULLIF(TRIM(i.attendance_config->>'legType'), '') AS leg_type
-                FROM operation_plan_items i
-                LEFT JOIN operation_checkpoints oc ON oc.id = i.anchor_checkpoint_id
-                LEFT JOIN operation_vehicles ov ON ov.id = i.operation_vehicle_id
-                LEFT JOIN activity_templates act ON act.id = i.activity_id
-                LEFT JOIN destinations dest ON dest.id = act.destination_id
-                LEFT JOIN activity_templates act_anchor ON act_anchor.id = oc.activity_id
-                LEFT JOIN destinations dest_anchor ON dest_anchor.id = act_anchor.destination_id
-                WHERE i.operation_plan_id = ?
-                  AND (
-                      i.item_kind = 'ATTENDANCE'
-                      %s
-                  )
-                ORDER BY i.planned_start ASC NULLS LAST, i.sort_order ASC, i.title ASC
-                """.formatted(planItemExists),
-                (rs, rowNum) -> new HistoryActivityRow(
-                        rs.getObject("plan_item_id", UUID.class),
-                        rs.getObject("checkpoint_id", UUID.class),
-                        rs.getString("title"),
-                        rs.getString("activity_name"),
-                        rs.getString("destination_name"),
-                        rs.getString("checkpoint_name"),
-                        rs.getString("checkpoint_kind"),
-                        rs.getString("item_kind"),
-                        rs.getString("leg_type"),
-                        toInstant(rs.getTimestamp("planned_start")),
-                        toInstant(rs.getTimestamp("planned_end")),
-                        rs.getObject("operation_vehicle_id", UUID.class),
-                        rs.getString("vehicle_label")),
-                tourId);
-    }
-
-    private List<HistorySessionRow> loadHistorySessions(UUID tourId) {
-        String sessionNameSelect = hasAttendanceSessionNameColumn() ? "s.session_name" : "NULL::text";
-        String planItemSelect = hasAttendanceSessionPlanItemColumn()
-                ? "s.operation_plan_item_id"
-                : "NULL::uuid";
-        String vehicleSelect = hasAttendanceSessionVehicleColumn()
-                ? "s.operation_vehicle_id"
-                : "NULL::uuid";
-        return jdbcTemplate.query("""
-                SELECT
-                    s.id AS session_id,
-                    s.operation_checkpoint_id AS checkpoint_id,
-                    %s AS plan_item_id,
-                    %s AS operation_vehicle_id,
-                    %s AS session_name,
-                    s.session_type,
-                    s.status,
-                    s.started_at,
-                    s.closed_at,
-                    starter.full_name AS started_by_name
-                FROM attendance_sessions s
-                LEFT JOIN accounts starter ON starter.id = s.started_by
-                WHERE s.tour_id = ?
-                ORDER BY s.started_at DESC
-                """.formatted(planItemSelect, vehicleSelect, sessionNameSelect),
-                (rs, rowNum) -> new HistorySessionRow(
-                        rs.getObject("session_id", UUID.class),
-                        rs.getObject("checkpoint_id", UUID.class),
-                        rs.getObject("plan_item_id", UUID.class),
-                        rs.getObject("operation_vehicle_id", UUID.class),
-                        rs.getString("session_name"),
-                        rs.getString("session_type"),
-                        rs.getString("status"),
-                        toInstant(rs.getTimestamp("started_at")),
-                        toInstant(rs.getTimestamp("closed_at")),
-                        rs.getString("started_by_name")),
-                tourId);
-    }
-
-    private List<HistoryStudentRow> loadHistoryRoster(UUID tourId) {
-        String groupColumn = rosterGroupColumn();
-        String groupSelect = groupColumn == null
-                ? "NULL::uuid AS class_id"
-                : "brs.%s AS class_id".formatted(groupColumn);
-        return jdbcTemplate.query("""
-                SELECT DISTINCT
-                    brs.id AS roster_student_id,
-                    brs.student_code_hash AS student_code,
-                    brs.full_name_encrypted,
-                    brs.full_name_masked,
-                    brs.row_number,
-                    brs.gender,
-                    %s,
-                    brs.class_name,
-                    ovr.operation_vehicle_id,
-                    CASE
-                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                             AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                            THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
-                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
-                            THEN TRIM(ov.plate_number)
-                        WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
-                            THEN TRIM(ov.external_label)
-                        ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
-                    END AS vehicle_label
-                FROM booking_roster_students brs
-                LEFT JOIN operation_vehicle_rosters ovr
-                    ON ovr.roster_student_id = brs.id
-                   AND ovr.active = true
-                LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
-                WHERE brs.operation_plan_id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                ORDER BY brs.class_name, brs.row_number
-                """.formatted(groupSelect),
-                (rs, rowNum) -> new HistoryStudentRow(
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getString("student_code"),
-                        rosterStudentNameResolver.resolve(
-                                rs.getString("full_name_encrypted"),
-                                rs.getString("full_name_masked"),
-                                (Integer) rs.getObject("row_number")),
-                        rs.getString("class_name"),
-                        rs.getString("gender"),
-                        rs.getObject("operation_vehicle_id", UUID.class),
-                        rs.getString("vehicle_label")),
-                tourId);
-    }
-
-    private List<HistoryRecordRow> loadHistoryRecords(UUID tourId) {
-        String studentColumn = attendanceRecordStudentColumn();
-        String sessionNameSelect = hasAttendanceSessionNameColumn() ? "s.session_name" : "NULL::text";
-        return jdbcTemplate.query("""
-                SELECT
-                    r.session_id,
-                    r.%1$s AS roster_student_id,
-                    r.final_status,
-                    r.method,
-                    r.confidence,
-                    COALESCE(r.recorded_at, r.updated_at, r.created_at) AS recorded_at,
-                    r.overridden_at,
-                    r.override_reason,
-                    COALESCE(r.overridden_by, s.started_by) AS marked_by_account_id,
-                    COALESCE(marker.full_name, starter.full_name) AS marked_by_name,
-                    %2$s AS session_name
-                FROM attendance_records r
-                JOIN attendance_sessions s ON s.id = r.session_id
-                LEFT JOIN accounts marker ON marker.id = r.overridden_by
-                LEFT JOIN accounts starter ON starter.id = s.started_by
-                WHERE s.tour_id = ?
-                """.formatted(studentColumn, sessionNameSelect),
-                (rs, rowNum) -> new HistoryRecordRow(
-                        rs.getObject("session_id", UUID.class),
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getString("final_status"),
-                        rs.getString("method"),
-                        rs.getBigDecimal("confidence"),
-                        toInstant(rs.getTimestamp("recorded_at")),
-                        toInstant(rs.getTimestamp("overridden_at")),
-                        rs.getString("override_reason"),
-                        rs.getObject("marked_by_account_id", UUID.class),
-                        rs.getString("marked_by_name"),
-                        rs.getString("session_name")),
-                tourId);
-    }
-
     private TourAttendanceHistoryResponse.StudentHistory toStudentHistory(
             HistoryStudentRow student,
             HistoryRecordRow record) {
         String status = record == null || !StringUtils.hasText(record.status()) ? "PENDING" : record.status();
         boolean pending = "PENDING".equalsIgnoreCase(status);
+        // Decrypt outside JDBC — the resolver mirrors the entity's @Convert behavior for raw rows.
+        String fullName = rosterStudentNameResolver.resolve(
+                student.fullNameEncrypted(),
+                student.fullNameMasked(),
+                student.rowNumber());
         return new TourAttendanceHistoryResponse.StudentHistory(
                 student.rosterStudentId(),
                 student.studentCode(),
-                student.fullName(),
+                fullName,
                 student.className(),
                 student.gender(),
                 student.operationVehicleId(),
@@ -2547,103 +1329,6 @@ public class AttendanceSessionService {
             summary.computeIfPresent(key, (ignored, value) -> value + 1);
         }
         return summary;
-    }
-
-    private Instant toInstant(Timestamp timestamp) {
-        return timestamp == null ? null : timestamp.toInstant();
-    }
-
-    private boolean hasAttendanceSessionPlanItemColumn() {
-        return hasColumn("public", "attendance_sessions", "operation_plan_item_id");
-    }
-
-    private record HistoryActivityRow(
-            UUID planItemId,
-            UUID checkpointId,
-            String title,
-            String activityName,
-            String destinationName,
-            String checkpointName,
-            String checkpointKind,
-            String itemKind,
-            String legType,
-            Instant plannedStart,
-            Instant plannedEnd,
-            UUID operationVehicleId,
-            String vehicleLabel) {
-    }
-
-    private record HistorySessionRow(
-            UUID sessionId,
-            UUID checkpointId,
-            UUID planItemId,
-            UUID operationVehicleId,
-            String sessionName,
-            String sessionType,
-            String status,
-            Instant startedAt,
-            Instant closedAt,
-            String startedByName) {
-    }
-
-    private record HistoryStudentRow(
-            UUID rosterStudentId,
-            String studentCode,
-            String fullName,
-            String className,
-            String gender,
-            UUID operationVehicleId,
-            String vehicleLabel) {
-    }
-
-    private record HistoryRecordRow(
-            UUID sessionId,
-            UUID rosterStudentId,
-            String status,
-            String method,
-            BigDecimal confidence,
-            Instant recordedAt,
-            Instant overriddenAt,
-            String overrideReason,
-            UUID markedByAccountId,
-            String markedByName,
-            String sessionName) {
-    }
-
-    private record StudentRosterItem(UUID rosterStudentId, UUID schoolId) {
-    }
-
-    private record PlannedAttendanceItem(
-            UUID planItemId,
-            UUID operationPlanId,
-            UUID checkpointId,
-            Instant plannedStart,
-            Instant plannedEnd) {
-    }
-
-    private record AttendanceRecordSnapshot(
-            UUID sessionId,
-            UUID checkpointId,
-            UUID rosterStudentId,
-            String finalStatus,
-            String method,
-            String overrideReason,
-            Instant updatedAt) {
-        private Long serverVersion() {
-            return updatedAt == null ? null : updatedAt.toEpochMilli();
-        }
-
-        private Map<String, Object> toServerValue() {
-            Map<String, Object> value = new LinkedHashMap<>();
-            value.put("attendanceSessionId", sessionId);
-            value.put("checkpointId", checkpointId);
-            value.put("rosterStudentId", rosterStudentId);
-            value.put("finalStatus", finalStatus);
-            value.put("method", method);
-            value.put("overrideReason", overrideReason);
-            value.put("updatedAt", updatedAt);
-            return value;
-        }
     }
 
     private record OfflineCheckpointCompletePayload(

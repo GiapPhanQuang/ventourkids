@@ -4,25 +4,24 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.management.operationplan.dto.PlanItemExecutionSummary;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.ventourkids.management.operationplan.repository.OperationPlanJdbcRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanJdbcRepository.SessionRow;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class OperationPlanExecutionService {
-    private final JdbcTemplate jdbcTemplate;
+    private final OperationPlanJdbcRepository planJdbcRepository;
     private final ObjectMapper objectMapper;
 
-    public OperationPlanExecutionService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public OperationPlanExecutionService(OperationPlanJdbcRepository planJdbcRepository, ObjectMapper objectMapper) {
+        this.planJdbcRepository = planJdbcRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -46,37 +45,12 @@ public class OperationPlanExecutionService {
 
     @Transactional(readOnly = true)
     public boolean hasRuntimeSessions(UUID planItemId) {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM attendance_sessions WHERE operation_plan_item_id = ?
-                """, Long.class, planItemId);
-        return count != null && count > 0;
+        return planJdbcRepository.hasRuntimeSessions(planItemId);
     }
 
     @Transactional(readOnly = true)
     public List<UUID> findIncompleteRequiredAttendanceItems(UUID planId) {
-        return jdbcTemplate.query("""
-                SELECT i.id
-                FROM operation_plan_items i
-                WHERE i.operation_plan_id = ?
-                  AND i.item_kind = 'ATTENDANCE'
-                  AND i.required = true
-                  AND EXISTS (
-                      SELECT 1
-                      FROM operation_vehicles v
-                      WHERE v.operation_plan_id = i.operation_plan_id
-                        AND EXISTS (
-                            SELECT 1 FROM operation_vehicle_rosters vr
-                            WHERE vr.operation_vehicle_id = v.id AND vr.active = true
-                        )
-                        AND NOT EXISTS (
-                            SELECT 1 FROM attendance_sessions s
-                            WHERE s.operation_plan_item_id = i.id
-                              AND s.operation_vehicle_id = v.id
-                              AND s.status = 'CLOSED'
-                        )
-                  )
-                ORDER BY i.sort_order
-                """, (rs, rowNum) -> rs.getObject(1, UUID.class), planId);
+        return planJdbcRepository.findIncompleteRequiredAttendanceItems(planId);
     }
 
     public static String scheduleWarning(Instant plannedStart, Instant plannedEnd, Instant actual) {
@@ -93,32 +67,15 @@ public class OperationPlanExecutionService {
     }
 
     private PlanItemExecutionSummary summarizeAttendance(OperationPlanItem item) {
-        Long total = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM operation_vehicles v
-                WHERE v.operation_plan_id = ?
-                  AND EXISTS (
-                      SELECT 1 FROM operation_vehicle_rosters vr
-                      WHERE vr.operation_vehicle_id = v.id AND vr.active = true
-                  )
-                """, Long.class, item.getOperationPlanId());
-        int totalVehicles = total == null ? 0 : Math.toIntExact(total);
-        List<SessionAggregate> sessions = jdbcTemplate.query("""
-                SELECT id, status, started_at, closed_at, operation_vehicle_id
-                FROM attendance_sessions
-                WHERE operation_plan_item_id = ?
-                ORDER BY started_at DESC
-                """, (rs, rowNum) -> new SessionAggregate(
-                rs.getObject("id", UUID.class),
-                rs.getString("status"),
-                toInstant(rs.getTimestamp("started_at")),
-                toInstant(rs.getTimestamp("closed_at")),
-                rs.getObject("operation_vehicle_id", UUID.class)), item.getId());
+        long total = planJdbcRepository.countVehiclesWithActiveRosters(item.getOperationPlanId());
+        int totalVehicles = Math.toIntExact(total);
+        List<SessionRow> sessions = planJdbcRepository.findAttendanceSessionsByPlanItem(item.getId());
         if (sessions.isEmpty()) {
             return PlanItemExecutionSummary.notStarted(totalVehicles);
         }
         int completed = (int) sessions.stream()
                 .filter(s -> "CLOSED".equals(s.status()))
-                .map(SessionAggregate::vehicleId)
+                .map(SessionRow::vehicleId)
                 .filter(java.util.Objects::nonNull)
                 .distinct()
                 .count();
@@ -126,15 +83,11 @@ public class OperationPlanExecutionService {
         String status = completed >= totalVehicles && totalVehicles > 0
                 ? "COMPLETED"
                 : completed > 0 ? "PARTIAL" : anyOpen ? "IN_PROGRESS" : "FAILED";
-        SessionAggregate latest = sessions.get(0);
+        SessionRow latest = sessions.get(0);
         return new PlanItemExecutionSummary(
                 status, completed, totalVehicles, latest.id(),
                 latest.startedAt(), latest.endedAt(),
                 scheduleWarning(item.getPlannedStart(), item.getPlannedEnd(), latest.startedAt()));
-    }
-
-    private static Instant toInstant(Timestamp timestamp) {
-        return timestamp == null ? null : timestamp.toInstant();
     }
 
     @Transactional(readOnly = true)
@@ -163,13 +116,8 @@ public class OperationPlanExecutionService {
             UUID planItemId,
             UUID itemVehicleId,
             List<UUID> myVehicleIds) {
-        String configJson;
-        try {
-            configJson = jdbcTemplate.queryForObject(
-                    "SELECT vehicle_inspection_config::text FROM operation_plan_items WHERE id = ?",
-                    String.class,
-                    planItemId);
-        } catch (Exception ex) {
+        String configJson = planJdbcRepository.findVehicleInspectionConfig(planItemId);
+        if (configJson == null) {
             return "WAITING_TEACHER";
         }
         List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
@@ -185,13 +133,8 @@ public class OperationPlanExecutionService {
             UUID planItemId,
             UUID itemVehicleId,
             List<UUID> myVehicleIds) {
-        String configJson;
-        try {
-            configJson = jdbcTemplate.queryForObject(
-                    "SELECT actual_headcount_config::text FROM operation_plan_items WHERE id = ?",
-                    String.class,
-                    planItemId);
-        } catch (Exception ex) {
+        String configJson = planJdbcRepository.findActualHeadcountConfig(planItemId);
+        if (configJson == null) {
             return "NOT_STARTED";
         }
         List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
@@ -203,12 +146,25 @@ public class OperationPlanExecutionService {
         return allConfirmed ? "COMPLETED" : "NOT_STARTED";
     }
 
+    private String guideAttendanceStatus(UUID planItemId, List<UUID> vehicleIds) {
+        List<Map<String, Object>> latestPerVehicle =
+                planJdbcRepository.findLatestAttendanceStatusPerVehicle(planItemId, vehicleIds);
+        if (latestPerVehicle.isEmpty()) {
+            return "NOT_STARTED";
+        }
+        boolean allClosed = latestPerVehicle.stream()
+                .allMatch(row -> "CLOSED".equals(row.get("status")));
+        if (allClosed && latestPerVehicle.size() >= vehicleIds.size()) {
+            return "COMPLETED";
+        }
+        boolean anyOpen = latestPerVehicle.stream()
+                .anyMatch(row -> "OPEN".equals(row.get("status")));
+        return anyOpen ? "IN_PROGRESS" : "NOT_STARTED";
+    }
+
     private PlanItemExecutionSummary summarizeActualHeadcount(OperationPlanItem item) {
-        Long total = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM operation_vehicles
-                WHERE operation_plan_id = ?
-                """, Long.class, item.getOperationPlanId());
-        int totalVehicles = total == null ? 0 : Math.toIntExact(total);
+        long total = planJdbcRepository.countVehiclesForPlan(item.getOperationPlanId());
+        int totalVehicles = Math.toIntExact(total);
         int completed = confirmationCount(item.getActualHeadcountConfig());
         if (completed <= 0) {
             return PlanItemExecutionSummary.notStarted(totalVehicles);
@@ -264,53 +220,5 @@ public class OperationPlanExecutionService {
             return myVehicleIds.contains(itemVehicleId) ? List.of(itemVehicleId) : List.of();
         }
         return myVehicleIds;
-    }
-
-    private String guideAttendanceStatus(UUID planItemId, List<UUID> vehicleIds) {
-        String placeholders = vehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", "));
-        List<Object> args = new ArrayList<>();
-        args.add(planItemId);
-        args.addAll(vehicleIds);
-
-        // Only the MOST RECENT session per vehicle counts — a vehicle with an old CLOSED session
-        // must not read as "COMPLETED" once a newer session for the same item+vehicle has been
-        // reopened (e.g. guide correcting/continuing attendance after backing out to the
-        // itinerary and back). The previous query counted a vehicle as closed if it EVER had any
-        // closed session for this item, regardless of a newer OPEN one existing — the itinerary
-        // would then show "hoàn thành" for an item the guide was actively re-marking, while the
-        // attendance screen itself correctly showed the new session still OPEN. Reported
-        // 2026-08-25; root cause traced together with the mobile fix in
-        // OfflineAttendancePage._prepareItineraryLaunch().
-        List<Map<String, Object>> latestPerVehicle = jdbcTemplate.queryForList("""
-                SELECT DISTINCT ON (s.operation_vehicle_id) s.operation_vehicle_id, s.status
-                FROM attendance_sessions s
-                WHERE s.operation_plan_item_id = ?
-                  AND s.operation_vehicle_id IN (%s)
-                ORDER BY s.operation_vehicle_id, s.started_at DESC
-                """.formatted(placeholders),
-                args.toArray());
-
-        long closedCount = latestPerVehicle.stream()
-                .filter(row -> "CLOSED".equals(row.get("status")))
-                .count();
-        long openCount = latestPerVehicle.stream()
-                .filter(row -> "OPEN".equals(row.get("status")))
-                .count();
-
-        if (closedCount >= vehicleIds.size()) {
-            return "COMPLETED";
-        }
-        if (openCount > 0 || closedCount > 0) {
-            return "IN_PROGRESS";
-        }
-        return "NOT_STARTED";
-    }
-
-    private record SessionAggregate(
-            UUID id,
-            String status,
-            Instant startedAt,
-            Instant endedAt,
-            UUID vehicleId) {
     }
 }

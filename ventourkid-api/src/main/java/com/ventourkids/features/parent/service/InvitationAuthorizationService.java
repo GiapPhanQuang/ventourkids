@@ -2,11 +2,10 @@ package com.ventourkids.features.parent.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.features.parent.repository.InvitationAuthorizationJdbcRepository;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,13 +32,13 @@ public class InvitationAuthorizationService {
     );
 
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
-    private final JdbcTemplate jdbcTemplate;
+    private final InvitationAuthorizationJdbcRepository invitationAuthorizationJdbcRepository;
 
     public InvitationAuthorizationService(
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
-            JdbcTemplate jdbcTemplate) {
+            InvitationAuthorizationJdbcRepository invitationAuthorizationJdbcRepository) {
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
-        this.jdbcTemplate = jdbcTemplate;
+        this.invitationAuthorizationJdbcRepository = invitationAuthorizationJdbcRepository;
     }
 
     /**
@@ -82,16 +81,8 @@ public class InvitationAuthorizationService {
     }
 
     private boolean planBelongsToSchool(UUID operationPlanId, UUID schoolId) {
-        List<UUID> rows = jdbcTemplate.query("""
-                SELECT b.school_id
-                FROM operation_plans op
-                JOIN bookings b ON b.id = op.booking_id
-                WHERE op.id = ?
-                LIMIT 1
-                """,
-                (rs, rowNum) -> rs.getObject("school_id", UUID.class),
-                operationPlanId);
-        return rows.stream().anyMatch(schoolId::equals);
+        return invitationAuthorizationJdbcRepository.findBookingSchoolIdsForPlan(operationPlanId).stream()
+                .anyMatch(schoolId::equals);
     }
 
     private AppException forbidden() {

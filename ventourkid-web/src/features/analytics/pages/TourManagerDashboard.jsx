@@ -301,9 +301,10 @@ export default function TourManagerDashboard() {
               {loading ? 'Đang tải…' : 'Áp dụng'}
             </Button>
           </div>
-          <p className="max-w-md text-xs leading-relaxed text-neutral-500">
-            Phạm vi: kế hoạch vận hành toàn hệ thống và phản hồi sau tour. Doanh thu ghi nhận:{' '}
+          <p className="max-w-xl text-xs leading-relaxed text-neutral-500">
+            Doanh thu chuyến trong kỳ:{' '}
             <span className="font-medium tabular-nums text-neutral-700">{formatMoney(overview?.totalRevenue)}</span>
+            {' '}· HĐ đã finalize, tính theo ngày vận hành (kế hoạch / ngày tour), không theo ngày sale ký HĐ.
           </p>
         </div>
       </Card>
@@ -660,7 +661,7 @@ export default function TourManagerDashboard() {
                 <p className="mt-1 text-sm font-semibold tabular-nums">{selectedPackage.confirmedCount}</p>
               </div>
               <div className="rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-center">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">Doanh thu</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">Doanh thu HĐ</p>
                 <p className="mt-1 text-sm font-semibold tabular-nums">{formatMoney(selectedPackage.revenue)}</p>
               </div>
             </div>

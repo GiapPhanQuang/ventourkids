@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.tracking.entity.OperationCheckpointEvent;
 import com.ventourkids.features.tracking.entity.VehicleJourney;
 import com.ventourkids.features.tracking.repository.OperationCheckpointEventRepository;
+import com.ventourkids.features.tracking.repository.TrackingQueryJdbcRepository;
+import com.ventourkids.features.tracking.repository.TrackingQueryJdbcRepository.CheckpointProgressRow;
 import com.ventourkids.features.tracking.repository.VehicleJourneyRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,10 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
-import java.sql.ResultSet;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -33,7 +32,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class CheckpointProgressServiceTest {
 
-    @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private TrackingQueryJdbcRepository trackingQueryJdbcRepository;
     @Mock private VehicleJourneyRepository vehicleJourneyRepository;
     @Mock private OperationCheckpointEventRepository checkpointEventRepository;
     @Mock private VehicleJourneyService vehicleJourneyService;
@@ -52,7 +51,7 @@ class CheckpointProgressServiceTest {
     @BeforeEach
     void setUp() {
         service = new CheckpointProgressService(
-                jdbcTemplate,
+                trackingQueryJdbcRepository,
                 vehicleJourneyRepository,
                 checkpointEventRepository,
                 vehicleJourneyService,
@@ -64,7 +63,7 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
-    void getProgressMarksArrivedWhenOnlyArrivalEventExists() throws Exception {
+    void getProgressMarksArrivedWhenOnlyArrivalEventExists() {
         stubVehicleOnPlan();
         stubSingleCheckpointRow();
         VehicleJourney journey = activeJourney();
@@ -88,7 +87,7 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
-    void getProgressMarksCompletedAfterDeparture() throws Exception {
+    void getProgressMarksCompletedAfterDeparture() {
         stubVehicleOnPlan();
         stubSingleCheckpointRow();
         VehicleJourney journey = activeJourney();
@@ -115,7 +114,7 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
-    void assertCheckpointActionsOpenRejectsNonCurrentCheckpoint() throws Exception {
+    void assertCheckpointActionsOpenRejectsNonCurrentCheckpoint() {
         UUID futureCheckpointId = UUID.randomUUID();
         stubVehicleOnPlan();
         stubTwoCheckpointRows(checkpointId, futureCheckpointId);
@@ -128,7 +127,7 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
-    void assertCheckpointActionsOpenAllowsCurrentCheckpoint() throws Exception {
+    void assertCheckpointActionsOpenAllowsCurrentCheckpoint() {
         stubVehicleOnPlan();
         stubSingleCheckpointRow();
         when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of());
@@ -138,7 +137,7 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
-    void assertCheckpointActionsOpenAllowsLaterStopAtSameDestination() throws Exception {
+    void assertCheckpointActionsOpenAllowsLaterStopAtSameDestination() {
         UUID lunchId = UUID.randomUUID();
         UUID destinationId = UUID.randomUUID();
         stubVehicleOnPlan();
@@ -157,7 +156,7 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
-    void completeCheckpointRequiresArrivalWhenConfigured() throws Exception {
+    void completeCheckpointRequiresArrivalWhenConfigured() {
         when(geofenceCheckpointProperties.isRequireArrivalBeforeComplete()).thenReturn(true);
         stubVehicleOnPlan();
         stubSingleCheckpointRow();
@@ -174,13 +173,13 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
-    void manualArrivalRecordsActorAndReasonWithoutChangingGps() throws Exception {
+    void manualArrivalRecordsActorAndReasonWithoutChangingGps() {
         stubVehicleOnPlan();
-        stubSingleCheckpointRow();
         stubCheckpointLookup();
         VehicleJourney journey = activeJourney();
         when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of(journey));
         when(checkpointEventRepository.findByJourneyId(journeyId)).thenReturn(List.of());
+        stubSingleCheckpointRow();
 
         service.recordManualArrival(
                 UUID.randomUUID(), tourId, vehicleId, checkpointId,
@@ -196,78 +195,32 @@ class CheckpointProgressServiceTest {
     }
 
     private void stubVehicleOnPlan() {
-        when(jdbcTemplate.queryForObject(contains("count(*)"), eq(Integer.class), eq(vehicleId), eq(tourId)))
-                .thenReturn(1);
+        when(trackingQueryJdbcRepository.countVehicleOnPlan(vehicleId, tourId)).thenReturn(1);
     }
 
-    private void stubSingleCheckpointRow() throws Exception {
-        when(jdbcTemplate.query(contains("operation_checkpoints"), any(RowMapper.class), eq(tourId)))
-                .thenAnswer(invocation -> {
-                    @SuppressWarnings("unchecked")
-                    RowMapper<Object> mapper = (RowMapper<Object>) invocation.getArgument(1);
-                    ResultSet rs = mock(ResultSet.class);
-                    when(rs.getObject("id", UUID.class)).thenReturn(checkpointId);
-                    when(rs.getInt("sort_order")).thenReturn(1);
-                    when(rs.getString("kind")).thenReturn("PICKUP");
-                    when(rs.getString("name")).thenReturn("School");
-                    return List.of(mapper.mapRow(rs, 0));
-                });
+    private void stubSingleCheckpointRow() {
+        when(trackingQueryJdbcRepository.findCheckpointsByPlan(tourId))
+                .thenReturn(List.of(new CheckpointProgressRow(checkpointId, 1, "PICKUP", "School", null)));
     }
 
-    private void stubTwoNormalCheckpointRows(
-            UUID firstId, UUID secondId, UUID destinationId) throws Exception {
-        when(jdbcTemplate.query(contains("operation_checkpoints"), any(RowMapper.class), eq(tourId)))
-                .thenAnswer(invocation -> {
-                    @SuppressWarnings("unchecked")
-                    RowMapper<Object> mapper = (RowMapper<Object>) invocation.getArgument(1);
-                    ResultSet first = mock(ResultSet.class);
-                    when(first.getObject("id", UUID.class)).thenReturn(firstId);
-                    when(first.getInt("sort_order")).thenReturn(2);
-                    when(first.getString("kind")).thenReturn("NORMAL");
-                    when(first.getString("name")).thenReturn("Visit FPT");
-                    when(first.getObject("destination_id", UUID.class)).thenReturn(destinationId);
-                    ResultSet second = mock(ResultSet.class);
-                    when(second.getObject("id", UUID.class)).thenReturn(secondId);
-                    when(second.getInt("sort_order")).thenReturn(3);
-                    when(second.getString("kind")).thenReturn("NORMAL");
-                    when(second.getString("name")).thenReturn("Lunch FPT");
-                    when(second.getObject("destination_id", UUID.class)).thenReturn(destinationId);
-                    return List.of(mapper.mapRow(first, 0), mapper.mapRow(second, 1));
-                });
+    private void stubTwoNormalCheckpointRows(UUID firstId, UUID secondId, UUID destinationId) {
+        when(trackingQueryJdbcRepository.findCheckpointsByPlan(tourId))
+                .thenReturn(List.of(
+                        new CheckpointProgressRow(firstId, 2, "NORMAL", "Visit FPT", destinationId),
+                        new CheckpointProgressRow(secondId, 3, "NORMAL", "Lunch FPT", destinationId)));
     }
 
-    private void stubTwoCheckpointRows(UUID firstId, UUID secondId) throws Exception {
-        when(jdbcTemplate.query(contains("operation_checkpoints"), any(RowMapper.class), eq(tourId)))
-                .thenAnswer(invocation -> {
-                    @SuppressWarnings("unchecked")
-                    RowMapper<Object> mapper = (RowMapper<Object>) invocation.getArgument(1);
-                    ResultSet first = mock(ResultSet.class);
-                    when(first.getObject("id", UUID.class)).thenReturn(firstId);
-                    when(first.getInt("sort_order")).thenReturn(1);
-                    when(first.getString("kind")).thenReturn("PICKUP");
-                    when(first.getString("name")).thenReturn("School");
-                    ResultSet second = mock(ResultSet.class);
-                    when(second.getObject("id", UUID.class)).thenReturn(secondId);
-                    when(second.getInt("sort_order")).thenReturn(2);
-                    when(second.getString("kind")).thenReturn("NORMAL");
-                    when(second.getString("name")).thenReturn("Museum");
-                    return List.of(mapper.mapRow(first, 0), mapper.mapRow(second, 1));
-                });
+    private void stubTwoCheckpointRows(UUID firstId, UUID secondId) {
+        when(trackingQueryJdbcRepository.findCheckpointsByPlan(tourId))
+                .thenReturn(List.of(
+                        new CheckpointProgressRow(firstId, 1, "PICKUP", "School", null),
+                        new CheckpointProgressRow(secondId, 2, "NORMAL", "Museum", null)));
     }
 
-    private void stubCheckpointLookup() throws Exception {
-        when(jdbcTemplate.query(contains("WHERE id = ?"), any(RowMapper.class), eq(checkpointId), eq(tourId)))
-                .thenAnswer(invocation -> {
-                    @SuppressWarnings("unchecked")
-                    RowMapper<Object> mapper = (RowMapper<Object>) invocation.getArgument(1);
-                    ResultSet rs = mock(ResultSet.class);
-                    when(rs.getObject("id", UUID.class)).thenReturn(checkpointId);
-                    when(rs.getInt("sort_order")).thenReturn(1);
-                    when(rs.getString("kind")).thenReturn("PICKUP");
-                    when(rs.getString("name")).thenReturn("School");
-                    return List.of(mapper.mapRow(rs, 0));
-                });
-        lenient().when(jdbcTemplate.queryForList(contains("operation_plan_items"), eq(tourId), eq(checkpointId), eq(vehicleId)))
+    private void stubCheckpointLookup() {
+        when(trackingQueryJdbcRepository.findCheckpointByIdAndPlan(checkpointId, tourId))
+                .thenReturn(Optional.of(new CheckpointProgressRow(checkpointId, 1, "PICKUP", "School", null)));
+        lenient().when(trackingQueryJdbcRepository.findRequiredAttendancePlanItems(tourId, checkpointId, vehicleId))
                 .thenReturn(List.of());
     }
 

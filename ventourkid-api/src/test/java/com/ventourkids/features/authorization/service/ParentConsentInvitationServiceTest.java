@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.authorization.dto.ConsentPackageRequest;
 import com.ventourkids.features.authorization.entity.AuthorizationScope;
+import com.ventourkids.features.authorization.repository.ConsentJdbcRepository;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
@@ -16,7 +17,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,7 +37,7 @@ class ParentConsentInvitationServiceTest {
     @Mock private OperationPlanRepository planRepository;
     @Mock private BookingRosterStudentRepository studentRepository;
     @Mock private AuthorizationRecordService authorizationService;
-    @Mock private JdbcTemplate jdbc;
+    @Mock private ConsentJdbcRepository consentRepository;
     @Mock private ObjectMapper objectMapper;
     @Mock private StringRedisTemplate redis;
     @Mock private EmailClient emailClient;
@@ -62,7 +62,7 @@ class ParentConsentInvitationServiceTest {
                 .thenReturn(java.util.List.of(student));
 
         ParentConsentInvitationService service = new ParentConsentInvitationService(
-                planRepository, studentRepository, authorizationService, jdbc, objectMapper, redis,
+                planRepository, studentRepository, authorizationService, consentRepository, objectMapper, redis,
                 null, emailClient, eventPublisher, consentConfigurationService,
                 consentDeadlinePolicy, consentGateService, null);
         ConsentPackageRequest request = new ConsentPackageRequest(
@@ -74,7 +74,7 @@ class ParentConsentInvitationServiceTest {
                 .isInstanceOf(AppException.class)
                 .satisfies(error -> assertThat(((AppException) error).getCode())
                         .isEqualTo("CONSENT_PARENT_EMAIL_REQUIRED"));
-        verifyNoInteractions(jdbc, eventPublisher);
+        verifyNoInteractions(consentRepository, eventPublisher);
         verify(planRepository, never()).save(plan);
     }
 }

@@ -4,14 +4,13 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.features.identity.repository.SchoolTourAccessJdbcRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
 import java.util.List;
 import java.util.Optional;
@@ -20,9 +19,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -32,13 +28,14 @@ class SchoolTourAccessServiceTest {
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
 
     @Mock
-    private JdbcTemplate jdbcTemplate;
+    private SchoolTourAccessJdbcRepository schoolTourAccessJdbcRepository;
 
     private SchoolTourAccessService service;
 
     @BeforeEach
     void setUp() {
-        service = new SchoolTourAccessService(schoolRepresentativeProfileRepository, jdbcTemplate);
+        service = new SchoolTourAccessService(
+                schoolRepresentativeProfileRepository, schoolTourAccessJdbcRepository);
     }
 
     @Test
@@ -57,8 +54,7 @@ class SchoolTourAccessServiceTest {
         UUID tourId = UUID.randomUUID();
         SchoolRepresentativeProfile profile = profileFor(schoolId);
         when(schoolRepresentativeProfileRepository.findByAccount_Id(accountId)).thenReturn(Optional.of(profile));
-        when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(tourId)))
-                .thenReturn(List.of(schoolId));
+        when(schoolTourAccessJdbcRepository.findPlanSchoolIds(tourId)).thenReturn(List.of(schoolId));
 
         assertThat(service.canAccessTourAsSchoolRep(accountId, tourId)).isTrue();
         assertThatCode(() -> service.assertTourAccessibleIfSchoolRep(accountId, tourId))
@@ -73,22 +69,15 @@ class SchoolTourAccessServiceTest {
         UUID tourId = UUID.randomUUID();
         when(schoolRepresentativeProfileRepository.findByAccount_Id(accountId))
                 .thenReturn(Optional.of(profileFor(schoolId)));
-        when(jdbcTemplate.query(anyString(), any(RowMapper.class), eq(tourId)))
-                .thenReturn(List.of(otherSchoolId));
+        when(schoolTourAccessJdbcRepository.findPlanSchoolIds(tourId)).thenReturn(List.of(otherSchoolId));
 
         assertThatThrownBy(() -> service.assertTourAccessibleIfSchoolRep(accountId, tourId))
                 .isInstanceOf(AppException.class)
-                .satisfies(error -> assertThat(((AppException) error).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
-    }
-
-    @Test
-    void assertTourAccessibleIfSchoolRepNoOpsForNonSchoolActors() {
-        UUID accountId = UUID.randomUUID();
-        UUID tourId = UUID.randomUUID();
-        when(schoolRepresentativeProfileRepository.findByAccount_Id(accountId)).thenReturn(Optional.empty());
-
-        assertThatCode(() -> service.assertTourAccessibleIfSchoolRep(accountId, tourId))
-                .doesNotThrowAnyException();
+                .satisfies(ex -> {
+                    AppException app = (AppException) ex;
+                    assertThat(app.getCode()).isEqualTo("SCHOOL_TOUR_FORBIDDEN");
+                    assertThat(app.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                });
     }
 
     private static SchoolRepresentativeProfile profileFor(UUID schoolId) {

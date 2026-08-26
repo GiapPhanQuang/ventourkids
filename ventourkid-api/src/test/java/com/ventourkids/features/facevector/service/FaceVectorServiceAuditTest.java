@@ -3,6 +3,7 @@ package com.ventourkids.features.facevector.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.authorization.service.ConsentGateService;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
+import com.ventourkids.features.facevector.repository.FaceVectorJdbcRepository;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
@@ -15,7 +16,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.math.BigDecimal;
@@ -27,14 +27,16 @@ import static org.mockito.Mockito.verify;
 /**
  * Phase 0 (raw-SQL-to-repository migration): {@code insertAttendanceMatchLog} used to hand-roll
  * {@code INSERT INTO audit_logs} via JdbcTemplate; now it goes through the already-existing
- * {@link AuditLogRepository}/{@link AuditLog}.
+ * {@link AuditLogRepository}/{@link AuditLog}. All other raw SQL has since moved to
+ * {@link FaceVectorJdbcRepository}, so the test only needs to prove the audit-write path is
+ * still repository-mediated and does not fall back to any raw DB access.
  */
 @ExtendWith(MockitoExtension.class)
 class FaceVectorServiceAuditTest {
 
     @Mock private DocumentMetadataRepository documentMetadataRepository;
     @Mock private InsightFaceClient insightFaceClient;
-    @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private FaceVectorJdbcRepository faceVectorJdbcRepository;
     @Mock private ObjectMapper objectMapper;
     @Mock private S3Client s3Client;
     @Mock private KafkaEventPublisher kafkaEventPublisher;
@@ -47,7 +49,7 @@ class FaceVectorServiceAuditTest {
     @BeforeEach
     void setUp() {
         service = new FaceVectorService(
-                documentMetadataRepository, insightFaceClient, jdbcTemplate, objectMapper, s3Client,
+                documentMetadataRepository, insightFaceClient, faceVectorJdbcRepository, objectMapper, s3Client,
                 "test-bucket", kafkaEventPublisher, "InsightFace", "buffalo_l", 512,
                 consentGateService, rosterStudentNameResolver, auditLogRepository, 7);
     }
@@ -83,7 +85,9 @@ class FaceVectorServiceAuditTest {
         assertThat(saved.getPayload())
                 .containsEntry("result", "MATCHED")
                 .containsEntry("processingTimeMs", 123);
-        org.mockito.Mockito.verifyNoInteractions(jdbcTemplate);
+        // Audit-log write must not accidentally reach for raw JDBC now that all other SQL
+        // lives in FaceVectorJdbcRepository — nothing on that repo should be touched either.
+        org.mockito.Mockito.verifyNoInteractions(faceVectorJdbcRepository);
     }
 
     @Test
