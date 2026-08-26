@@ -2,7 +2,6 @@ package com.ventourkids.features.authorization.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
-import com.ventourkids.features.authorization.dto.RecordAuthorizationsRequest;
 import com.ventourkids.features.authorization.entity.AuthorizationRecord;
 import com.ventourkids.features.authorization.entity.AuthorizationScope;
 import com.ventourkids.features.authorization.repository.AuthorizationRecordRepository;
@@ -45,35 +44,6 @@ public class AuthorizationRecordService {
                 ? authorizationRecordRepository.findAllActiveByPlan(operationPlanId)
                 : authorizationRecordRepository.findActiveByPlanAndStudent(operationPlanId, rosterStudentId);
         return rows.stream().map(this::toResponse).toList();
-    }
-
-    /**
-     * Paper / Ops / school FACE consent recording is retired.
-     * Consent is parent-link or deadline auto-decline only.
-     * LEGACY (SRS audit 2026-08-15): removed from use case list as UC-94 "Record Staff
-     * Authorization" — both write paths below unconditionally throw. Only the read (list)
-     * endpoint on AuthorizationRecordController remains live.
-     */
-    @Transactional
-    public List<AuthorizationRecordResponse> recordByStaff(
-            UUID operationPlanId, UUID actorAccountId, RecordAuthorizationsRequest request) {
-        throw paperConsentDisabled();
-    }
-
-    @Transactional
-    public List<AuthorizationRecordResponse> recordBySchool(
-            UUID operationPlanId,
-            UUID actorAccountId,
-            UUID schoolRepresentativeProfileId,
-            RecordAuthorizationsRequest request) {
-        throw paperConsentDisabled();
-    }
-
-    private static AppException paperConsentDisabled() {
-        return new AppException(
-                "AUTHZ_PAPER_DISABLED",
-                "Ghi ủy quyền giấy đã tắt. Đồng thuận khuôn mặt chỉ qua link phụ huynh hoặc tự từ chối khi hết hạn.",
-                HttpStatus.GONE);
     }
 
     @Transactional

@@ -5,7 +5,6 @@ import com.ventourkids.features.tourclosing.dto.ClosingReadyCheckResponse;
 import com.ventourkids.features.tourclosing.dto.CompleteTourRequest;
 import com.ventourkids.features.tourclosing.dto.CompleteTourResponse;
 import com.ventourkids.features.tourclosing.dto.ConfirmFinalAttendanceRequest;
-import com.ventourkids.features.tourclosing.dto.ConfirmHandoverRequest;
 import com.ventourkids.features.tourclosing.dto.RejectReportRequest;
 import com.ventourkids.features.tourclosing.dto.SubmitFeedbackRequest;
 import com.ventourkids.features.tourclosing.dto.TourClosingChecklistResponse;
@@ -71,22 +70,6 @@ public class TourClosingController {
         UUID actorId = resolveAccountId(authentication);
         return ResponseEntity.ok(ApiResponse.success("Final attendance confirmed",
                 tourClosingService.confirmFinalAttendance(operationPlanId, actorId, request)));
-    }
-
-    // LEGACY (SRS audit 2026-08-15): removed from use case list as UC-78 "Tour Closing Confirm
-    // Handover" — no web or mobile screen calls this endpoint; handover is computed
-    // automatically from DROPOFF checkpoint/attendance events instead. Kept live for direct
-    // API consumers.
-    @PostMapping("/handover")
-    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE') "
-            + "or hasAnyRole('TEACHER', 'TOUR_GUIDE')")
-    public ResponseEntity<ApiResponse<TourClosingChecklistResponse>> confirmHandover(
-            @PathVariable UUID operationPlanId,
-            @Valid @RequestBody ConfirmHandoverRequest request,
-            Authentication authentication) {
-        OperationPlanActor actor = operationPlanActorResolver.resolve(authentication);
-        return ResponseEntity.ok(ApiResponse.success("Handover confirmed",
-                tourClosingService.confirmHandover(operationPlanId, actor.accountId(), actor.isManagerOrAdmin(), request)));
     }
 
     @PostMapping("/incidents/refresh")

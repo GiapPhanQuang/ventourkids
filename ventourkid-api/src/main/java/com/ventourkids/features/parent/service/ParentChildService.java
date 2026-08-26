@@ -15,11 +15,7 @@ import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.service.FaceVectorService;
 import com.ventourkids.features.parent.dto.ChildProfileResponse;
-import com.ventourkids.features.parent.dto.CreateParentTripLinkRequest;
-import com.ventourkids.features.parent.dto.LinkChildByFaceRequest;
-import com.ventourkids.features.parent.dto.LinkChildByFaceResponse;
 import com.ventourkids.features.parent.dto.LinkChildDetailsRequest;
-import com.ventourkids.features.parent.dto.LinkChildRequest;
 import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
@@ -115,14 +111,6 @@ public class ParentChildService {
         this.mediaRetentionStatusService = mediaRetentionStatusService;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
         this.eventPublisher = eventPublisher;
-    }
-
-    @Transactional
-    public LinkChildResponse linkChild(UUID parentId, LinkChildRequest request) {
-        throw new AppException(
-                "PAR_CHILD_LINK_DEPRECATED",
-                "Long-term CHILD linking is deprecated. Use the trip OTP flow instead.",
-                HttpStatus.GONE);
     }
 
     @Transactional(readOnly = true)
@@ -254,28 +242,6 @@ public class ParentChildService {
                 args.toArray());
     }
 
-    @Transactional
-    public LinkChildResponse linkChildByStudentId(UUID parentId, UUID studentId, LinkChildDetailsRequest request) {
-        throw tripLinkOtpRequired();
-    }
-
-    /**
-     * @deprecated Direct TRIP create without OTP is removed. Use {@link ParentTripLinkService#verifyOtp}
-     *             or staff invitation upsert.
-     */
-    @Deprecated
-    @Transactional
-    public LinkChildResponse createParentTripLink(UUID parentId, CreateParentTripLinkRequest request) {
-        throw tripLinkOtpRequired();
-    }
-
-    private static AppException tripLinkOtpRequired() {
-        return new AppException(
-                "PAR_TRIP_LINK_OTP_REQUIRED",
-                "Parent trip links must be created via OTP verification",
-                HttpStatus.GONE);
-    }
-
     private List<ParentStudentSearchResponse> searchChildrenByNameWithElasticsearch(
             UUID parentId,
             String name,
@@ -299,14 +265,6 @@ public class ParentChildService {
             studentSearchRow(parentId, studentId).ifPresent(results::add);
         }
         return results;
-    }
-
-    @Transactional
-    public LinkChildByFaceResponse linkChildByFace(UUID parentId, LinkChildByFaceRequest request) {
-        throw new AppException(
-                "PAR_CHILD_LINK_DEPRECATED",
-                "Long-term CHILD linking is deprecated. Use the trip OTP flow instead.",
-                HttpStatus.GONE);
     }
 
     private LinkChildResponse createActiveLink(

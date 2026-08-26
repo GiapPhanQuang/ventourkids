@@ -6,7 +6,6 @@ import ModulePlaceholderPage from '../../../shared/components/ModulePlaceholderP
 import AdminDashboardPage from './AdminDashboardPage'
 import SalesDashboardPage from './SalesDashboardPage'
 import SchoolDashboardPage from './SchoolDashboardPage'
-import ParentDashboardPage from './ParentDashboardPage'
 import TourOperatorDashboardPage from './TourOperatorDashboardPage'
 import TourManagerAnalyticsPage from '../../analytics/pages/TourManagerAnalyticsPage'
 
@@ -22,9 +21,6 @@ function DashboardPage() {
     && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_SCHOOL_VIEW])
   ) {
     return <SchoolDashboardPage />
-  }
-  if (role === USER_ROLES.PARENT) {
-    return <ParentDashboardPage />
   }
   if (
     role === USER_ROLES.TOUR_OPERATOR_STAFF

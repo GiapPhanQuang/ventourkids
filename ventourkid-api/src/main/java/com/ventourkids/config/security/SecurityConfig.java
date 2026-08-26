@@ -127,12 +127,6 @@ public class SecurityConfig {
                                                 .hasAuthority(AccountPermission.PROFILE_READ.authority())
                                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/me/profile")
                                                 .hasAuthority(AccountPermission.PROFILE_UPDATE.authority())
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/privacy/anonymization-requests/*/approve")
-                                                .hasAuthority(AccountPermission.DATA_ANONYMIZATION_APPROVE.authority())
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/privacy/anonymization-requests")
-                                                .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
                                                 // EventSource cannot set Authorization; ticket is the authz.
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
                                                 .permitAll()

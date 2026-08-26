@@ -17,11 +17,6 @@ export async function confirmClosingFinalAttendance(planId, payload) {
   return unwrap(response)
 }
 
-export async function confirmClosingHandover(planId, payload) {
-  const response = await axiosClient.post(`${base(planId)}/handover`, payload)
-  return unwrap(response)
-}
-
 export async function refreshClosingIncidents(planId) {
   const response = await axiosClient.post(`${base(planId)}/incidents/refresh`)
   return unwrap(response)
