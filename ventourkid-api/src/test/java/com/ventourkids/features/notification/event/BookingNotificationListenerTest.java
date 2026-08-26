@@ -18,8 +18,11 @@ import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileR
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
+import com.ventourkids.features.notification.service.GuideNotificationRecipientResolver;
+import com.ventourkids.features.notification.service.LifecycleEmailDispatcher;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
@@ -58,6 +61,12 @@ class BookingNotificationListenerTest {
     private NotificationService notificationService;
     @Mock
     private NotificationRecipientResolver recipientResolver;
+    @Mock
+    private GuideNotificationRecipientResolver guideRecipientResolver;
+    @Mock
+    private ParentNotificationRecipientResolver parentRecipientResolver;
+    @Mock
+    private LifecycleEmailDispatcher lifecycleEmailDispatcher;
     @Mock
     private BookingRepository bookingRepository;
     @Mock
@@ -339,5 +348,65 @@ class BookingNotificationListenerTest {
         booking.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE);
         booking.setDesiredTourDate(LocalDate.of(2026, 9, 1));
         return booking;
+    }
+
+    @Test
+    void proposalRejected_emailsSalesOnly_notSchool() {
+        Booking booking = unclaimedPending();
+        booking.setSalesStaffProfileId(UUID.randomUUID());
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, true))
+                .thenReturn(Set.of(SCHOOL_ACCOUNT, SALES_A));
+        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, false, true))
+                .thenReturn(Set.of(SALES_A));
+
+        listener.onBookingStatusChanged(new BookingStatusChangedEvent(
+                BOOKING_ID, BookingStatus.PROPOSAL_SENT, BookingStatus.IN_CONSULTATION,
+                BookingTransitionEvent.PROPOSAL_REJECTED, SCHOOL_ACCOUNT, Instant.now(), "Giá cao"));
+
+        verify(lifecycleEmailDispatcher).send(
+                eq(Set.of(SALES_A)),
+                eq(SCHOOL_ACCOUNT),
+                eq("Trường đã từ chối đề xuất – VentourKids"),
+                eq("Trường đã từ chối đề xuất"),
+                org.mockito.ArgumentMatchers.contains("Giá cao"));
+        verify(lifecycleEmailDispatcher, never()).send(
+                eq(Set.of(SCHOOL_ACCOUNT)),
+                any(),
+                any(),
+                any(),
+                any());
+    }
+
+    @Test
+    void tourConfirmed_emailsOperators() {
+        Booking booking = unclaimedPending();
+        booking.setSalesStaffProfileId(UUID.randomUUID());
+        booking.setStatus(BookingStatus.CONFIRMED);
+        UUID ops = UUID.fromString("77777777-7777-7777-7777-777777777777");
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, true))
+                .thenReturn(Set.of(SCHOOL_ACCOUNT, SALES_A));
+        when(recipientResolver.findActiveAccountIdsByRoleTypes(Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")))
+                .thenReturn(Set.of(ops));
+        when(operationPlanRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.empty());
+
+        listener.onBookingStatusChanged(new BookingStatusChangedEvent(
+                BOOKING_ID, BookingStatus.ACCEPTED, BookingStatus.CONFIRMED,
+                BookingTransitionEvent.TOUR_CONFIRMED, SALES_A, Instant.now()));
+
+        verify(lifecycleEmailDispatcher).send(
+                eq(Set.of(SCHOOL_ACCOUNT, SALES_A)),
+                eq(SALES_A),
+                eq("Chuyến tham quan đã được xác nhận – VentourKids"),
+                eq("Chuyến tham quan đã được xác nhận"),
+                any());
+        verify(lifecycleEmailDispatcher).send(
+                eq(Set.of(ops)),
+                eq(null),
+                eq("Chuyến mới cần lập kế hoạch vận hành – VentourKids"),
+                eq("Chuyến mới cần lập kế hoạch vận hành"),
+                any());
     }
 }

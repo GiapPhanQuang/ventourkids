@@ -20,8 +20,11 @@ import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileR
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
+import com.ventourkids.features.notification.service.GuideNotificationRecipientResolver;
+import com.ventourkids.features.notification.service.LifecycleEmailDispatcher;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
@@ -51,6 +54,9 @@ public class BookingNotificationListener {
 
     private final NotificationService notificationService;
     private final NotificationRecipientResolver recipientResolver;
+    private final GuideNotificationRecipientResolver guideRecipientResolver;
+    private final ParentNotificationRecipientResolver parentRecipientResolver;
+    private final LifecycleEmailDispatcher lifecycleEmailDispatcher;
     private final BookingRepository bookingRepository;
     private final ContractRepository contractRepository;
     private final TourPackageRepository tourPackageRepository;
@@ -63,6 +69,9 @@ public class BookingNotificationListener {
     public BookingNotificationListener(
             NotificationService notificationService,
             NotificationRecipientResolver recipientResolver,
+            GuideNotificationRecipientResolver guideRecipientResolver,
+            ParentNotificationRecipientResolver parentRecipientResolver,
+            LifecycleEmailDispatcher lifecycleEmailDispatcher,
             BookingRepository bookingRepository,
             ContractRepository contractRepository,
             TourPackageRepository tourPackageRepository,
@@ -73,6 +82,9 @@ public class BookingNotificationListener {
             EmailClient emailClient) {
         this.notificationService = notificationService;
         this.recipientResolver = recipientResolver;
+        this.guideRecipientResolver = guideRecipientResolver;
+        this.parentRecipientResolver = parentRecipientResolver;
+        this.lifecycleEmailDispatcher = lifecycleEmailDispatcher;
         this.bookingRepository = bookingRepository;
         this.contractRepository = contractRepository;
         this.tourPackageRepository = tourPackageRepository;
@@ -143,6 +155,7 @@ public class BookingNotificationListener {
                     payload,
                     "booking.status_changed",
                     stakeholders);
+            emailBookingDecisionMilestones(booking, tourName, event, stakeholders);
         } else {
             log.debug("[BookingNotification] No school/sales recipients for booking {}", booking.getId());
         }
@@ -150,6 +163,127 @@ public class BookingNotificationListener {
         if (event.toStatus() == BookingStatus.CONFIRMED) {
             notifyOperatorsTourConfirmed(booking, tourName);
         }
+        if (event.toStatus() == BookingStatus.CANCELLED) {
+            emailCancelExtendedRecipients(booking, tourName, event.actorAccountId());
+        }
+    }
+
+    private void emailBookingDecisionMilestones(
+            Booking booking,
+            String tourName,
+            BookingStatusChangedEvent event,
+            Set<UUID> stakeholders) {
+        String dateHint = formatTourDate(booking);
+        String datePart = dateHint != null ? " (ngày " + dateHint + ")" : "";
+        UUID actor = event.actorAccountId();
+
+        if (event.transitionEvent() == BookingTransitionEvent.PROPOSAL_CREATED
+                || event.toStatus() == BookingStatus.PROPOSAL_SENT) {
+            Set<UUID> school = recipientResolver.findBookingStakeholderAccountIds(
+                    booking.getId(), true, false);
+            lifecycleEmailDispatcher.send(
+                    school,
+                    actor,
+                    "Đề xuất tour mới – VentourKids",
+                    "Đề xuất tour đã được gửi",
+                    "Booking " + tourName + datePart
+                            + " đã có đề xuất từ nhân viên tư vấn. Vui lòng đăng nhập VentourKids để xem và phản hồi.");
+            return;
+        }
+
+        if (event.transitionEvent() == BookingTransitionEvent.PROPOSAL_REJECTED) {
+            Set<UUID> sales = recipientResolver.findBookingStakeholderAccountIds(
+                    booking.getId(), false, true);
+            String reasonPart = StringUtils.hasText(event.reason())
+                    ? " Lý do: " + event.reason().trim()
+                    : "";
+            lifecycleEmailDispatcher.send(
+                    sales,
+                    actor,
+                    "Trường đã từ chối đề xuất – VentourKids",
+                    "Trường đã từ chối đề xuất",
+                    "Booking " + tourName + datePart
+                            + " — nhà trường đã từ chối đề xuất." + reasonPart
+                            + " Vui lòng mở VentourKids để chỉnh đề xuất hoặc liên hệ lại.");
+            return;
+        }
+
+        if (event.transitionEvent() == BookingTransitionEvent.PROPOSAL_ACCEPTED
+                || event.toStatus() == BookingStatus.ACCEPTED) {
+            Set<UUID> sales = recipientResolver.findBookingStakeholderAccountIds(
+                    booking.getId(), false, true);
+            lifecycleEmailDispatcher.send(
+                    sales,
+                    actor,
+                    "Trường đã chấp nhận đề xuất – VentourKids",
+                    "Trường đã chấp nhận đề xuất",
+                    "Booking " + tourName + datePart
+                            + " — nhà trường đã chấp nhận đề xuất. Tiếp tục hoàn tất hợp đồng trên VentourKids.");
+            return;
+        }
+
+        if (event.toStatus() == BookingStatus.CONFIRMED) {
+            lifecycleEmailDispatcher.send(
+                    stakeholders,
+                    actor,
+                    "Chuyến tham quan đã được xác nhận – VentourKids",
+                    "Chuyến tham quan đã được xác nhận",
+                    "Booking " + tourName + datePart
+                            + " đã xác nhận. Kế hoạch vận hành đã được tạo — vui lòng theo dõi trên VentourKids.");
+            return;
+        }
+
+        if (event.toStatus() == BookingStatus.CANCELLED) {
+            Set<UUID> schoolAndSales = recipientResolver.findBookingStakeholderAccountIds(
+                    booking.getId(), true, true);
+            lifecycleEmailDispatcher.send(
+                    schoolAndSales,
+                    actor,
+                    "Booking đã bị hủy – VentourKids",
+                    "Booking đã bị hủy",
+                    "Booking " + tourName + datePart + " đã bị hủy."
+                            + (StringUtils.hasText(event.reason())
+                                    ? " Lý do: " + event.reason().trim()
+                                    : ""));
+        }
+    }
+
+    private void emailCancelExtendedRecipients(Booking booking, String tourName, UUID actorAccountId) {
+        UUID planId = operationPlanRepository.findByBookingId(booking.getId())
+                .map(plan -> plan.getId())
+                .orElse(null);
+        if (planId == null) {
+            return;
+        }
+        String dateHint = formatTourDate(booking);
+        String datePart = dateHint != null ? " (ngày " + dateHint + ")" : "";
+        String body = "Booking " + tourName + datePart
+                + " đã bị hủy. Vui lòng kiểm tra trên VentourKids.";
+
+        Set<UUID> ops = recipientResolver.findActiveAccountIdsByRoleTypes(
+                Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER"));
+        lifecycleEmailDispatcher.send(
+                ops,
+                actorAccountId,
+                "Booking đã bị hủy – VentourKids",
+                "Booking đã bị hủy",
+                body);
+
+        Set<UUID> guides = guideRecipientResolver.findAssignedGuideAccountIds(planId);
+        lifecycleEmailDispatcher.send(
+                guides,
+                actorAccountId,
+                "Tour đã bị hủy – VentourKids",
+                "Tour đã bị hủy",
+                body);
+
+        Set<UUID> parents = new LinkedHashSet<>(parentRecipientResolver.findParentAccountIdsForTour(planId));
+        lifecycleEmailDispatcher.send(
+                parents,
+                actorAccountId,
+                "Tour đã bị hủy – VentourKids",
+                "Tour đã bị hủy",
+                body);
     }
 
     private static String buildProposalRejectedBody(String tourName, String reason) {
@@ -297,6 +431,14 @@ public class BookingNotificationListener {
                 payload,
                 "booking.confirmed_for_operations",
                 operators);
+
+        lifecycleEmailDispatcher.send(
+                operators,
+                null,
+                "Chuyến mới cần lập kế hoạch vận hành – VentourKids",
+                "Chuyến mới cần lập kế hoạch vận hành",
+                "Booking " + tourName + dateHint
+                        + " đã được Sales xác nhận. Vào hàng đợi kế hoạch vận hành trên VentourKids để nhận và lên kế hoạch.");
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

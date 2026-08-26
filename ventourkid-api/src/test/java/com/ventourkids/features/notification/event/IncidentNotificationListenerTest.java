@@ -10,6 +10,7 @@ import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.GuideNotificationRecipientResolver;
+import com.ventourkids.features.notification.service.LifecycleEmailDispatcher;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
@@ -53,6 +54,8 @@ class IncidentNotificationListenerTest {
     private NotificationRecipientResolver notificationRecipientResolver;
     @Mock
     private GuideNotificationRecipientResolver guideRecipientResolver;
+    @Mock
+    private LifecycleEmailDispatcher lifecycleEmailDispatcher;
     @Mock
     private IncidentReportRepository incidentReportRepository;
 
