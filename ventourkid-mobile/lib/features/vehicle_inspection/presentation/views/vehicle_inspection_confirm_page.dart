@@ -41,11 +41,8 @@ class _VehicleInspectionConfirmPageState
   final Map<String, bool> _checks = {
     for (final item in kVehicleInspectionChecklist) item.key: false,
   };
-  final _otpControllers = List.generate(
-    _otpLength,
-    (_) => TextEditingController(),
-  );
-  final _focusNodes = List.generate(_otpLength, (_) => FocusNode());
+  final _otpController = TextEditingController();
+  final _otpFocusNode = FocusNode();
 
   Timer? _timer;
   int _secondsLeft = 0;
@@ -60,18 +57,14 @@ class _VehicleInspectionConfirmPageState
   @override
   void dispose() {
     _timer?.cancel();
-    for (final c in _otpControllers) {
-      c.dispose();
-    }
-    for (final n in _focusNodes) {
-      n.dispose();
-    }
+    _otpController.dispose();
+    _otpFocusNode.dispose();
     super.dispose();
   }
 
   bool get _allChecked => _checks.values.every((v) => v);
   int get _checkedCount => _checks.values.where((v) => v).length;
-  String get _otp => _otpControllers.map((c) => c.text).join();
+  String get _otp => _otpController.text;
   bool get _isOtpComplete => RegExp(r'^\d{6}$').hasMatch(_otp);
   String get _timerText => '00:${_secondsLeft.toString().padLeft(2, '0')}';
   bool get _canSubmit => _allChecked && _otpSent && _isOtpComplete && !_submitting;
@@ -95,27 +88,21 @@ class _VehicleInspectionConfirmPageState
     });
   }
 
-  void _onOtpChanged(int index, String value) {
+  void _onOtpChanged(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    final clipped = digits.length > _otpLength
+        ? digits.substring(0, _otpLength)
+        : digits;
+    if (clipped != value) {
+      _otpController.value = TextEditingValue(
+        text: clipped,
+        selection: TextSelection.collapsed(offset: clipped.length),
+      );
+    }
     setState(() {
       _submitted = false;
       _error = null;
     });
-    if (value.length > 1) {
-      final digits = value.replaceAll(RegExp(r'\D'), '');
-      for (var i = 0; i < _otpLength; i++) {
-        _otpControllers[i].text = i < digits.length ? digits[i] : '';
-      }
-      final focusIndex = digits.length.clamp(0, _otpLength - 1);
-      _focusNodes[focusIndex].requestFocus();
-      setState(() {});
-      return;
-    }
-    if (value.isNotEmpty && index < _otpLength - 1) {
-      _focusNodes[index + 1].requestFocus();
-    }
-    if (value.isEmpty && index > 0) {
-      _focusNodes[index - 1].requestFocus();
-    }
   }
 
   Future<void> _sendOtp() async {
@@ -145,10 +132,10 @@ class _VehicleInspectionConfirmPageState
         _sendingOtp = false;
       });
       _startCooldown(result.cooldownSeconds > 0 ? result.cooldownSeconds : 59);
-      for (final c in _otpControllers) {
-        c.clear();
-      }
-      _focusNodes.first.requestFocus();
+      _otpController.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _otpFocusNode.requestFocus();
+      });
     } on Object catch (error) {
       if (!mounted) return;
       final api = ApiException.maybeFrom(error);
@@ -287,8 +274,9 @@ class _VehicleInspectionConfirmPageState
                   timerText: _timerText,
                   maskedDestination: _maskedDestination,
                   deliveryChannel: _deliveryChannel,
-                  otpControllers: _otpControllers,
-                  focusNodes: _focusNodes,
+                  otpController: _otpController,
+                  otpFocusNode: _otpFocusNode,
+                  otpLength: _otpLength,
                   submitted: _submitted,
                   isOtpComplete: _isOtpComplete,
                   onSendOtp: _sendOtp,
@@ -557,8 +545,9 @@ class _OtpSignatureSection extends StatelessWidget {
     required this.sendingOtp,
     required this.secondsLeft,
     required this.timerText,
-    required this.otpControllers,
-    required this.focusNodes,
+    required this.otpController,
+    required this.otpFocusNode,
+    required this.otpLength,
     required this.submitted,
     required this.isOtpComplete,
     required this.onSendOtp,
@@ -574,12 +563,13 @@ class _OtpSignatureSection extends StatelessWidget {
   final String timerText;
   final String? maskedDestination;
   final String deliveryChannel;
-  final List<TextEditingController> otpControllers;
-  final List<FocusNode> focusNodes;
+  final TextEditingController otpController;
+  final FocusNode otpFocusNode;
+  final int otpLength;
   final bool submitted;
   final bool isOtpComplete;
   final VoidCallback onSendOtp;
-  final void Function(int index, String value) onOtpChanged;
+  final ValueChanged<String> onOtpChanged;
 
   bool get _viaEmail => deliveryChannel.toUpperCase() == 'EMAIL';
 
@@ -705,9 +695,7 @@ class _OtpSignatureSection extends StatelessWidget {
                     const SizedBox(width: AppTheme.spaceSm),
                     Expanded(
                       child: Text(
-                        _viaEmail
-                            ? 'Đã gửi mã OTP qua email tới $maskedDestination'
-                            : 'Đã gửi mã OTP qua email tới $maskedDestination',
+                        'Đã gửi mã OTP qua email tới $maskedDestination',
                         style: const TextStyle(
                           color: AppTheme.ink,
                           fontWeight: FontWeight.w600,
@@ -728,21 +716,12 @@ class _OtpSignatureSection extends StatelessWidget {
                     ),
               ),
               const SizedBox(height: AppTheme.spaceSm),
-              Row(
-                children: [
-                  for (var i = 0; i < otpControllers.length; i++) ...[
-                    Expanded(
-                      child: _OtpBox(
-                        controller: otpControllers[i],
-                        focusNode: focusNodes[i],
-                        hasError: submitted && !isOtpComplete,
-                        onChanged: (value) => onOtpChanged(i, value),
-                      ),
-                    ),
-                    if (i < otpControllers.length - 1)
-                      const SizedBox(width: 8),
-                  ],
-                ],
+              _OtpCodeInput(
+                controller: otpController,
+                focusNode: otpFocusNode,
+                length: otpLength,
+                hasError: submitted && !isOtpComplete,
+                onChanged: onOtpChanged,
               ),
             ],
           ],
@@ -752,57 +731,94 @@ class _OtpSignatureSection extends StatelessWidget {
   }
 }
 
-class _OtpBox extends StatelessWidget {
-  const _OtpBox({
+/// Single hidden TextField + visual digit boxes so teachers can type continuously,
+/// paste, or use SMS autofill without tapping each cell.
+class _OtpCodeInput extends StatelessWidget {
+  const _OtpCodeInput({
     required this.controller,
     required this.focusNode,
-    required this.onChanged,
+    required this.length,
     required this.hasError,
+    required this.onChanged,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final ValueChanged<String> onChanged;
+  final int length;
   final bool hasError;
+  final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 0.9,
-      child: TextField(
-        controller: controller,
-        focusNode: focusNode,
-        onChanged: onChanged,
-        textAlign: TextAlign.center,
-        keyboardType: TextInputType.number,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(1),
-        ],
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: AppTheme.ink,
-              fontWeight: FontWeight.w700,
+    final code = controller.text;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Opacity(
+          opacity: 0.01,
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            maxLength: length,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(length),
+            ],
+            onChanged: onChanged,
+            decoration: const InputDecoration(
+              counterText: '',
+              border: InputBorder.none,
             ),
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: AppTheme.surfaceLow,
-          contentPadding: EdgeInsets.zero,
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-            borderSide: BorderSide(
-              color: hasError ? AppTheme.accentRed : AppTheme.neutral200,
-              width: 1.5,
-            ),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-            borderSide: BorderSide(
-              color: hasError ? AppTheme.accentRed : AppTheme.primary,
-              width: 2,
-            ),
+            style: const TextStyle(color: Colors.transparent, height: 0.01),
+            cursorColor: Colors.transparent,
+            showCursor: false,
+            enableInteractiveSelection: false,
           ),
         ),
-      ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => focusNode.requestFocus(),
+          child: Row(
+            children: [
+              for (var i = 0; i < length; i++) ...[
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 0.9,
+                    child: AnimatedContainer(
+                      duration: AppTheme.motionFast,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceLow,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                        border: Border.all(
+                          color: hasError
+                              ? AppTheme.accentRed
+                              : (focusNode.hasFocus &&
+                                      i == code.length.clamp(0, length - 1))
+                                  ? AppTheme.cta
+                                  : AppTheme.neutral200,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Text(
+                        i < code.length ? code[i] : '',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              color: AppTheme.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (i < length - 1) const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -22,10 +22,15 @@ import com.ventourkids.features.roster.repository.BookingRosterStudentRepository
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
+import com.ventourkids.management.activity.entity.ActivityStatus;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.destination.entity.Destination;
+import com.ventourkids.management.destination.repository.DestinationRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
+import com.ventourkids.management.operationplan.dto.CreateCheckpointRequest;
 import com.ventourkids.management.operationplan.dto.LockRosterRequest;
+import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
@@ -50,6 +55,8 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -103,6 +110,8 @@ class OperationPlanServiceImplTest {
     @Mock
     private ActivityRepository activityRepository;
     @Mock
+    private DestinationRepository destinationRepository;
+    @Mock
     private TourPackageRepository tourPackageRepository;
     @Mock
     private OperationPlanStateMachine stateMachine;
@@ -131,7 +140,8 @@ class OperationPlanServiceImplTest {
                 operationCheckpointRepository, operationVehicleRepository, operationVehicleRosterRepository,
                 operationPlanItemRepository, bookingRosterStudentRepository, tourGuideProfileRepository,
                 bookingVersionRepository, bookingRepository, schoolRepository,
-                schoolRepresentativeProfileRepository, activityRepository, tourPackageRepository, stateMachine,
+                schoolRepresentativeProfileRepository, activityRepository, destinationRepository, tourPackageRepository,
+                stateMachine,
                 readyValidator, executionService, resourceAvailabilityService, operationVehicleService, eventPublisher,
                 incidentService, actualHeadcountService, rosterAuthorizationService);
         lenient().when(actualHeadcountService.enrichConfig(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -486,6 +496,83 @@ class OperationPlanServiceImplTest {
 
         assertThat(plan.getLeadOperatorStaffProfileId()).isEqualTo(newLead);
         verify(stateMachine).recordLeadReassignment(plan, tmAccountId, "Operator cũ nghỉ phép");
+        verify(stateMachine, never()).transition(any(), any(), any(), any());
+    }
+
+    @Test
+    void assignLead_firstAssignWithoutReason_succeeds() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PENDING_PLANNING, null);
+        UUID newLead = UUID.randomUUID();
+        UUID tmAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(newLead);
+        operationPlanService.assignLead(plan.getId(), req, tmAccountId);
+
+        assertThat(plan.getLeadOperatorStaffProfileId()).isEqualTo(newLead);
+        verify(stateMachine).recordLeadReassignment(plan, tmAccountId, null);
+    }
+
+    @Test
+    void assignLead_whenReassignWithoutReason_throwsReasonRequired() {
+        OperationPlan plan = makePlan(OperationPlanStatus.READY, UUID.randomUUID());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(UUID.randomUUID());
+        req.setReason("   ");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_REASON_REQUIRED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void assignLead_whenSameLead_throwsUnchanged() {
+        UUID existingLead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, existingLead);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(existingLead);
+        req.setReason("Trùng người");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_UNCHANGED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void assignLead_whenPlanCompleted_throwsLeadLocked() {
+        OperationPlan plan = makePlan(OperationPlanStatus.COMPLETED, UUID.randomUUID());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(UUID.randomUUID());
+        req.setReason("Không được đổi");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_LOCKED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void claim_whenPlanCancelled_throwsLeadLocked() {
+        OperationPlan plan = makePlan(OperationPlanStatus.CANCELLED, null);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.claim(plan.getId(), UUID.randomUUID(), UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_LOCKED");
         verify(stateMachine, never()).transition(any(), any(), any(), any());
     }
 
@@ -918,5 +1005,272 @@ class OperationPlanServiceImplTest {
 
         assertThat(ex.getCode()).isEqualTo("OPPLAN_INVALID_STATUS_TRANSITION");
         verify(operationPlanRepository, never()).save(any());
+    }
+
+    // ===== CONTENT checkpoint CRUD (destination fixed) =====
+
+    @Test
+    void createCheckpoint_sameDestination_insertsContent() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, UUID.randomUUID());
+        UUID destId = UUID.randomUUID();
+        UUID existingActId = UUID.randomUUID();
+        UUID newActId = UUID.randomUUID();
+
+        Destination dest = destination(destId, "FPT Software", 10.0, 106.0);
+        Activity existingAct = activity(existingActId, "Tham quan", dest);
+        Activity newAct = activity(newActId, "Ăn trưa", dest);
+
+        OperationCheckpoint pickup = checkpointOnPlan(plan.getId(), "PICKUP", "Đón", 0, null);
+        OperationCheckpoint content = checkpointOnPlan(plan.getId(), "NORMAL", "Tham quan", 1, existingActId);
+        content.setDestinationId(destId);
+        OperationCheckpoint dropoff = checkpointOnPlan(plan.getId(), "DROPOFF", "Trả", 2, null);
+        List<OperationCheckpoint> cps = new ArrayList<>(List.of(pickup, content, dropoff));
+
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(activityRepository.findById(newActId)).thenReturn(Optional.of(newAct));
+        stubActivityMeta(existingAct, newAct);
+        when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenAnswer(inv -> cps.stream()
+                        .sorted(java.util.Comparator.comparingInt(OperationCheckpoint::getSortOrder))
+                        .toList());
+        when(operationCheckpointRepository.save(any())).thenAnswer(inv -> {
+            OperationCheckpoint cp = inv.getArgument(0);
+            if (cp.getId() == null) {
+                cp.setId(UUID.randomUUID());
+            }
+            boolean found = false;
+            for (int i = 0; i < cps.size(); i++) {
+                if (cps.get(i).getId().equals(cp.getId())) {
+                    cps.set(i, cp);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                cps.add(cp);
+            }
+            return cp;
+        });
+
+        CreateCheckpointRequest req = new CreateCheckpointRequest();
+        req.setActivityId(newActId);
+        req.setPlannedStart(Instant.parse("2026-09-01T04:00:00Z"));
+
+        OperationCheckpointResponse res = operationPlanService.createCheckpoint(
+                plan.getId(), req, UUID.randomUUID(), false);
+
+        assertThat(res.activityId()).isEqualTo(newActId);
+        assertThat(res.name()).isEqualTo("Ăn trưa");
+        assertThat(res.destinationId()).isEqualTo(destId);
+        assertThat(res.latitude()).isEqualTo(10.0);
+        assertThat(cps).hasSize(4);
+        assertThat(cps.stream().map(OperationCheckpoint::getSortOrder).sorted().toList())
+                .containsExactly(0, 1, 2, 3);
+    }
+
+    @Test
+    void createCheckpoint_freeForm_underExistingDestination() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, UUID.randomUUID());
+        UUID destId = UUID.randomUUID();
+        UUID existingActId = UUID.randomUUID();
+        Destination dest = destination(destId, "FPT Software", 10.0, 106.0);
+        Activity existingAct = activity(existingActId, "Tham quan", dest);
+
+        OperationCheckpoint content = checkpointOnPlan(plan.getId(), "NORMAL", "Tham quan", 0, existingActId);
+        content.setDestinationId(destId);
+        List<OperationCheckpoint> cps = new ArrayList<>(List.of(content));
+
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(destinationRepository.findById(destId)).thenReturn(Optional.of(dest));
+        when(destinationRepository.findAllById(any())).thenReturn(List.of(dest));
+        stubActivityMeta(existingAct);
+        when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenAnswer(inv -> cps.stream()
+                        .sorted(java.util.Comparator.comparingInt(OperationCheckpoint::getSortOrder))
+                        .toList());
+        when(operationCheckpointRepository.save(any())).thenAnswer(inv -> {
+            OperationCheckpoint cp = inv.getArgument(0);
+            if (cp.getId() == null) {
+                cp.setId(UUID.randomUUID());
+            }
+            boolean found = false;
+            for (int i = 0; i < cps.size(); i++) {
+                if (cps.get(i).getId().equals(cp.getId())) {
+                    cps.set(i, cp);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                cps.add(cp);
+            }
+            return cp;
+        });
+
+        CreateCheckpointRequest req = new CreateCheckpointRequest();
+        req.setDestinationId(destId);
+        req.setName("Hoạt động phát sinh");
+        req.setDescription("Ghi chú tự do");
+        req.setPlannedStart(Instant.parse("2026-09-01T05:00:00Z"));
+
+        OperationCheckpointResponse res = operationPlanService.createCheckpoint(
+                plan.getId(), req, UUID.randomUUID(), false);
+
+        assertThat(res.activityId()).isNull();
+        assertThat(res.name()).isEqualTo("Hoạt động phát sinh");
+        assertThat(res.destinationId()).isEqualTo(destId);
+        assertThat(res.destinationName()).isEqualTo("FPT Software");
+        assertThat(res.latitude()).isEqualTo(10.0);
+    }
+
+    @Test
+    void createCheckpoint_foreignDestination_rejected() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, UUID.randomUUID());
+        UUID onPlanDest = UUID.randomUUID();
+        UUID foreignDest = UUID.randomUUID();
+        UUID existingActId = UUID.randomUUID();
+        UUID foreignActId = UUID.randomUUID();
+
+        Activity existingAct = activity(existingActId, "Visit", destination(onPlanDest, "FPT", 1.0, 2.0));
+        Activity foreignAct = activity(foreignActId, "Other", destination(foreignDest, "Other", 3.0, 4.0));
+
+        OperationCheckpoint content = checkpointOnPlan(plan.getId(), "NORMAL", "Visit", 0, existingActId);
+        content.setDestinationId(onPlanDest);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(activityRepository.findById(foreignActId)).thenReturn(Optional.of(foreignAct));
+        stubActivityMeta(existingAct, foreignAct);
+        when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenReturn(List.of(content));
+
+        CreateCheckpointRequest req = new CreateCheckpointRequest();
+        req.setActivityId(foreignActId);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.createCheckpoint(plan.getId(), req, UUID.randomUUID(), false));
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_CHECKPOINT_DESTINATION_NOT_ON_PLAN");
+        verify(operationCheckpointRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteCheckpoint_lastInDestination_rejected() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, UUID.randomUUID());
+        UUID destId = UUID.randomUUID();
+        UUID actId = UUID.randomUUID();
+        Activity act = activity(actId, "Only", destination(destId, "FPT", 1.0, 2.0));
+        OperationCheckpoint only = checkpointOnPlan(plan.getId(), "NORMAL", "Only", 0, actId);
+
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationCheckpointRepository.findById(only.getId())).thenReturn(Optional.of(only));
+        when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenReturn(List.of(only));
+        stubActivityMeta(act);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.deleteCheckpoint(plan.getId(), only.getId(), UUID.randomUUID(), false));
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_CHECKPOINT_LAST_IN_DESTINATION");
+        verify(operationCheckpointRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteCheckpoint_midContent_movesRequiredBoardingAndDeletes() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, UUID.randomUUID());
+        UUID destId = UUID.randomUUID();
+        UUID act1 = UUID.randomUUID();
+        UUID act2 = UUID.randomUUID();
+        Destination dest = destination(destId, "FPT Software", 10.0, 106.0);
+        Activity a1 = activity(act1, "Visit", dest);
+        Activity a2 = activity(act2, "Lunch", dest);
+
+        OperationCheckpoint first = checkpointOnPlan(plan.getId(), "NORMAL", "Visit", 0, act1);
+        OperationCheckpoint last = checkpointOnPlan(plan.getId(), "NORMAL", "Lunch", 1, act2);
+        OperationCheckpoint dropoff = checkpointOnPlan(plan.getId(), "DROPOFF", "Trả", 2, null);
+        List<OperationCheckpoint> cps = new ArrayList<>(List.of(first, last, dropoff));
+
+        OperationPlanItem boarding = new OperationPlanItem();
+        boarding.setId(UUID.randomUUID());
+        boarding.setOperationPlanId(plan.getId());
+        boarding.setItemKind("ATTENDANCE");
+        boarding.setRequired(true);
+        boarding.setAnchorCheckpointId(first.getId());
+        boarding.setActivityId(act1);
+        boarding.setTitle("Điểm danh lên xe rời FPT Software");
+        boarding.setAttendanceConfig("{\"perVehicle\":true,\"legType\":\"BOARDING\"}");
+        boarding.setSortOrder(0);
+        List<OperationPlanItem> items = new ArrayList<>(List.of(boarding));
+
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationCheckpointRepository.findById(first.getId())).thenReturn(Optional.of(first));
+        when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenAnswer(inv -> cps.stream()
+                        .sorted(java.util.Comparator.comparingInt(OperationCheckpoint::getSortOrder))
+                        .toList());
+        when(operationPlanItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenAnswer(inv -> new ArrayList<>(items));
+        when(executionService.hasRuntimeSessions(boarding.getId())).thenReturn(false);
+        stubActivityMeta(a1, a2);
+        when(operationCheckpointRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        org.mockito.Mockito.doAnswer(inv -> {
+            OperationCheckpoint cp = inv.getArgument(0);
+            cps.removeIf(c -> c.getId().equals(cp.getId()));
+            return null;
+        }).when(operationCheckpointRepository).delete(any());
+        when(operationPlanItemRepository.saveAll(any())).thenAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            List<OperationPlanItem> saved = (List<OperationPlanItem>) inv.getArgument(0);
+            for (OperationPlanItem item : saved) {
+                items.removeIf(existing -> existing.getId().equals(item.getId()));
+                items.add(item);
+            }
+            return saved;
+        });
+
+        operationPlanService.deleteCheckpoint(plan.getId(), first.getId(), UUID.randomUUID(), false);
+
+        verify(operationCheckpointRepository).delete(first);
+        assertThat(cps.stream().map(OperationCheckpoint::getId)).doesNotContain(first.getId());
+        assertThat(boarding.getAnchorCheckpointId()).isEqualTo(last.getId());
+        assertThat(boarding.getActivityId()).isEqualTo(act2);
+    }
+
+    private Destination destination(UUID id, String name, double lat, double lng) {
+        Destination dest = new Destination();
+        dest.setId(id);
+        dest.setName(name);
+        dest.setLatitude(lat);
+        dest.setLongitude(lng);
+        return dest;
+    }
+
+    private Activity activity(UUID id, String name, Destination dest) {
+        Activity activity = new Activity();
+        activity.setId(id);
+        activity.setName(name);
+        activity.setStatus(ActivityStatus.ACTIVE);
+        activity.setKind(ActivityKind.NORMAL);
+        activity.setDestination(dest);
+        return activity;
+    }
+
+    private OperationCheckpoint checkpointOnPlan(UUID planId, String kind, String name, int sortOrder,
+            UUID activityId) {
+        OperationCheckpoint cp = checkpoint(kind, name, sortOrder);
+        cp.setOperationPlanId(planId);
+        cp.setActivityId(activityId);
+        return cp;
+    }
+
+    private void stubActivityMeta(Activity... activities) {
+        when(activityRepository.findAllById(any())).thenAnswer(inv -> {
+            Iterable<UUID> ids = inv.getArgument(0);
+            Set<UUID> wanted = new HashSet<>();
+            ids.forEach(wanted::add);
+            List<Activity> out = new ArrayList<>();
+            for (Activity activity : activities) {
+                if (wanted.contains(activity.getId())) {
+                    out.add(activity);
+                }
+            }
+            return out;
+        });
     }
 }

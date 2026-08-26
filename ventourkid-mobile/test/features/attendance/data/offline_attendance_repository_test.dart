@@ -499,17 +499,6 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }
 
   @override
-  Future<PreTripChecklist> getPreTripChecklist(String tourId) =>
-      throw UnimplementedError();
-
-  @override
-  Future<PreTripChecklist> updatePreTripChecklist({
-    required String tourId,
-    required List<PreTripChecklistItem> items,
-    required bool confirm,
-  }) => throw UnimplementedError();
-
-  @override
   Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
     required String tourId,
     required String planItemId,

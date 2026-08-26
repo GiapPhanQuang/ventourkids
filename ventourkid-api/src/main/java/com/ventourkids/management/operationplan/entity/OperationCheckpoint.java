@@ -36,6 +36,13 @@ public class OperationCheckpoint {
     @Column(name = "activity_id")
     private UUID activityId;
 
+    /**
+     * Destination this stop belongs to. Seeded from activity; required for free-form
+     * operator-added CONTENT (activity_id may be null).
+     */
+    @Column(name = "destination_id")
+    private UUID destinationId;
+
     @Column(name = "name", nullable = false, length = 200)
     private String name;
 
@@ -117,6 +124,14 @@ public class OperationCheckpoint {
 
     public void setActivityId(UUID activityId) {
         this.activityId = activityId;
+    }
+
+    public UUID getDestinationId() {
+        return destinationId;
+    }
+
+    public void setDestinationId(UUID destinationId) {
+        this.destinationId = destinationId;
     }
 
     public String getName() {

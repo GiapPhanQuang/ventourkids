@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Calendar, CheckCircle2, ExternalLink, FileText, MapPin, PackageOpen, Upload, Users, XCircle, Camera, ClipboardCheck, AlertTriangle } from 'lucide-react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
@@ -65,6 +65,8 @@ function resolveInitialTab(status, hasOperationPlan) {
 function BookingDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const notificationNavAt = location.state?.notificationNavAt
   const [booking, setBooking] = useState(null)
   const [tourPackage, setTourPackage] = useState(null)
   const [versions, setVersions] = useState([])
@@ -149,6 +151,18 @@ function BookingDetailPage() {
     return () => {
       mountedRef.current = false
     }
+  }, [id, reload, notificationNavAt])
+
+  useEffect(() => {
+    const onNotificationsCreated = (event) => {
+      const payload = event?.detail?.notification?.payload
+      const bookingId = payload?.bookingId
+      if (bookingId && String(bookingId) === String(id)) {
+        reload()
+      }
+    }
+    window.addEventListener('notifications-created', onNotificationsCreated)
+    return () => window.removeEventListener('notifications-created', onNotificationsCreated)
   }, [id, reload])
 
   const handleRefresh = async () => {

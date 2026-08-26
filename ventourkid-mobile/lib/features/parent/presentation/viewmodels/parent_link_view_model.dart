@@ -142,28 +142,28 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
     state = state.copyWith(otpCode: digits.length > 6 ? digits.substring(0, 6) : digits);
   }
 
-  Future<bool> verifyOtp() async {
+  Future<TripLinkVerifyResultModel?> verifyOtp() async {
     final candidate = state.otpCandidate;
     if (candidate == null || candidate.rosterStudentId.isEmpty) {
       state = state.copyWith(errorMessage: 'Thiếu thông tin xác thực OTP.');
-      return false;
+      return null;
     }
     if (state.otpCode.length != 6) {
       state = state.copyWith(errorMessage: 'Mã OTP phải gồm 6 chữ số.');
-      return false;
+      return null;
     }
 
     state = state.copyWith(isSubmitting: true, clearError: true);
     try {
-      await _repository.verifyTripLinkOtp(
+      final result = await _repository.verifyTripLinkOtp(
         rosterStudentId: candidate.rosterStudentId,
         otpCode: state.otpCode,
       );
       state = state.copyWith(isSubmitting: false);
-      return true;
+      return result;
     } on AppFailure catch (error) {
       state = state.copyWith(isSubmitting: false, errorMessage: error.message);
-      return false;
+      return null;
     }
   }
 }

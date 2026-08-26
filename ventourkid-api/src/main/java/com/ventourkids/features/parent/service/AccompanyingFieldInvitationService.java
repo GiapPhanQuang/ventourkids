@@ -20,6 +20,7 @@ import com.ventourkids.features.parent.dto.FieldInvitationItemResult;
 import com.ventourkids.features.parent.dto.FieldInvitationRequest;
 import com.ventourkids.features.parent.entity.ParentInvitation;
 import com.ventourkids.features.parent.entity.TripFieldGrant;
+import com.ventourkids.features.parent.repository.ParentInvitationJdbcRepository;
 import com.ventourkids.features.parent.repository.ParentInvitationRepository;
 import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
@@ -29,7 +30,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -86,7 +86,7 @@ public class AccompanyingFieldInvitationService {
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final ParentInvitationProperties properties;
     private final PhoneNumberValidator phoneNumberValidator;
-    private final JdbcTemplate jdbcTemplate;
+    private final ParentInvitationJdbcRepository invitationJdbcRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -101,7 +101,7 @@ public class AccompanyingFieldInvitationService {
             BookingRosterAccompanyingRepository accompanyingRepository,
             ParentInvitationProperties properties,
             PhoneNumberValidator phoneNumberValidator,
-            JdbcTemplate jdbcTemplate,
+            ParentInvitationJdbcRepository invitationJdbcRepository,
             ApplicationEventPublisher eventPublisher) {
         this.authorizationService = authorizationService;
         this.accountRepository = accountRepository;
@@ -113,7 +113,7 @@ public class AccompanyingFieldInvitationService {
         this.accompanyingRepository = accompanyingRepository;
         this.properties = properties;
         this.phoneNumberValidator = phoneNumberValidator;
-        this.jdbcTemplate = jdbcTemplate;
+        this.invitationJdbcRepository = invitationJdbcRepository;
         this.eventPublisher = eventPublisher;
     }
 
@@ -165,51 +165,7 @@ public class AccompanyingFieldInvitationService {
 
         authorizationService.assertCanInvite(actorAccountId, actorAuthorities, operationPlanId);
 
-        // Use JDBC to avoid exposing encrypted fields via JPA entity getters
-        return jdbcTemplate.query("""
-                SELECT bra.id AS accompanying_id,
-                       bra.full_name_masked,
-                       bra.phone_masked,
-                       bra.participant_role,
-                       bra.account_id,
-                       bra.account_provision_status,
-                       pi.id AS invitation_id,
-                       tfg.id AS grant_id
-                FROM booking_roster_accompanying bra
-                LEFT JOIN parent_invitations pi
-                       ON pi.account_id = bra.account_id
-                      AND pi.operation_plan_id = bra.operation_plan_id
-                      AND pi.invite_kind = 'FIELD_ADULT'
-                      AND pi.status = 'PENDING'
-                LEFT JOIN trip_field_grants tfg
-                       ON tfg.accompanying_id = bra.id
-                      AND tfg.status = 'ACTIVE'
-                WHERE bra.operation_plan_id = ?
-                  AND bra.roster_status = 'ACTIVE'
-                ORDER BY bra.created_at ASC
-                """,
-                (rs, rowNum) -> new FieldInvitationItemResult(
-                        rs.getObject("accompanying_id", UUID.class),
-                        rs.getString("full_name_masked"),
-                        rs.getString("phone_masked"),
-                        rs.getString("participant_role"),
-                        rs.getObject("account_id", UUID.class),
-                        rs.getObject("invitation_id", UUID.class),
-                        rs.getObject("grant_id", UUID.class),
-                        resolveFieldOutcome(rs.getString("account_provision_status")),
-                        null, null),
-                operationPlanId);
-    }
-
-    private static String resolveFieldOutcome(String provisionStatus) {
-        if (provisionStatus == null) return "NOT_INVITED";
-        return switch (provisionStatus) {
-            case "PROVISIONED"    -> "INVITED";
-            case "LINKED_EXISTING" -> "LINKED_EXISTING";
-            case "PENDING"        -> "NOT_INVITED";
-            case "FAILED"         -> "FAILED";
-            default               -> provisionStatus;
-        };
+        return invitationJdbcRepository.findFieldInvitationStatuses(operationPlanId);
     }
 
     // =========================================================================
@@ -328,18 +284,11 @@ public class AccompanyingFieldInvitationService {
                 row.getParticipantRole(), row.getOperationVehicleId(), null, row);
 
         // Update accompanying row
-        jdbcTemplate.update("""
-                UPDATE booking_roster_accompanying
-                SET account_id = ?,
-                    user_profile_id = ?,
-                    account_provision_status = ?,
-                    updated_at = now()
-                WHERE id = ?
-                """,
+        invitationJdbcRepository.updateAccompanyingProvisioned(
+                accompanyingId,
                 account.getId(),
                 profile.getId(),
-                account.isMustChangePassword() ? "PROVISIONED" : "LINKED_EXISTING",
-                accompanyingId);
+                account.isMustChangePassword() ? "PROVISIONED" : "LINKED_EXISTING");
 
         // Send invitation if account is new / pending
         UUID invitationId = null;
@@ -362,6 +311,13 @@ public class AccompanyingFieldInvitationService {
                     HttpStatus.CONFLICT);
         } else {
             outcome = "LINKED_EXISTING";
+            String notifyEmail = StringUtils.hasText(account.getEmail()) ? account.getEmail() : normalizedEmail;
+            eventPublisher.publishEvent(new ParentInvitationService.ExistingAccountTourInviteAfterCommitEvent(
+                    notifyEmail,
+                    resolveTourName(operationPlanId),
+                    "người đi kèm / giáo viên",
+                    account.getId(),
+                    operationPlanId));
         }
 
         return new FieldInvitationItemResult(
@@ -478,15 +434,7 @@ public class AccompanyingFieldInvitationService {
     }
 
     private LocalDate loadTourDate(UUID operationPlanId) {
-        List<LocalDate> rows = jdbcTemplate.query("""
-                SELECT b.desired_tour_date FROM operation_plans op
-                JOIN bookings b ON b.id = op.booking_id
-                WHERE op.id = ? LIMIT 1
-                """,
-                (rs, rowNum) -> rs.getDate("desired_tour_date") == null
-                        ? null : rs.getDate("desired_tour_date").toLocalDate(),
-                operationPlanId);
-        return rows.isEmpty() ? null : rows.get(0);
+        return invitationJdbcRepository.findTourDate(operationPlanId);
     }
 
     // =========================================================================
@@ -667,14 +615,22 @@ public class AccompanyingFieldInvitationService {
     }
 
     private void assertPlanExists(UUID operationPlanId) {
-        List<UUID> rows = jdbcTemplate.query(
-                "SELECT id FROM operation_plans WHERE id = ? LIMIT 1",
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                operationPlanId);
-        if (rows.isEmpty()) {
+        if (!invitationJdbcRepository.existsOperationPlan(operationPlanId)) {
             throw new AppException("PAR_INVITE_PLAN_NOT_FOUND",
                     "Operation plan not found", HttpStatus.NOT_FOUND);
         }
+    }
+
+    private String resolveTourName(UUID operationPlanId) {
+        try {
+            String name = invitationJdbcRepository.findTourName(operationPlanId);
+            if (StringUtils.hasText(name)) {
+                return name;
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        return "Tour";
     }
 
     // =========================================================================

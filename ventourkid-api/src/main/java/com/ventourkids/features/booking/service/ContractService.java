@@ -42,8 +42,8 @@ public interface ContractService {
      */
     ContractResponse finalizeSignedContract(UUID contractId, UUID salesProfileId, UUID actorAccountId);
 
-    /** Doanh thu từ hợp đồng đã finalize (revenue_recognized_at not null). */
-    List<ContractRevenueItemResponse> listRecognizedRevenue();
+    /** Doanh thu từ hợp đồng đã finalize. {@code salesStaffProfileId} null = toàn hệ thống. */
+    List<ContractRevenueItemResponse> listRecognizedRevenue(UUID salesStaffProfileId);
 
     /** Chỉ DRAFT: thay snapshot legacy bằng HTML của template ACTIVE và dữ liệu booking hiện tại. */
     ContractResponse regenerateFromActiveTemplate(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,

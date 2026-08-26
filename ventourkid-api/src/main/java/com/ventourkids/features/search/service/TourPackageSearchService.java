@@ -7,20 +7,16 @@ import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.json.JsonData;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.search.dto.TourPackageSearchReindexResponse;
+import com.ventourkids.features.search.repository.SearchSourceJdbcRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.Normalizer;
-import java.sql.Timestamp;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,16 +26,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class TourPackageSearchService {
     private final ElasticsearchClient client;
-    private final JdbcTemplate jdbcTemplate;
+    private final SearchSourceJdbcRepository searchSourceRepo;
     private final String tourPackagesIndex;
     private final AtomicBoolean tourPackagesIndexWarm = new AtomicBoolean(false);
 
     public TourPackageSearchService(
             ObjectProvider<ElasticsearchClient> clientProvider,
-            JdbcTemplate jdbcTemplate,
+            SearchSourceJdbcRepository searchSourceRepo,
             @Value("${elasticsearch.indexes.tour-packages:ventourkids-tour-packages}") String tourPackagesIndex) {
         this.client = clientProvider.getIfAvailable();
-        this.jdbcTemplate = jdbcTemplate;
+        this.searchSourceRepo = searchSourceRepo;
         this.tourPackagesIndex = tourPackagesIndex;
     }
 
@@ -148,7 +144,7 @@ public class TourPackageSearchService {
             return;
         }
         long indexedCount = client.count(count -> count.index(tourPackagesIndex)).count();
-        if ((indexedCount == 0 || hasDocumentsMissingNameSearch()) && countPublishedTourPackagesInDatabase() > 0) {
+        if ((indexedCount == 0 || hasDocumentsMissingNameSearch()) && searchSourceRepo.countPublishedTourPackages() > 0) {
             reindexPublishedTourPackages();
         }
         tourPackagesIndexWarm.set(true);
@@ -163,15 +159,6 @@ public class TourPackageSearchService {
         return missingCount > 0;
     }
 
-    private long countPublishedTourPackagesInDatabase() {
-        Long count = jdbcTemplate.queryForObject("""
-                SELECT COUNT(*)
-                FROM tour_packages
-                WHERE status = 'PUBLISHED'
-                """, Long.class);
-        return count == null ? 0L : count;
-    }
-
     public TourPackageSearchReindexResponse reindexPublishedTourPackages() {
         requireElasticsearch();
         clearTourPackagesIndex();
@@ -180,7 +167,7 @@ public class TourPackageSearchService {
         long failed = 0;
         int pending = 0;
         BulkRequest.Builder bulk = new BulkRequest.Builder();
-        List<Map<String, Object>> documents = tourPackageDocuments();
+        List<Map<String, Object>> documents = searchSourceRepo.findPublishedTourPackagesForIndex();
 
         for (Map<String, Object> document : documents) {
             String packageId = String.valueOf(document.get("tourPackageId"));
@@ -242,85 +229,6 @@ public class TourPackageSearchService {
         } catch (IOException | RuntimeException exception) {
             throw new AppException("ES-004", "Unable to index Elasticsearch tour package documents", HttpStatus.SERVICE_UNAVAILABLE);
         }
-    }
-
-    private List<Map<String, Object>> tourPackageDocuments() {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT id,
-                       name,
-                       target_grade,
-                       description,
-                       duration_days,
-                       min_capacity,
-                       max_capacity,
-                       base_price,
-                       status,
-                       tags,
-                       updated_at
-                FROM tour_packages
-                WHERE status = 'PUBLISHED'
-                ORDER BY name ASC
-                """);
-        return rows.stream().map(this::toDocument).toList();
-    }
-
-    private Map<String, Object> toDocument(Map<String, Object> row) {
-        UUID tourPackageId = (UUID) row.get("id");
-        Map<String, Object> doc = new LinkedHashMap<>();
-        doc.put("tourPackageId", tourPackageId.toString());
-        doc.put("name", row.get("name"));
-        doc.put("nameSearch", normalizeForSearch(row.get("name")));
-        doc.put("targetGrade", row.get("target_grade"));
-        doc.put("description", row.get("description"));
-        doc.put("durationDays", row.get("duration_days"));
-        doc.put("minCapacity", row.get("min_capacity"));
-        doc.put("maxCapacity", row.get("max_capacity"));
-        doc.put("basePrice", row.get("base_price"));
-        doc.put("status", row.get("status"));
-        doc.put("tagNames", stringList(row.get("tags")));
-        Timestamp updatedAt = (Timestamp) row.get("updated_at");
-        doc.put("updatedAt", updatedAt == null ? Instant.now().toString() : updatedAt.toInstant().toString());
-        doc.put("destinationNames", jdbcTemplate.queryForList("""
-                SELECT DISTINCT d.destination_name
-                FROM tour_package_itinerary_item tpi
-                JOIN activity_templates a ON a.id = tpi.activity_id
-                JOIN destinations d ON d.id = a.destination_id
-                WHERE tpi.tour_package_id = ?
-                  AND tpi.activity_id IS NOT NULL
-                ORDER BY d.destination_name
-                """, String.class, tourPackageId));
-        doc.put("activityNames", jdbcTemplate.queryForList("""
-                SELECT DISTINCT a.name
-                FROM tour_package_itinerary_item tpi
-                JOIN activity_templates a ON a.id = tpi.activity_id
-                WHERE tpi.tour_package_id = ?
-                  AND tpi.activity_id IS NOT NULL
-                ORDER BY a.name
-                """, String.class, tourPackageId));
-        return doc;
-    }
-
-    private List<String> stringList(Object value) {
-        if (value == null) {
-            return List.of();
-        }
-        if (value instanceof java.sql.Array array) {
-            try {
-                Object raw = array.getArray();
-                if (raw instanceof String[] strings) {
-                    return List.of(strings);
-                }
-                if (raw instanceof Object[] objects) {
-                    return java.util.Arrays.stream(objects).map(String::valueOf).toList();
-                }
-            } catch (java.sql.SQLException ignored) {
-                return List.of();
-            }
-        }
-        if (value instanceof String[] strings) {
-            return List.of(strings);
-        }
-        return List.of(String.valueOf(value));
     }
 
     private String normalizeForSearch(Object value) {

@@ -51,6 +51,8 @@ class OperationPlanReadyNotificationListenerTest {
     @Mock
     private GuideNotificationRecipientResolver guideRecipientResolver;
     @Mock
+    private com.ventourkids.features.notification.service.GuideTourAssignmentNotifier guideTourAssignmentNotifier;
+    @Mock
     private NotificationRecipientResolver recipientResolver;
     @Mock
     private ParentNotificationRecipientResolver parentRecipientResolver;

@@ -119,10 +119,9 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       final labelText = isGuide ? 'HDV' : 'X${index + 1}';
       final selected = location.matchesKey(widget.selectedLocationId);
 
-      Color color = const Color(0xFF1976D2);
-      final freshness = location.effectiveFreshness;
-      if (freshness == 'STALE') color = Colors.grey;
-      else if (freshness == 'UNKNOWN') color = Colors.blueGrey;
+      Color color = location.effectiveFreshness == 'LIVE'
+          ? const Color(0xFF16A34A)
+          : Colors.grey;
 
       final cacheKey = 'loc_${location.locationKey}_${labelText}_${color.value}_$selected';
       if (!_markerBitmaps.containsKey(cacheKey)) {
@@ -197,10 +196,9 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
       final labelText = isGuide ? 'HDV' : 'X${index + 1}';
       final selected = location.matchesKey(widget.selectedLocationId);
 
-      Color color = const Color(0xFF1976D2);
-      final freshness = location.effectiveFreshness;
-      if (freshness == 'STALE') color = Colors.grey;
-      else if (freshness == 'UNKNOWN') color = Colors.blueGrey;
+      Color color = location.effectiveFreshness == 'LIVE'
+          ? const Color(0xFF16A34A)
+          : Colors.grey;
 
       final cacheKey = 'loc_${location.locationKey}_${labelText}_${color.value}_$selected';
 

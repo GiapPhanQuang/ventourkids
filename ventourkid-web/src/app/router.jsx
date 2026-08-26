@@ -16,11 +16,9 @@ import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPag
 import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
 import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
-import ParentTourHistoryDetailPage from '../features/dashboard/pages/ParentTourHistoryDetailPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
-import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
 import ContactPage from '../shared/landing/pages/ContactPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
@@ -193,14 +191,6 @@ export const router = createBrowserRouter([
             children: [
               { path: '/dashboard', element: <DashboardPage /> },
               {
-                path: '/parent/tours/:tourId/history',
-                element: <ParentTourHistoryDetailPage />,
-              },
-              {
-                path: '/schedule',
-                element: schoolOnly(<ModulePlaceholderPage title="Lịch trình" description="Theo dõi lịch tour, sự kiện và các hạn chót của nhà trường." />, PERMISSIONS.TOUR_VIEW),
-              },
-              {
                 path: '/tour-requests',
                 element: <Navigate to="/school-rep/bookings" replace />,
               },
@@ -301,18 +291,6 @@ export const router = createBrowserRouter([
                     <StudentRosterPage />
                   </AccessRoute>
                 ),
-              },
-              {
-                path: '/documents',
-                element: schoolOnly(<ModulePlaceholderPage title="Hồ sơ & chấp thuận" description="Duyệt hồ sơ và theo dõi từng phạm vi chấp thuận." />, PERMISSIONS.DOCUMENT_REVIEW),
-              },
-              {
-                path: '/teachers',
-                element: schoolOnly(<ModulePlaceholderPage title="Giáo viên & giám sát" description="Quản lý tài khoản và phân công giám sát tour." />, PERMISSIONS.TEACHER_VIEW),
-              },
-              {
-                path: '/messages',
-                element: schoolOnly(<ModulePlaceholderPage title="Tin nhắn" description="Trao đổi với phụ huynh, giáo viên và đội ngũ tour." />, PERMISSIONS.MESSAGE_VIEW),
               },
               {
                 path: '/management/schools',

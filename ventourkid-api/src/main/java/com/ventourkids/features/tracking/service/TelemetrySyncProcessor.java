@@ -48,6 +48,8 @@ public class TelemetrySyncProcessor {
                 lastLoc.put("accuracyMeters", event.getAccuracyMeters().doubleValue());
             }
             lastLoc.put("qualityStatus", event.getQualityStatus());
+            lastLoc.put("freshness", "LIVE");
+            lastLoc.put("lastSeenAgeSeconds", 0);
 
             if (event.getBatteryLevel() != null && event.getBatteryLevel() < 15) {
                 TrackingAlert alert = createOrUpdateAlert(event.getOperationPlanId(), event.getTourGuideId(),

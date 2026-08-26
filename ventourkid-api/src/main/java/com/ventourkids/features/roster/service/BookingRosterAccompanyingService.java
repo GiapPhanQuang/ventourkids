@@ -6,6 +6,7 @@ import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.notification.service.GuideTourAssignmentNotifier;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
 import com.ventourkids.features.roster.dto.AccompanyingRow;
 import com.ventourkids.features.roster.dto.AddPlanGuideRequest;
@@ -14,6 +15,8 @@ import com.ventourkids.features.roster.entity.AccompanyingProvisionStatus;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
+import com.ventourkids.features.roster.repository.AccompanyingJdbcRepository;
+import com.ventourkids.features.roster.repository.AccompanyingJdbcRepository.AccompanyingInsertRow;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
@@ -21,86 +24,54 @@ import com.ventourkids.management.tourguide.dto.QuickAddTourGuideRequest;
 import com.ventourkids.management.tourguide.dto.TourGuideResponse;
 import com.ventourkids.management.tourguide.service.TourGuideService;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.BatchPreparedStatementSetter;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Persists operation-plan-scoped accompanying adults.
- */
 @Service
 public class BookingRosterAccompanyingService {
-    private static final String INSERT_SQL = """
-            insert into booking_roster_accompanying (
-                id,
-                school_id,
-                import_batch_id,
-                operation_plan_id,
-                row_number,
-                participant_role,
-                full_name_encrypted,
-                full_name_masked,
-                phone_encrypted,
-                phone_masked,
-                phone_hash,
-                email_encrypted,
-                accompanying_identity_hash,
-                assigned_class_name,
-                roster_status,
-                account_provision_status,
-                retention_expires_at,
-                created_at,
-                updated_at
-            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """;
 
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final BookingVersionRepository bookingVersionRepository;
-    private final JdbcTemplate jdbcTemplate;
+    private final AccompanyingJdbcRepository accompanyingJdbcRepository;
     private final StudentIdentityService identityService;
     private final RosterRetentionProperties retentionProperties;
     private final AccountRepository accountRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final TourGuideService tourGuideService;
     private final OperationVehicleRepository operationVehicleRepository;
+    private final GuideTourAssignmentNotifier guideTourAssignmentNotifier;
     private final AesStringConverter stringConverter = new AesStringConverter();
 
     public BookingRosterAccompanyingService(BookingRosterAccompanyingRepository accompanyingRepository,
                                             BookingVersionRepository bookingVersionRepository,
-                                            JdbcTemplate jdbcTemplate,
+                                            AccompanyingJdbcRepository accompanyingJdbcRepository,
                                             StudentIdentityService identityService,
                                             RosterRetentionProperties retentionProperties,
                                             AccountRepository accountRepository,
                                             TourGuideProfileRepository tourGuideProfileRepository,
                                             TourGuideService tourGuideService,
-                                            OperationVehicleRepository operationVehicleRepository) {
+                                            OperationVehicleRepository operationVehicleRepository,
+                                            GuideTourAssignmentNotifier guideTourAssignmentNotifier) {
         this.accompanyingRepository = accompanyingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
-        this.jdbcTemplate = jdbcTemplate;
+        this.accompanyingJdbcRepository = accompanyingJdbcRepository;
         this.identityService = identityService;
         this.retentionProperties = retentionProperties;
         this.accountRepository = accountRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.tourGuideService = tourGuideService;
         this.operationVehicleRepository = operationVehicleRepository;
+        this.guideTourAssignmentNotifier = guideTourAssignmentNotifier;
     }
 
-    /**
-     * Thêm 1 người lớn đi kèm nhập tay (HDV không thuộc biên chế công ty, hoặc GV/PH bổ sung
-     * ngoài file import) — không gắn với batch import nào (V55, {@code importBatch = null}).
-     * Số lượng GV/PH không bị trần hợp đồng; sau khi chốt danh sách API từ chối thêm tay.
-     */
     public BookingRosterAccompanying createManual(OperationPlan operationPlan, UUID schoolId,
             LocalDate desiredTourDate, AccompanyingParticipantRole participantRole, String fullName, String phone,
             String email, String assignedClassName, UUID operationVehicleId) {
@@ -119,7 +90,6 @@ public class BookingRosterAccompanyingService {
         return accompanyingRepository.save(adult);
     }
 
-    /** Edits a teacher/accompanying-parent roster row while preserving its account and vehicle links. */
     @Transactional
     public BookingRosterAccompanying updateManual(UUID operationPlanId, UUID accompanyingId,
             AccompanyingParticipantRole participantRole, String fullName, String phone, String email,
@@ -157,16 +127,6 @@ public class BookingRosterAccompanyingService {
                         "Operation vehicle does not belong to this plan", HttpStatus.NOT_FOUND));
     }
 
-    /**
-     * Thêm 1 HDV vào plan (GuideAssignmentTab, 2026-07-24) — {@code registryGuideId} thì liên kết
-     * thẳng 1 HDV có sẵn trong danh mục; ngược lại tra theo SĐT: khớp HDV có sẵn thì liên kết, không
-     * khớp thì tự tạo Account+profile mới qua {@link TourGuideService#quickAdd} (giống hành vi
-     * TourGuideServiceImpl.quickAdd — không mật khẩu, hoàn thiện sau).
-     *
-     * <p>{@code @Transactional} bắt buộc: {@code profile.getAccount()} là quan hệ LAZY —
-     * open-in-view=false nên session đóng ngay sau {@code findById}/{@code findByPhoneNumber} nếu
-     * không có transaction bao ngoài, truy cập account sau đó ném LazyInitializationException.
-     */
     @Transactional
     public BookingRosterAccompanying addGuideToPlan(OperationPlan operationPlan, UUID schoolId,
             LocalDate desiredTourDate, AddPlanGuideRequest req, UUID actorAccountId) {
@@ -201,7 +161,9 @@ public class BookingRosterAccompanyingService {
                 AccompanyingParticipantRole.TOUR_GUIDE, provisioned.fullName(), provisioned.phoneNumber(), phoneHash,
                 identityHash, null, retentionDeadline(desiredTourDate));
         adult.linkAccount(provisioned.accountId(), provisioned.id(), AccompanyingProvisionStatus.PROVISIONED);
-        return accompanyingRepository.save(adult);
+        BookingRosterAccompanying saved = accompanyingRepository.save(adult);
+        guideTourAssignmentNotifier.notifyIfPlanReady(operationPlan, provisioned.id());
+        return saved;
     }
 
     private BookingRosterAccompanying linkGuideRow(OperationPlan operationPlan, UUID schoolId,
@@ -223,10 +185,11 @@ public class BookingRosterAccompanyingService {
                 AccompanyingParticipantRole.TOUR_GUIDE, account.getFullName(), account.getPhoneNumber(), phoneHash,
                 identityHash, null, retentionDeadline(desiredTourDate));
         adult.linkAccount(account.getId(), profile.getId(), status);
-        return accompanyingRepository.save(adult);
+        BookingRosterAccompanying saved = accompanyingRepository.save(adult);
+        guideTourAssignmentNotifier.notifyIfPlanReady(operationPlan, profile.getId());
+        return saved;
     }
 
-    /** Xoá mềm — dùng cho cả dòng nhập tay lẫn dòng import, đúng cơ chế rosterStatus đã có sẵn. */
     @Transactional
     public void softDelete(UUID operationPlanId, UUID accompanyingId, Instant deletedAt) {
         BookingRosterAccompanying adult = accompanyingRepository.findById(accompanyingId)
@@ -258,22 +221,28 @@ public class BookingRosterAccompanyingService {
         if (rows == null || rows.isEmpty()) {
             return List.of();
         }
-        List<UUID> createdIds = new java.util.ArrayList<>(rows.size());
-        for (int i = 0; i < rows.size(); i++) {
-            createdIds.add(UUID.randomUUID());
+        List<AccompanyingInsertRow> insertRows = new ArrayList<>(rows.size());
+        for (AccompanyingPersistRow row : rows) {
+            AccompanyingRow source = row.row();
+            insertRows.add(new AccompanyingInsertRow(
+                    row.schoolId(),
+                    row.importBatch().getId(),
+                    row.operationPlan().getId(),
+                    source.rowNumber(),
+                    source.participantRole().name(),
+                    encrypt(source.fullName()),
+                    maskName(source.fullName()),
+                    encrypt(source.phone()),
+                    maskPhone(source.phone()),
+                    blankToNull(row.phoneHash()),
+                    encrypt(source.email()),
+                    row.accompanyingIdentityHash(),
+                    blankToNull(source.assignedClassName()),
+                    AccompanyingRosterStatus.ACTIVE.name(),
+                    AccompanyingProvisionStatus.PENDING.name(),
+                    row.retentionExpiresAt()));
         }
-        jdbcTemplate.batchUpdate(INSERT_SQL, new BatchPreparedStatementSetter() {
-            @Override
-            public void setValues(PreparedStatement ps, int index) throws SQLException {
-                setInsertValues(ps, rows.get(index), createdIds.get(index), Instant.now());
-            }
-
-            @Override
-            public int getBatchSize() {
-                return rows.size();
-            }
-        });
-        return createdIds;
+        return accompanyingJdbcRepository.batchInsertAccompanyingRows(insertRows);
     }
 
     public void updateRows(List<AccompanyingUpdate> updates) {
@@ -284,10 +253,6 @@ public class BookingRosterAccompanyingService {
         accompanyingRepository.saveAll(updates.stream().map(AccompanyingUpdate::existing).toList());
     }
 
-    /**
-     * Soft-delete ACTIVE school-roster adults on REPLACE import.
-     * Keeps {@link AccompanyingParticipantRole#TOUR_GUIDE} (Ops gán HDV vào xe).
-     */
     public void markActiveRowsDeleted(UUID operationPlanId, Instant deletedAt) {
         accompanyingRepository.markSchoolRosterRowsDeletedByOperationPlanId(
                 operationPlanId,
@@ -299,30 +264,6 @@ public class BookingRosterAccompanyingService {
 
     public BookingRosterAccompanying referenceById(UUID id) {
         return accompanyingRepository.getReferenceById(id);
-    }
-
-    private void setInsertValues(PreparedStatement ps, AccompanyingPersistRow row, UUID id, Instant now)
-            throws SQLException {
-        AccompanyingRow source = row.row();
-        ps.setObject(1, id);
-        ps.setObject(2, row.schoolId());
-        ps.setObject(3, row.importBatch().getId());
-        ps.setObject(4, row.operationPlan().getId());
-        ps.setObject(5, source.rowNumber());
-        ps.setString(6, source.participantRole().name());
-        ps.setString(7, encrypt(source.fullName()));
-        ps.setString(8, maskName(source.fullName()));
-        ps.setString(9, encrypt(source.phone()));
-        ps.setString(10, maskPhone(source.phone()));
-        ps.setString(11, blankToNull(row.phoneHash()));
-        ps.setString(12, encrypt(source.email()));
-        ps.setString(13, row.accompanyingIdentityHash());
-        ps.setString(14, blankToNull(source.assignedClassName()));
-        ps.setString(15, AccompanyingRosterStatus.ACTIVE.name());
-        ps.setString(16, AccompanyingProvisionStatus.PENDING.name());
-        ps.setTimestamp(17, Timestamp.from(row.retentionExpiresAt()));
-        ps.setTimestamp(18, Timestamp.from(now));
-        ps.setTimestamp(19, Timestamp.from(now));
     }
 
     private void apply(BookingRosterAccompanying existing, AccompanyingPersistRow row) {

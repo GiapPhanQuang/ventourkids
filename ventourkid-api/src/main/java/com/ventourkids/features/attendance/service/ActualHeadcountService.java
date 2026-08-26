@@ -5,12 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.attendance.dto.ActualHeadcountSubmitResponse;
 import com.ventourkids.features.attendance.dto.ActualHeadcountViewResponse;
+import com.ventourkids.features.attendance.repository.AttendanceHeadcountJdbcRepository;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -29,17 +29,17 @@ public class ActualHeadcountService {
     public static final String KIND = "ACTUAL_HEADCOUNT";
     private static final long MAX_PHOTO_BYTES = 8L * 1024 * 1024;
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AttendanceHeadcountJdbcRepository headcountRepo;
     private final ObjectMapper objectMapper;
     private final OperationPlanItemRepository planItemRepository;
     private final MediaStorageService mediaStorageService;
 
     public ActualHeadcountService(
-            JdbcTemplate jdbcTemplate,
+            AttendanceHeadcountJdbcRepository headcountRepo,
             ObjectMapper objectMapper,
             OperationPlanItemRepository planItemRepository,
             MediaStorageService mediaStorageService) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.headcountRepo = headcountRepo;
         this.objectMapper = objectMapper;
         this.planItemRepository = planItemRepository;
         this.mediaStorageService = mediaStorageService;
@@ -133,15 +133,16 @@ public class ActualHeadcountService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listSubmittedForPlan(UUID operationPlanId) {
-        List<String> configs = jdbcTemplate.query("""
-                SELECT actual_headcount_config::text
-                FROM operation_plan_items
-                WHERE operation_plan_id = ?
-                  AND item_kind = 'ACTUAL_HEADCOUNT'
-                """,
-                (rs, rowNum) -> rs.getString(1),
-                operationPlanId);
-        Map<String, String> vehicleLabels = vehicleLabels(operationPlanId);
+        List<String> configs = headcountRepo.findHeadcountConfigsByPlan(operationPlanId);
+        List<Map<String, Object>> labelRows = headcountRepo.findVehicleLabels(operationPlanId);
+        Map<String, String> vehicleLabels = new LinkedHashMap<>();
+        for (Map<String, Object> lr : labelRows) {
+            Object id = lr.get("id");
+            Object label = lr.get("label");
+            if (id != null && label != null) {
+                vehicleLabels.put(id.toString(), label.toString());
+            }
+        }
         List<Map<String, Object>> out = new ArrayList<>();
         for (String raw : configs) {
             Map<String, Object> config = readConfig(raw);
@@ -176,29 +177,6 @@ public class ActualHeadcountService {
         try {
             row.put("photoUrl", mediaStorageService.generatePresignedGetUrl(UUID.fromString(photoId.toString())));
         } catch (RuntimeException ignored) {
-            // keep document id even if URL generation fails
-        }
-    }
-
-    private Map<String, String> vehicleLabels(UUID operationPlanId) {
-        try {
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                    SELECT id::text AS id,
-                           COALESCE(NULLIF(btrim(external_label), ''), NULLIF(btrim(plate_number), ''), vehicle_type) AS label
-                    FROM operation_vehicles
-                    WHERE operation_plan_id = ?
-                    """, operationPlanId);
-            Map<String, String> labels = new LinkedHashMap<>();
-            for (Map<String, Object> row : rows) {
-                Object id = row.get("id");
-                Object label = row.get("label");
-                if (id != null && label != null && StringUtils.hasText(label.toString())) {
-                    labels.put(id.toString(), label.toString());
-                }
-            }
-            return labels;
-        } catch (RuntimeException ex) {
-            return Map.of();
         }
     }
 
@@ -296,11 +274,7 @@ public class ActualHeadcountService {
                     "Cần chọn xe để ghi sĩ số thực tế.",
                     HttpStatus.BAD_REQUEST);
         }
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM operation_vehicles
-                WHERE id = ? AND operation_plan_id = ?
-                """, Integer.class, requestedVehicleId, item.getOperationPlanId());
-        if (count == null || count == 0) {
+        if (headcountRepo.countVehicleOnPlan(requestedVehicleId, item.getOperationPlanId()) == 0) {
             throw new AppException(
                     "ACTUAL_HEADCOUNT_VEHICLE_INVALID",
                     "Xe không thuộc tour này.",
@@ -310,26 +284,7 @@ public class ActualHeadcountService {
     }
 
     private void requireActorOnTour(UUID actorId, UUID tourId) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM operation_plans op
-                WHERE op.id = ?
-                  AND (
-                      EXISTS (
-                          SELECT 1 FROM booking_roster_accompanying bra
-                          WHERE bra.operation_plan_id = op.id
-                            AND bra.account_id = ?
-                            AND bra.roster_status = 'ACTIVE'
-                      )
-                      OR EXISTS (
-                          SELECT 1 FROM account_roles ar
-                          JOIN roles r ON r.id = ar.role_id
-                          WHERE ar.account_id = ?
-                            AND upper(r.code) IN ('TOUR_OPERATOR_STAFF', 'TOUR_MANAGER', 'ADMIN')
-                      )
-                  )
-                """, Integer.class, tourId, actorId, actorId);
-        if (count == null || count == 0) {
+        if (headcountRepo.countActorOnTour(tourId, actorId) == 0) {
             throw new AppException(
                     "ACTUAL_HEADCOUNT_FORBIDDEN",
                     "Bạn không được ghi sĩ số cho tour này.",
@@ -338,26 +293,8 @@ public class ActualHeadcountService {
     }
 
     private void requireGuideOrOps(UUID actorId, UUID tourId, UUID operationVehicleId) {
-        Integer ops = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM account_roles ar
-                JOIN roles r ON r.id = ar.role_id
-                WHERE ar.account_id = ?
-                  AND upper(r.code) IN ('TOUR_OPERATOR_STAFF', 'TOUR_MANAGER', 'ADMIN')
-                """, Integer.class, actorId);
-        if (ops != null && ops > 0) {
-            return;
-        }
-        Integer guide = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM booking_roster_accompanying bra
-                WHERE bra.operation_plan_id = ?
-                  AND bra.account_id = ?
-                  AND bra.participant_role = 'TOUR_GUIDE'
-                  AND bra.roster_status = 'ACTIVE'
-                  AND (bra.operation_vehicle_id = ? OR bra.operation_vehicle_id IS NULL)
-                """, Integer.class, tourId, actorId, operationVehicleId);
-        if (guide == null || guide == 0) {
+        if (headcountRepo.countOpsRole(actorId) == 0
+                && headcountRepo.countGuideForVehicle(tourId, actorId, operationVehicleId) == 0) {
             throw new AppException(
                     "ACTUAL_HEADCOUNT_GUIDE_ONLY",
                     "Chỉ hướng dẫn viên của xe (hoặc vận hành) được gửi sĩ số thực tế.",
@@ -366,31 +303,10 @@ public class ActualHeadcountService {
     }
 
     private PlannedCounts plannedCounts(UUID tourId, UUID vehicleId) {
-        Integer students = jdbcTemplate.queryForObject("""
-                SELECT count(*)::int
-                FROM operation_vehicle_rosters
-                WHERE operation_vehicle_id = ? AND active = true
-                """, Integer.class, vehicleId);
-        Integer teachers = jdbcTemplate.queryForObject("""
-                SELECT count(*)::int
-                FROM booking_roster_accompanying
-                WHERE operation_plan_id = ?
-                  AND operation_vehicle_id = ?
-                  AND roster_status = 'ACTIVE'
-                  AND participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
-                """, Integer.class, tourId, vehicleId);
-        Integer parents = jdbcTemplate.queryForObject("""
-                SELECT count(*)::int
-                FROM booking_roster_accompanying
-                WHERE operation_plan_id = ?
-                  AND operation_vehicle_id = ?
-                  AND roster_status = 'ACTIVE'
-                  AND participant_role = 'ACCOMPANYING_PARENT'
-                """, Integer.class, tourId, vehicleId);
-        return new PlannedCounts(
-                students == null ? 0 : students,
-                teachers == null ? 0 : teachers,
-                parents == null ? 0 : parents);
+        int students = headcountRepo.countActiveStudentsOnVehicle(vehicleId);
+        int teachers = headcountRepo.countActiveTeachersOnVehicle(tourId, vehicleId);
+        int parents = headcountRepo.countActiveParentsOnVehicle(tourId, vehicleId);
+        return new PlannedCounts(students, teachers, parents);
     }
 
     private DocumentMetadata storePhoto(UUID tourId, MultipartFile photo) {

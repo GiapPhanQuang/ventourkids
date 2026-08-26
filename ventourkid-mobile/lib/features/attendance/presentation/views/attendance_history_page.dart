@@ -1147,7 +1147,7 @@ class _StudentDetailSheet extends StatelessWidget {
       if (_hasText(student.sessionName))
         ('Phiên điểm danh', student.sessionName!),
       if (_hasText(student.overrideReason))
-        ('Lý do ghi đè', student.overrideReason!),
+        ('Lý do vắng', student.overrideReason!),
     ];
     final studentRows = <(String, String)>[
       if (_displayStudentCode(student.studentCode) != null)

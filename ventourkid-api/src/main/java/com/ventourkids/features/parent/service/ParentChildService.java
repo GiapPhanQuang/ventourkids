@@ -15,11 +15,7 @@ import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.service.FaceVectorService;
 import com.ventourkids.features.parent.dto.ChildProfileResponse;
-import com.ventourkids.features.parent.dto.CreateParentTripLinkRequest;
-import com.ventourkids.features.parent.dto.LinkChildByFaceRequest;
-import com.ventourkids.features.parent.dto.LinkChildByFaceResponse;
 import com.ventourkids.features.parent.dto.LinkChildDetailsRequest;
-import com.ventourkids.features.parent.dto.LinkChildRequest;
 import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
@@ -28,29 +24,33 @@ import com.ventourkids.features.parent.dto.ParentTripConsentRequest;
 import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
 import com.ventourkids.features.parent.dto.ParentLinkPrerequisiteResponse;
 import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
+import com.ventourkids.features.parent.dto.UpsertParentMedicalNoteRequest;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository.ChildProfileRawRow;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository.ExistingLinkRow;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository.ParentContextRow;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository.ParentLinkPrerequisiteRow;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository.ParentTripCandidateRow;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository.SchoolRow;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository.StudentRow;
+import com.ventourkids.features.parent.repository.ParentChildJdbcRepository.TripLinkAccessRow;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
 import com.ventourkids.features.search.service.StudentImageSearchService;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.retention.service.MediaRetentionStatusService;
-import com.ventourkids.features.parent.dto.UpsertParentMedicalNoteRequest;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
-import java.sql.Date;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.text.Normalizer;
 import java.time.Instant;
@@ -73,7 +73,7 @@ public class ParentChildService {
     private static final BigDecimal DEFAULT_FACE_LINK_THRESHOLD = new BigDecimal("0.80");
     private static final BigDecimal AMBIGUOUS_FACE_GAP = new BigDecimal("0.03");
 
-    private final JdbcTemplate jdbcTemplate;
+    private final ParentChildJdbcRepository parentChildJdbcRepository;
     private final ObjectMapper objectMapper;
     private final KafkaEventPublisher kafkaEventPublisher;
     private final FaceVectorService faceVectorService;
@@ -89,7 +89,7 @@ public class ParentChildService {
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
-            JdbcTemplate jdbcTemplate,
+            ParentChildJdbcRepository parentChildJdbcRepository,
             ObjectMapper objectMapper,
             KafkaEventPublisher kafkaEventPublisher,
             FaceVectorService faceVectorService,
@@ -102,7 +102,7 @@ public class ParentChildService {
             MediaRetentionStatusService mediaRetentionStatusService,
             BookingRosterStudentRepository bookingRosterStudentRepository,
             ApplicationEventPublisher eventPublisher) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.parentChildJdbcRepository = parentChildJdbcRepository;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.faceVectorService = faceVectorService;
@@ -117,41 +117,21 @@ public class ParentChildService {
         this.eventPublisher = eventPublisher;
     }
 
-    @Transactional
-    public LinkChildResponse linkChild(UUID parentId, LinkChildRequest request) {
-        throw new AppException(
-                "PAR_CHILD_LINK_DEPRECATED",
-                "Long-term CHILD linking is deprecated. Use the trip OTP flow instead.",
-                HttpStatus.GONE);
-    }
-
     @Transactional(readOnly = true)
     public ParentLinkPrerequisiteResponse getLinkPrerequisites(UUID parentId) {
-        List<ParentLinkPrerequisiteResponse> rows = jdbcTemplate.query("""
-                SELECT pp.id IS NOT NULL AS has_parent_profile,
-                       a.email IS NOT NULL AND a.email <> '' AS has_email
-                FROM accounts a
-                LEFT JOIN user_profiles pp ON pp.account_id = a.id AND pp.role_type = 'PARENT'
-                WHERE a.id = ?
-                LIMIT 1
-                """,
-                (rs, rowNum) -> {
-                    boolean hasParentProfile = rs.getBoolean("has_parent_profile");
-                    boolean hasEmail = rs.getBoolean("has_email");
-                    String message = null;
-                    if (!hasParentProfile) {
-                        message = "Tài khoản chưa có hồ sơ phụ huynh. Vui lòng cập nhật hồ sơ trước khi liên kết học sinh.";
-                    } else if (!hasEmail) {
-                        message = "Tài khoản chưa có email. Vui lòng cập nhật email trong hồ sơ trước khi liên kết học sinh.";
-                    }
-                    return new ParentLinkPrerequisiteResponse(hasParentProfile, hasEmail, message);
-                },
-                parentId);
-        if (rows.isEmpty()) {
+        Optional<ParentLinkPrerequisiteRow> row = parentChildJdbcRepository.findLinkPrerequisites(parentId);
+        if (row.isEmpty()) {
             return new ParentLinkPrerequisiteResponse(false, false,
                     "Tài khoản chưa có hồ sơ. Vui lòng cập nhật hồ sơ trước khi liên kết học sinh.");
         }
-        return rows.get(0);
+        ParentLinkPrerequisiteRow prereq = row.get();
+        String message = null;
+        if (!prereq.hasParentProfile()) {
+            message = "Tài khoản chưa có hồ sơ phụ huynh. Vui lòng cập nhật hồ sơ trước khi liên kết học sinh.";
+        } else if (!prereq.hasEmail()) {
+            message = "Tài khoản chưa có email. Vui lòng cập nhật email trong hồ sơ trước khi liên kết học sinh.";
+        }
+        return new ParentLinkPrerequisiteResponse(prereq.hasParentProfile(), prereq.hasEmail(), message);
     }
 
     @Transactional(readOnly = true)
@@ -202,78 +182,7 @@ public class ParentChildService {
         args.addAll(whereArgs);
         args.add(limit);
 
-        return jdbcTemplate.query("""
-                SELECT brs.id AS roster_student_id,
-                       brs.id AS student_id,
-                       op.id AS operation_plan_id,
-                       b.id AS booking_id,
-                       brs.student_code_hash AS student_code,
-                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
-                       NULL::date AS date_of_birth,
-                       brs.school_id,
-                       sch.name AS school_name,
-                       brs.class_name,
-                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
-                       b.desired_tour_date AS planned_date,
-                       EXISTS (
-                           SELECT 1
-                           FROM parent_links ptl
-                           WHERE ptl.parent_profile_id = ?
-                             AND ptl.roster_student_id = brs.id
-                             AND ptl.operation_plan_id = op.id
-                             AND ptl.link_type = 'TRIP'
-                             AND ptl.status = 'ACTIVE'
-                             AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                       ) AS already_linked
-                FROM booking_roster_students brs
-                JOIN schools sch ON sch.id = brs.school_id
-                JOIN operation_plans op ON op.id = brs.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                %s
-                  AND brs.roster_status = 'ACTIVE'
-                  AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                ORDER BY full_name ASC, brs.updated_at DESC NULLS LAST
-                LIMIT ?
-                """.formatted(where),
-                (rs, rowNum) -> new ParentStudentSearchResponse(
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getObject("student_id", UUID.class),
-                        rs.getObject("operation_plan_id", UUID.class),
-                        rs.getObject("booking_id", UUID.class),
-                        rs.getString("student_code"),
-                        rs.getString("full_name"),
-                        rs.getDate("date_of_birth") == null ? null : rs.getDate("date_of_birth").toLocalDate(),
-                        rs.getObject("school_id", UUID.class),
-                        rs.getString("school_name"),
-                        rs.getString("class_name"),
-                        rs.getString("tour_name"),
-                        rs.getDate("planned_date") == null ? null : rs.getDate("planned_date").toLocalDate(),
-                        rs.getBoolean("already_linked")),
-                args.toArray());
-    }
-
-    @Transactional
-    public LinkChildResponse linkChildByStudentId(UUID parentId, UUID studentId, LinkChildDetailsRequest request) {
-        throw tripLinkOtpRequired();
-    }
-
-    /**
-     * @deprecated Direct TRIP create without OTP is removed. Use {@link ParentTripLinkService#verifyOtp}
-     *             or staff invitation upsert.
-     */
-    @Deprecated
-    @Transactional
-    public LinkChildResponse createParentTripLink(UUID parentId, CreateParentTripLinkRequest request) {
-        throw tripLinkOtpRequired();
-    }
-
-    private static AppException tripLinkOtpRequired() {
-        return new AppException(
-                "PAR_TRIP_LINK_OTP_REQUIRED",
-                "Parent trip links must be created via OTP verification",
-                HttpStatus.GONE);
+        return parentChildJdbcRepository.searchChildrenAvailableForLinking(where.toString(), args);
     }
 
     private List<ParentStudentSearchResponse> searchChildrenByNameWithElasticsearch(
@@ -295,18 +204,10 @@ public class ParentChildService {
             }
         }
         List<ParentStudentSearchResponse> results = new ArrayList<>();
-        for (UUID studentId : studentIds) {
-            studentSearchRow(parentId, studentId).ifPresent(results::add);
+        for (UUID sid : studentIds) {
+            studentSearchRow(parentId, sid).ifPresent(results::add);
         }
         return results;
-    }
-
-    @Transactional
-    public LinkChildByFaceResponse linkChildByFace(UUID parentId, LinkChildByFaceRequest request) {
-        throw new AppException(
-                "PAR_CHILD_LINK_DEPRECATED",
-                "Long-term CHILD linking is deprecated. Use the trip OTP flow instead.",
-                HttpStatus.GONE);
     }
 
     private LinkChildResponse createActiveLink(
@@ -316,70 +217,37 @@ public class ParentChildService {
             LinkChildDetailsRequest details,
             String eventType,
             Map<String, Object> metadata) {
-        Optional<ExistingLinkRow> existingLink = findParentChildLink(parentId, student.id());
+        Optional<ExistingLinkRow> existingLink = parentChildJdbcRepository.findParentChildLink(parentId, student.id());
         if (existingLink.isPresent() && "ACTIVE".equals(existingLink.get().status())) {
             if (details != null) {
-                jdbcTemplate.update("""
-                        UPDATE parent_links
-                        SET guardian_name = ?,
-                            relationship = ?,
-                            contact_phone = ?,
-                            note = ?,
-                            updated_at = now()
-                        WHERE id = ?
-                        """,
+                parentChildJdbcRepository.updateActiveChildLinkDetails(
+                        existingLink.get().id(),
                         safeTrim(details.guardianName()),
                         safeTrim(details.relationship()),
                         safeTrim(details.phone()),
-                        safeTrim(details.note()),
-                        existingLink.get().id());
+                        safeTrim(details.note()));
             }
             publishLinkEvent(existingLink.get().id(), parentId, student.id(), school.id(), eventType, metadata);
             return new LinkChildResponse(existingLink.get().id(), student.id(), student.fullName(), school.name(), student.grade(), "ACTIVE");
         }
 
-        Integer activeParentCount = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM parent_links
-                WHERE student_id = ? AND link_status = 'ACTIVE' AND link_type = 'CHILD'
-                """,
-                Integer.class,
-                student.id());
+        Integer activeParentCount = parentChildJdbcRepository.countActiveParentsForStudent(student.id());
         if (activeParentCount != null && activeParentCount >= MAX_ACTIVE_PARENTS_PER_STUDENT) {
             throw new AppException("PAR-004", "Student already has the maximum number of linked parents", HttpStatus.UNPROCESSABLE_ENTITY);
         }
 
         UUID linkId = existingLink.map(ExistingLinkRow::id).orElseGet(UUID::randomUUID);
         if (existingLink.isPresent()) {
-            jdbcTemplate.update("""
-                    UPDATE parent_links
-                    SET school_id = ?,
-                        link_status = 'ACTIVE',
-                        linked_at = now(),
-                        revoked_at = NULL,
-                        revoked_reason = NULL,
-                        guardian_name = ?,
-                        relationship = ?,
-                        contact_phone = ?,
-                        note = ?,
-                        updated_at = now()
-                    WHERE id = ?
-                    """,
+            parentChildJdbcRepository.reactivateChildLink(
+                    linkId,
                     school.id(),
                     details == null ? null : safeTrim(details.guardianName()),
                     details == null ? null : safeTrim(details.relationship()),
                     details == null ? null : safeTrim(details.phone()),
-                    details == null ? null : safeTrim(details.note()),
-                    linkId);
+                    details == null ? null : safeTrim(details.note()));
         } else {
             try {
-                jdbcTemplate.update("""
-                        INSERT INTO parent_links
-                            (id, link_type, parent_user_id, student_id, school_id, link_status, linked_at,
-                             guardian_name, relationship, contact_phone, note,
-                             created_at, updated_at)
-                        VALUES (?, 'CHILD', ?, ?, ?, 'ACTIVE', now(), ?, ?, ?, ?, now(), now())
-                        """,
+                parentChildJdbcRepository.insertChildLink(
                         linkId,
                         parentId,
                         student.id(),
@@ -397,23 +265,6 @@ public class ParentChildService {
         return new LinkChildResponse(linkId, student.id(), student.fullName(), school.name(), student.grade(), "ACTIVE");
     }
 
-    private Optional<ExistingLinkRow> findParentChildLink(UUID parentId, UUID studentId) {
-        try {
-            return Optional.ofNullable(jdbcTemplate.queryForObject("""
-                    SELECT id, link_status
-                    FROM parent_links
-                    WHERE parent_user_id = ? AND student_id = ? AND link_type = 'CHILD'
-                    """,
-                    (rs, rowNum) -> new ExistingLinkRow(
-                            rs.getObject("id", UUID.class),
-                            rs.getString("link_status")),
-                    parentId,
-                    studentId));
-        } catch (EmptyResultDataAccessException exception) {
-            return Optional.empty();
-        }
-    }
-
     private void publishLinkEvent(
             UUID linkId,
             UUID parentId,
@@ -429,75 +280,20 @@ public class ParentChildService {
         writeParentAudit(parentId, studentId, eventType, null, payload);
     }
 
-    private record ExistingLinkRow(UUID id, String status) {
-    }
-
     private record ParentContext(UUID accountId, UUID profileId, String email, String emailHash) {
-    }
-
-    private record ParentTripCandidate(
-            UUID rosterStudentId,
-            UUID studentId,
-            UUID operationPlanId,
-            UUID bookingId,
-            UUID schoolId,
-            String schoolName,
-            String fullName,
-            String className) {
-    }
-
-    private record TripLinkAccess(
-            UUID linkId,
-            UUID parentProfileId,
-            UUID operationPlanId,
-            UUID rosterStudentId,
-            UUID studentId,
-            UUID bookingId,
-            UUID schoolId) {
     }
 
     @Transactional(readOnly = true)
     public ChildProfileResponse getChildProfile(UUID parentId, UUID rosterStudentId) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
-        String faceStatusExpression = faceStatusExpression(hasTable("public", "face_enrollment_capture"));
-        return jdbcTemplate.queryForObject("""
-                SELECT brs.id AS roster_student_id,
-                       brs.id AS student_id,
-                       op.id AS operation_plan_id,
-                       b.id AS booking_id,
-                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
-                       b.desired_tour_date AS planned_date,
-                       ptl.status AS trip_link_status,
-                       brs.full_name_encrypted,
-                       brs.date_of_birth_encrypted,
-                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS masked_full_name,
-                       brs.class_name,
-                       sch.name AS school_name,
-                       brs.profile_image_url,
-                       brs.profile_image_document_metadata_id,
-                       brs.notes_encrypted,
-                       """ + faceStatusExpression + """
-                       AS face_status,
-                       COALESCE((
-                           SELECT max(fe.created_at)
-                           FROM face_embedding fe
-                           WHERE fe.roster_student_id = brs.id
-                             AND fe.status = 'ACTIVE'
-                             AND fe.is_primary = true
-                       ), brs.profile_image_uploaded_at) AS face_enrolled_at
-                FROM booking_roster_students brs
-                JOIN parent_links ptl ON ptl.roster_student_id = brs.id
-                JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                JOIN schools sch ON sch.id = brs.school_id
-                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                WHERE ptl.id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                ORDER BY brs.updated_at DESC NULLS LAST
-                LIMIT 1
-                """,
-                (rs, rowNum) -> toChildProfile(access.studentId(), rs),
-                access.linkId());
+        TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
+        String faceStatusExpression = faceStatusExpression(
+                parentChildJdbcRepository.hasTable("public", "face_enrollment_capture"));
+        Optional<ChildProfileRawRow> row = parentChildJdbcRepository.findChildProfileByLinkId(
+                access.linkId(), faceStatusExpression);
+        if (row.isEmpty()) {
+            throw new AppException("PAR-007", "Child profile not found", HttpStatus.NOT_FOUND);
+        }
+        return toChildProfile(row.get());
     }
 
     /**
@@ -508,17 +304,14 @@ public class ParentChildService {
     @Transactional
     public ChildProfileResponse upsertMedicalNote(
             UUID parentId, UUID rosterStudentId, UpsertParentMedicalNoteRequest request) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
         String note = request == null || request.note() == null || request.note().isBlank()
                 ? null : request.note().trim();
-        // Parent writes straight into the shared roster note (booking_roster_students.notes_encrypted)
-        // via JPA — staff only initialise it at import and never overwrite it, so no separate column is needed.
         BookingRosterStudent student = bookingRosterStudentRepository.findById(access.rosterStudentId())
                 .orElseThrow(() -> new AppException("ROSTER_STUDENT_NOT_FOUND",
                         "Roster student not found", HttpStatus.NOT_FOUND));
         student.updateNotes(note);
         bookingRosterStudentRepository.save(student);
-        // Notify the other trip stakeholders (guide + teacher) once the update commits.
         eventPublisher.publishEvent(new MedicalNoteChangedEvent(
                 access.rosterStudentId(),
                 student.getOperationPlanId(),
@@ -531,79 +324,41 @@ public class ParentChildService {
     @Transactional(readOnly = true)
     public List<ChildProfileResponse> getLinkedChildren(UUID parentId) {
         ParentContext parent = parentContext(parentId, false);
-        String faceStatusExpression = faceStatusExpression(hasTable("public", "face_enrollment_capture"));
-        return jdbcTemplate.query("""
-                SELECT brs.id AS roster_student_id,
-                       brs.id AS student_id,
-                       op.id AS operation_plan_id,
-                       b.id AS booking_id,
-                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
-                       b.desired_tour_date AS planned_date,
-                       ptl.status AS trip_link_status,
-                       brs.full_name_encrypted,
-                       brs.date_of_birth_encrypted,
-                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS masked_full_name,
-                       brs.class_name,
-                       sch.name AS school_name,
-                       brs.profile_image_url,
-                       brs.profile_image_document_metadata_id,
-                       brs.notes_encrypted,
-                       """ + faceStatusExpression + """
-                       AS face_status,
-                       COALESCE((
-                           SELECT max(fe.created_at)
-                           FROM face_embedding fe
-                           WHERE fe.roster_student_id = brs.id
-                             AND fe.status = 'ACTIVE'
-                             AND fe.is_primary = true
-                       ), brs.profile_image_uploaded_at) AS face_enrolled_at
-                FROM parent_links ptl
-                JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
-                JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                JOIN schools sch ON sch.id = brs.school_id
-                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                WHERE (ptl.parent_profile_id = ? OR ptl.parent_user_id = ?)
-                  AND ptl.link_type = 'TRIP'
-                  AND ptl.status = 'ACTIVE'
-                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                  AND brs.roster_status = 'ACTIVE'
-                ORDER BY brs.full_name_masked ASC, brs.updated_at DESC NULLS LAST
-                """,
-                (rs, rowNum) -> toChildProfile(rs.getObject("student_id", UUID.class), rs),
-                parent.profileId(),
-                parent.accountId());
+        String faceStatusExpression = faceStatusExpression(
+                parentChildJdbcRepository.hasTable("public", "face_enrollment_capture"));
+        List<ChildProfileRawRow> rows = parentChildJdbcRepository.findLinkedChildren(
+                parent.profileId(), parent.accountId(), faceStatusExpression);
+        return rows.stream().map(this::toChildProfile).toList();
     }
 
-    private ChildProfileResponse toChildProfile(UUID studentId, ResultSet rs) throws SQLException {
-        String rawImageUrl = rs.getString("profile_image_url");
-        UUID imageDocumentId = rs.getObject("profile_image_document_metadata_id", UUID.class);
+    private ChildProfileResponse toChildProfile(ChildProfileRawRow row) {
         String fullName = firstText(
-                decryptRosterValue(rs.getString("full_name_encrypted")),
-                rs.getString("masked_full_name"),
+                decryptRosterValue(row.fullNameEncrypted()),
+                row.maskedFullName(),
                 "Học sinh");
-        LocalDate dateOfBirth = parseRosterDate(decryptRosterValue(rs.getString("date_of_birth_encrypted")));
-        String medicalNote = decryptRosterValue(rs.getString("notes_encrypted"));
+        LocalDate dateOfBirth = parseRosterDate(decryptRosterValue(row.dateOfBirthEncrypted()));
+        String medicalNote = decryptRosterValue(row.notesEncrypted());
         return new ChildProfileResponse(
-                rs.getObject("roster_student_id", UUID.class),
-                studentId,
-                rs.getObject("operation_plan_id", UUID.class),
-                rs.getObject("booking_id", UUID.class),
-                rs.getString("tour_name"),
-                rs.getDate("planned_date") == null ? null : rs.getDate("planned_date").toLocalDate(),
-                rs.getString("trip_link_status"),
+                row.rosterStudentId(),
+                row.studentId(),
+                row.operationPlanId(),
+                row.bookingId(),
+                row.tourName(),
+                row.plannedDate(),
+                row.tripLinkStatus(),
+                row.tripLinkExpiresAt(),
                 fullName,
                 displayName(fullName),
                 dateOfBirth,
-                rs.getString("class_name"),
-                rs.getString("school_name"),
-                rs.getString("class_name"),
-                viewableImageUrl(imageDocumentId, rawImageUrl),
+                row.className(),
+                row.schoolName(),
+                row.className(),
+                viewableImageUrl(row.profileImageDocumentMetadataId(), row.profileImageUrl()),
                 null,
                 medicalNote,
                 new ChildProfileResponse.FaceEnrollment(
-                    rs.getString("face_status") == null ? "NOT_ENROLLED" : rs.getString("face_status"),
-                    rs.getTimestamp("face_enrolled_at") == null ? null : rs.getTimestamp("face_enrolled_at").toInstant()),
+                    row.faceStatus() == null ? "NOT_ENROLLED" : row.faceStatus(),
+                    row.faceEnrolledAt()),
                 Map.of());
     }
 
@@ -665,7 +420,7 @@ public class ParentChildService {
                     "Consent OTP is required to change face attendance authorization",
                     HttpStatus.BAD_REQUEST);
         }
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
         if (!request.operationPlanId().equals(access.operationPlanId())) {
             throw new AppException("PAR-FACE-AUTHZ-002",
                     "Parent trip link does not match the requested operation plan",
@@ -684,7 +439,7 @@ public class ParentChildService {
     @Transactional
     public List<AuthorizationRecordResponse> submitTripConsents(UUID parentId, UUID rosterStudentId,
             ParentTripConsentRequest request) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
         if (!request.operationPlanId().equals(access.operationPlanId())) {
             throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
         }
@@ -705,7 +460,7 @@ public class ParentChildService {
 
     @Transactional(readOnly = true)
     public ParentTripLinkOtpResponse sendTripConsentOtp(UUID parentId, UUID rosterStudentId, UUID operationPlanId) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
         if (!operationPlanId.equals(access.operationPlanId())) {
             throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
         }
@@ -714,7 +469,7 @@ public class ParentChildService {
 
     @Transactional(readOnly = true)
     public List<AuthorizationRecordResponse> getTripConsents(UUID parentId, UUID rosterStudentId, UUID operationPlanId) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
         if (!operationPlanId.equals(access.operationPlanId())) {
             throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
         }
@@ -726,7 +481,7 @@ public class ParentChildService {
             UUID parentId,
             UUID rosterStudentId,
             ParentFaceSampleRequest request) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
         UUID studentId = access.studentId();
 
         UUID schoolId = schoolIdForStudent(studentId);
@@ -751,11 +506,7 @@ public class ParentChildService {
                 List.of(),
                 false));
 
-        jdbcTemplate.update("""
-                INSERT INTO face_sample_submissions
-                    (id, parent_user_id, student_id, image_url, captured_at, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'ENROLLING', now(), now())
-                """,
+        parentChildJdbcRepository.insertFaceSampleSubmission(
                 submissionId,
                 parentId,
                 studentId,
@@ -776,7 +527,7 @@ public class ParentChildService {
             UUID rosterStudentId,
             MultipartFile file,
             Instant capturedAt) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
         UUID studentId = access.studentId();
 
         UUID schoolId = schoolIdForStudent(studentId);
@@ -803,11 +554,7 @@ public class ParentChildService {
                 upload.embedding(),
                 false));
 
-        jdbcTemplate.update("""
-                INSERT INTO face_sample_submissions
-                    (id, parent_user_id, student_id, image_url, captured_at, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'ENROLLING', now(), now())
-                """,
+        parentChildJdbcRepository.insertFaceSampleSubmission(
                 submissionId,
                 parentId,
                 studentId,
@@ -829,50 +576,15 @@ public class ParentChildService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getCurrentTour(UUID parentId, UUID rosterStudentId, UUID tourId) {
-        final TripLinkAccess access;
+        final TripLinkAccessRow access;
         try {
             access = tourId == null
                     ? assertActiveTripLink(parentId, rosterStudentId)
                     : assertActiveTripLinkForTour(parentId, rosterStudentId, tourId);
         } catch (AppException ex) {
-            // No active trip for this child/tour — return empty for parent dashboard.
             return Map.of();
         }
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT op.id AS tour_id,
-                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
-                       op.status AS plan_status,
-                       b.status AS booking_status,
-                       b.desired_tour_date AS planned_date,
-                       ptl.status AS trip_link_status,
-                       ptl.id AS link_id,
-                       ovr.operation_vehicle_id AS operation_vehicle_id,
-                       b.expected_student_count AS roster_count,
-                       CASE
-                         WHEN op.status = 'IN_PROGRESS' THEN 'live'
-                         WHEN op.status IN ('COMPLETED', 'CANCELLED') THEN 'past'
-                         ELSE 'upcoming'
-                       END AS tour_bucket
-                FROM parent_links ptl
-                JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                LEFT JOIN LATERAL (
-                    SELECT ovr.operation_vehicle_id
-                    FROM operation_vehicle_rosters ovr
-                    WHERE ovr.roster_student_id = ptl.roster_student_id
-                      AND ovr.active = true
-                    ORDER BY ovr.assigned_at DESC NULLS LAST
-                    LIMIT 1
-                ) ovr ON true
-                WHERE ptl.id = ?
-                  AND ptl.status = 'ACTIVE'
-                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                ORDER BY b.desired_tour_date ASC
-                LIMIT 1
-                """,
-                access.linkId());
+        List<Map<String, Object>> rows = parentChildJdbcRepository.findCurrentTourForLink(access.linkId());
         if (rows.isEmpty()) {
             return Map.of();
         }
@@ -896,79 +608,18 @@ public class ParentChildService {
                             }
                         });
             } catch (Exception ignored) {
-                // Parent view stays available even if progress lookup fails.
             }
         }
         return tour;
     }
 
-    /**
-     * Lists all tours linked to this parent+child, bucketed for UI tabs:
-     * upcoming (prep/ready), live (in progress), past (completed history).
-     */
     @Transactional(readOnly = true)
     public Map<String, Object> listChildTours(UUID parentId, UUID rosterStudentId, Integer year) {
         ParentContext parent = parentContext(parentId, false);
         assertParentLinkedToStudent(parent.profileId(), rosterStudentId);
 
-        String yearFilter = year == null ? "" : " AND EXTRACT(YEAR FROM b.desired_tour_date) = ? ";
-        // Same child can have a new booking_roster_students row per tour; match peers by
-        // parent phone + masked name so past tours still appear under the active roster chip.
-        Object[] args = year == null
-                ? new Object[]{parent.profileId(), rosterStudentId, rosterStudentId}
-                : new Object[]{parent.profileId(), rosterStudentId, rosterStudentId, year};
-
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT op.id AS tour_id,
-                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
-                       op.status AS plan_status,
-                       b.status AS booking_status,
-                       b.desired_tour_date AS planned_date,
-                       b.desired_tour_date AS date,
-                       ptl.status AS trip_link_status,
-                       ptl.id AS link_id,
-                       op.updated_at AS completed_at,
-                       CASE
-                         WHEN op.status = 'IN_PROGRESS'
-                              AND ptl.status = 'ACTIVE'
-                              AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                           THEN 'live'
-                         WHEN op.status NOT IN ('COMPLETED', 'CANCELLED')
-                              AND ptl.status = 'ACTIVE'
-                              AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                           THEN 'upcoming'
-                         ELSE 'past'
-                       END AS tour_bucket
-                FROM parent_links ptl
-                JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                WHERE ptl.parent_profile_id = ?
-                  AND (
-                        ptl.roster_student_id = ?
-                     OR ptl.roster_student_id IN (
-                            SELECT peer.id
-                            FROM booking_roster_students selected
-                            JOIN booking_roster_students peer
-                              ON peer.parent_email_hash = selected.parent_email_hash
-                             AND peer.full_name_masked = selected.full_name_masked
-                            WHERE selected.id = ?
-                              AND selected.parent_email_hash IS NOT NULL
-                              AND selected.full_name_masked IS NOT NULL
-                        )
-                  )
-                  AND (
-                        (
-                          ptl.status = 'ACTIVE'
-                          AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                        )
-                     OR (ptl.status = 'EXPIRED' OR b.status = 'COMPLETED' OR op.status = 'COMPLETED')
-                  )
-                %s
-                ORDER BY b.desired_tour_date DESC NULLS LAST, op.updated_at DESC
-                """.formatted(yearFilter),
-                args);
+        List<Map<String, Object>> rows = parentChildJdbcRepository.listChildTours(
+                parent.profileId(), rosterStudentId, year);
 
         List<Map<String, Object>> upcoming = new ArrayList<>();
         List<Map<String, Object>> live = new ArrayList<>();
@@ -980,7 +631,6 @@ public class ParentChildService {
                 try {
                     enrichMediaRetention(tour);
                 } catch (Exception ignored) {
-                    // Keep past tour visible even if retention enrichment fails.
                 }
                 past.add(tour);
             } else if ("live".equals(bucket)) {
@@ -990,7 +640,6 @@ public class ParentChildService {
             }
         }
 
-        // Prefer soonest upcoming first for prep switcher.
         upcoming.sort((a, b) -> Long.compare(
                 toEpochMillis(a.get("planned_date")),
                 toEpochMillis(b.get("planned_date"))));
@@ -1042,66 +691,8 @@ public class ParentChildService {
     public List<Map<String, Object>> getTourHistory(UUID parentId, UUID rosterStudentId, Integer year) {
         ParentContext parent = parentContext(parentId, false);
         String attendanceStudentColumn = attendanceRecordStudentColumn();
-        String yearFilter = year == null ? "" : " AND EXTRACT(YEAR FROM b.desired_tour_date) = ? ";
-        Object[] args = year == null
-                ? new Object[]{parent.profileId(), rosterStudentId, rosterStudentId}
-                : new Object[]{parent.profileId(), rosterStudentId, rosterStudentId, year};
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT DISTINCT ON (op.id)
-                       op.id AS tour_id,
-                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
-                       b.desired_tour_date AS date,
-                       COALESCE((
-                           SELECT ar.final_status
-                           FROM attendance_sessions ats
-                           JOIN attendance_records ar
-                             ON ar.session_id = ats.id
-                            AND ar.%s = brs.id
-                           WHERE ats.tour_id = op.id
-                           ORDER BY ats.created_at DESC NULLS LAST
-                           LIMIT 1
-                       ), 'PENDING') AS attendance_status,
-                       COALESCE(media_counts.media_count, 0) AS media_count,
-                       0 AS incident_count,
-                       op.status AS plan_status,
-                       op.updated_at AS completed_at
-                FROM parent_links ptl
-                JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
-                JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                LEFT JOIN LATERAL (
-                    SELECT count(*) AS media_count
-                    FROM tour_media tm
-                    WHERE tm.tour_id = op.id
-                      AND tm.status = 'APPROVED'
-                      AND EXISTS (
-                          SELECT 1
-                          FROM media_face_matches mfm
-                          WHERE mfm.media_id = tm.id
-                            AND mfm.student_id = brs.id
-                      )
-                ) media_counts ON true
-                WHERE ptl.parent_profile_id = ?
-                  AND (
-                        ptl.roster_student_id = ?
-                     OR ptl.roster_student_id IN (
-                            SELECT peer.id
-                            FROM booking_roster_students selected
-                            JOIN booking_roster_students peer
-                              ON peer.parent_email_hash = selected.parent_email_hash
-                             AND peer.full_name_masked = selected.full_name_masked
-                            WHERE selected.id = ?
-                              AND selected.parent_email_hash IS NOT NULL
-                              AND selected.full_name_masked IS NOT NULL
-                        )
-                  )
-                  AND (ptl.status = 'EXPIRED' OR b.status = 'COMPLETED' OR op.status = 'COMPLETED')
-                %s
-                ORDER BY op.id, b.desired_tour_date DESC NULLS LAST
-                """.formatted(attendanceStudentColumn, yearFilter),
-                args);
-        // Re-sort by tour date after DISTINCT ON (op.id) which requires op.id first in ORDER BY.
+        List<Map<String, Object>> rows = parentChildJdbcRepository.getTourHistory(
+                parent.profileId(), rosterStudentId, year, attendanceStudentColumn);
         rows.sort((left, right) -> Long.compare(
                 toEpochMillis(right.get("date")),
                 toEpochMillis(left.get("date"))));
@@ -1143,7 +734,7 @@ public class ParentChildService {
             String studentName,
             int page,
             int size) {
-        TripLinkAccess access = assertTripLinkForMediaAccess(parentId, rosterStudentId);
+        TripLinkAccessRow access = assertTripLinkForMediaAccess(parentId, rosterStudentId);
         UUID studentId = access.studentId();
         String normalizedStudentName = StringUtils.hasText(studentName)
                 ? studentName.trim().toLowerCase(Locale.ROOT)
@@ -1151,68 +742,9 @@ public class ParentChildService {
         int normalizedSize = Math.max(1, Math.min(100, size));
         int offset = Math.max(0, page) * normalizedSize;
         int mediaRetentionDays = mediaRetentionStatusService.mediaRetentionDays();
-        List<Map<String, Object>> mediaRows = jdbcTemplate.queryForList("""
-                SELECT tm.id AS media_id,
-                       tm.document_metadata_id,
-                       concat(lower(dm.storage_provider), '://', dm.bucket_name, '/', dm.object_key) AS file_url,
-                       concat(lower(dm.storage_provider), '://', dm.bucket_name, '/', dm.object_key) AS thumbnail_url,
-                       tm.caption,
-                       tm.captured_at AS taken_at,
-                       COALESCE(best_match.student_display_name, brs.full_name_masked, 'Student') AS student_name
-                FROM tour_media tm
-                JOIN document_metadata dm ON dm.id = tm.document_metadata_id
-                LEFT JOIN booking_roster_students brs ON brs.id = ?::uuid
-                LEFT JOIN LATERAL (
-                    SELECT mfm.student_display_name
-                    FROM media_face_matches mfm
-                    WHERE mfm.media_id = tm.id
-                      AND mfm.student_id = ?::uuid
-                    ORDER BY mfm.confidence DESC NULLS LAST
-                    LIMIT 1
-                ) best_match ON true
-                WHERE EXISTS (
-                      SELECT 1
-                      FROM media_face_matches mfm
-                      WHERE mfm.media_id = tm.id
-                        AND mfm.student_id = ?
-                        AND (
-                            ?::text IS NULL
-                            OR lower(COALESCE(mfm.student_display_name, '')) LIKE concat('%', ?::text, '%')
-                            OR lower(COALESCE(brs.full_name_masked, '')) LIKE concat('%', ?::text, '%')
-                        )
-                  )
-                  AND tm.status = 'APPROVED'
-                  AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
-                  AND EXISTS (
-                      SELECT 1
-                      FROM parent_links ptl
-                      JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                      WHERE ptl.parent_profile_id = ?
-                        AND ptl.roster_student_id = ?
-                        AND ptl.operation_plan_id = tm.tour_id
-                        AND (
-                            (
-                                ptl.status = 'ACTIVE'
-                                AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                                AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                            )
-                            OR (
-                                ptl.status IN ('ACTIVE', 'EXPIRED')
-                                AND op.status = 'COMPLETED'
-                                AND op.updated_at > now() - (? * interval '1 day')
-                            )
-                        )
-                  )
-                ORDER BY tm.captured_at DESC NULLS LAST, tm.created_at DESC
-                LIMIT ? OFFSET ?
-                """,
-                studentId,
-                studentId,
+        List<Map<String, Object>> mediaRows = parentChildJdbcRepository.findApprovedMedia(
                 studentId,
                 normalizedStudentName,
-                normalizedStudentName,
-                normalizedStudentName,
-                tourId,
                 tourId,
                 access.parentProfileId(),
                 access.rosterStudentId(),
@@ -1228,51 +760,9 @@ public class ParentChildService {
             item.put("thumbnail_url", fileUrl);
             media.add(item);
         }
-        Integer total = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM tour_media tm
-                WHERE EXISTS (
-                      SELECT 1
-                      FROM media_face_matches mfm
-                      LEFT JOIN booking_roster_students brs ON brs.id = ?::uuid
-                      WHERE mfm.media_id = tm.id
-                        AND mfm.student_id = ?
-                        AND (
-                            ?::text IS NULL
-                            OR lower(COALESCE(mfm.student_display_name, '')) LIKE concat('%', ?::text, '%')
-                            OR lower(COALESCE(brs.full_name_masked, '')) LIKE concat('%', ?::text, '%')
-                        )
-                  )
-                  AND tm.status = 'APPROVED'
-                  AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
-                  AND EXISTS (
-                      SELECT 1
-                      FROM parent_links ptl
-                      JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                      WHERE ptl.parent_profile_id = ?
-                        AND ptl.roster_student_id = ?
-                        AND ptl.operation_plan_id = tm.tour_id
-                        AND (
-                            (
-                                ptl.status = 'ACTIVE'
-                                AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                                AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                            )
-                            OR (
-                                ptl.status IN ('ACTIVE', 'EXPIRED')
-                                AND op.status = 'COMPLETED'
-                                AND op.updated_at > now() - (? * interval '1 day')
-                            )
-                        )
-                  )
-                """,
-                Integer.class,
-                studentId,
+        Integer total = parentChildJdbcRepository.countApprovedMedia(
                 studentId,
                 normalizedStudentName,
-                normalizedStudentName,
-                normalizedStudentName,
-                tourId,
                 tourId,
                 access.parentProfileId(),
                 access.rosterStudentId(),
@@ -1281,45 +771,12 @@ public class ParentChildService {
     }
 
     private SchoolRow findSchool(String schoolCode) {
-        try {
-            return jdbcTemplate.queryForObject("""
-                    SELECT id, name
-                    FROM schools
-                    WHERE lower(coalesce(school_code, '')) = lower(?)
-                       OR id::text = ?
-                       OR lower(name) = lower(?)
-                    LIMIT 1
-                    """,
-                    (rs, rowNum) -> new SchoolRow(rs.getObject("id", UUID.class), rs.getString("name")),
-                    schoolCode.trim(),
-                    schoolCode.trim(),
-                    schoolCode.trim());
-        } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("PAR-001", "School not found", HttpStatus.NOT_FOUND);
-        }
+        return parentChildJdbcRepository.findSchoolByCode(schoolCode.trim())
+                .orElseThrow(() -> new AppException("PAR-001", "School not found", HttpStatus.NOT_FOUND));
     }
 
     private StudentRow findVerifiedStudent(UUID schoolId, String studentCode, String fullName, LocalDate dateOfBirth) {
-        List<StudentRow> candidates = jdbcTemplate.query("""
-                SELECT brs.id AS id,
-                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
-                       brs.school_id,
-                       NULL::date AS date_of_birth,
-                       brs.class_name AS grade
-                FROM booking_roster_students brs
-                WHERE brs.school_id = ?
-                  AND lower(coalesce(brs.student_code_hash, '')) = lower(?)
-                  AND brs.roster_status = 'ACTIVE'
-                ORDER BY brs.updated_at DESC NULLS LAST
-                """,
-                (rs, rowNum) -> new StudentRow(
-                        rs.getObject("id", UUID.class),
-                        rs.getObject("school_id", UUID.class),
-                        rs.getString("full_name"),
-                        rs.getDate("date_of_birth") == null ? null : rs.getDate("date_of_birth").toLocalDate(),
-                        rs.getString("grade")),
-                schoolId,
-                studentCode.trim());
+        List<StudentRow> candidates = parentChildJdbcRepository.findVerifiedStudentsByCode(schoolId, studentCode.trim());
         String expectedName = normalizeName(fullName);
         return candidates.stream()
                 .filter(candidate -> expectedName.equals(normalizeName(candidate.fullName())))
@@ -1328,370 +785,79 @@ public class ParentChildService {
     }
 
     private StudentRow findStudentById(UUID schoolId, UUID studentId) {
-        try {
-            return jdbcTemplate.queryForObject("""
-                    SELECT brs.id AS id,
-                           COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
-                           brs.school_id,
-                           NULL::date AS date_of_birth,
-                           brs.class_name AS grade
-                    FROM booking_roster_students brs
-                    WHERE brs.school_id = ?
-                      AND brs.id = ?
-                      AND brs.roster_status = 'ACTIVE'
-                    ORDER BY brs.updated_at DESC NULLS LAST
-                    LIMIT 1
-                    """,
-                    (rs, rowNum) -> new StudentRow(
-                            rs.getObject("id", UUID.class),
-                            rs.getObject("school_id", UUID.class),
-                            rs.getString("full_name"),
-                            rs.getDate("date_of_birth") == null ? null : rs.getDate("date_of_birth").toLocalDate(),
-                            rs.getString("grade")),
-                    schoolId,
-                    studentId);
-        } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("PAR-002", "Student not found", HttpStatus.NOT_FOUND);
-        }
+        return parentChildJdbcRepository.findStudentByIdAndSchool(schoolId, studentId)
+                .orElseThrow(() -> new AppException("PAR-002", "Student not found", HttpStatus.NOT_FOUND));
     }
 
     private StudentRow findStudentById(UUID studentId) {
-        try {
-            return jdbcTemplate.queryForObject("""
-                    SELECT brs.id AS id,
-                           COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
-                           brs.school_id,
-                           NULL::date AS date_of_birth,
-                           brs.class_name AS grade
-                    FROM booking_roster_students brs
-                    WHERE brs.id = ?
-                      AND brs.roster_status = 'ACTIVE'
-                    ORDER BY brs.updated_at DESC NULLS LAST
-                    LIMIT 1
-                    """,
-                    (rs, rowNum) -> new StudentRow(
-                            rs.getObject("id", UUID.class),
-                            rs.getObject("school_id", UUID.class),
-                            rs.getString("full_name"),
-                            rs.getDate("date_of_birth") == null ? null : rs.getDate("date_of_birth").toLocalDate(),
-                            rs.getString("grade")),
-                    studentId);
-        } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("PAR-002", "Student not found", HttpStatus.NOT_FOUND);
-        }
+        return parentChildJdbcRepository.findStudentById(studentId)
+                .orElseThrow(() -> new AppException("PAR-002", "Student not found", HttpStatus.NOT_FOUND));
     }
 
     private Optional<ParentStudentSearchResponse> studentSearchRow(UUID parentId, UUID studentId) {
-        List<ParentStudentSearchResponse> rows = jdbcTemplate.query("""
-                SELECT brs.id AS student_id,
-                       brs.student_code_hash AS student_code,
-                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
-                       NULL::date AS date_of_birth,
-                       brs.school_id,
-                       sch.name AS school_name,
-                       brs.class_name,
-                       EXISTS (
-                           SELECT 1
-                           FROM parent_links pcl
-                           WHERE pcl.parent_user_id = ?
-                             AND pcl.student_id = brs.id
-                             AND pcl.link_status = 'ACTIVE'
-                             AND pcl.link_type = 'CHILD'
-                       ) AS linked
-                FROM booking_roster_students brs
-                JOIN schools sch ON sch.id = brs.school_id
-                WHERE brs.id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                ORDER BY brs.updated_at DESC NULLS LAST
-                LIMIT 1
-                """,
-                (rs, rowNum) -> new ParentStudentSearchResponse(
-                        rs.getObject("student_id", UUID.class),
-                        rs.getObject("student_id", UUID.class),
-                        null,
-                        null,
-                        rs.getString("student_code"),
-                        rs.getString("full_name"),
-                        rs.getDate("date_of_birth") == null ? null : rs.getDate("date_of_birth").toLocalDate(),
-                        rs.getObject("school_id", UUID.class),
-                        rs.getString("school_name"),
-                        rs.getString("class_name"),
-                        null,
-                        null,
-                        rs.getBoolean("linked")),
-                parentId,
-                studentId);
-        return rows.stream().findFirst();
+        return parentChildJdbcRepository.findStudentSearchRow(parentId, studentId);
     }
 
     private ParentContext parentContext(UUID accountId, boolean requireEmailHash) {
-        try {
-            ParentContext parent = jdbcTemplate.queryForObject("""
-                    SELECT pp.id AS parent_profile_id,
-                           a.email
-                    FROM user_profiles pp
-                    JOIN accounts a ON a.id = pp.account_id
-                    WHERE pp.account_id = ? AND pp.role_type = 'PARENT'
-                    """,
-                    (rs, rowNum) -> {
-                        String email = rs.getString("email");
-                        return new ParentContext(
-                                accountId,
-                                rs.getObject("parent_profile_id", UUID.class),
-                                email,
-                                studentIdentityService.emailLookupHash(email));
-                    },
-                    accountId);
-            if (parent == null || (requireEmailHash && !StringUtils.hasText(parent.emailHash()))) {
-                throw new AppException("PAR-013", "Parent account email is required for trip linking", HttpStatus.FORBIDDEN);
-            }
-            return parent;
-        } catch (EmptyResultDataAccessException exception) {
+        Optional<ParentContextRow> row = parentChildJdbcRepository.findParentContext(accountId);
+        if (row.isEmpty()) {
             throw new AppException("PAR-014", "Parent profile not found for account", HttpStatus.FORBIDDEN);
         }
+        ParentContextRow ctx = row.get();
+        String emailHash = studentIdentityService.emailLookupHash(ctx.email());
+        ParentContext parent = new ParentContext(accountId, ctx.parentProfileId(), ctx.email(), emailHash);
+        if (requireEmailHash && !StringUtils.hasText(parent.emailHash())) {
+            throw new AppException("PAR-013", "Parent account email is required for trip linking", HttpStatus.FORBIDDEN);
+        }
+        return parent;
     }
 
-    private ParentTripCandidate findLinkableTripCandidate(UUID parentId, UUID operationPlanId, UUID rosterStudentId) {
+    private ParentTripCandidateRow findLinkableTripCandidate(UUID parentId, UUID operationPlanId, UUID rosterStudentId) {
         ParentContext parent = parentContext(parentId, true);
-        List<Object> args = new ArrayList<>();
-        args.add(parent.emailHash());
-        String filter = "";
-        if (operationPlanId != null) {
-            filter += " AND op.id = ? ";
-            args.add(operationPlanId);
-        }
-        if (rosterStudentId != null) {
-            filter += " AND (brs.id = ? OR brs.id = ?) ";
-            args.add(rosterStudentId);
-            args.add(rosterStudentId);
-        }
-        List<ParentTripCandidate> rows = jdbcTemplate.query("""
-                SELECT brs.id AS roster_student_id,
-                       brs.id AS student_id,
-                       op.id AS operation_plan_id,
-                       b.id AS booking_id,
-                       brs.school_id,
-                       sch.name AS school_name,
-                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
-                       brs.class_name
-                FROM booking_roster_students brs
-                JOIN schools sch ON sch.id = brs.school_id
-                JOIN operation_plans op ON op.id = brs.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                WHERE brs.parent_email_hash = ?
-                  AND brs.roster_status = 'ACTIVE'
-                  AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                %s
-                ORDER BY b.desired_tour_date ASC, brs.updated_at DESC NULLS LAST
-                LIMIT 1
-                """.formatted(filter),
-                (rs, rowNum) -> new ParentTripCandidate(
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getObject("student_id", UUID.class),
-                        rs.getObject("operation_plan_id", UUID.class),
-                        rs.getObject("booking_id", UUID.class),
-                        rs.getObject("school_id", UUID.class),
-                        rs.getString("school_name"),
-                        rs.getString("full_name"),
-                        rs.getString("class_name")),
-                args.toArray());
-        if (rows.isEmpty()) {
-            throw new AppException("PAR-015", "No linkable trip matches this parent email", HttpStatus.FORBIDDEN);
-        }
-        return rows.get(0);
+        return parentChildJdbcRepository.findLinkableTripCandidate(parent.emailHash(), operationPlanId, rosterStudentId)
+                .orElseThrow(() -> new AppException("PAR-015", "No linkable trip matches this parent email", HttpStatus.FORBIDDEN));
     }
 
     private Optional<ExistingLinkRow> findParentTripLink(UUID parentProfileId, UUID operationPlanId, UUID rosterStudentId) {
-        List<ExistingLinkRow> rows = jdbcTemplate.query("""
-                SELECT id, status
-                FROM parent_links
-                WHERE parent_profile_id = ?
-                  AND operation_plan_id = ?
-                  AND roster_student_id = ?
-                ORDER BY CASE WHEN status = 'ACTIVE' THEN 0 ELSE 1 END, updated_at DESC NULLS LAST
-                LIMIT 1
-                """,
-                (rs, rowNum) -> new ExistingLinkRow(
-                        rs.getObject("id", UUID.class),
-                        rs.getString("status")),
-                parentProfileId,
-                operationPlanId,
-                rosterStudentId);
-        return rows.stream().findFirst();
+        return parentChildJdbcRepository.findParentTripLink(parentProfileId, operationPlanId, rosterStudentId);
     }
 
-    private TripLinkAccess assertActiveTripLink(UUID parentId, UUID rosterStudentId) {
+    private TripLinkAccessRow assertActiveTripLink(UUID parentId, UUID rosterStudentId) {
         ParentContext parent = parentContext(parentId, false);
-        List<TripLinkAccess> rows = jdbcTemplate.query("""
-                SELECT ptl.id AS link_id,
-                       ptl.parent_profile_id,
-                       ptl.operation_plan_id,
-                       ptl.roster_student_id,
-                       brs.id AS student_id,
-                       op.booking_id,
-                       brs.school_id
-                FROM parent_links ptl
-                JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
-                JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                WHERE ptl.parent_profile_id = ?
-                  AND ptl.roster_student_id = ?
-                  AND ptl.status = 'ACTIVE'
-                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                  AND brs.roster_status = 'ACTIVE'
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                ORDER BY CASE WHEN op.status = 'IN_PROGRESS' THEN 0 ELSE 1 END,
-                         b.desired_tour_date ASC NULLS LAST
-                LIMIT 1
-                """,
-                (rs, rowNum) -> new TripLinkAccess(
-                        rs.getObject("link_id", UUID.class),
-                        rs.getObject("parent_profile_id", UUID.class),
-                        rs.getObject("operation_plan_id", UUID.class),
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getObject("student_id", UUID.class),
-                        rs.getObject("booking_id", UUID.class),
-                        rs.getObject("school_id", UUID.class)),
-                parent.profileId(),
-                rosterStudentId);
-        if (rows.isEmpty()) {
-            throw new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN);
-        }
-        return rows.get(0);
+        return parentChildJdbcRepository.findActiveTripLink(parent.profileId(), rosterStudentId)
+                .orElseThrow(() -> new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN));
     }
 
-    private TripLinkAccess assertActiveTripLinkForTour(UUID parentId, UUID rosterStudentId, UUID tourId) {
+    private TripLinkAccessRow assertActiveTripLinkForTour(UUID parentId, UUID rosterStudentId, UUID tourId) {
         ParentContext parent = parentContext(parentId, false);
-        List<TripLinkAccess> rows = jdbcTemplate.query("""
-                SELECT ptl.id AS link_id,
-                       ptl.parent_profile_id,
-                       ptl.operation_plan_id,
-                       ptl.roster_student_id,
-                       brs.id AS student_id,
-                       op.booking_id,
-                       brs.school_id
-                FROM parent_links ptl
-                JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
-                JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                WHERE ptl.parent_profile_id = ?
-                  AND ptl.roster_student_id = ?
-                  AND ptl.operation_plan_id = ?
-                  AND ptl.status = 'ACTIVE'
-                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                  AND brs.roster_status = 'ACTIVE'
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                LIMIT 1
-                """,
-                (rs, rowNum) -> new TripLinkAccess(
-                        rs.getObject("link_id", UUID.class),
-                        rs.getObject("parent_profile_id", UUID.class),
-                        rs.getObject("operation_plan_id", UUID.class),
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getObject("student_id", UUID.class),
-                        rs.getObject("booking_id", UUID.class),
-                        rs.getObject("school_id", UUID.class)),
-                parent.profileId(),
-                rosterStudentId,
-                tourId);
-        if (rows.isEmpty()) {
-            throw new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN);
-        }
-        return rows.get(0);
+        return parentChildJdbcRepository.findActiveTripLinkForTour(parent.profileId(), rosterStudentId, tourId)
+                .orElseThrow(() -> new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN));
     }
 
     private void assertParentLinkedToStudent(UUID parentProfileId, UUID rosterStudentId) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM parent_links
-                WHERE parent_profile_id = ?
-                  AND roster_student_id = ?
-                  AND status = 'ACTIVE'
-                  AND (expires_at IS NULL OR expires_at > now())
-                """,
-                Integer.class,
-                parentProfileId,
-                rosterStudentId);
+        Integer count = parentChildJdbcRepository.countActiveTripLinksForStudent(parentProfileId, rosterStudentId);
         if (count == null || count == 0) {
             throw new AppException("PAR-005", "Parent is not linked to this student", HttpStatus.FORBIDDEN);
         }
     }
 
-    /**
-     * Media access during active trip, or after COMPLETED while MEDIA retention window is open (BR-72).
-     */
-    private TripLinkAccess assertTripLinkForMediaAccess(UUID parentId, UUID rosterStudentId) {
+    private TripLinkAccessRow assertTripLinkForMediaAccess(UUID parentId, UUID rosterStudentId) {
         ParentContext parent = parentContext(parentId, false);
         int mediaRetentionDays = mediaRetentionStatusService.mediaRetentionDays();
-        List<TripLinkAccess> rows = jdbcTemplate.query("""
-                SELECT ptl.id AS link_id,
-                       ptl.parent_profile_id,
-                       ptl.operation_plan_id,
-                       ptl.roster_student_id,
-                       brs.id AS student_id,
-                       op.booking_id,
-                       brs.school_id
-                FROM parent_links ptl
-                JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
-                JOIN operation_plans op ON op.id = ptl.operation_plan_id
-                WHERE ptl.parent_profile_id = ?
-                  AND ptl.roster_student_id = ?
-                  AND (
-                      (
-                          ptl.status = 'ACTIVE'
-                          AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                          AND brs.roster_status = 'ACTIVE'
-                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                      )
-                      OR (
-                          ptl.status IN ('ACTIVE', 'EXPIRED')
-                          AND op.status = 'COMPLETED'
-                          AND op.updated_at > now() - (? * interval '1 day')
-                      )
-                  )
-                ORDER BY CASE WHEN op.status = 'COMPLETED' THEN 1 ELSE 0 END, op.updated_at DESC
-                LIMIT 1
-                """,
-                (rs, rowNum) -> new TripLinkAccess(
-                        rs.getObject("link_id", UUID.class),
-                        rs.getObject("parent_profile_id", UUID.class),
-                        rs.getObject("operation_plan_id", UUID.class),
-                        rs.getObject("roster_student_id", UUID.class),
-                        rs.getObject("student_id", UUID.class),
-                        rs.getObject("booking_id", UUID.class),
-                        rs.getObject("school_id", UUID.class)),
-                parent.profileId(),
-                rosterStudentId,
-                mediaRetentionDays);
-        if (rows.isEmpty()) {
-            throw new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN);
-        }
-        return rows.get(0);
+        return parentChildJdbcRepository.findTripLinkForMediaAccess(parent.profileId(), rosterStudentId, mediaRetentionDays)
+                .orElseThrow(() -> new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN));
     }
 
     private void assertActiveLink(UUID parentId, UUID studentId) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM parent_links
-                WHERE parent_user_id = ?
-                  AND student_id = ?
-                  AND link_status = 'ACTIVE'
-                  AND link_type = 'CHILD'
-                """,
-                Integer.class,
-                parentId,
-                studentId);
+        Integer count = parentChildJdbcRepository.countActiveChildLink(parentId, studentId);
         if (count == null || count == 0) {
             throw new AppException("PAR-005", "Parent is not linked to this student", HttpStatus.FORBIDDEN);
         }
     }
 
     private String schoolNameForId(UUID schoolId) {
-        try {
-            return jdbcTemplate.queryForObject("SELECT name FROM schools WHERE id = ?", String.class, schoolId);
-        } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("PAR-001", "School not found", HttpStatus.NOT_FOUND);
-        }
+        return parentChildJdbcRepository.findSchoolNameById(schoolId)
+                .orElseThrow(() -> new AppException("PAR-001", "School not found", HttpStatus.NOT_FOUND));
     }
 
     private String safeTrim(String value) {
@@ -1699,18 +865,8 @@ public class ParentChildService {
     }
 
     private UUID schoolIdForStudent(UUID studentId) {
-        try {
-            return jdbcTemplate.queryForObject("""
-                    SELECT school_id
-                    FROM booking_roster_students
-                    WHERE COALESCE(student_id, id) = ?
-                      AND roster_status = 'ACTIVE'
-                    ORDER BY updated_at DESC NULLS LAST
-                    LIMIT 1
-                    """, UUID.class, studentId);
-        } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("PAR-006", "Student not found", HttpStatus.NOT_FOUND);
-        }
+        return parentChildJdbcRepository.findSchoolIdForStudent(studentId)
+                .orElseThrow(() -> new AppException("PAR-006", "Student not found", HttpStatus.NOT_FOUND));
     }
 
     private UUID tryParseUuid(String value) {
@@ -1722,41 +878,9 @@ public class ParentChildService {
     }
 
     private String attendanceRecordStudentColumn() {
-        return hasColumn("public", "attendance_records", "roster_student_id")
+        return parentChildJdbcRepository.hasColumn("public", "attendance_records", "roster_student_id")
                 ? "roster_student_id"
                 : "student_id";
-    }
-
-    private boolean hasColumn(String schema, String table, String column) {
-        Boolean exists = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM information_schema.columns
-                    WHERE table_schema = ?
-                      AND table_name = ?
-                      AND column_name = ?
-                )
-                """,
-                Boolean.class,
-                schema,
-                table,
-                column);
-        return Boolean.TRUE.equals(exists);
-    }
-
-    private boolean hasTable(String schema, String table) {
-        Boolean exists = jdbcTemplate.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM information_schema.tables
-                    WHERE table_schema = ?
-                      AND table_name = ?
-                )
-                """,
-                Boolean.class,
-                schema,
-                table);
-        return Boolean.TRUE.equals(exists);
     }
 
     private String faceStatusExpression(boolean hasEnrollmentCaptureTable) {
@@ -1819,11 +943,7 @@ public class ParentChildService {
         if (payload != null) {
             body.put("detail", payload);
         }
-        jdbcTemplate.update("""
-                INSERT INTO audit_logs
-                    (id, domain, action, actor_account_id, target_id, target_type, reason, payload, created_at)
-                VALUES (?, 'PARENT', ?, ?, ?, 'ROSTER_STUDENT', ?, ?::jsonb, now())
-                """,
+        parentChildJdbcRepository.insertAuditLog(
                 UUID.randomUUID(),
                 action,
                 parentId,
@@ -1846,11 +966,5 @@ public class ParentChildService {
         } catch (JsonProcessingException exception) {
             throw new AppException("PAR-010", "Unable to serialize parent payload", HttpStatus.INTERNAL_SERVER_ERROR);
         }
-    }
-
-    private record SchoolRow(UUID id, String name) {
-    }
-
-    private record StudentRow(UUID id, UUID schoolId, String fullName, LocalDate dateOfBirth, String grade) {
     }
 }

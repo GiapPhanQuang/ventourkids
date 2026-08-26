@@ -73,6 +73,8 @@ class OperationVehicleServiceImplTest {
     private com.ventourkids.features.booking.repository.BookingRepository bookingRepository;
     @Mock
     private PhoneNumberValidator phoneNumberValidator;
+    @Mock
+    private com.ventourkids.features.notification.service.GuideTourAssignmentNotifier guideTourAssignmentNotifier;
 
     private OperationVehicleService service;
 
@@ -81,7 +83,7 @@ class OperationVehicleServiceImplTest {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
                 rosterStudentRepository, accompanyingRepository,
                 tourGuideProfileRepository, resourceAvailabilityService, accompanyingService, bookingRepository,
-                phoneNumberValidator);
+                phoneNumberValidator, guideTourAssignmentNotifier);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {

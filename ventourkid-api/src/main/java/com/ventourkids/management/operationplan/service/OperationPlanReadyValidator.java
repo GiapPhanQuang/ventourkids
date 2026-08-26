@@ -36,8 +36,9 @@ import java.util.UUID;
  * {@link OperationReadyGateProperties} flag is off — see EDS-000 §9.3 "degrade graceful".
  *
  * <p>Progress Hub enrichment: each gate carries stage/fixTab/priority; softSignals cover face
- * enrollment without blocking READY. G-CONSENT requires a FACE auth record, or the consent
- * package deadline must already have passed (auto-decline / treated as declined).
+ * enrollment without blocking READY. G-CONSENT requires a FACE response (granted or declined),
+ * or the consent package deadline must already have passed (auto-decline / treated as declined).
+ * Resending a consent package supersedes prior timeout declines so PENDING links fail the gate again.
  */
 @Component
 public class OperationPlanReadyValidator {
@@ -141,8 +142,10 @@ public class OperationPlanReadyValidator {
     }
 
     /**
-     * Hard gate: every ACTIVE student needs an active FACE_ATTENDANCE record, OR the plan's
-     * consent package deadline must already have passed (treated as declined pending/after job).
+     * Hard gate: every ACTIVE student needs a FACE response (granted or declined), OR the plan's
+     * consent package deadline must already have passed (auto-decline / treated as declined).
+     * After a resend, prior timeout declines are superseded and PENDING links count as unresolved
+     * again until parents respond or the new deadline passes.
      */
     private ReadyGateResult checkConsent(OperationPlan plan) {
         long missing = countConsentUnresolved(plan.getId());
@@ -156,6 +159,16 @@ public class OperationPlanReadyValidator {
                 SELECT COUNT(*)
                 FROM booking_roster_students brs
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
+                LEFT JOIN LATERAL (
+                    SELECT candidate.attrs
+                    FROM parent_links candidate
+                    WHERE candidate.operation_plan_id = brs.operation_plan_id
+                      AND candidate.roster_student_id = brs.id
+                      AND candidate.link_type = 'TRIP'
+                      AND candidate.status = 'ACTIVE'
+                    ORDER BY candidate.updated_at DESC
+                    LIMIT 1
+                ) pl ON true
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND NOT EXISTS (
@@ -164,7 +177,19 @@ public class OperationPlanReadyValidator {
                     WHERE ar.operation_plan_id = brs.operation_plan_id
                       AND ar.roster_student_id = brs.id
                       AND ar.scope = 'FACE_ATTENDANCE'
+                      AND ar.authorized = true
                       AND ar.superseded_at IS NULL
+                  )
+                  AND (
+                      COALESCE(pl.attrs->>'consentStatus', 'PENDING') = 'PENDING'
+                      OR NOT EXISTS (
+                          SELECT 1
+                          FROM authorization_records ar2
+                          WHERE ar2.operation_plan_id = brs.operation_plan_id
+                            AND ar2.roster_student_id = brs.id
+                            AND ar2.scope = 'FACE_ATTENDANCE'
+                            AND ar2.superseded_at IS NULL
+                      )
                   )
                   AND NOT (
                       op.parent_consent_package IS NOT NULL
