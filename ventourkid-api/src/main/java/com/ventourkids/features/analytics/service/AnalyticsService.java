@@ -77,10 +77,7 @@ public class AnalyticsService {
         DateRange range = resolveRange(from, to);
         if (scope.isSales()) {
             List<Contract> contracts = recognizedContractsInRange(range, scope);
-            BigDecimal revenue = contracts.stream()
-                    .map(Contract::getConfirmedTotalAmount)
-                    .filter(Objects::nonNull)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal revenue = sumConfirmedAmount(contracts);
             return new AnalyticsOverviewResponse(
                     revenue,
                     contracts.size(),
@@ -90,12 +87,10 @@ public class AnalyticsService {
                     "VND");
         }
 
-        // Tour Manager: ops + feedback KPIs; revenue is org-wide context only
+        // Tour Manager: revenue of recognized contracts whose tour/operation date falls in range
+        // (not the sales close date). Ops KPIs stay plan/feedback based.
         List<Contract> contracts = recognizedContractsInRange(range, scope);
-        BigDecimal revenue = contracts.stream()
-                .map(Contract::getConfirmedTotalAmount)
-                .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal revenue = sumConfirmedAmount(contracts);
         FeedbackAgg feedback = aggregateFeedback(range, null, scope);
         return new AnalyticsOverviewResponse(
                 revenue,
@@ -440,12 +435,41 @@ public class AnalyticsService {
     }
 
     private List<Contract> recognizedContractsInRange(DateRange range, AnalyticsScope scope) {
-        Instant fromInstant = range.from().atStartOfDay(VN_ZONE).toInstant();
-        Instant toInstant = range.to().plusDays(1).atStartOfDay(VN_ZONE).toInstant();
-        return allRecognizedContracts(scope).stream()
-                .filter(c -> !c.getRevenueRecognizedAt().isBefore(fromInstant)
-                        && c.getRevenueRecognizedAt().isBefore(toInstant))
+        List<Contract> all = allRecognizedContracts(scope);
+        if (scope.isSales()) {
+            Instant fromInstant = range.from().atStartOfDay(VN_ZONE).toInstant();
+            Instant toInstant = range.to().plusDays(1).atStartOfDay(VN_ZONE).toInstant();
+            return all.stream()
+                    .filter(c -> !c.getRevenueRecognizedAt().isBefore(fromInstant)
+                            && c.getRevenueRecognizedAt().isBefore(toInstant))
+                    .toList();
+        }
+        Map<UUID, LocalDate> plannedByBooking = plannedDateByBookingId();
+        return all.stream()
+                .filter(c -> inRange(operationalTourDate(c, plannedByBooking), range))
                 .toList();
+    }
+
+    private Map<UUID, LocalDate> plannedDateByBookingId() {
+        return operationPlanRepository.findAll().stream()
+                .filter(p -> p.getBookingId() != null && p.getPlannedDate() != null)
+                .collect(Collectors.toMap(OperationPlan::getBookingId, OperationPlan::getPlannedDate, (a, b) -> a));
+    }
+
+    private static LocalDate operationalTourDate(Contract contract, Map<UUID, LocalDate> plannedByBooking) {
+        Booking booking = bookingOf(contract);
+        if (booking == null) {
+            return null;
+        }
+        LocalDate planned = plannedByBooking.get(booking.getId());
+        return planned != null ? planned : booking.getDesiredTourDate();
+    }
+
+    private static BigDecimal sumConfirmedAmount(List<Contract> contracts) {
+        return contracts.stream()
+                .map(Contract::getConfirmedTotalAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private List<Booking> bookingsInRange(DateRange range, AnalyticsScope scope) {

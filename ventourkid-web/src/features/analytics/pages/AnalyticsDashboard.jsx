@@ -276,7 +276,7 @@ function SalesAnalyticsDashboard({
           </div>
           <p className="mt-3 text-xs leading-relaxed text-slate-500">
             {isSales
-              ? 'Booking/funnel lọc theo ngày tham quan. Doanh thu chỉ đếm HĐ đã ghi nhận (finalize), không phải mọi booking đã xác nhận.'
+              ? 'Doanh thu = tổng giá trị HĐ đã finalize (confirmed_total_amount), theo ngày ghi nhận tại Việt Nam — không theo ngày tour. Funnel booking lọc theo ngày tham quan. Sale chỉ thấy HĐ trong portfolio của mình.'
               : 'Phạm vi: kế hoạch vận hành toàn hệ thống và phản hồi sau tour.'}
           </p>
         </div>

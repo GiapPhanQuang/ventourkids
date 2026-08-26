@@ -39,9 +39,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
+import com.ventourkids.features.media.repository.TourMediaJdbcRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -51,7 +50,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -86,7 +84,7 @@ public class TourMediaService {
     private final BigDecimal candidateThreshold;
     private final KafkaEventPublisher kafkaEventPublisher;
     private final MediaMetrics mediaMetrics;
-    private final JdbcTemplate jdbcTemplate;
+    private final TourMediaJdbcRepository tourMediaJdbcRepo;
     private final NotificationService notificationService;
     private final boolean kafkaEnabled;
     private final boolean inlineFaceProcessingFallback;
@@ -108,7 +106,7 @@ public class TourMediaService {
             @Value("${media.insightface.candidate-threshold:0.45}") BigDecimal candidateThreshold,
             KafkaEventPublisher kafkaEventPublisher,
             MediaMetrics mediaMetrics,
-            JdbcTemplate jdbcTemplate,
+            TourMediaJdbcRepository tourMediaJdbcRepo,
             NotificationService notificationService,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
             @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
@@ -129,7 +127,7 @@ public class TourMediaService {
         this.candidateThreshold = candidateThreshold;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.mediaMetrics = mediaMetrics;
-        this.jdbcTemplate = jdbcTemplate;
+        this.tourMediaJdbcRepo = tourMediaJdbcRepo;
         this.notificationService = notificationService;
         this.kafkaEnabled = kafkaEnabled;
         this.inlineFaceProcessingFallback = inlineFaceProcessingFallback;
@@ -272,15 +270,7 @@ public class TourMediaService {
         if (tourId == null || ZERO_UUID.equals(tourId)) {
             throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
         }
-        String status;
-        try {
-            status = jdbcTemplate.queryForObject(
-                    "SELECT status FROM operation_plans WHERE id = ?",
-                    String.class,
-                    tourId);
-        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
-        }
+        String status = tourMediaJdbcRepo.findOperationPlanStatus(tourId);
         if (status == null || status.isBlank()) {
             throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
         }
@@ -422,31 +412,7 @@ public class TourMediaService {
      * bảng students, nên lọc theo nó sẽ chặn nhầm mọi phụ huynh.
      */
     private List<UUID> findLinkedRosterStudentIds(UUID actorId, UUID tourId) {
-        return jdbcTemplate.queryForList("""
-                SELECT DISTINCT brs.id
-                FROM booking_roster_students brs
-                JOIN parent_links pl
-                    ON (
-                        (pl.link_type = 'TRIP'
-                            AND pl.roster_student_id = brs.id
-                            AND pl.operation_plan_id = brs.operation_plan_id)
-                        OR (pl.link_type = 'CHILD'
-                            AND (pl.roster_student_id = brs.id
-                                 OR (pl.student_id IS NOT NULL AND pl.student_id = brs.student_id)))
-                       )
-                   AND COALESCE(pl.status, 'ACTIVE') IN ('ACTIVE', 'VERIFIED')
-                   AND COALESCE(pl.link_status, 'ACTIVE') = 'ACTIVE'
-                   AND pl.revoked_at IS NULL
-                   AND (pl.expires_at IS NULL OR pl.expires_at > now())
-                LEFT JOIN user_profiles up
-                    ON up.id = pl.parent_profile_id
-                WHERE brs.operation_plan_id = ?
-                  AND (up.account_id = ? OR pl.parent_user_id = ?)
-                """,
-                UUID.class,
-                tourId,
-                actorId,
-                actorId);
+        return tourMediaJdbcRepo.findLinkedRosterStudentIds(actorId, tourId);
     }
 
     @Transactional(readOnly = true)
@@ -1045,97 +1011,11 @@ public class TourMediaService {
     }
 
     private Page<MediaItemResponse> getReviewQueueFromDatabase(UUID tourId, Pageable pageable) {
-        String groupSelect = hasTourMediaGroupIdColumn()
-                ? "tm.group_id"
-                : "NULL::uuid";
-        StringBuilder where = new StringBuilder("WHERE tm.status = ?\n");
-        List<Object> params = new java.util.ArrayList<>();
-        params.add(MediaStatus.PENDING_REVIEW.name());
-        if (tourId != null) {
-            where.append("  AND tm.tour_id = ?\n");
-            params.add(tourId);
-        }
-
-        Long total = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM tour_media tm
-                %s
-                """.formatted(where),
-                Long.class,
-                params.toArray());
-
-        List<Object> pageParams = new java.util.ArrayList<>(params);
-        pageParams.add(pageable.getPageSize());
-        pageParams.add(pageable.getOffset());
-        List<MediaItemResponse> items = jdbcTemplate.query("""
-                SELECT
-                    tm.id,
-                    tm.tour_id,
-                    tm.activity_id,
-                    tm.checkpoint_id,
-                    %s AS group_id,
-                    tm.uploader_account_id,
-                    tm.uploader_role,
-                    tm.document_metadata_id,
-                    tm.media_type,
-                    tm.status,
-                    tm.caption,
-                    tm.rejection_reason,
-                    tm.face_processing_status,
-                    tm.face_processing_error,
-                    tm.captured_at,
-                    tm.created_at
-                FROM tour_media tm
-                %s
-                ORDER BY %s
-                LIMIT ? OFFSET ?
-                """.formatted(groupSelect, where, reviewQueueOrderBy(pageable.getSort())),
-                (rs, rowNum) -> {
-                    UUID documentMetadataId = rs.getObject("document_metadata_id", UUID.class);
-                    return new MediaItemResponse(
-                            rs.getObject("id", UUID.class),
-                            rs.getObject("tour_id", UUID.class),
-                            rs.getObject("activity_id", UUID.class),
-                            rs.getObject("checkpoint_id", UUID.class),
-                            rs.getObject("group_id", UUID.class),
-                            rs.getObject("uploader_account_id", UUID.class),
-                            rs.getString("uploader_role"),
-                            documentMetadataId,
-                            mediaStorageService.generatePresignedGetUrl(documentMetadataId),
-                            MediaType.valueOf(rs.getString("media_type")),
-                            MediaStatus.valueOf(rs.getString("status")),
-                            rs.getString("caption"),
-                            rs.getString("rejection_reason"),
-                            FaceProcessingStatus.valueOf(rs.getString("face_processing_status")),
-                            rs.getString("face_processing_error"),
-                            instant(rs.getTimestamp("captured_at")),
-                            instant(rs.getTimestamp("created_at")),
-                            mapper.toFaceResponses(findFaceMatches(rs.getObject("id", UUID.class))),
-                            mapper.toInteractionResponse(null, null),
-                            null);
-                },
-                pageParams.toArray());
-
-        return new PageImpl<>(items, pageable, total == null ? items.size() : total);
-    }
-
-    private String reviewQueueOrderBy(Sort sort) {
-        if (sort == null || sort.isUnsorted()) {
-            return "tm.created_at DESC";
-        }
-        return sort.stream()
-                .map(order -> {
-                    String column = switch (order.getProperty()) {
-                        case "createdAt", "created_at" -> "tm.created_at";
-                        case "capturedAt", "captured_at" -> "tm.captured_at";
-                        case "status" -> "tm.status";
-                        case "mediaType", "media_type" -> "tm.media_type";
-                        default -> "tm.created_at";
-                    };
-                    return column + (order.isAscending() ? " ASC" : " DESC");
-                })
-                .distinct()
-                .collect(java.util.stream.Collectors.joining(", "));
+        String groupSelect = hasTourMediaGroupIdColumn() ? "tm.group_id" : "NULL::uuid";
+        long totalCount = tourMediaJdbcRepo.countPendingReview(tourId);
+        List<MediaItemResponse> items = tourMediaJdbcRepo.findPendingReviewPage(
+                tourId, pageable, groupSelect, id -> (List) findFaceMatches(id));
+        return new PageImpl<>(items, pageable, totalCount);
     }
 
     private List<MediaFaceMatch> findFaceMatches(UUID mediaId) {
@@ -1176,39 +1056,14 @@ public class TourMediaService {
         }
     }
 
-    private Instant instant(Timestamp value) {
-        return value == null ? null : value.toInstant();
-    }
-
     private boolean hasTourMediaGroupIdColumn() {
         Boolean cached = tourMediaHasGroupIdColumn;
         if (cached != null) {
             return cached;
         }
-        boolean exists = hasColumn("public", "tour_media", "group_id");
+        boolean exists = tourMediaJdbcRepo.hasColumn("public", "tour_media", "group_id");
         tourMediaHasGroupIdColumn = exists;
         return exists;
-    }
-
-    private boolean hasColumn(String schema, String table, String column) {
-        try {
-            Boolean exists = jdbcTemplate.queryForObject("""
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM information_schema.columns
-                        WHERE table_schema = ?
-                          AND table_name = ?
-                          AND column_name = ?
-                    )
-                    """,
-                    Boolean.class,
-                    schema,
-                    table,
-                    column);
-            return Boolean.TRUE.equals(exists);
-        } catch (RuntimeException exception) {
-            return false;
-        }
     }
 
     private TourMedia findMedia(UUID mediaId) {

@@ -22,6 +22,7 @@ import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.identity.service.SchoolTourAccessService;
 import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
+import com.ventourkids.features.media.repository.TourMediaJdbcRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
@@ -31,7 +32,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
@@ -65,7 +65,7 @@ class TourMediaServiceTest {
     private final InsightFaceClient insightFaceClient = mock(InsightFaceClient.class);
     private final FaceVectorService faceVectorService = mock(FaceVectorService.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
-    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final TourMediaJdbcRepository tourMediaJdbcRepository = mock(TourMediaJdbcRepository.class);
     private final NotificationService notificationService = mock(NotificationService.class);
     private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver =
             mock(com.ventourkids.common.identity.AccountDisplayNameResolver.class);
@@ -92,7 +92,7 @@ class TourMediaServiceTest {
                 new BigDecimal("0.45"),
                 kafkaEventPublisher,
                 new MediaMetrics(meterRegistry),
-                jdbcTemplate,
+                tourMediaJdbcRepository,
                 notificationService,
                 kafkaEnabled,
                 true,
@@ -123,7 +123,7 @@ class TourMediaServiceTest {
             TourMedia media = savedMedia.get();
             return media != null && mediaId.equals(media.getId()) ? Optional.of(media) : Optional.empty();
         });
-        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), any(UUID.class)))
+        when(tourMediaJdbcRepository.findOperationPlanStatus(any(UUID.class)))
                 .thenReturn("IN_PROGRESS");
         when(mediaFaceMatchRepository.save(any(MediaFaceMatch.class))).thenAnswer(invocation -> {
             MediaFaceMatch match = invocation.getArgument(0);
@@ -302,7 +302,7 @@ class TourMediaServiceTest {
     @Test
     void uploadRejectsWhenOperationPlanCompleted() {
         UUID tourId = UUID.randomUUID();
-        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), eq(tourId)))
+        when(tourMediaJdbcRepository.findOperationPlanStatus(tourId))
                 .thenReturn("COMPLETED");
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -543,7 +543,7 @@ class TourMediaServiceTest {
         UUID tourId = UUID.randomUUID();
         UUID linkedStudentId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
-        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+        when(tourMediaJdbcRepository.findLinkedRosterStudentIds(any(), any()))
                 .thenReturn(List.of(linkedStudentId));
         when(tourMediaRepository.findVisibleMediaForStudent(
                 eq(tourId), eq(linkedStudentId), isNull(), isNull(), isNull(), any(),
@@ -595,7 +595,7 @@ class TourMediaServiceTest {
         UUID tourId = UUID.randomUUID();
         UUID otherStudentId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
-        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+        when(tourMediaJdbcRepository.findLinkedRosterStudentIds(any(), any()))
                 .thenReturn(List.of(UUID.randomUUID()));
 
         assertThatThrownBy(() -> service.getTourTimeline(
@@ -618,7 +618,7 @@ class TourMediaServiceTest {
         UUID tourId = UUID.randomUUID();
         UUID linkedStudentId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
-        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+        when(tourMediaJdbcRepository.findLinkedRosterStudentIds(any(), any()))
                 .thenReturn(List.of(linkedStudentId));
         when(tourMediaRepository.findVisibleMediaForStudent(
                 eq(tourId), eq(linkedStudentId), isNull(), isNull(), isNull(), any(),

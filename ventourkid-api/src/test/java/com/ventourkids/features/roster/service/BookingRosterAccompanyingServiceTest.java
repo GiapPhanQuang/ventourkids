@@ -12,6 +12,7 @@ import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.AccompanyingProvisionStatus;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
+import com.ventourkids.features.roster.repository.AccompanyingJdbcRepository;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.tourguide.dto.QuickAddTourGuideRequest;
@@ -27,7 +28,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -51,7 +51,7 @@ class BookingRosterAccompanyingServiceTest {
     @Mock
     private BookingVersionRepository bookingVersionRepository;
     @Mock
-    private JdbcTemplate jdbcTemplate;
+    private AccompanyingJdbcRepository accompanyingJdbcRepository;
     @Mock
     private RosterRetentionProperties retentionProperties;
     @Mock
@@ -69,12 +69,12 @@ class BookingRosterAccompanyingServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new BookingRosterAccompanyingService(accompanyingRepository, bookingVersionRepository, jdbcTemplate,
+        service = new BookingRosterAccompanyingService(accompanyingRepository, bookingVersionRepository,
+                accompanyingJdbcRepository,
                 new StudentIdentityService(), retentionProperties, accountRepository, tourGuideProfileRepository,
                 tourGuideService, operationVehicleRepository, mock(com.ventourkids.features.notification.service.GuideTourAssignmentNotifier.class));
         plan = new OperationPlan();
         plan.setId(UUID.randomUUID());
-        // lenient: the "already added" conflict test throws before reaching either of these.
         Mockito.lenient().when(retentionProperties.getDays()).thenReturn(30);
         Mockito.lenient().when(accompanyingRepository.save(any(BookingRosterAccompanying.class)))
                 .thenAnswer(inv -> inv.getArgument(0));

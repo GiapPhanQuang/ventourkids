@@ -7,6 +7,7 @@ import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
 import com.ventourkids.features.attendance.dto.VehicleInspectionOtpResponse;
+import com.ventourkids.features.attendance.repository.VehicleInspectionJdbcRepository;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
@@ -15,7 +16,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -40,7 +40,7 @@ public class VehicleInspectionService {
     private static final List<String> REQUIRED_CHECKS = List.of(
             "camera", "antiForgetAlarm", "seatBelts", "vehicleManager", "safeCapacity");
 
-    private final JdbcTemplate jdbcTemplate;
+    private final VehicleInspectionJdbcRepository inspectionRepo;
     private final ObjectMapper objectMapper;
     private final OperationPlanItemRepository planItemRepository;
     private final StringRedisTemplate redis;
@@ -49,13 +49,13 @@ public class VehicleInspectionService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public VehicleInspectionService(
-            JdbcTemplate jdbcTemplate,
+            VehicleInspectionJdbcRepository inspectionRepo,
             ObjectMapper objectMapper,
             OperationPlanItemRepository planItemRepository,
             StringRedisTemplate redis,
             EmailClient emailClient,
             AuthProperties authProperties) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.inspectionRepo = inspectionRepo;
         this.objectMapper = objectMapper;
         this.planItemRepository = planItemRepository;
         this.redis = redis;
@@ -70,7 +70,7 @@ public class VehicleInspectionService {
             UUID operationVehicleId) {
         requireTeacher(actorId);
         OperationPlanItem item = requireInspectionItem(tourId, planItemId);
-        TeacherContact teacher = requireTeacherContact(actorId);
+        VehicleInspectionJdbcRepository.TeacherContactRow teacher = requireTeacherContact(actorId);
         String scopeKey = otpScopeKey(actorId, item.getId(), resolveVehicleKey(item, operationVehicleId));
 
         Boolean cooling = redis.hasKey(COOLDOWN_PREFIX + scopeKey);
@@ -146,10 +146,7 @@ public class VehicleInspectionService {
                 request.checks());
     }
 
-    /**
-     * Prefer email when available; fall back to SMS if email is missing or send fails.
-     */
-    private DeliveryResult deliverOtp(TeacherContact teacher, String otp) {
+    private DeliveryResult deliverOtp(VehicleInspectionJdbcRepository.TeacherContactRow teacher, String otp) {
         boolean hasEmail = StringUtils.hasText(teacher.email());
         if (hasEmail) {
             try {
@@ -223,14 +220,7 @@ public class VehicleInspectionService {
     }
 
     private void requireTeacher(UUID actorId) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT count(*)
-                FROM account_roles ar
-                JOIN roles r ON r.id = ar.role_id
-                WHERE ar.account_id = ?
-                  AND upper(r.code) = 'TEACHER'
-                """, Integer.class, actorId);
-        if (count == null || count == 0) {
+        if (inspectionRepo.countTeacherRole(actorId) == 0) {
             throw new AppException(
                     "VEHICLE_INSPECTION_TEACHER_ONLY",
                     "Chỉ giáo viên được xác nhận kiểm tra xe.",
@@ -238,21 +228,15 @@ public class VehicleInspectionService {
         }
     }
 
-    private TeacherContact requireTeacherContact(UUID actorId) {
-        List<TeacherContact> rows = jdbcTemplate.query("""
-                SELECT email, phone_number
-                FROM accounts
-                WHERE id = ?
-                """,
-                (rs, n) -> new TeacherContact(rs.getString("email"), rs.getString("phone_number")),
-                actorId);
+    private VehicleInspectionJdbcRepository.TeacherContactRow requireTeacherContact(UUID actorId) {
+        List<VehicleInspectionJdbcRepository.TeacherContactRow> rows = inspectionRepo.findTeacherContact(actorId);
         if (rows.isEmpty()) {
             throw new AppException(
                     "VEHICLE_INSPECTION_TEACHER_ONLY",
                     "Không tìm thấy tài khoản giáo viên.",
                     HttpStatus.NOT_FOUND);
         }
-        TeacherContact contact = rows.get(0);
+        VehicleInspectionJdbcRepository.TeacherContactRow contact = rows.get(0);
         if (!StringUtils.hasText(contact.email()) && !StringUtils.hasText(contact.phone())) {
             throw new AppException(
                     "VEHICLE_INSPECTION_CONTACT_MISSING",
@@ -323,9 +307,6 @@ public class VehicleInspectionService {
                     "Không lưu được xác nhận kiểm tra xe.",
                     HttpStatus.INTERNAL_SERVER_ERROR);
         }
-    }
-
-    private record TeacherContact(String email, String phone) {
     }
 
     private record DeliveryResult(String channel, String maskedDestination) {

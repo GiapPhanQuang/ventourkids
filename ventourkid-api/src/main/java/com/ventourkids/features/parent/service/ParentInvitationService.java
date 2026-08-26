@@ -18,6 +18,7 @@ import com.ventourkids.features.parent.dto.ParentInvitationBatchResponse;
 import com.ventourkids.features.parent.dto.ParentInvitationItemResult;
 import com.ventourkids.features.parent.dto.ParentInvitationRequest;
 import com.ventourkids.features.parent.entity.ParentInvitation;
+import com.ventourkids.features.parent.repository.ParentInvitationJdbcRepository;
 import com.ventourkids.features.parent.repository.ParentInvitationRepository;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.RosterEncryptionException;
@@ -25,7 +26,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -80,7 +80,7 @@ public class ParentInvitationService {
     private final ParentInvitationRepository invitationRepository;
     private final com.ventourkids.integration.email.EmailClient emailClient;
     private final ParentInvitationProperties properties;
-    private final JdbcTemplate jdbcTemplate;
+    private final ParentInvitationJdbcRepository parentInvitationJdbcRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final TripLinkExpiryPolicy tripLinkExpiryPolicy;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
@@ -95,7 +95,7 @@ public class ParentInvitationService {
             ParentInvitationRepository invitationRepository,
             com.ventourkids.integration.email.EmailClient emailClient,
             ParentInvitationProperties properties,
-            JdbcTemplate jdbcTemplate,
+            ParentInvitationJdbcRepository parentInvitationJdbcRepository,
             ApplicationEventPublisher eventPublisher,
             TripLinkExpiryPolicy tripLinkExpiryPolicy) {
         this.authorizationService = authorizationService;
@@ -106,7 +106,7 @@ public class ParentInvitationService {
         this.invitationRepository = invitationRepository;
         this.emailClient = emailClient;
         this.properties = properties;
-        this.jdbcTemplate = jdbcTemplate;
+        this.parentInvitationJdbcRepository = parentInvitationJdbcRepository;
         this.eventPublisher = eventPublisher;
         this.tripLinkExpiryPolicy = tripLinkExpiryPolicy;
     }
@@ -257,59 +257,7 @@ public class ParentInvitationService {
 
         authorizationService.assertCanInvite(actorAccountId, actorAuthorities, operationPlanId);
         assertPlanExists(operationPlanId);
-
-        // Join via parent_links (not encrypted phone) so list status is accurate
-        return jdbcTemplate.query("""
-                SELECT brs.id AS roster_student_id,
-                       brs.full_name_masked AS student_display_name,
-                       brs.parent_phone_masked,
-                       a.id AS account_id,
-                       pi.id AS invitation_id,
-                       pi.status AS invitation_status,
-                       a.must_change_password
-                FROM booking_roster_students brs
-                LEFT JOIN parent_links pl
-                       ON pl.roster_student_id = brs.id
-                      AND pl.operation_plan_id = brs.operation_plan_id
-                      AND pl.link_type = 'TRIP'
-                      AND pl.status = 'ACTIVE'
-                      AND (pl.expires_at IS NULL OR pl.expires_at > now())
-                LEFT JOIN user_profiles up
-                       ON up.id = pl.parent_profile_id
-                      AND up.role_type = 'PARENT'
-                LEFT JOIN accounts a ON a.id = up.account_id
-                LEFT JOIN LATERAL (
-                       SELECT i.id, i.status
-                       FROM parent_invitations i
-                       WHERE i.account_id = a.id
-                         AND i.operation_plan_id = brs.operation_plan_id
-                         AND i.invite_kind = 'GUARDIAN'
-                       ORDER BY i.created_at DESC
-                       LIMIT 1
-                ) pi ON true
-                WHERE brs.operation_plan_id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                ORDER BY brs.created_at ASC
-                """,
-                (rs, rowNum) -> {
-                    String invStatus = rs.getString("invitation_status");
-                    Boolean mustChange = rs.getObject("must_change_password", Boolean.class);
-                    UUID accountId = rs.getObject("account_id", UUID.class);
-                    String outcome;
-                    if (accountId != null && Boolean.FALSE.equals(mustChange)) {
-                        outcome = OUTCOME_LINKED_EXISTING;
-                    } else {
-                        outcome = resolveOutcomeFromStatus(invStatus, mustChange);
-                    }
-                    return new ParentInvitationItemResult(
-                            rs.getObject("roster_student_id", UUID.class),
-                            rs.getString("student_display_name"),
-                            rs.getString("parent_phone_masked"),
-                            accountId,
-                            rs.getObject("invitation_id", UUID.class),
-                            outcome, null, null);
-                },
-                operationPlanId);
+        return parentInvitationJdbcRepository.findGuardianInvitationStatuses(operationPlanId);
     }
 
     // =========================================================================
@@ -520,26 +468,8 @@ public class ParentInvitationService {
     private void upsertTripLink(UUID parentProfileId, UUID operationPlanId, UUID rosterStudentId,
                                 String contactPhone, LocalDate tourDate) {
         Timestamp expiresAt = Timestamp.from(tripLinkExpiryPolicy.expiresAt(tourDate));
-        int updated = jdbcTemplate.update("""
-                UPDATE parent_links
-                SET status = 'ACTIVE',
-                    contact_phone = ?,
-                    expires_at = ?,
-                    revoked_at = NULL,
-                    updated_at = now()
-                WHERE parent_profile_id = ?
-                  AND operation_plan_id = ?
-                  AND roster_student_id = ?
-                """, contactPhone, expiresAt, parentProfileId, operationPlanId, rosterStudentId);
-        if (updated == 0) {
-            jdbcTemplate.update("""
-                    INSERT INTO parent_links
-                        (id, parent_profile_id, operation_plan_id, roster_student_id, status, link_type,
-                         contact_phone, linked_at, expires_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, 'ACTIVE', 'TRIP', ?, now(), ?, now(), now())
-                    """, UUID.randomUUID(), parentProfileId, operationPlanId,
-                    rosterStudentId, contactPhone, expiresAt);
-        }
+        parentInvitationJdbcRepository.upsertTripLink(
+                parentProfileId, operationPlanId, rosterStudentId, contactPhone, expiresAt);
     }
 
     // =========================================================================
@@ -633,37 +563,23 @@ public class ParentInvitationService {
     }
 
     // =========================================================================
-    // Roster helpers (via JdbcTemplate to avoid roster entity coupling)
+    // Roster helpers (via repository to avoid roster entity coupling)
     // =========================================================================
 
     private RosterStudent loadRosterStudent(UUID rosterStudentId, UUID operationPlanId) {
-        List<RosterStudent> rows = jdbcTemplate.query("""
-                SELECT brs.id,
-                       brs.full_name_masked AS student_name,
-                       brs.parent_name_encrypted,
-                       brs.parent_phone_encrypted,
-                       brs.parent_phone_masked,
-                       brs.parent_email_encrypted,
-                       b.desired_tour_date AS tour_date
-                FROM booking_roster_students brs
-                JOIN operation_plans op ON op.id = brs.operation_plan_id
-                JOIN bookings b ON b.id = op.booking_id
-                WHERE brs.id = ?
-                  AND brs.operation_plan_id = ?
-                  AND brs.roster_status = 'ACTIVE'
-                  AND brs.anonymized_at IS NULL
-                LIMIT 1
-                """,
-                (rs, rowNum) -> new RosterStudent(
-                        rs.getObject("id", UUID.class),
-                        rs.getString("student_name"),
-                        decryptName(rs.getString("parent_name_encrypted")),
-                        rs.getString("parent_phone_encrypted"),
-                        rs.getString("parent_phone_masked"),
-                        rs.getString("parent_email_encrypted"),
-                        rs.getDate("tour_date") == null ? null : rs.getDate("tour_date").toLocalDate()),
-                rosterStudentId, operationPlanId);
-        return rows.isEmpty() ? null : rows.get(0);
+        ParentInvitationJdbcRepository.RosterStudentRow row =
+                parentInvitationJdbcRepository.findRosterStudent(rosterStudentId, operationPlanId);
+        if (row == null) {
+            return null;
+        }
+        return new RosterStudent(
+                row.id(),
+                row.studentNameMasked(),
+                decryptName(row.parentNameEncrypted()),
+                row.parentPhoneEncrypted(),
+                row.parentPhoneMasked(),
+                row.parentEmailEncrypted(),
+                row.tourDate());
     }
 
     private String decryptName(String encrypted) {
@@ -719,24 +635,13 @@ public class ParentInvitationService {
     }
 
     private void checkParentCap(UUID rosterStudentId, UUID excludingParentProfileId) {
-        Integer count;
+        int count;
         if (excludingParentProfileId == null) {
-            count = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM parent_links
-                    WHERE roster_student_id = ?
-                      AND status = 'ACTIVE'
-                      AND (expires_at IS NULL OR expires_at > now())
-                    """, Integer.class, rosterStudentId);
+            count = parentInvitationJdbcRepository.countActiveParentLinks(rosterStudentId);
         } else {
-            count = jdbcTemplate.queryForObject("""
-                    SELECT COUNT(*) FROM parent_links
-                    WHERE roster_student_id = ?
-                      AND status = 'ACTIVE'
-                      AND (expires_at IS NULL OR expires_at > now())
-                      AND parent_profile_id <> ?
-                    """, Integer.class, rosterStudentId, excludingParentProfileId);
+            count = parentInvitationJdbcRepository.countActiveParentLinksExcluding(rosterStudentId, excludingParentProfileId);
         }
-        if (count != null && count >= MAX_ACTIVE_PARENTS_PER_STUDENT) {
+        if (count >= MAX_ACTIVE_PARENTS_PER_STUDENT) {
             throw new AppException("PAR_INVITE_PARENT_CAP",
                     "Maximum number of linked parents reached for this student",
                     HttpStatus.UNPROCESSABLE_ENTITY);
@@ -759,11 +664,7 @@ public class ParentInvitationService {
     }
 
     private void assertPlanExists(UUID operationPlanId) {
-        List<UUID> rows = jdbcTemplate.query(
-                "SELECT id FROM operation_plans WHERE id = ? LIMIT 1",
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                operationPlanId);
-        if (rows.isEmpty()) {
+        if (!parentInvitationJdbcRepository.existsOperationPlan(operationPlanId)) {
             throw new AppException("PAR_INVITE_PLAN_NOT_FOUND",
                     "Operation plan not found", HttpStatus.NOT_FOUND);
         }
@@ -771,18 +672,9 @@ public class ParentInvitationService {
 
     private String resolveTourName(UUID operationPlanId) {
         try {
-            List<String> names = jdbcTemplate.query("""
-                    SELECT COALESCE(tp.name, 'Tour') AS tour_name
-                    FROM operation_plans op
-                    JOIN bookings b ON b.id = op.booking_id
-                    LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                    WHERE op.id = ?
-                    LIMIT 1
-                    """,
-                    (rs, rowNum) -> rs.getString("tour_name"),
-                    operationPlanId);
-            if (!names.isEmpty() && StringUtils.hasText(names.get(0))) {
-                return names.get(0);
+            String name = parentInvitationJdbcRepository.findTourName(operationPlanId);
+            if (StringUtils.hasText(name)) {
+                return name;
             }
         } catch (Exception ex) {
             log.debug("Could not resolve tour name for plan {}: {}", operationPlanId, ex.getMessage());
@@ -825,17 +717,6 @@ public class ParentInvitationService {
                                                       String code, String message) {
         return new ParentInvitationItemResult(rosterStudentId, name, phoneMasked, null, null,
                 OUTCOME_FAILED, code, message);
-    }
-
-    private static String resolveOutcomeFromStatus(String invStatus, Boolean mustChangePassword) {
-        if (invStatus == null) return "NOT_INVITED";
-        return switch (invStatus) {
-            case "PENDING"  -> mustChangePassword == Boolean.TRUE ? "INVITED" : "LINKED_EXISTING_ACTIVE";
-            case "ACCEPTED" -> "LINKED_EXISTING_ACTIVE";
-            case "EXPIRED"  -> "EXPIRED";
-            case "REVOKED"  -> "REVOKED";
-            default         -> invStatus;
-        };
     }
 
     private static String maskPhone(String phone) {
