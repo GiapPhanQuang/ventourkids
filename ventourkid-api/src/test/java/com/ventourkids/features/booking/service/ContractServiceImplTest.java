@@ -74,6 +74,8 @@ class ContractServiceImplTest {
     private ContractExportService contractExportService;
     @Mock
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     private ContractService contractService;
 
@@ -82,6 +84,7 @@ class ContractServiceImplTest {
         contractService = new ContractServiceImpl(bookingVersionRepository, contractRepository,
                 contractTemplateRepository, bookingRepository, contractStorageService, bookingStateMachine,
                 operationPlanService, contractTemplateService, contractExportService, schoolRepresentativeProfileRepository,
+                eventPublisher,
                 REVIEW_THRESHOLD);
     }
 

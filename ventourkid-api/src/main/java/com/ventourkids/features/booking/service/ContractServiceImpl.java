@@ -13,6 +13,7 @@ import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.entity.ContractTemplate;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
+import com.ventourkids.features.booking.event.ContractReviewSubmittedEvent;
 import com.ventourkids.features.booking.pricing.ProposalMoney;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
@@ -22,6 +23,7 @@ import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +62,7 @@ public class ContractServiceImpl implements ContractService {
     private final ContractTemplateService contractTemplateService;
     private final ContractExportService contractExportService;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    private final ApplicationEventPublisher eventPublisher;
     /** Ngưỡng tổng giá trị bắt buộc TM duyệt (BR-ALT-06) — mặc định 100 triệu, chờ stakeholder chốt. */
     private final BigDecimal reviewThreshold;
 
@@ -73,6 +76,7 @@ public class ContractServiceImpl implements ContractService {
             ContractTemplateService contractTemplateService,
             ContractExportService contractExportService,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
+            ApplicationEventPublisher eventPublisher,
             @Value("${booking.contract.review-threshold:100000000}") BigDecimal reviewThreshold) {
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -84,6 +88,7 @@ public class ContractServiceImpl implements ContractService {
         this.contractTemplateService = contractTemplateService;
         this.contractExportService = contractExportService;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
+        this.eventPublisher = eventPublisher;
         this.reviewThreshold = reviewThreshold;
     }
 
@@ -151,7 +156,15 @@ public class ContractServiceImpl implements ContractService {
 
         contract.setSubmittedAt(Instant.now());
         contract.setStatus(needsReview ? ContractStatus.PENDING_REVIEW : ContractStatus.APPROVED_FOR_SIGNING);
-        return toResponse(contractRepository.save(contract));
+        Contract saved = contractRepository.save(contract);
+        UUID bookingId = booking.getId();
+        eventPublisher.publishEvent(new ContractReviewSubmittedEvent(
+                saved.getId(),
+                bookingId,
+                saved.getStatus(),
+                actorAccountId,
+                Instant.now()));
+        return toResponse(saved);
     }
 
     @Override

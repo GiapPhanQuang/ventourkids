@@ -6,6 +6,7 @@ import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.GuideNotificationRecipientResolver;
+import com.ventourkids.features.notification.service.LifecycleEmailDispatcher;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
@@ -57,6 +58,8 @@ class OperationPlanReadyNotificationListenerTest {
     @Mock
     private ParentNotificationRecipientResolver parentRecipientResolver;
     @Mock
+    private LifecycleEmailDispatcher lifecycleEmailDispatcher;
+    @Mock
     private OperationPlanRepository operationPlanRepository;
     @Mock
     private BookingRepository bookingRepository;
@@ -67,8 +70,15 @@ class OperationPlanReadyNotificationListenerTest {
     private OperationPlanReadyNotificationListener listener;
 
     @Test
-    void onReady_skipsWhenNoGuidesAssigned() {
+    void onReady_skipsGuideInAppWhenNoGuidesAssigned_butStillLoadsPlanForStakeholderMail() {
         when(guideRecipientResolver.findAssignedGuideAccountIds(PLAN_ID)).thenReturn(Set.of());
+        OperationPlan plan = new OperationPlan();
+        plan.setId(PLAN_ID);
+        plan.setBookingId(BOOKING_ID);
+        when(operationPlanRepository.findById(PLAN_ID)).thenReturn(Optional.of(plan));
+        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, true))
+                .thenReturn(Set.of());
+        when(parentRecipientResolver.findParentAccountIdsForTour(PLAN_ID)).thenReturn(List.of());
 
         listener.onOperationPlanReady(new OperationPlanEvents.Ready(PLAN_ID, UUID.randomUUID(), Instant.now()));
 
@@ -94,6 +104,10 @@ class OperationPlanReadyNotificationListenerTest {
         tourPackage.setId(PACKAGE_ID);
         tourPackage.setName("Tour Da Lat");
         when(tourPackageRepository.findById(PACKAGE_ID)).thenReturn(Optional.of(tourPackage));
+
+        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, true))
+                .thenReturn(Set.of());
+        when(parentRecipientResolver.findParentAccountIdsForTour(PLAN_ID)).thenReturn(List.of());
 
         listener.onOperationPlanReady(new OperationPlanEvents.Ready(PLAN_ID, UUID.randomUUID(), Instant.now()));
 
@@ -122,7 +136,7 @@ class OperationPlanReadyNotificationListenerTest {
                 .thenReturn(List.of(PARENT_ACCOUNT));
         when(guideRecipientResolver.findAssignedGuideAccountIds(PLAN_ID))
                 .thenReturn(Set.of(GUIDE_ACCOUNT));
-        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, false))
+        when(recipientResolver.findBookingStakeholderAccountIds(BOOKING_ID, true, true))
                 .thenReturn(Set.of());
 
         OperationPlan plan = new OperationPlan();
