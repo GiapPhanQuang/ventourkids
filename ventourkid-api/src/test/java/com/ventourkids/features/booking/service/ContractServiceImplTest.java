@@ -76,6 +76,10 @@ class ContractServiceImplTest {
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     @Mock
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @Mock
+    private com.ventourkids.management.admin.service.SystemPolicyJsonService systemPolicyJsonService;
+    @Mock
+    private com.ventourkids.features.booking.repository.TourCancellationRepository tourCancellationRepository;
 
     private ContractService contractService;
 
@@ -84,7 +88,7 @@ class ContractServiceImplTest {
         contractService = new ContractServiceImpl(bookingVersionRepository, contractRepository,
                 contractTemplateRepository, bookingRepository, contractStorageService, bookingStateMachine,
                 operationPlanService, contractTemplateService, contractExportService, schoolRepresentativeProfileRepository,
-                eventPublisher,
+                eventPublisher, systemPolicyJsonService, tourCancellationRepository,
                 REVIEW_THRESHOLD);
     }
 

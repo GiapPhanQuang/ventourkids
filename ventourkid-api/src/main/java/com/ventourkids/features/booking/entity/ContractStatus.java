@@ -11,8 +11,10 @@ public enum ContractStatus {
     PENDING_REVIEW,
     /** Shell sẵn upload bản ký, hoặc (legacy) nội dung đã duyệt. */
     APPROVED_FOR_SIGNING,
-    /** Bản scan có chữ ký + đóng dấu đã đính kèm. Trạng thái cuối của contract. */
+    /** Bản scan có chữ ký + đóng dấu đã đính kèm. */
     SIGNED,
+    /** Hủy chuyến sau khi đã ký — giữ file ký làm chứng từ. */
+    TERMINATED,
     REJECTED,
     /** @deprecated legacy (vòng đời cũ duyệt-sau-ký) — dữ liệu cũ map sang PENDING_REVIEW bằng V21. */
     @Deprecated

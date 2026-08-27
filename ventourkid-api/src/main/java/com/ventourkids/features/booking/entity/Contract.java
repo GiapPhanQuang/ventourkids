@@ -1,5 +1,6 @@
 package com.ventourkids.features.booking.entity;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Enumerated;
@@ -100,6 +101,11 @@ public class Contract {
     /** Set when finalize recognizes revenue from confirmed_total_amount. */
     @Column(name = "revenue_recognized_at")
     private Instant revenueRecognizedAt;
+
+    /** Snapshot of TOUR_CANCELLATION policy at finalize — late cancel uses this, not live policy. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "cancellation_policy_snapshot", columnDefinition = "jsonb")
+    private JsonNode cancellationPolicySnapshot;
 
     @PrePersist
     void prePersist() {
@@ -266,5 +272,13 @@ public class Contract {
 
     public void setRevenueRecognizedAt(Instant revenueRecognizedAt) {
         this.revenueRecognizedAt = revenueRecognizedAt;
+    }
+
+    public JsonNode getCancellationPolicySnapshot() {
+        return cancellationPolicySnapshot;
+    }
+
+    public void setCancellationPolicySnapshot(JsonNode cancellationPolicySnapshot) {
+        this.cancellationPolicySnapshot = cancellationPolicySnapshot;
     }
 }

@@ -209,7 +209,7 @@ class BookingStateMachineImplTest {
     }
 
     @Test
-    void transition_toCancelled_fromConfirmed_shouldThrowInvalidTransition() {
+    void transition_toCancelled_fromConfirmed_withCancelEvent_shouldThrowInvalidTransition() {
         Booking booking = bookingWithStatus(BookingStatus.CONFIRMED);
 
         AppException ex = assertThrows(AppException.class, () ->
@@ -217,5 +217,28 @@ class BookingStateMachineImplTest {
                         Set.of("TOUR_MANAGER"), ACTOR_ID, null));
 
         assertThat(ex.getCode()).isEqualTo("BKG_INVALID_STATUS_TRANSITION");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = BookingStatus.class, names = {"ACCEPTED", "CONFIRMED"})
+    void transition_tourCancelled_fromAcceptedOrConfirmed_withTourManager_shouldSucceed(BookingStatus from) {
+        Booking booking = bookingWithStatus(from);
+        when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        stateMachine.transition(booking, BookingTransitionEvent.TOUR_CANCELLED,
+                Set.of("TOUR_MANAGER"), ACTOR_ID, "Trường hủy sát ngày");
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+    }
+
+    @Test
+    void transition_tourCancelled_withSalesStaff_shouldThrowAccessDenied() {
+        Booking booking = bookingWithStatus(BookingStatus.CONFIRMED);
+
+        AppException ex = assertThrows(AppException.class, () ->
+                stateMachine.transition(booking, BookingTransitionEvent.TOUR_CANCELLED,
+                        Set.of("SALES_STAFF"), ACTOR_ID, null));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
     }
 }

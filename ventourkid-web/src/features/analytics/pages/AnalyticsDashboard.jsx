@@ -276,8 +276,8 @@ function SalesAnalyticsDashboard({
           </div>
           <p className="mt-3 text-xs leading-relaxed text-slate-500">
             {isSales
-              ? 'Doanh thu = tổng giá trị HĐ đã finalize (confirmed_total_amount), theo ngày ghi nhận tại Việt Nam — không theo ngày tour. Funnel booking lọc theo ngày tham quan. Sale chỉ thấy HĐ trong portfolio của mình.'
-              : 'Phạm vi: kế hoạch vận hành toàn hệ thống và phản hồi sau tour.'}
+              ? 'Doanh số Sales = tổng HĐ đã finalize trong portfolio (vẫn tính thắng cả khi hủy muộn), theo ngày ghi nhận. “Thu từ hủy” chỉ là tham chiếu phần công ty giữ lại — không thay doanh số. Funnel booking lọc theo ngày tham quan.'
+              : 'Doanh thu tour (TM) = HĐ còn hiệu lực theo ngày vận hành. Thu từ hủy = đã thu − hoàn sau hủy muộn (rule B). Kế hoạch và phản hồi sau tour theo phạm vi hệ thống.'}
           </p>
         </div>
       </Card>
@@ -288,31 +288,31 @@ function SalesAnalyticsDashboard({
           <>
             <SalesBookingMetricCard
               icon={Wallet}
-              label="Doanh thu đã ghi nhận"
+              label="Doanh số"
               value={`${formatMoney(overview?.totalRevenue)} ₫`}
-              hint="HĐ đã finalize trong kỳ"
+              hint="HĐ đã finalize · kể cả sau hủy"
               tone="info"
             />
             <SalesBookingMetricCard
               icon={TrendingUp}
-              label="Hợp đồng ghi nhận"
-              value={overview?.recognizedContractCount ?? 0}
-              hint="Số HĐ có doanh thu"
-              tone="success"
+              label="Thu từ hủy (tham chiếu)"
+              value={`${formatMoney(overview?.cancellationIncome)} ₫`}
+              hint={`${overview?.cancellationCount ?? 0} lần — không cộng vào doanh số`}
+              tone="warning"
             />
             <SalesBookingMetricCard
               icon={ClipboardList}
+              label="Hợp đồng đã chốt"
+              value={overview?.recognizedContractCount ?? 0}
+              hint="Số HĐ đã ghi nhận doanh số"
+              tone="success"
+            />
+            <SalesBookingMetricCard
+              icon={Package}
               label="Booking của tôi"
               value={overview?.bookingCount ?? 0}
               hint="Theo ngày tham quan"
               tone="neutral"
-            />
-            <SalesBookingMetricCard
-              icon={Package}
-              label="Gói đang bán"
-              value={packages.length}
-              hint="Có ít nhất 1 booking"
-              tone="warning"
             />
           </>
         ) : (
@@ -325,25 +325,25 @@ function SalesAnalyticsDashboard({
               tone="info"
             />
             <SalesBookingMetricCard
+              icon={Wallet}
+              label="Doanh thu tour"
+              value={`${formatMoney(overview?.totalRevenue)} ₫`}
+              hint="HĐ còn hiệu lực · ngày vận hành"
+              tone="neutral"
+            />
+            <SalesBookingMetricCard
+              icon={TrendingUp}
+              label="Thu từ hủy"
+              value={`${formatMoney(overview?.cancellationIncome)} ₫`}
+              hint={`${overview?.cancellationCount ?? 0} lần hủy muộn`}
+              tone="warning"
+            />
+            <SalesBookingMetricCard
               icon={Star}
               label="Điểm phản hồi TB"
               value={overview?.averageRating != null ? `${overview.averageRating}/5` : '—'}
               hint={`${overview?.ratingCount ?? 0} đánh giá`}
               tone="success"
-            />
-            <SalesBookingMetricCard
-              icon={MessageSquareHeart}
-              label="Số đánh giá"
-              value={overview?.ratingCount ?? 0}
-              hint="Parent + SchoolRep"
-              tone="warning"
-            />
-            <SalesBookingMetricCard
-              icon={Wallet}
-              label="Doanh thu org (tham chiếu)"
-              value={`${formatMoney(overview?.totalRevenue)} ₫`}
-              hint="Không gắn portfolio Sales"
-              tone="neutral"
             />
           </>
         )}
@@ -465,7 +465,7 @@ function SalesAnalyticsDashboard({
         {isSales ? (
           <ChartPanel
             icon={BarChart3}
-            title={`Doanh thu theo tháng · ${year}`}
+            title={`Doanh số theo tháng · ${year}`}
             subtitle="Click cột để xem danh sách HĐ trong tháng"
           >
             {loading ? (

@@ -19,8 +19,12 @@ import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.booking.repository.ContractTemplateRepository;
+import com.ventourkids.features.booking.repository.TourCancellationRepository;
+import com.ventourkids.features.booking.entity.TourCancellation;
+import com.ventourkids.features.booking.entity.TourCancellationStatus;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.management.admin.service.SystemPolicyJsonService;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -32,11 +36,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Vòng đời hợp đồng (rút gọn): tạo shell → đính bản scan đã ký → finalize.
@@ -63,6 +70,8 @@ public class ContractServiceImpl implements ContractService {
     private final ContractExportService contractExportService;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final SystemPolicyJsonService systemPolicyJsonService;
+    private final TourCancellationRepository tourCancellationRepository;
     /** Ngưỡng tổng giá trị bắt buộc TM duyệt (BR-ALT-06) — mặc định 100 triệu, chờ stakeholder chốt. */
     private final BigDecimal reviewThreshold;
 
@@ -77,6 +86,8 @@ public class ContractServiceImpl implements ContractService {
             ContractExportService contractExportService,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             ApplicationEventPublisher eventPublisher,
+            SystemPolicyJsonService systemPolicyJsonService,
+            TourCancellationRepository tourCancellationRepository,
             @Value("${booking.contract.review-threshold:100000000}") BigDecimal reviewThreshold) {
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -89,6 +100,8 @@ public class ContractServiceImpl implements ContractService {
         this.contractExportService = contractExportService;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.eventPublisher = eventPublisher;
+        this.systemPolicyJsonService = systemPolicyJsonService;
+        this.tourCancellationRepository = tourCancellationRepository;
         this.reviewThreshold = reviewThreshold;
     }
 
@@ -269,10 +282,17 @@ public class ContractServiceImpl implements ContractService {
         // Bàn giao lập kế hoạch vận hành (BR-30) — idempotent.
         operationPlanService.ensureForConfirmedBooking(booking.getId(), version.getId());
 
+        if (contract.getCancellationPolicySnapshot() == null) {
+            systemPolicyJsonService.findByCode(TourCancellationService.POLICY_CODE)
+                    .map(p -> p.getValueJsonb())
+                    .filter(node -> node != null && !node.isNull())
+                    .ifPresent(node -> contract.setCancellationPolicySnapshot(node.deepCopy()));
+        }
+
         if (contract.getRevenueRecognizedAt() == null) {
             contract.setRevenueRecognizedAt(Instant.now());
-            contractRepository.save(contract);
         }
+        contractRepository.save(contract);
 
         return toResponse(contract);
     }
@@ -280,11 +300,48 @@ public class ContractServiceImpl implements ContractService {
     @Override
     @Transactional(readOnly = true)
     public List<ContractRevenueItemResponse> listRecognizedRevenue(UUID salesStaffProfileId) {
-        return contractRepository.findByRevenueRecognizedAtIsNotNullOrderByRevenueRecognizedAtDesc().stream()
-                .filter(c -> c.getConfirmedTotalAmount() != null)
-                .filter(c -> matchesSalesPortfolio(c, salesStaffProfileId))
-                .map(this::toRevenueItem)
-                .toList();
+        Map<UUID, TourCancellation> executedByBooking = tourCancellationRepository
+                .findByStatusOrderByCreatedAtDesc(TourCancellationStatus.EXECUTED).stream()
+                .filter(c -> c.getBookingId() != null)
+                .collect(Collectors.toMap(TourCancellation::getBookingId, c -> c, (a, b) -> a));
+
+        List<ContractRevenueItemResponse> items = new ArrayList<>();
+        for (Contract contract : contractRepository.findByRevenueRecognizedAtIsNotNullOrderByRevenueRecognizedAtDesc()) {
+            if (contract.getConfirmedTotalAmount() == null) {
+                continue;
+            }
+            if (!matchesSalesPortfolio(contract, salesStaffProfileId)) {
+                continue;
+            }
+            BookingVersion version = contract.getBookingVersion();
+            Booking booking = version != null ? version.getBooking() : null;
+            UUID bookingId = booking != null ? booking.getId() : null;
+            TourCancellation cancel = bookingId != null ? executedByBooking.get(bookingId) : null;
+
+            if (contract.getStatus() == ContractStatus.TERMINATED) {
+                // Sales doanh số: keep full confirmed_total as closed-won even after late cancel.
+                BigDecimal refund = cancel != null && cancel.getActualRefund() != null
+                        ? cancel.getActualRefund() : null;
+                BigDecimal retained = null;
+                if (cancel != null) {
+                    BigDecimal paid = cancel.getAmountPaid() != null ? cancel.getAmountPaid() : BigDecimal.ZERO;
+                    BigDecimal actualRefund = cancel.getActualRefund() != null ? cancel.getActualRefund() : BigDecimal.ZERO;
+                    retained = paid.subtract(actualRefund).max(BigDecimal.ZERO);
+                }
+                items.add(toRevenueItem(
+                        contract,
+                        "CLOSED_WON_CANCELLED",
+                        contract.getConfirmedTotalAmount(),
+                        refund,
+                        retained));
+            } else {
+                items.add(toRevenueItem(contract, "TOUR", contract.getConfirmedTotalAmount(), null, null));
+            }
+        }
+        items.sort(Comparator.comparing(
+                ContractRevenueItemResponse::revenueRecognizedAt,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        return items;
     }
 
     private static boolean matchesSalesPortfolio(Contract contract, UUID salesStaffProfileId) {
@@ -296,7 +353,12 @@ public class ContractServiceImpl implements ContractService {
         return booking != null && salesStaffProfileId.equals(booking.getSalesStaffProfileId());
     }
 
-    private ContractRevenueItemResponse toRevenueItem(Contract contract) {
+    private ContractRevenueItemResponse toRevenueItem(
+            Contract contract,
+            String revenueKind,
+            BigDecimal displayAmount,
+            BigDecimal actualRefund,
+            BigDecimal retainedAmount) {
         BookingVersion version = contract.getBookingVersion();
         Booking booking = version != null ? version.getBooking() : null;
         Map<String, String> vars = displayVariables(version,
@@ -306,11 +368,14 @@ public class ContractServiceImpl implements ContractService {
                 booking != null ? booking.getId() : null,
                 blankToNull(vars.get("ten_truong")),
                 blankToNull(vars.get("ngay_tham_quan")),
-                contract.getConfirmedTotalAmount(),
+                displayAmount,
                 contract.getConfirmedDepositAmount(),
                 contract.getConfirmedCurrency() != null ? contract.getConfirmedCurrency() : "VND",
                 contract.getRevenueRecognizedAt(),
-                contract.getAmountsConfirmedAt());
+                contract.getAmountsConfirmedAt(),
+                revenueKind,
+                actualRefund,
+                retainedAmount);
     }
 
     @Override

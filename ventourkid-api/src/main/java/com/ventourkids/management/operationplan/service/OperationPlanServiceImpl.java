@@ -745,6 +745,30 @@ public class OperationPlanServiceImpl implements OperationPlanService {
 
     @Override
     @Transactional
+    public OperationPlanDetailResponse cancel(UUID planId, UUID actorAccountId, boolean actorIsManagerOrAdmin,
+            String reason) {
+        if (!actorIsManagerOrAdmin) {
+            throw new AppException("OPPLAN_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may cancel an operation plan",
+                    HttpStatus.FORBIDDEN);
+        }
+        OperationPlan plan = getOrThrow(planId);
+        if (plan.getStatus() == OperationPlanStatus.IN_PROGRESS
+                || plan.getStatus() == OperationPlanStatus.COMPLETED) {
+            throw new AppException("OPPLAN_CANCEL_NOT_ALLOWED",
+                    "Cannot cancel an operation plan that is already in progress or completed",
+                    HttpStatus.CONFLICT);
+        }
+        if (plan.getStatus() == OperationPlanStatus.CANCELLED) {
+            return toDetail(plan);
+        }
+        String effectiveReason = (reason != null && !reason.isBlank()) ? reason.trim() : "TOUR_CANCELLED";
+        stateMachine.transition(plan, OperationPlanTransitionEvent.CANCEL, actorAccountId, effectiveReason);
+        return toDetail(operationPlanRepository.save(plan));
+    }
+
+    @Override
+    @Transactional
     public OperationPlanDetailResponse completeFromClosingChecklist(
             UUID planId, UUID actorAccountId, String reason) {
         OperationPlan plan = getOrThrow(planId);

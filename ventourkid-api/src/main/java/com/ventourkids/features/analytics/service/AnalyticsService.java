@@ -12,8 +12,12 @@ import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.Contract;
+import com.ventourkids.features.booking.entity.ContractStatus;
+import com.ventourkids.features.booking.entity.TourCancellation;
+import com.ventourkids.features.booking.entity.TourCancellationStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.booking.repository.TourCancellationRepository;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.tourclosing.entity.TourClosingChecklist;
@@ -52,6 +56,7 @@ public class AnalyticsService {
 
     private final ContractRepository contractRepository;
     private final BookingRepository bookingRepository;
+    private final TourCancellationRepository tourCancellationRepository;
     private final OperationPlanRepository operationPlanRepository;
     private final TourPackageRepository tourPackageRepository;
     private final TourClosingChecklistRepository checklistRepository;
@@ -60,12 +65,14 @@ public class AnalyticsService {
     public AnalyticsService(
             ContractRepository contractRepository,
             BookingRepository bookingRepository,
+            TourCancellationRepository tourCancellationRepository,
             OperationPlanRepository operationPlanRepository,
             TourPackageRepository tourPackageRepository,
             TourClosingChecklistRepository checklistRepository,
             IncidentReportRepository incidentReportRepository) {
         this.contractRepository = contractRepository;
         this.bookingRepository = bookingRepository;
+        this.tourCancellationRepository = tourCancellationRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.tourPackageRepository = tourPackageRepository;
         this.checklistRepository = checklistRepository;
@@ -75,20 +82,23 @@ public class AnalyticsService {
     @Transactional(readOnly = true)
     public AnalyticsOverviewResponse overview(LocalDate from, LocalDate to, AnalyticsScope scope) {
         DateRange range = resolveRange(from, to);
+        CancellationIncomeAgg cancelIncome = cancellationIncomeInRange(range, scope);
         if (scope.isSales()) {
             List<Contract> contracts = recognizedContractsInRange(range, scope);
             BigDecimal revenue = sumConfirmedAmount(contracts);
+            // Sales: cancellationIncome is reference only (doanh số already keeps full win).
             return new AnalyticsOverviewResponse(
                     revenue,
                     contracts.size(),
                     bookingsInRange(range, scope).size(),
                     null,
                     0,
-                    "VND");
+                    "VND",
+                    cancelIncome.amount(),
+                    cancelIncome.count());
         }
 
-        // Tour Manager: revenue of recognized contracts whose tour/operation date falls in range
-        // (not the sales close date). Ops KPIs stay plan/feedback based.
+        // Tour Manager: rule B — active tour revenue + separate cancellation retained income.
         List<Contract> contracts = recognizedContractsInRange(range, scope);
         BigDecimal revenue = sumConfirmedAmount(contracts);
         FeedbackAgg feedback = aggregateFeedback(range, null, scope);
@@ -98,7 +108,9 @@ public class AnalyticsService {
                 operationPlansInRange(range).size(),
                 feedback.average(),
                 feedback.count(),
-                "VND");
+                "VND",
+                cancelIncome.amount(),
+                cancelIncome.count());
     }
 
     @Transactional(readOnly = true)
@@ -422,8 +434,12 @@ public class AnalyticsService {
     }
 
     private List<Contract> allRecognizedContracts(AnalyticsScope scope) {
+        // Sales doanh số: include TERMINATED (win stays after late cancel).
+        // TM doanh thu tour: exclude TERMINATED (rule B — cancellation income is separate).
+        boolean excludeTerminated = scope.isTourManager();
         return contractRepository.findByRevenueRecognizedAtIsNotNullOrderByRevenueRecognizedAtDesc().stream()
                 .filter(c -> c.getConfirmedTotalAmount() != null && c.getRevenueRecognizedAt() != null)
+                .filter(c -> !excludeTerminated || c.getStatus() != ContractStatus.TERMINATED)
                 .filter(c -> {
                     if (scope.salesStaffProfileId() == null) {
                         return true;
@@ -432,6 +448,51 @@ public class AnalyticsService {
                     return booking != null && matchesSalesFilter(booking, scope);
                 })
                 .toList();
+    }
+
+    private CancellationIncomeAgg cancellationIncomeInRange(DateRange range, AnalyticsScope scope) {
+        Map<UUID, Booking> bookingsById = bookingRepository.findAll().stream()
+                .collect(Collectors.toMap(Booking::getId, b -> b, (a, b) -> a));
+        Map<UUID, LocalDate> plannedByBooking = scope.isTourManager() ? plannedDateByBookingId() : Map.of();
+
+        BigDecimal total = BigDecimal.ZERO;
+        long count = 0;
+        for (TourCancellation row : tourCancellationRepository.findByStatusOrderByCreatedAtDesc(
+                TourCancellationStatus.EXECUTED)) {
+            Booking booking = bookingsById.get(row.getBookingId());
+            if (booking == null || !matchesSalesFilter(booking, scope)) {
+                continue;
+            }
+            if (scope.isSales()) {
+                if (row.getExecutedAt() == null) {
+                    continue;
+                }
+                LocalDate executedDay = row.getExecutedAt().atZone(VN_ZONE).toLocalDate();
+                if (!inRange(executedDay, range)) {
+                    continue;
+                }
+            } else {
+                LocalDate tourDate = plannedByBooking.get(booking.getId());
+                if (tourDate == null) {
+                    tourDate = booking.getDesiredTourDate();
+                }
+                if (!inRange(tourDate, range)) {
+                    continue;
+                }
+            }
+            total = total.add(retainedAmount(row));
+            count++;
+        }
+        return new CancellationIncomeAgg(total.setScale(2, RoundingMode.HALF_UP), count);
+    }
+
+    static BigDecimal retainedAmount(TourCancellation row) {
+        BigDecimal paid = row.getAmountPaid() != null ? row.getAmountPaid() : BigDecimal.ZERO;
+        BigDecimal refund = row.getActualRefund() != null ? row.getActualRefund() : BigDecimal.ZERO;
+        return paid.subtract(refund).max(BigDecimal.ZERO);
+    }
+
+    private record CancellationIncomeAgg(BigDecimal amount, long count) {
     }
 
     private List<Contract> recognizedContractsInRange(DateRange range, AnalyticsScope scope) {

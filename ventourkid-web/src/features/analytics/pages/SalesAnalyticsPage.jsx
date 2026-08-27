@@ -9,7 +9,7 @@ export default function SalesAnalyticsPage() {
         { label: 'Phân tích' },
       ]}
       title="Phân tích kinh doanh"
-      description="Doanh thu HĐ và funnel booking trong portfolio của bạn — không gồm phản hồi sau tour hay kế hoạch vận hành."
+      description="Doanh số HĐ đã chốt (kể cả sau hủy) trong portfolio của bạn — Thu từ hủy chỉ tham chiếu; không gồm phản hồi sau tour."
     />
   )
 }
