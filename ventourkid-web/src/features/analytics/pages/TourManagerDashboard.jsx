@@ -302,9 +302,11 @@ export default function TourManagerDashboard() {
             </Button>
           </div>
           <p className="max-w-xl text-xs leading-relaxed text-neutral-500">
-            Doanh thu chuyến trong kỳ:{' '}
+            Doanh thu tour:{' '}
             <span className="font-medium tabular-nums text-neutral-700">{formatMoney(overview?.totalRevenue)}</span>
-            {' '}· HĐ đã finalize, tính theo ngày vận hành (kế hoạch / ngày tour), không theo ngày sale ký HĐ.
+            {' '}· Thu từ hủy:{' '}
+            <span className="font-medium tabular-nums text-neutral-700">{formatMoney(overview?.cancellationIncome)}</span>
+            {' '}({overview?.cancellationCount ?? 0} lần) · HĐ còn hiệu lực theo ngày vận hành; hủy muộn tách phần giữ lại.
           </p>
         </div>
       </Card>

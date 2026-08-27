@@ -139,6 +139,12 @@ public class BookingNotificationListener {
             } else if (rejected) {
                 title = "Trường đã từ chối đề xuất";
                 body = buildProposalRejectedBody(tourName, event.reason());
+            } else if (event.transitionEvent() == BookingTransitionEvent.TOUR_CANCELLED) {
+                title = "Chuyến tham quan đã bị hủy";
+                body = "Chuyến tham quan đã chốt " + tourName + " đã bị hủy."
+                        + (StringUtils.hasText(event.reason())
+                                ? " Lý do: " + event.reason().trim()
+                                : "");
             } else {
                 title = "Cập nhật booking";
                 body = "Booking " + tourName + " đã chuyển sang trạng thái "
@@ -164,7 +170,12 @@ public class BookingNotificationListener {
             notifyOperatorsTourConfirmed(booking, tourName);
         }
         if (event.toStatus() == BookingStatus.CANCELLED) {
-            emailCancelExtendedRecipients(booking, tourName, event.actorAccountId());
+            emailCancelExtendedRecipients(
+                    booking,
+                    tourName,
+                    event.actorAccountId(),
+                    event.transitionEvent() == BookingTransitionEvent.TOUR_CANCELLED,
+                    event.reason());
         }
     }
 
@@ -236,19 +247,32 @@ public class BookingNotificationListener {
         if (event.toStatus() == BookingStatus.CANCELLED) {
             Set<UUID> schoolAndSales = recipientResolver.findBookingStakeholderAccountIds(
                     booking.getId(), true, true);
+            boolean lateCancel = event.transitionEvent() == BookingTransitionEvent.TOUR_CANCELLED;
+            String emailTitle = lateCancel
+                    ? "Chuyến đi đã chốt bị hủy – VentourKids"
+                    : "Booking đã bị hủy – VentourKids";
+            String emailHeading = lateCancel ? "Chuyến tham quan đã bị hủy" : "Booking đã bị hủy";
+            String emailBody = (lateCancel
+                    ? "Chuyến tham quan đã chốt " + tourName + datePart + " đã bị hủy."
+                    : "Booking " + tourName + datePart + " đã bị hủy.")
+                    + (StringUtils.hasText(event.reason())
+                            ? " Lý do: " + event.reason().trim()
+                            : "");
             lifecycleEmailDispatcher.send(
                     schoolAndSales,
                     actor,
-                    "Booking đã bị hủy – VentourKids",
-                    "Booking đã bị hủy",
-                    "Booking " + tourName + datePart + " đã bị hủy."
-                            + (StringUtils.hasText(event.reason())
-                                    ? " Lý do: " + event.reason().trim()
-                                    : ""));
+                    emailTitle,
+                    emailHeading,
+                    emailBody);
         }
     }
 
-    private void emailCancelExtendedRecipients(Booking booking, String tourName, UUID actorAccountId) {
+    private void emailCancelExtendedRecipients(
+            Booking booking,
+            String tourName,
+            UUID actorAccountId,
+            boolean lateCancel,
+            String reason) {
         UUID planId = operationPlanRepository.findByBookingId(booking.getId())
                 .map(plan -> plan.getId())
                 .orElse(null);
@@ -257,16 +281,24 @@ public class BookingNotificationListener {
         }
         String dateHint = formatTourDate(booking);
         String datePart = dateHint != null ? " (ngày " + dateHint + ")" : "";
-        String body = "Booking " + tourName + datePart
-                + " đã bị hủy. Vui lòng kiểm tra trên VentourKids.";
+        String reasonPart = StringUtils.hasText(reason) ? " Lý do: " + reason.trim() : "";
+        String body = lateCancel
+                ? "Chuyến tham quan đã chốt " + tourName + datePart + " đã bị hủy." + reasonPart
+                        + " Vui lòng kiểm tra trên VentourKids."
+                : "Booking " + tourName + datePart
+                        + " đã bị hủy. Vui lòng kiểm tra trên VentourKids.";
+        String emailTitle = lateCancel
+                ? "Chuyến đi đã chốt bị hủy – VentourKids"
+                : "Booking đã bị hủy – VentourKids";
+        String emailHeading = lateCancel ? "Chuyến tham quan đã bị hủy" : "Booking đã bị hủy";
 
         Set<UUID> ops = recipientResolver.findActiveAccountIdsByRoleTypes(
                 Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER"));
         lifecycleEmailDispatcher.send(
                 ops,
                 actorAccountId,
-                "Booking đã bị hủy – VentourKids",
-                "Booking đã bị hủy",
+                emailTitle,
+                emailHeading,
                 body);
 
         Set<UUID> guides = guideRecipientResolver.findAssignedGuideAccountIds(planId);

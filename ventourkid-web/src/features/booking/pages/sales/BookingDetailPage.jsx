@@ -12,7 +12,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react'
-import { useNavigate, useParams, useLocation } from 'react-router-dom'
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
@@ -28,6 +28,7 @@ import SalesBookingTabs from '../../components/SalesBookingTabs'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
 import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
+import TourCancellationPanel from '../../components/TourCancellationPanel'
 import {
   claimBooking,
   getActiveProposal,
@@ -198,6 +199,11 @@ function BookingDetailPage() {
     isSalesActor &&
     Boolean(booking.salesStaffProfileId) &&
     ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
+  const canLateCancelAsManager = canAssignSales && ['ACCEPTED', 'CONFIRMED'].includes(booking.status)
+  const canRequestLateCancelAsSales =
+    isSalesActor &&
+    Boolean(booking.salesStaffProfileId) &&
+    ['ACCEPTED', 'CONFIRMED'].includes(booking.status)
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
   const isTerminalPlan = ['COMPLETED', 'CANCELLED'].includes(booking.operationPlanStatus)
   const canAssignOperatorFromDetail =
@@ -399,6 +405,22 @@ function BookingDetailPage() {
             </Button>
           </div>
         </Card>
+      ) : null}
+
+      {canLateCancelAsManager ? (
+        <p className="mt-2 text-xs text-slate-500">
+          Duyệt yêu cầu hủy chuyến tại menu{' '}
+          <Link className="font-medium text-rose-700 underline" to="/tour-manager/tour-cancellations">
+            Yêu cầu hủy chuyến
+          </Link>
+          . Bên dưới vẫn có thể hủy trực tiếp khi không có yêu cầu từ trường/Sales.
+        </p>
+      ) : null}
+      {canLateCancelAsManager ? (
+        <TourCancellationPanel booking={booking} mode="manager" onDone={reload} />
+      ) : null}
+      {canRequestLateCancelAsSales ? (
+        <TourCancellationPanel booking={booking} mode="sales" onDone={reload} />
       ) : null}
 
       <BookingSummaryHeader booking={booking} />

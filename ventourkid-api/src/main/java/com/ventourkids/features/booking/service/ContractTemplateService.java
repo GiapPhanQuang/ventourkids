@@ -42,7 +42,8 @@ public class ContractTemplateService {
             "ngay_tham_quan", "don_gia", "don_gia_gv", "don_gia_ph",
             "thanh_tien_hs", "thanh_tien_gv", "thanh_tien_ph",
             "tong_gia_tri", "phan_tram_coc",
-            "tien_coc", "danh_sach_hoat_dong", "thong_tin_khac");
+            "tien_coc", "danh_sach_hoat_dong", "thong_tin_khac",
+            "tom_tat_chinh_sach_huy");
 
     /** Tên pháp nhân mặc định cho {{ten_cong_ty}}. */
     static final String COMPANY_NAME = "CÔNG TY VENTOURKIDS";
@@ -98,6 +99,22 @@ public class ContractTemplateService {
     @Transactional(readOnly = true)
     public ContractTemplateResponse activeTemplate() {
         return toResponse(getActiveTemplateOrThrow());
+    }
+
+    /**
+     * Canonical HTML from {@link ContractTemplateSeeder} (Điều 12 synced with TOUR_CANCELLATION).
+     * Does not touch DB — TM loads this into the editor then publishes a new version.
+     */
+    @Transactional(readOnly = true)
+    public ContractTemplateResponse canonicalDraft() {
+        return new ContractTemplateResponse(
+                null,
+                ContractTemplateSeeder.DEFAULT_TEMPLATE_NAME,
+                0,
+                null,
+                ContractTemplateSeeder.DEFAULT_RICH_CONTENT,
+                null,
+                null);
     }
 
     /** Tour Manager publishes a new version; existing contracts retain their own snapshot. */
@@ -181,6 +198,9 @@ public class ContractTemplateService {
             vars.put("danh_sach_hoat_dong", activities);
         }
         putIfNotNull(vars, "thong_tin_khac", version.getOtherInfo());
+        vars.put("tom_tat_chinh_sach_huy",
+                "Tóm tắt: ≥14 ngày hoàn gần như toàn bộ (trừ phí cố định); 7–13 ngày giữ 50% cọc; "
+                        + "3–6 ngày giữ 100% cọc; dưới 3 ngày không hoàn. Lỗi Bên B / bất khả kháng: hoàn số đã thu trừ chi phí bắt buộc.");
         return vars;
     }
 
