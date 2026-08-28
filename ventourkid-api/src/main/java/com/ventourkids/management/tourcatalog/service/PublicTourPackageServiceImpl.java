@@ -77,7 +77,7 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
         if (hasSearchFilter) {
             List<UUID> elasticsearchIds = tourPackageSearchService.searchPublishedPackageIds(
                     gradeFilter, durationDays, destinationFilter, tagFilter, minPrice, maxPrice, keywordFilter, 500);
-            if (elasticsearchIds != null) {
+            if (elasticsearchIds != null && !elasticsearchIds.isEmpty()) {
                 return packageResponsesByIds(elasticsearchIds, summary)
                     .stream()
                     .filter(pkg -> matchesPublicFilters(pkg, gradeFilter, durationDays, destinationFilter,

@@ -230,9 +230,9 @@ management:
     prometheus:
       enabled: true
   health:
-    # Avoid WARN spam when local ES is down; feature search uses elasticsearch.enabled separately.
+    # Keep API health independent from optional ES fallback paths.
     elasticsearch:
-      enabled: ${ELASTICSEARCH_ENABLED:false}
+      enabled: ${MANAGEMENT_HEALTH_ELASTICSEARCH_ENABLED:false}
     # Gmail SMTP auth on every Docker healthcheck amplifies 454 rate limits — mail is not a liveness gate.
     mail:
       enabled: false
