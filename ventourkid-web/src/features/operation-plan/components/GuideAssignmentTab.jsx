@@ -353,7 +353,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                       <div className="flex flex-wrap items-center gap-2">
                         <div className="text-right">
                           <p className="text-sm font-medium text-violet-800">{v.guide.fullName}</p>
-                          <p className="text-xs text-neutral-500">{v.guide.phoneMasked || '—'}</p>
+                          <p className="text-xs text-neutral-500">{v.guide.phone || v.guide.phoneMasked || '—'}</p>
                         </div>
                         {canEdit ? (
                           <Button
@@ -397,7 +397,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                             value={g.accompanyingId}
                             disabled={g.placeBlocked}
                           >
-                            {g.fullName || g.phoneMasked}
+                            {g.fullName || g.phone || g.phoneMasked}
                             {g.placeBlocked ? ` — ${g.summary || 'bị chặn'}` : ''}
                           </option>
                         ))}
@@ -431,7 +431,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-neutral-900">
-                      {g.fullName || g.phoneMasked}
+                      {g.fullName || g.phone || g.phoneMasked}
                     </p>
                     <p className="text-xs text-neutral-500">
                       {g.phone || g.phoneMasked || '—'}

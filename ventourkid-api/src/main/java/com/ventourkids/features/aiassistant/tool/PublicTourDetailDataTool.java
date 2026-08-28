@@ -182,6 +182,8 @@ public class PublicTourDetailDataTool implements AiDataTool {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("dayNo", item.dayNo());
             row.put("timeOfDay", item.timeOfDay() != null ? item.timeOfDay().toString() : null);
+            row.put("kind", item.kind());
+            row.put("title", item.title());
             row.put("activity", item.activityName());
             row.put("destination", item.destinationName());
             return row;
@@ -256,7 +258,7 @@ public class PublicTourDetailDataTool implements AiDataTool {
                 if (item.timeOfDay() != null) {
                     body.append(" (").append(item.timeOfDay()).append(")");
                 }
-                body.append(": ").append(item.activityName() != null ? item.activityName() : "Hoạt động");
+                body.append(": ").append(item.title() != null ? item.title() : "Hoạt động");
                 if (item.destinationName() != null) {
                     body.append(" — ").append(item.destinationName());
                 }

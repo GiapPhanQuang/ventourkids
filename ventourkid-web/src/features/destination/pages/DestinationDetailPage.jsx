@@ -25,6 +25,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import DestinationLocationMap from '../components/DestinationLocationMap'
 import {
   activateDestination,
+  checkDestinationDuplicates,
   createDestination,
   deactivateDestination,
   getDestination,
@@ -129,6 +130,7 @@ function DestinationDetailPage() {
   // After picking a suggestion we keep the address in the input but must not
   // re-open the dropdown by auto-searching that same committed string.
   const committedPlaceQueryRef = useRef(null)
+  const [duplicateHints, setDuplicateHints] = useState([])
 
   const {
     register,
@@ -141,6 +143,41 @@ function DestinationDetailPage() {
 
   const watchedLat = useWatch({ control, name: 'latitude' })
   const watchedLng = useWatch({ control, name: 'longitude' })
+  const watchedName = useWatch({ control, name: 'name' })
+  const watchedPhone = useWatch({ control, name: 'phone' })
+  const watchedAddress = useWatch({ control, name: 'address' })
+
+  useEffect(() => {
+    if (!canManage) {
+      setDuplicateHints([])
+      return
+    }
+    const name = String(watchedName || '').trim()
+    if (name.length < 2) {
+      setDuplicateHints([])
+      return
+    }
+
+    const latRaw = watchedLat === '' || watchedLat == null ? null : Number(watchedLat)
+    const lngRaw = watchedLng === '' || watchedLng == null ? null : Number(watchedLng)
+    const latitude = latRaw != null && !Number.isNaN(latRaw) ? latRaw : null
+    const longitude = lngRaw != null && !Number.isNaN(lngRaw) ? lngRaw : null
+
+    const timer = window.setTimeout(() => {
+      checkDestinationDuplicates({
+        name,
+        address: watchedAddress || '',
+        phone: watchedPhone || '',
+        latitude,
+        longitude,
+        excludeDestinationId: isNew ? null : id,
+      })
+        .then((matches) => setDuplicateHints(matches || []))
+        .catch(() => setDuplicateHints([]))
+    }, 500)
+
+    return () => window.clearTimeout(timer)
+  }, [canManage, watchedName, watchedPhone, watchedAddress, watchedLat, watchedLng, id, isNew])
 
   useEffect(() => {
     const keyword = placeQuery.trim()
@@ -228,6 +265,9 @@ function DestinationDetailPage() {
         toast.success('Đã lưu thay đổi.')
       }
     } catch (err) {
+      if (err?.code === 'DST_DESTINATION_DUPLICATE' && err?.details?.details?.matches) {
+        setDuplicateHints(err.details.details.matches)
+      }
       toast.error(err?.message || 'Lưu không thành công.')
     } finally {
       setSaving(false)
@@ -455,6 +495,37 @@ function DestinationDetailPage() {
           </div>
 
           {/* Actions */}
+          {duplicateHints.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert">
+              <p className="font-bold">Phát hiện đối tác có thể trùng</p>
+              <ul className="mt-3 space-y-2">
+                {duplicateHints.map((dup) => (
+                  <li
+                    key={dup.destinationId}
+                    className="flex items-start justify-between gap-3 rounded-lg bg-white/70 px-3 py-2"
+                  >
+                    <span>
+                      <span className="font-semibold">{dup.name}</span>
+                      <span className="mt-0.5 block text-xs text-amber-900/80">
+                        {dup.address || '—'}
+                        {dup.reason ? ` · ${dup.reason}` : ''}
+                        {dup.matchStrength === 'HARD' ? ' · Không thể tạo mới' : ''}
+                      </span>
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigate(`/management/destinations/${dup.destinationId}`)}
+                    >
+                      Xem
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="flex items-center gap-3 pt-1">
             {canManage && (
               <Button type="submit" disabled={saving || (!isDirty && !isNew)}>

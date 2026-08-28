@@ -1,13 +1,12 @@
 package com.ventourkids.features.search.service;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.search.repository.SearchSourceJdbcRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -64,7 +63,19 @@ public class ElasticsearchSyncService {
                 default -> log.debug("No Elasticsearch handler for {}", eventType);
             }
         } catch (IOException exception) {
-            throw new AppException("ES-004", "Unable to sync Elasticsearch document", HttpStatus.SERVICE_UNAVAILABLE);
+            log.error(
+                    "Elasticsearch sync I/O failed for eventType={} entityId={}: {}",
+                    eventType,
+                    entityId(payload),
+                    exception.getMessage(),
+                    exception);
+        } catch (RuntimeException exception) {
+            log.error(
+                    "Elasticsearch sync failed for eventType={} entityId={}: {}",
+                    eventType,
+                    entityId(payload),
+                    exception.getMessage(),
+                    exception);
         }
     }
 
@@ -76,8 +87,14 @@ public class ElasticsearchSyncService {
         boolean hasRosterStudentIdColumn = searchSourceRepo.hasColumn("public", "booking_roster_students", "student_id");
         boolean hasProfileImageUrlColumn = searchSourceRepo.hasColumn("public", "booking_roster_students", "profile_image_url");
         String groupColumn = searchSourceRepo.rosterGroupColumn();
-        Map<String, Object> doc = searchSourceRepo.findStudentForIndex(
-                studentId, hasRosterStudentIdColumn, hasProfileImageUrlColumn, groupColumn);
+        Map<String, Object> doc;
+        try {
+            doc = searchSourceRepo.findStudentForIndex(
+                    studentId, hasRosterStudentIdColumn, hasProfileImageUrlColumn, groupColumn);
+        } catch (EmptyResultDataAccessException exception) {
+            log.debug("Skip student Elasticsearch sync; roster row not found for {}", studentId);
+            return;
+        }
         if (doc == null) {
             return;
         }
@@ -89,7 +106,13 @@ public class ElasticsearchSyncService {
         if (mediaId == null) {
             return;
         }
-        Map<String, Object> doc = searchSourceRepo.findMediaForIndex(mediaId);
+        Map<String, Object> doc;
+        try {
+            doc = searchSourceRepo.findMediaForIndex(mediaId);
+        } catch (EmptyResultDataAccessException exception) {
+            log.debug("Skip media Elasticsearch sync; media row not found for {}", mediaId);
+            return;
+        }
         if (doc == null) {
             return;
         }
@@ -140,5 +163,19 @@ public class ElasticsearchSyncService {
 
     private UUID uuid(Object value) {
         return value == null ? null : UUID.fromString(String.valueOf(value));
+    }
+
+    private String entityId(Map<String, Object> payload) {
+        if (payload == null || payload.isEmpty()) {
+            return "n/a";
+        }
+        Object id = payload.get("mediaId");
+        if (id == null) {
+            id = payload.get("studentId");
+        }
+        if (id == null) {
+            id = payload.get("tourPackageId");
+        }
+        return id == null ? payload.keySet().toString() : String.valueOf(id);
     }
 }

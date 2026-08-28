@@ -43,3 +43,8 @@ export async function deactivateDestination(destinationId) {
   const response = await axiosClient.patch(`/v1/destinations/${destinationId}/deactivate`)
   return unwrap(response)
 }
+
+export async function checkDestinationDuplicates(payload) {
+  const response = await axiosClient.post('/v1/destinations/duplicates', payload)
+  return unwrap(response, [])
+}

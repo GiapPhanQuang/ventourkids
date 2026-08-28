@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowDown, ArrowUp, BookOpen, Calendar, Check, ChevronUp, DollarSign, GraduationCap, ImagePlus, Layers, Pencil, Plus, Star, Tag, Trash2, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpen, Calendar, Check, ChevronUp, DollarSign, GraduationCap, ImagePlus, Layers, Pencil, Plus, Star, Trash2, Users } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -18,14 +18,11 @@ import {
   addItineraryItem,
   addTourPackageImages,
   archiveTourPackage,
-  attachTag,
   createTourPackageWithImages,
   deactivateTourPackage,
   deleteTourPackageImage,
-  detachTag,
   getTourPackage,
   listItineraryItems,
-  listTags,
   publishTourPackage,
   reactivateTourPackage,
   reorderTourPackageImages,
@@ -39,7 +36,6 @@ import { tourPackageSchema, toTourPackagePayload } from '../schemas/tourPackageS
 
 const TAB_INFO = 'Thông tin chung'
 const TAB_ITINERARY = 'Lịch trình'
-const TAB_TAGS = 'Thẻ'
 
 const EMPTY_FORM = {
   name: '',
@@ -312,9 +308,6 @@ function TourPackageDetailPage() {
   const [savingItemId, setSavingItemId] = useState(null)
   const [committingDestination, setCommittingDestination] = useState(false)
 
-  // Tags tab state
-  const [allTags, setAllTags] = useState([])
-
   // Catalog image state
   const [pendingImages, setPendingImages] = useState([])
   const [pendingCoverIndex, setPendingCoverIndex] = useState(0)
@@ -409,13 +402,6 @@ function TourPackageDetailPage() {
       cancelled = true
     }
   }, [activeTab, newItemKind, newItemDestinationId, isNew])
-
-  useEffect(() => {
-    if (isNew || activeTab !== TAB_TAGS) return
-    listTags()
-      .then(setAllTags)
-      .catch((error) => toast.error(error?.message || 'Không tải được danh sách thẻ.'))
-  }, [isNew, activeTab, id])
 
   const clearPendingImages = useCallback(() => {
     pendingImages.forEach((image) => URL.revokeObjectURL(image.previewUrl))
@@ -950,22 +936,6 @@ function TourPackageDetailPage() {
     }
   }
 
-  const attachedTagNames = useMemo(() => new Set(tourPackage?.tagNames ?? []), [tourPackage])
-
-  const onToggleTag = async (tag) => {
-    try {
-      if (attachedTagNames.has(tag.name)) {
-        await detachTag(id, tag.id)
-      } else {
-        await attachTag(id, tag.id)
-      }
-      const updated = await getTourPackage(id)
-      applyPackage(updated)
-    } catch (error) {
-      toast.error(error?.message || 'Cập nhật thẻ không thành công.')
-    }
-  }
-
   if (loading) {
     return (
       <div className="animate-pulse space-y-6">
@@ -1042,8 +1012,7 @@ function TourPackageDetailPage() {
     )
   )))
   const packageImages = tourPackage?.images ?? []
-  // Itinerary is now part of creation; tags stay edit-only (attach after the package exists).
-  const tabs = isNew ? [TAB_INFO, TAB_ITINERARY] : [TAB_INFO, TAB_ITINERARY, TAB_TAGS]
+  const tabs = [TAB_INFO, TAB_ITINERARY]
 
   // Action buttons per state (KTBMS-TOURPACKAGE-EDS-002 §4.2 state table).
   const lifecycleActions = []
@@ -1792,49 +1761,6 @@ function TourPackageDetailPage() {
           ) : null}
         </div>
       ) : null}
-
-      {activeTab === TAB_TAGS ? (
-        <div className="max-w-2xl rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-          <SectionTitle icon={Tag}>Thẻ chủ đề</SectionTitle>
-          <p className="-mt-2 mb-5 text-xs text-neutral-400">
-            Gắn/gỡ thẻ có hiệu lực ngay — dùng cho bộ lọc &quot;chủ đề&quot; trên trang công khai.
-          </p>
-          {allTags.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {allTags.map((tag) => {
-                const attached = attachedTagNames.has(tag.name)
-                return (
-                  <button
-                    key={tag.id}
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() => onToggleTag(tag)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all disabled:opacity-50 ${
-                      attached
-                        ? 'border-neutral-950 bg-neutral-950 text-white shadow-sm'
-                        : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 hover:bg-neutral-50'
-                    }`}
-                  >
-                    {attached && <Star size={11} className="shrink-0" />}
-                    {tag.name}
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-3 py-8 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-neutral-100">
-                <Tag size={22} className="text-neutral-400" />
-              </div>
-              <p className="text-sm text-neutral-500">
-                Chưa có thẻ nào trong hệ thống.
-              </p>
-              <p className="text-xs text-neutral-400">Thẻ được seed thủ công — xem KTBMS-TOURPACKAGE-EDS-000 §Scope.</p>
-            </div>
-          )}
-        </div>
-      ) : null}
-
 
       <ConfirmDialog
         open={confirm !== null}

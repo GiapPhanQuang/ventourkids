@@ -158,6 +158,7 @@ public class GuideAssignmentBoardService {
                             g.getId(),
                             g.getUserProfileId(),
                             decoded != null ? decoded.fullName() : g.getFullNameMasked(),
+                            decoded != null ? decoded.phone() : g.getPhone(),
                             decoded != null ? decoded.phoneMasked() : g.getPhoneMasked());
                 })
                 .orElse(null);
