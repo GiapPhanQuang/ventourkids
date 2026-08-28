@@ -47,6 +47,23 @@ const EMPTY_FORM = {
   longitude: '',
 }
 
+function hasHardDuplicate(matches) {
+  return (matches || []).some((match) => match.matchStrength === 'HARD')
+}
+
+function buildDuplicatePayload({ name, address, phone, latitude, longitude }, excludeDestinationId) {
+  const latRaw = latitude === '' || latitude == null ? null : Number(latitude)
+  const lngRaw = longitude === '' || longitude == null ? null : Number(longitude)
+  return {
+    name: String(name || '').trim(),
+    address: address || '',
+    phone: phone || '',
+    latitude: latRaw != null && !Number.isNaN(latRaw) ? latRaw : null,
+    longitude: lngRaw != null && !Number.isNaN(lngRaw) ? lngRaw : null,
+    excludeDestinationId,
+  }
+}
+
 /* ─── Primitives ─────────────────────────────────────────── */
 
 function SectionTitle({ icon: Icon, children }) {
@@ -131,6 +148,7 @@ function DestinationDetailPage() {
   // re-open the dropdown by auto-searching that same committed string.
   const committedPlaceQueryRef = useRef(null)
   const [duplicateHints, setDuplicateHints] = useState([])
+  const [duplicateCheckError, setDuplicateCheckError] = useState('')
 
   const {
     register,
@@ -147,33 +165,40 @@ function DestinationDetailPage() {
   const watchedPhone = useWatch({ control, name: 'phone' })
   const watchedAddress = useWatch({ control, name: 'address' })
 
+  const hasHardDuplicateMatch = hasHardDuplicate(duplicateHints)
+
   useEffect(() => {
     if (!canManage) {
       setDuplicateHints([])
+      setDuplicateCheckError('')
       return
     }
     const name = String(watchedName || '').trim()
     if (name.length < 2) {
       setDuplicateHints([])
+      setDuplicateCheckError('')
       return
     }
 
-    const latRaw = watchedLat === '' || watchedLat == null ? null : Number(watchedLat)
-    const lngRaw = watchedLng === '' || watchedLng == null ? null : Number(watchedLng)
-    const latitude = latRaw != null && !Number.isNaN(latRaw) ? latRaw : null
-    const longitude = lngRaw != null && !Number.isNaN(lngRaw) ? lngRaw : null
-
     const timer = window.setTimeout(() => {
-      checkDestinationDuplicates({
-        name,
-        address: watchedAddress || '',
-        phone: watchedPhone || '',
-        latitude,
-        longitude,
-        excludeDestinationId: isNew ? null : id,
-      })
-        .then((matches) => setDuplicateHints(matches || []))
-        .catch(() => setDuplicateHints([]))
+      checkDestinationDuplicates(buildDuplicatePayload(
+        {
+          name: watchedName,
+          address: watchedAddress,
+          phone: watchedPhone,
+          latitude: watchedLat,
+          longitude: watchedLng,
+        },
+        isNew ? null : id,
+      ))
+        .then((matches) => {
+          setDuplicateHints(matches || [])
+          setDuplicateCheckError('')
+        })
+        .catch((err) => {
+          setDuplicateHints([])
+          setDuplicateCheckError(err?.message || 'Không kiểm tra được đối tác trùng.')
+        })
     }, 500)
 
     return () => window.clearTimeout(timer)
@@ -255,6 +280,15 @@ function DestinationDetailPage() {
   const onSubmit = async (values) => {
     setSaving(true)
     try {
+      const duplicatePayload = buildDuplicatePayload(values, isNew ? null : id)
+      const matches = await checkDestinationDuplicates(duplicatePayload)
+      setDuplicateHints(matches || [])
+      setDuplicateCheckError('')
+      if (hasHardDuplicate(matches)) {
+        toast.error('Đối tác trùng với bản ghi có sẵn — hãy mở bản ghi hiện có thay vì tạo mới.')
+        return
+      }
+
       if (isNew) {
         const created = await createDestination(toDestinationPayload(values))
         toast.success('Đã tạo đối tác điểm đến.')
@@ -265,8 +299,9 @@ function DestinationDetailPage() {
         toast.success('Đã lưu thay đổi.')
       }
     } catch (err) {
-      if (err?.code === 'DST_DESTINATION_DUPLICATE' && err?.details?.details?.matches) {
-        setDuplicateHints(err.details.details.matches)
+      const apiMatches = err?.details?.details?.matches
+      if (Array.isArray(apiMatches) && apiMatches.length > 0) {
+        setDuplicateHints(apiMatches)
       }
       toast.error(err?.message || 'Lưu không thành công.')
     } finally {
@@ -495,9 +530,27 @@ function DestinationDetailPage() {
           </div>
 
           {/* Actions */}
+          {duplicateCheckError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900" role="alert">
+              <p className="font-semibold">Không kiểm tra được đối tác trùng</p>
+              <p className="mt-1 text-xs text-red-800">{duplicateCheckError}</p>
+            </div>
+          )}
+
           {duplicateHints.length > 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert">
-              <p className="font-bold">Phát hiện đối tác có thể trùng</p>
+            <div
+              className={`rounded-xl border px-4 py-3 text-sm ${
+                hasHardDuplicateMatch
+                  ? 'border-red-200 bg-red-50 text-red-950'
+                  : 'border-amber-200 bg-amber-50 text-amber-950'
+              }`}
+              role="alert"
+            >
+              <p className="font-bold">
+                {hasHardDuplicateMatch
+                  ? 'Đối tác trùng — không thể lưu bản ghi mới'
+                  : 'Phát hiện đối tác có thể trùng'}
+              </p>
               <ul className="mt-3 space-y-2">
                 {duplicateHints.map((dup) => (
                   <li
@@ -528,7 +581,10 @@ function DestinationDetailPage() {
 
           <div className="flex items-center gap-3 pt-1">
             {canManage && (
-              <Button type="submit" disabled={saving || (!isDirty && !isNew)}>
+              <Button
+                type="submit"
+                disabled={saving || hasHardDuplicateMatch || (!isDirty && !isNew)}
+              >
                 {saving ? 'Đang lưu...' : isNew ? 'Lưu đối tác' : 'Lưu thay đổi'}
               </Button>
             )}

@@ -28,24 +28,20 @@ class DestinationDedupeServiceTest {
     private DestinationDedupeService service;
 
     @Test
-    void findHardMatch_bySamePhone() {
+    void samePhone_doesNotHardBlockDifferentDestinationName() {
         Destination existing = destination("Bao tang A", "Duong 1", "0987654321", null, null);
-        when(destinationRepository.findTop20ByNameUnaccent(anyString())).thenReturn(List.of());
-        when(destinationRepository.findTop20ByPhoneDigitsContaining("987654321")).thenReturn(List.of(existing));
+        when(destinationRepository.findByNormalizedNameLike(anyString())).thenReturn(List.of());
 
         List<DestinationDuplicateMatch> matches = service.findMatches(
                 new DestinationCandidate("Ten khac", "Dia chi khac", "0987 654 321", null, null));
 
-        assertThat(matches).hasSize(1);
-        assertThat(matches.get(0).matchStrength()).isEqualTo(DestinationDedupeService.STRENGTH_HARD);
-        assertThat(matches.get(0).reason()).contains("điện thoại");
+        assertThat(matches).isEmpty();
     }
 
     @Test
     void findHardMatch_byNormalizedName() {
         Destination existing = destination("Bảo tàng Dân tộc học", "Ha Noi", "0241111111", null, null);
-        when(destinationRepository.findTop20ByNameUnaccent(anyString())).thenReturn(List.of(existing));
-        when(destinationRepository.findTop20ByPhoneDigitsContaining(anyString())).thenReturn(List.of());
+        when(destinationRepository.findByNormalizedNameLike(anyString())).thenReturn(List.of(existing));
 
         List<DestinationDuplicateMatch> matches = service.findMatches(
                 new DestinationCandidate("Bao tang Dan toc hoc", "Dia chi khac", "0242222222", null, null));
@@ -56,10 +52,39 @@ class DestinationDedupeServiceTest {
     }
 
     @Test
+    void findHardMatch_conSonHyphenVsSpace() {
+        Destination existing = destination(
+                "Côn Sơn-Kiếp Bạc",
+                "Côn Sơn-Kiếp Bạc, Phường Trần Hưng Đạo, Thành phố Hải Phòng",
+                null,
+                21.1443745,
+                106.3354348);
+        when(destinationRepository.findByNormalizedNameLike(anyString())).thenReturn(List.of(existing));
+        when(destinationRepository.findNear(anyDouble(), anyDouble(), anyDouble(), anyDouble()))
+                .thenReturn(List.of(existing));
+
+        List<DestinationDuplicateMatch> matches = service.findMatches(new DestinationCandidate(
+                "Côn Sơn Kiếp Bạc",
+                "Phường Trần Hưng Đạo, Thành phố Hải Phòng, Việt Nam",
+                null,
+                21.1492542,
+                106.3829923));
+
+        assertThat(matches).isNotEmpty();
+        assertThat(matches.get(0).matchStrength()).isEqualTo(DestinationDedupeService.STRENGTH_HARD);
+        assertThat(matches.get(0).reason()).contains("tên");
+    }
+
+    @Test
+    void normalizeName_treatsHyphenAndSpaceEqually() {
+        assertThat(DestinationDedupeService.normalizeName("Côn Sơn-Kiếp Bạc"))
+                .isEqualTo(DestinationDedupeService.normalizeName("Côn Sơn Kiếp Bạc"));
+    }
+
+    @Test
     void findHardMatch_byGeoDistanceUnderRadius() {
         Destination existing = destination("Bao tang Nguyen Du", "Q1", "0243333333", 10.7769, 106.7009);
-        when(destinationRepository.findTop20ByNameUnaccent(anyString())).thenReturn(List.of());
-        when(destinationRepository.findTop20ByPhoneDigitsContaining(anyString())).thenReturn(List.of());
+        when(destinationRepository.findByNormalizedNameLike(anyString())).thenReturn(List.of(existing));
         when(destinationRepository.findNear(anyDouble(), anyDouble(), anyDouble(), anyDouble()))
                 .thenReturn(List.of(existing));
 
@@ -77,8 +102,7 @@ class DestinationDedupeServiceTest {
         UUID selfId = UUID.randomUUID();
         Destination existing = destination("Bao tang A", "Ha Noi", "0245555555", 21.0285, 105.8542);
         existing.setId(selfId);
-        when(destinationRepository.findTop20ByNameUnaccent(anyString())).thenReturn(List.of(existing));
-        when(destinationRepository.findTop20ByPhoneDigitsContaining(anyString())).thenReturn(List.of());
+        when(destinationRepository.findByNormalizedNameLike(anyString())).thenReturn(List.of(existing));
         when(destinationRepository.findNear(anyDouble(), anyDouble(), anyDouble(), anyDouble()))
                 .thenReturn(List.of(existing));
 
@@ -92,8 +116,7 @@ class DestinationDedupeServiceTest {
     @Test
     void softMatch_whenNameSimilarButNotHard() {
         Destination existing = destination("Bao tang Lich su Quan su Viet Nam", "Ba Dinh", "0246666666", null, null);
-        when(destinationRepository.findTop20ByNameUnaccent(anyString())).thenReturn(List.of(existing));
-        when(destinationRepository.findTop20ByPhoneDigitsContaining(anyString())).thenReturn(List.of());
+        when(destinationRepository.findByNormalizedNameLike(anyString())).thenReturn(List.of(existing));
 
         List<DestinationDuplicateMatch> matches = service.findMatches(
                 new DestinationCandidate("Bao tang Lich su Quan su", "Cau Giay", "0247777777", null, null));

@@ -7,11 +7,13 @@ import com.ventourkids.features.tracking.event.TrackingAlertRaisedEvent;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -21,6 +23,8 @@ public class TrackingAlertService {
     public static final String TYPE_LOW_BATTERY = "LOW_BATTERY";
     public static final String TYPE_GPS_SIGNAL_LOST = "GPS_SIGNAL_LOST";
     public static final String TYPE_GPS_GAP_OVERRIDE = "GPS_GAP_OVERRIDE";
+
+    private static final List<String> ACTIVE_STATUSES = List.of("OPEN", "ACKNOWLEDGED");
 
     private final TrackingAlertRepository trackingAlertRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -75,34 +79,36 @@ public class TrackingAlertService {
             throw new IllegalArgumentException("operationPlanId is required");
         }
         Instant now = Instant.now();
-        String dedupeKey = type + ":" + (tourGuideId != null ? tourGuideId : "plan");
-        TrackingAlert saved = trackingAlertRepository
-                .findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, dedupeKey, "OPEN")
-                .map(existing -> {
-                    existing.setLastOccurredAt(now);
-                    existing.setSeverity(severity);
-                    existing.setTitle(title);
-                    existing.setMessage(message);
-                    return trackingAlertRepository.save(existing);
-                })
-                .orElseGet(() -> {
-                    TrackingAlert created = trackingAlertRepository.save(TrackingAlert.builder()
-                            .operationPlanId(operationPlanId)
-                            .tourGuideId(tourGuideId)
-                            .alertType(type)
-                            .severity(severity)
-                            .status("OPEN")
-                            .dedupeKey(dedupeKey)
-                            .title(title)
-                            .message(message)
-                            .firstOccurredAt(now)
-                            .lastOccurredAt(now)
-                            .build());
-                    publishRaised(created);
-                    return created;
-                });
-        trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
-        return saved;
+        String dedupeKey = dedupeKey(operationPlanId, tourGuideId, type);
+        Optional<TrackingAlert> existing = findActiveAlert(operationPlanId, tourGuideId, type);
+        if (existing.isPresent()) {
+            TrackingAlert saved = refreshAlert(existing.get(), severity, title, message, now);
+            trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
+            return saved;
+        }
+        try {
+            TrackingAlert created = trackingAlertRepository.save(TrackingAlert.builder()
+                    .operationPlanId(operationPlanId)
+                    .tourGuideId(tourGuideId)
+                    .alertType(type)
+                    .severity(severity)
+                    .status("OPEN")
+                    .dedupeKey(dedupeKey)
+                    .title(title)
+                    .message(message)
+                    .firstOccurredAt(now)
+                    .lastOccurredAt(now)
+                    .build());
+            publishRaised(created);
+            trackingSseService.publishEvent(operationPlanId, "alert.updated", created);
+            return created;
+        } catch (DataIntegrityViolationException conflict) {
+            TrackingAlert saved = findActiveAlert(operationPlanId, tourGuideId, type)
+                    .map(alert -> refreshAlert(alert, severity, title, message, now))
+                    .orElseThrow(() -> conflict);
+            trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
+            return saved;
+        }
     }
 
     @Transactional
@@ -110,16 +116,65 @@ public class TrackingAlertService {
         if (operationPlanId == null || type == null) {
             return;
         }
-        String dedupeKey = type + ":" + (tourGuideId != null ? tourGuideId : "plan");
-        trackingAlertRepository
-                .findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, dedupeKey, "OPEN")
-                .ifPresent(alert -> {
-                    alert.setStatus("RESOLVED");
-                    alert.setResolvedAt(Instant.now());
-                    alert.setResolutionNote(note);
-                    TrackingAlert saved = trackingAlertRepository.save(alert);
-                    trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
-                });
+        findOpenAlert(operationPlanId, tourGuideId, type).ifPresent(alert -> {
+            alert.setStatus("RESOLVED");
+            alert.setResolvedAt(Instant.now());
+            alert.setResolutionNote(note);
+            TrackingAlert saved = trackingAlertRepository.save(alert);
+            trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
+        });
+    }
+
+    static String dedupeKey(UUID operationPlanId, UUID tourGuideId, String type) {
+        return type + ":" + operationPlanId + ":" + (tourGuideId != null ? tourGuideId : "plan");
+    }
+
+    /** Legacy rows used type:guideId before plan was part of the dedupe key. */
+    static String legacyDedupeKey(UUID tourGuideId, String type) {
+        return type + ":" + (tourGuideId != null ? tourGuideId : "plan");
+    }
+
+    private Optional<TrackingAlert> findActiveAlert(UUID operationPlanId, UUID tourGuideId, String type) {
+        String dedupeKey = dedupeKey(operationPlanId, tourGuideId, type);
+        Optional<TrackingAlert> byPlan = trackingAlertRepository
+                .findFirstByOperationPlanIdAndDedupeKeyAndStatusIn(operationPlanId, dedupeKey, ACTIVE_STATUSES);
+        if (byPlan.isPresent()) {
+            return byPlan;
+        }
+        String legacyKey = legacyDedupeKey(tourGuideId, type);
+        Optional<TrackingAlert> legacyOnPlan = trackingAlertRepository
+                .findFirstByOperationPlanIdAndDedupeKeyAndStatusIn(operationPlanId, legacyKey, ACTIVE_STATUSES);
+        if (legacyOnPlan.isPresent()) {
+            return legacyOnPlan;
+        }
+        return trackingAlertRepository.findFirstByDedupeKeyAndStatusIn(legacyKey, ACTIVE_STATUSES)
+                .filter(alert -> operationPlanId.equals(alert.getOperationPlanId()));
+    }
+
+    private Optional<TrackingAlert> findOpenAlert(UUID operationPlanId, UUID tourGuideId, String type) {
+        String dedupeKey = dedupeKey(operationPlanId, tourGuideId, type);
+        Optional<TrackingAlert> byPlan = trackingAlertRepository
+                .findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, dedupeKey, "OPEN");
+        if (byPlan.isPresent()) {
+            return byPlan;
+        }
+        String legacyKey = legacyDedupeKey(tourGuideId, type);
+        Optional<TrackingAlert> legacyOnPlan = trackingAlertRepository
+                .findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, legacyKey, "OPEN");
+        if (legacyOnPlan.isPresent()) {
+            return legacyOnPlan;
+        }
+        return trackingAlertRepository.findFirstByDedupeKeyAndStatusIn(legacyKey, List.of("OPEN"))
+                .filter(alert -> operationPlanId.equals(alert.getOperationPlanId()));
+    }
+
+    private TrackingAlert refreshAlert(
+            TrackingAlert existing, String severity, String title, String message, Instant now) {
+        existing.setLastOccurredAt(now);
+        existing.setSeverity(severity);
+        existing.setTitle(title);
+        existing.setMessage(message);
+        return trackingAlertRepository.save(existing);
     }
 
     private void publishRaised(TrackingAlert alert) {

@@ -20,8 +20,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Detects likely-duplicate destination partners on create/update.
- * Geo HARD match: distance &lt; {@link #DUPLICATE_RADIUS_METERS} when both sides have coordinates.
+ * Detects likely-duplicate destination partners on create/update (name, address, map).
+ * Contact phone is intentionally excluded — one owner may operate multiple sites.
  */
 @Service
 public class DestinationDedupeService {
@@ -111,24 +111,17 @@ public class DestinationDedupeService {
 
         String nameKey = normalizeName(candidate.name());
         if (StringUtils.hasText(nameKey)) {
-            String token = nameKey.length() <= 4 ? nameKey : nameKey.substring(0, Math.min(12, nameKey.length()));
-            for (Destination destination : destinationRepository.findTop20ByNameUnaccent("%" + token + "%")) {
-                byId.putIfAbsent(destination.getId(), destination);
+            addNameCandidates(byId, "%" + nameKey + "%");
+            if (nameKey.length() > 4) {
+                String prefix = nameKey.substring(0, Math.min(16, nameKey.length()));
+                addNameCandidates(byId, "%" + prefix + "%");
             }
-            String raw = fold(candidate.name());
-            if (StringUtils.hasText(raw)) {
-                String rawToken = raw.length() <= 4 ? raw : raw.substring(0, Math.min(16, raw.length()));
-                for (Destination destination : destinationRepository.findTop20ByNameUnaccent("%" + rawToken + "%")) {
-                    byId.putIfAbsent(destination.getId(), destination);
+            int tokenQueries = 0;
+            for (String token : nameKey.split("\\s+")) {
+                if (token.length() >= 3 && tokenQueries < 4) {
+                    addNameCandidates(byId, "%" + token + "%");
+                    tokenQueries++;
                 }
-            }
-        }
-
-        String digits = phoneDigits(candidate.phone());
-        if (digits.length() >= 9) {
-            String suffix = digits.substring(digits.length() - 9);
-            for (Destination destination : destinationRepository.findTop20ByPhoneDigitsContaining(suffix)) {
-                byId.putIfAbsent(destination.getId(), destination);
             }
         }
 
@@ -144,18 +137,20 @@ public class DestinationDedupeService {
         return List.copyOf(byId.values());
     }
 
+    private void addNameCandidates(Map<UUID, Destination> byId, String pattern) {
+        if (!StringUtils.hasText(pattern)) {
+            return;
+        }
+        for (Destination destination : destinationRepository.findByNormalizedNameLike(pattern)) {
+            byId.putIfAbsent(destination.getId(), destination);
+        }
+    }
+
     private Optional<DestinationDuplicateMatch> evaluate(DestinationCandidate candidate, Destination existing) {
         String candName = normalizeName(candidate.name());
         String existName = normalizeName(existing.getName());
-        String candPhone = phoneDigits(candidate.phone());
-        String existPhone = phoneDigits(existing.getPhone());
         String candAddr = normalizeAddress(candidate.address());
         String existAddr = normalizeAddress(existing.getAddress());
-
-        if (candPhone.length() >= 9 && existPhone.length() >= 9
-                && candPhone.substring(candPhone.length() - 9).equals(existPhone.substring(existPhone.length() - 9))) {
-            return Optional.of(toMatch(existing, STRENGTH_HARD, "Trùng số điện thoại", null));
-        }
 
         if (StringUtils.hasText(candName) && candName.equals(existName)) {
             return Optional.of(toMatch(existing, STRENGTH_HARD, "Trùng tên đối tác", null));
@@ -226,22 +221,6 @@ public class DestinationDedupeService {
         String folded = fold(value);
         folded = NON_ALNUM.matcher(folded).replaceAll(" ");
         return MULTI_SPACE.matcher(folded).replaceAll(" ").trim();
-    }
-
-    static String phoneDigits(String phone) {
-        if (!StringUtils.hasText(phone)) {
-            return "";
-        }
-        String digits = phone.replaceAll("[^0-9]", "");
-        if (digits.startsWith("840") && digits.length() >= 11) {
-            digits = "84" + digits.substring(3);
-        } else if (digits.startsWith("00")) {
-            digits = digits.substring(2);
-        }
-        if (digits.startsWith("0") && digits.length() >= 9 && digits.length() <= 11) {
-            digits = "84" + digits.substring(1);
-        }
-        return digits;
     }
 
     static String fold(String value) {
