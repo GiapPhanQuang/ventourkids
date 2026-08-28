@@ -200,7 +200,8 @@ class PublicTourDetailDataToolTest {
                 List.of(),
                 destinations,
                 List.of("STEM"),
-                List.of(new PublicTourPackageResponse.PublicItineraryItemResponse(1, LocalTime.of(8, 0), "Check-in", destinations.get(0)))
+                List.of(new PublicTourPackageResponse.PublicItineraryItemResponse(
+                        UUID.randomUUID(), 1, LocalTime.of(8, 0), "NORMAL", "Check-in", "Check-in", destinations.get(0), null))
         );
     }
 }

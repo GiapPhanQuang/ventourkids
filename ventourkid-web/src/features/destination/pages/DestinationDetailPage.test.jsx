@@ -14,6 +14,7 @@ vi.mock('../../../shared/components/ConfirmDialog', () => ({
 
 vi.mock('../api/destinationApi', () => ({
   activateDestination: vi.fn(),
+  checkDestinationDuplicates: vi.fn(),
   createDestination: vi.fn(),
   deactivateDestination: vi.fn(),
   getDestination: vi.fn(),
@@ -51,6 +52,7 @@ function renderCreatePage(permissions) {
 }
 
 beforeEach(() => {
+  destinationApi.checkDestinationDuplicates.mockResolvedValue([])
   destinationApi.createDestination.mockResolvedValue({
     id: '00000000-0000-4000-8000-000000000099',
   })

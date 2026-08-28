@@ -19,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -138,20 +140,8 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
 
         List<String> tagNames = java.util.Arrays.stream(tourPackage.getTags()).sorted().toList();
 
-        List<PublicTourPackageResponse.PublicItineraryItemResponse> itinerary = items.stream()
-                .map(item -> item.getActivity() != null
-                        ? new PublicTourPackageResponse.PublicItineraryItemResponse(
-                                item.getDayNo(),
-                                item.getTimeOfDay(),
-                                item.getActivity().getName(),
-                                item.getActivity().getDestination().getName())
-                        : new PublicTourPackageResponse.PublicItineraryItemResponse(
-                                item.getDayNo(),
-                                item.getTimeOfDay(),
-                                item.getKind() == ActivityKind.PICKUP
-                                        ? "Đón học sinh tại trường"
-                                        : "Trả học sinh tại trường",
-                                null))
+        List<PublicTourPackageResponse.PublicItineraryItemResponse> itinerary = sortForPublicDisplay(items).stream()
+                .map(PublicTourPackageServiceImpl::toPublicItineraryItem)
                 .toList();
 
         // NOTE: no status / createdBy / updatedBy fields here — public payload (ADR-09).
@@ -275,5 +265,65 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
 
     private String normalize(String value) {
         return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    /** Guest-facing timeline: chronological by day/time (not admin sort_order). */
+    static List<TourPackageItineraryItem> sortForPublicDisplay(List<TourPackageItineraryItem> items) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        List<TourPackageItineraryItem> sorted = new ArrayList<>(items);
+        sorted.sort(Comparator
+                .comparingInt(TourPackageItineraryItem::getDayNo)
+                .thenComparing(TourPackageItineraryItem::getTimeOfDay,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(PublicTourPackageServiceImpl::kindRank)
+                .thenComparingInt(TourPackageItineraryItem::getSortOrder));
+        return sorted;
+    }
+
+    private static int kindRank(TourPackageItineraryItem item) {
+        ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
+        return switch (kind) {
+            case PICKUP -> 0;
+            case NORMAL -> 1;
+            case DROPOFF -> 2;
+        };
+    }
+
+    private static PublicTourPackageResponse.PublicItineraryItemResponse toPublicItineraryItem(
+            TourPackageItineraryItem item) {
+        ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
+        String activityName = null;
+        String destinationName = null;
+        if (item.getActivity() != null) {
+            activityName = item.getActivity().getName();
+            if (item.getActivity().getDestination() != null) {
+                destinationName = item.getActivity().getDestination().getName();
+            }
+        }
+        String title = resolvePublicTitle(item, kind, activityName);
+        return new PublicTourPackageResponse.PublicItineraryItemResponse(
+                item.getId(),
+                item.getDayNo(),
+                item.getTimeOfDay(),
+                kind.name(),
+                title,
+                activityName,
+                destinationName,
+                StringUtils.hasText(item.getDescription()) ? item.getDescription().trim() : null);
+    }
+
+    private static String resolvePublicTitle(TourPackageItineraryItem item, ActivityKind kind, String activityName) {
+        if (StringUtils.hasText(item.getTitle())) {
+            return item.getTitle().trim();
+        }
+        if (kind == ActivityKind.PICKUP) {
+            return "Đón học sinh tại trường";
+        }
+        if (kind == ActivityKind.DROPOFF) {
+            return "Trả học sinh tại trường";
+        }
+        return activityName;
     }
 }

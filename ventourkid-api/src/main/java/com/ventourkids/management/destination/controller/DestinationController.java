@@ -2,9 +2,11 @@ package com.ventourkids.management.destination.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.destination.dto.CreateDestinationRequest;
+import com.ventourkids.management.destination.dto.DestinationDuplicateCheckRequest;
 import com.ventourkids.management.destination.dto.DestinationResponse;
 import com.ventourkids.management.destination.dto.UpdateDestinationRequest;
 import com.ventourkids.management.destination.entity.DestinationStatus;
+import com.ventourkids.management.destination.service.DestinationDedupeService.DestinationDuplicateMatch;
 import com.ventourkids.management.destination.service.DestinationService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +47,15 @@ public class DestinationController {
             Authentication authentication) {
         DestinationResponse response = destinationService.create(req, actorAccountId(authentication));
         return ResponseEntity.status(201).body(ApiResponse.success("Destination created successfully", response));
+    }
+
+    @PostMapping("/duplicates")
+    @PreAuthorize("hasAuthority('DESTINATION_MANAGE')")
+    public ResponseEntity<ApiResponse<List<DestinationDuplicateMatch>>> checkDuplicates(
+            @RequestBody DestinationDuplicateCheckRequest req) {
+        List<DestinationDuplicateMatch> matches = destinationService.checkDuplicates(
+                req.toCandidate(), req.getExcludeDestinationId());
+        return ResponseEntity.ok(ApiResponse.success("Destination duplicate check completed", matches));
     }
 
     @GetMapping

@@ -290,7 +290,8 @@ class PublicTourSearchDataToolTest {
                 List.of(),
                 List.of("Đà Lạt"),
                 List.of("STEM"),
-                List.of(new PublicTourPackageResponse.PublicItineraryItemResponse(1, LocalTime.of(8, 0), "Tham quan", "Đà Lạt"))
+                List.of(new PublicTourPackageResponse.PublicItineraryItemResponse(
+                        UUID.randomUUID(), 1, LocalTime.of(8, 0), "NORMAL", "Tham quan", "Tham quan", "Đà Lạt", null))
         );
     }
 }

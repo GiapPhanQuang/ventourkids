@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, MapPin, Tag as TagIcon, Users, Wallet } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
@@ -8,6 +8,17 @@ import PublicShell from '../components/PublicShell'
 import { getPublicTourPackage } from '../api/publicTourPackageApi'
 import { formatVnd } from '../constants'
 import { volcanoImage } from '../../../shared/landing/data/landingData'
+
+function itineraryKindLabel(kind) {
+  if (kind === 'PICKUP') return 'Đón'
+  if (kind === 'DROPOFF') return 'Trả'
+  return 'Hoạt động'
+}
+
+function formatItineraryTime(timeOfDay) {
+  if (!timeOfDay) return '—'
+  return String(timeOfDay).slice(0, 5)
+}
 
 function PublicTourPackageDetailPage() {
   const { id } = useParams()
@@ -19,6 +30,17 @@ function PublicTourPackageDetailPage() {
   const [tour, setTour] = useState(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+
+  const itineraryItems = tour?.itineraryItems ?? []
+  const itineraryByDay = useMemo(() => {
+    const groups = new Map()
+    for (const item of itineraryItems) {
+      const day = item.dayNo ?? 1
+      if (!groups.has(day)) groups.set(day, [])
+      groups.get(day).push(item)
+    }
+    return [...groups.entries()].sort(([a], [b]) => a - b)
+  }, [itineraryItems])
 
   useEffect(() => {
     setLoading(true)
@@ -127,17 +149,51 @@ function PublicTourPackageDetailPage() {
 
           <section>
             <h2 className="text-xl font-semibold tracking-tight text-neutral-950">Lịch trình dự kiến</h2>
-            {(tour.itineraryItems ?? []).length > 0 ? (
-              <div className="mt-5 space-y-4">
-                {tour.itineraryItems.map((item, index) => (
-                  <div key={item.id ?? `${item.dayNo}-${item.timeOfDay}-${index}`} className="flex gap-3 text-sm">
-                    <span className="flex h-7 w-28 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
-                      Ngày {item.dayNo ?? 1} · {item.timeOfDay ?? '—'}
-                    </span>
-                    <p className="pt-1 text-neutral-600">
-                      <span className="font-medium text-neutral-800">{item.title || item.activityName}</span>
-                      {item.destinationName ? ` · ${item.destinationName}` : ''}
-                    </p>
+            {itineraryItems.length > 0 ? (
+              <div className="mt-5 space-y-6">
+                {itineraryByDay.map(([dayNo, dayItems]) => (
+                  <div key={dayNo}>
+                    {(tour.durationDays ?? 1) > 1 ? (
+                      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-neutral-400">
+                        Ngày {dayNo}
+                      </p>
+                    ) : null}
+                    <ol className="space-y-4">
+                      {dayItems.map((item, index) => (
+                        <li key={item.id ?? `${dayNo}-${item.timeOfDay}-${index}`} className="flex gap-3">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-neutral-950 text-xs font-semibold text-white">
+                            {index + 1}
+                          </span>
+                          <div className="min-w-0 flex-1 border-b border-neutral-100 pb-4 last:border-b-0 last:pb-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-600">
+                                {itineraryKindLabel(item.kind)}
+                              </span>
+                              <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-600">
+                                {formatItineraryTime(item.timeOfDay)}
+                              </span>
+                            </div>
+                            <p className="mt-2 text-sm font-semibold text-neutral-900">
+                              {item.title || item.activityName}
+                            </p>
+                            {item.activityName && item.title && item.activityName !== item.title ? (
+                              <p className="mt-0.5 text-xs text-neutral-500">Hoạt động: {item.activityName}</p>
+                            ) : null}
+                            {item.destinationName ? (
+                              <p className="mt-1 flex items-center gap-1 text-xs text-neutral-500">
+                                <MapPin size={12} className="shrink-0" />
+                                {item.destinationName}
+                              </p>
+                            ) : null}
+                            {item.description ? (
+                              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-neutral-600">
+                                {item.description}
+                              </p>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
                 ))}
               </div>

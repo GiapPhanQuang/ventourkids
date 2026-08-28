@@ -26,11 +26,18 @@ public record PublicTourPackageResponse(
         List<String> tagNames,
         List<PublicItineraryItemResponse> itineraryItems) {
 
-    /** Itinerary preview entry — relative schedule only (day in package + clock). */
+    /**
+     * Public itinerary stop — relative schedule (day in package + clock).
+     * {@code title} is the display label (item title when set, else activity / anchor defaults).
+     */
     public record PublicItineraryItemResponse(
+            UUID id,
             int dayNo,
             @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") java.time.LocalTime timeOfDay,
+            String kind,
+            String title,
             String activityName,
-            String destinationName) {
+            String destinationName,
+            String description) {
     }
 }
