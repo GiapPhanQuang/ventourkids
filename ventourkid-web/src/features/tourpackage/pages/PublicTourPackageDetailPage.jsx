@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, MapPin, Tag as TagIcon, Users, Wallet } from 'lucide-react'
+import { CalendarDays, MapPin, Users, Wallet } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { USER_ROLES, getUserRole } from '../../auth/accessControl'
@@ -239,20 +239,6 @@ function PublicTourPackageDetailPage() {
                 </dt>
                 <dd className="text-right font-medium text-neutral-950">{destinations || '—'}</dd>
               </div>
-              {(tour.tagNames ?? []).length > 0 ? (
-                <div className="flex items-start justify-between gap-3">
-                  <dt className="flex items-center gap-1.5 text-neutral-500">
-                    <TagIcon size={13} /> Chủ đề
-                  </dt>
-                  <dd className="flex flex-wrap justify-end gap-1.5">
-                    {tour.tagNames.map((name) => (
-                      <span key={name} className="rounded-full bg-white px-2.5 py-0.5 text-xs text-neutral-600">
-                        {name}
-                      </span>
-                    ))}
-                  </dd>
-                </div>
-              ) : null}
             </dl>
             {showCta ? (
               <button

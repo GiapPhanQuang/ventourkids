@@ -194,7 +194,6 @@ function PublicTourPackageListPage() {
   const [gradeFilter, setGradeFilter] = useState('')
   const [durationFilter, setDurationFilter] = useState('')
   const [destinationFilter, setDestinationFilter] = useState('')
-  const [tagFilter, setTagFilter] = useState('')
   const [maxPriceFilter, setMaxPriceFilter] = useState('')
 
   useEffect(() => {
@@ -212,10 +211,9 @@ function PublicTourPackageListPage() {
     if (gradeFilter) filters.targetGrade = gradeFilter
     if (durationFilter) filters.durationDays = durationFilter
     if (destinationFilter) filters.destinationName = destinationFilter
-    if (tagFilter) filters.tag = tagFilter
     if (maxPriceFilter) filters.maxPrice = maxPriceFilter
     return filters
-  }, [keyword, gradeFilter, durationFilter, destinationFilter, tagFilter, maxPriceFilter])
+  }, [keyword, gradeFilter, durationFilter, destinationFilter, maxPriceFilter])
 
   const loadPackages = async ({ filters = activeFilters, isRetry = false } = {}) => {
     const loadId = latestLoadIdRef.current + 1
@@ -274,13 +272,9 @@ function PublicTourPackageListPage() {
     () => [...new Set(packages.flatMap((p) => p.destinationNames ?? []))],
     [packages],
   )
-  const tagOptions = useMemo(
-    () => [...new Set(packages.flatMap((p) => p.tagNames ?? []))],
-    [packages],
-  )
 
   const hasFilters = Boolean(
-    keyword.trim() || gradeFilter || durationFilter || destinationFilter || tagFilter || maxPriceFilter,
+    keyword.trim() || gradeFilter || durationFilter || destinationFilter || maxPriceFilter,
   )
 
   const resetFilters = () => {
@@ -288,7 +282,6 @@ function PublicTourPackageListPage() {
     setGradeFilter('')
     setDurationFilter('')
     setDestinationFilter('')
-    setTagFilter('')
     setMaxPriceFilter('')
   }
 
@@ -387,14 +380,6 @@ function PublicTourPackageListPage() {
               >
                 <option value="">Điểm đến</option>
                 {destinationOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <select className={fieldClass} disabled={loading} value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}>
-                <option value="">Chủ đề</option>
-                {tagOptions.map((name) => (
                   <option key={name} value={name}>
                     {name}
                   </option>
