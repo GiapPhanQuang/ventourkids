@@ -230,19 +230,40 @@ public class NotificationService {
     }
 
     private void scheduleRealtimePush(UUID accountId, NotificationResponse response, long unread) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+        // Incident/booking listeners run in AFTER_COMMIT of the *outer* TX. At that point
+        // synchronization can still look "active" even though no transaction remains, so an
+        // afterCommit hook registered here never fires — in-app rows persist (REST/bell click
+        // works) but SSE never reaches the open browser tab. Only delay the push when a real
+        // transaction is still in progress.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
+                private boolean pushed;
+
+                private void pushOnce() {
+                    if (pushed) {
+                        return;
+                    }
+                    pushed = true;
                     realtimePublisher.publishCreated(accountId, response, unread);
                     fcmPushService.pushToAccounts(Set.of(accountId), response);
                 }
+
+                @Override
+                public void afterCommit() {
+                    pushOnce();
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_COMMITTED) {
+                        pushOnce();
+                    }
+                }
             });
-        } else {
-            // No active transaction — push immediately (e.g. called outside TX scope in tests).
-            realtimePublisher.publishCreated(accountId, response, unread);
-            fcmPushService.pushToAccounts(Set.of(accountId), response);
+            return;
         }
+        realtimePublisher.publishCreated(accountId, response, unread);
+        fcmPushService.pushToAccounts(Set.of(accountId), response);
     }
 
     private boolean isAdmin(Authentication authentication) {

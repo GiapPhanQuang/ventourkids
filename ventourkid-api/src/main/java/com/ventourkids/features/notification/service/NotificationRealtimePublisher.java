@@ -77,7 +77,18 @@ public class NotificationRealtimePublisher {
         Map<String, Object> connected = new LinkedHashMap<>();
         connected.put("type", TYPE_CONNECTED);
         connected.put("unreadCount", unreadCount);
-        sendToEmitter(accountId, emitter, connected);
+        // Pad + send on a worker so the MVC async dispatch has started and proxies
+        // flush the first event instead of buffering until the next heartbeat.
+        heartbeatExecutor.execute(() -> {
+            try {
+                emitter.send(SseEmitter.event().comment("pad-" + " ".repeat(2048)));
+            } catch (IOException | IllegalStateException exception) {
+                log.debug("SSE pad failed for account={}, removing emitter", accountId);
+                removeEmitter(accountId, emitter);
+                return;
+            }
+            sendToEmitter(accountId, emitter, connected);
+        });
 
         return emitter;
     }

@@ -10,6 +10,9 @@ import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
 import com.ventourkids.features.parent.repository.ParentTripLinkRepository;
 import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
@@ -59,6 +62,9 @@ public class IncidentAccessPolicyService {
             "ROLE_TOUR_OPERATOR_STAFF");
 
     private static final String CAP_INCIDENT_REPORT = "INCIDENT_REPORT";
+    private static final Set<AccompanyingParticipantRole> FIELD_TEACHER_ROLES = Set.of(
+            AccompanyingParticipantRole.TEACHER,
+            AccompanyingParticipantRole.HOMEROOM_TEACHER);
 
     private final OperationPlanRepository operationPlanRepository;
     private final ParentProfileRepository parentProfileRepository;
@@ -66,6 +72,7 @@ public class IncidentAccessPolicyService {
     private final TripFieldGrantRepository tripFieldGrantRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationVehicleRepository operationVehicleRepository;
+    private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final SchoolTourAccessService schoolTourAccessService;
 
     public IncidentAccessPolicyService(
@@ -75,6 +82,7 @@ public class IncidentAccessPolicyService {
             TripFieldGrantRepository tripFieldGrantRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationVehicleRepository operationVehicleRepository,
+            BookingRosterAccompanyingRepository accompanyingRepository,
             SchoolTourAccessService schoolTourAccessService) {
         this.operationPlanRepository = operationPlanRepository;
         this.parentProfileRepository = parentProfileRepository;
@@ -82,6 +90,7 @@ public class IncidentAccessPolicyService {
         this.tripFieldGrantRepository = tripFieldGrantRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.operationVehicleRepository = operationVehicleRepository;
+        this.accompanyingRepository = accompanyingRepository;
         this.schoolTourAccessService = schoolTourAccessService;
     }
 
@@ -214,7 +223,9 @@ public class IncidentAccessPolicyService {
             return false;
         }
         UUID planId = report.getTourInstanceId();
-        return planId != null && (isAssignedGuideOnPlan(actorId, planId) || isFieldAdultOnPlan(actorId, planId));
+        return planId != null && (isAssignedGuideOnPlan(actorId, planId)
+                || isFieldAdultOnPlan(actorId, planId)
+                || isAssignedTeacherOnPlan(actorId, planId));
     }
 
     public void assertParentLinkedToStudent(UUID parentAccountId, UUID studentId, UUID operationPlanIdHint) {
@@ -245,7 +256,8 @@ public class IncidentAccessPolicyService {
 
         if (operationPlanId != null) {
             if (isFieldAdultOnPlan(actorId, operationPlanId)
-                    || isAssignedGuideOnPlan(actorId, operationPlanId)) {
+                    || isAssignedGuideOnPlan(actorId, operationPlanId)
+                    || isAssignedTeacherOnPlan(actorId, operationPlanId)) {
                 return true;
             }
         }
@@ -258,7 +270,7 @@ public class IncidentAccessPolicyService {
             if (planId == null) {
                 return false;
             }
-            if (isFieldAdultOnPlan(actorId, planId)) {
+            if (isFieldAdultOnPlan(actorId, planId) || isAssignedTeacherOnPlan(actorId, planId)) {
                 return true;
             }
             UUID parentProfileId = resolveParentProfileId(actorId);
@@ -292,6 +304,17 @@ public class IncidentAccessPolicyService {
 
     private boolean isFieldAdultOnPlan(UUID actorId, UUID operationPlanId) {
         return tripFieldGrantRepository.hasActiveCapability(actorId, operationPlanId, CAP_INCIDENT_REPORT, Instant.now());
+    }
+
+    private boolean isAssignedTeacherOnPlan(UUID actorId, UUID operationPlanId) {
+        if (actorId == null || operationPlanId == null || accompanyingRepository == null) {
+            return false;
+        }
+        return accompanyingRepository.existsByOperationPlan_IdAndAccountIdAndRosterStatusAndParticipantRoleIn(
+                operationPlanId,
+                actorId,
+                AccompanyingRosterStatus.ACTIVE,
+                FIELD_TEACHER_ROLES);
     }
 
     private boolean isAssignedGuideOnPlan(UUID actorId, UUID operationPlanId) {

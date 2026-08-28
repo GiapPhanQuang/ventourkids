@@ -11,6 +11,7 @@ import com.ventourkids.features.notification.service.DeviceTokenService;
 import com.ventourkids.features.notification.service.NotificationRealtimePublisher;
 import com.ventourkids.features.notification.service.NotificationService;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -63,7 +64,15 @@ public class NotificationController {
      * Long-lived SSE stream for badge + inbox push (cookie/JWT auth via Spring Security).
      */
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(Authentication authentication) {
+    public SseEmitter stream(Authentication authentication, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-cache, no-transform");
+        response.setHeader("X-Accel-Buffering", "no");
+        response.setHeader("Connection", "keep-alive");
+        try {
+            response.setBufferSize(512);
+        } catch (IllegalStateException ignored) {
+            // Response already committed — stream headers still apply.
+        }
         UUID accountId = accountId(authentication);
         long unread = notificationService.unreadCount(accountId).unreadCount();
         return realtimePublisher.subscribe(accountId, unread);

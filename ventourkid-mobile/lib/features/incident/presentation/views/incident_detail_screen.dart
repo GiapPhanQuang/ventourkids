@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
+import '../../data/mappers/incident_student_label.dart';
 import '../../domain/entities/incident_report.dart';
 import '../../domain/entities/incident_severity.dart';
 import '../../domain/entities/incident_status.dart';
@@ -68,26 +69,22 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     }
   }
 
-  String _studentLabel(String studentId) {
+  String _studentLabel(IncidentReport incident, String studentId) {
+    AttendanceStudent? rosterMatch;
     for (final student in _rosterStudents) {
       if (student.rosterStudentId == studentId) {
-        if (student.className?.isNotEmpty == true) {
-          return '${student.fullName} (${student.className})';
-        }
-        return student.fullName;
+        rosterMatch = student;
+        break;
       }
     }
-    final snapshotStudentId = _missingStudentSnapshot?['rosterStudentId']?.toString();
-    final snapshotStudentName = _missingStudentSnapshot?['studentDisplayName']?.toString();
-    if (snapshotStudentId == studentId &&
-        snapshotStudentName != null &&
-        snapshotStudentName.trim().isNotEmpty) {
-      return snapshotStudentName;
-    }
-
-    // An internal UUID is never a meaningful label for a field user. The
-    // roster request can legitimately be unavailable for a resolved incident.
-    return 'Học sinh đã chọn';
+    return resolveIncidentStudentLabel(
+      studentId: studentId,
+      namesFromApi: incident.affectedStudentNames,
+      rosterFullName: rosterMatch?.fullName,
+      rosterClassName: rosterMatch?.className,
+      snapshotStudentId: _missingStudentSnapshot?['rosterStudentId']?.toString(),
+      snapshotStudentName: _missingStudentSnapshot?['studentDisplayName']?.toString(),
+    );
   }
 
   @override
@@ -355,7 +352,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        _studentLabel(id),
+                        _studentLabel(incident, id),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
@@ -421,7 +418,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
           extra: {
             'studentName': incident.affectedStudentIds.isEmpty
                 ? 'Học sinh'
-                : _studentLabel(incident.affectedStudentIds.first),
+                : _studentLabel(incident, incident.affectedStudentIds.first),
             'snapshot': snapshot,
           },
         ),

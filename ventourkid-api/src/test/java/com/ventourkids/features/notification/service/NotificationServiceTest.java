@@ -125,6 +125,41 @@ class NotificationServiceTest {
     }
 
     @Test
+    void createInApp_pushesImmediatelyWhenOnlySynchronizationIsActive() {
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            when(notificationRepository.saveAndFlush(any(Notification.class))).thenAnswer(invocation -> {
+                Notification notification = invocation.getArgument(0);
+                if (notification.getId() == null) {
+                    ReflectionTestUtils.setField(notification, "id", UUID.randomUUID());
+                }
+                if (notification.getCreatedAt() == null) {
+                    ReflectionTestUtils.setField(notification, "createdAt", Instant.now());
+                }
+                return notification;
+            });
+            when(notificationRecipientRepository.saveAllAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+            when(notificationRecipientRepository.countByAccountIdAndReadAtIsNull(ACCOUNT_ID)).thenReturn(1L);
+
+            notificationService.createInApp(
+                    NotificationType.INCIDENT_ALERT,
+                    NotificationPriority.HIGH,
+                    NotificationCategory.SAFETY,
+                    "Cảnh báo: Sự cố tour",
+                    "Body",
+                    UUID.randomUUID(),
+                    "INCIDENT",
+                    Map.of("actionPath", "/school-rep/incidents"),
+                    "incident.created.staff",
+                    Set.of(ACCOUNT_ID));
+
+            verify(realtimePublisher).publishCreated(eq(ACCOUNT_ID), any(NotificationResponse.class), eq(1L));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
     void markRead_setsReadAtWhenUnread() {
         Notification notification = Notification.create(
                 NotificationType.SYSTEM,

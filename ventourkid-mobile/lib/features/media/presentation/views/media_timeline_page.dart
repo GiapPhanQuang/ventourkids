@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
+import '../../../../features/auth/domain/mobile_roles.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
@@ -94,13 +95,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
 
   bool get _uploadsEnabled => !widget.readOnlyUpload;
 
-  String get _fallbackRoute {
-    final role = (_userRole ?? '').toUpperCase();
-    if (role == 'TOUR_GUIDE' || role == 'TEACHER') {
-      return '/guide/dashboard';
-    }
-    return '/parent/dashboard';
-  }
+  String get _fallbackRoute => homePathForMobileRole(_userRole);
 
   String get _activeTourId => _tourIdController.text.trim();
   String get _activityFilterId => _activityIdFilterController.text.trim();

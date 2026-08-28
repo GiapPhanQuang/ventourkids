@@ -11,6 +11,9 @@ import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
 import com.ventourkids.features.parent.repository.ParentTripLinkRepository;
 import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
@@ -52,6 +55,7 @@ class IncidentAccessPolicyServiceTest {
     @Mock private TripFieldGrantRepository tripFieldGrantRepository;
     @Mock private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock private OperationVehicleRepository operationVehicleRepository;
+    @Mock private BookingRosterAccompanyingRepository accompanyingRepository;
     @Mock private SchoolTourAccessService schoolTourAccessService;
 
     private IncidentAccessPolicyService service;
@@ -61,7 +65,7 @@ class IncidentAccessPolicyServiceTest {
         service = new IncidentAccessPolicyService(
                 operationPlanRepository, parentProfileRepository, parentTripLinkRepository,
                 tripFieldGrantRepository, tourGuideProfileRepository, operationVehicleRepository,
-                schoolTourAccessService);
+                accompanyingRepository, schoolTourAccessService);
         lenient().when(parentProfileRepository.findByAccount_Id(any())).thenReturn(Optional.empty());
     }
 
@@ -116,6 +120,45 @@ class IncidentAccessPolicyServiceTest {
         boolean result = service.isTourParticipant(actorId, new TourContext(null, planId, true));
 
         assertThat(result).isTrue();
+    }
+
+    @Test
+    void isTourParticipant_accompanyingTeacherOnPlan_true() {
+        UUID actorId = UUID.randomUUID();
+        UUID planId = UUID.randomUUID();
+        when(tripFieldGrantRepository.hasActiveCapability(eq(actorId), eq(planId), eq("INCIDENT_REPORT"), any()))
+                .thenReturn(false);
+        when(tourGuideProfileRepository.findByAccount_Id(actorId)).thenReturn(Optional.empty());
+        when(accompanyingRepository.existsByOperationPlan_IdAndAccountIdAndRosterStatusAndParticipantRoleIn(
+                eq(planId),
+                eq(actorId),
+                eq(AccompanyingRosterStatus.ACTIVE),
+                eq(java.util.Set.of(
+                        AccompanyingParticipantRole.TEACHER,
+                        AccompanyingParticipantRole.HOMEROOM_TEACHER))))
+                .thenReturn(true);
+
+        boolean result = service.isTourParticipant(actorId, new TourContext(UUID.randomUUID(), planId, true));
+
+        assertThat(result).isTrue();
+    }
+
+    @Test
+    void assertCanReportOnTour_accompanyingTeacher_passes() {
+        UUID actorId = UUID.randomUUID();
+        UUID planId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        when(tripFieldGrantRepository.hasActiveCapability(eq(actorId), eq(planId), eq("INCIDENT_REPORT"), any()))
+                .thenReturn(false);
+        when(tourGuideProfileRepository.findByAccount_Id(actorId)).thenReturn(Optional.empty());
+        when(accompanyingRepository.existsByOperationPlan_IdAndAccountIdAndRosterStatusAndParticipantRoleIn(
+                eq(planId),
+                eq(actorId),
+                eq(AccompanyingRosterStatus.ACTIVE),
+                any()))
+                .thenReturn(true);
+
+        service.assertCanReportOnTour(actorId, new TourContext(bookingId, planId, true));
     }
 
     @Test

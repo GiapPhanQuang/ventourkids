@@ -22,6 +22,10 @@ import { toast } from 'sonner'
 
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import { trackingApi } from '../../tracking/api/trackingApi'
+import {
+  incidentLinkFromNotification,
+  isIncidentNotification,
+} from '../../notification/utils/incidentNotificationPayload'
 import { getManagementIncidents } from '../api/incidentApi'
 import { useIncidentDetail } from '../hooks/useIncidentDetail'
 import { IncidentTable } from '../components/IncidentTable'
@@ -135,6 +139,48 @@ export default function SchoolTourIncidentsPage() {
       clearInterval(timer)
     }
   }, [selectedTourId, statusFilter])
+
+  // Live list: SSE fan-out from the header, not only after clicking the bell.
+  useEffect(() => {
+    const onCreated = (event) => {
+      if (!isIncidentNotification(event.detail)) return
+      const { incidentId, tourId } = incidentLinkFromNotification(event.detail)
+      if (!incidentId && !tourId) return
+
+      if (tourId && String(tourId) !== String(selectedTourId)) {
+        setSelectedTourId(String(tourId))
+        const next = { tourId: String(tourId) }
+        if (incidentId) next.incidentId = String(incidentId)
+        setSearchParams(next)
+        return
+      }
+
+      if (incidentId) {
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev)
+          if (selectedTourId) next.set('tourId', String(selectedTourId))
+          else if (tourId) next.set('tourId', String(tourId))
+          next.set('incidentId', String(incidentId))
+          return next
+        })
+      }
+
+      const tourToLoad = selectedTourId || tourId
+      if (!tourToLoad) return
+      getManagementIncidents({ tourId: tourToLoad, status: statusFilter })
+        .then((data) => setIncidents(Array.isArray(data) ? data : []))
+        .catch(() => {})
+    }
+    window.addEventListener('notifications-created', onCreated)
+    return () => window.removeEventListener('notifications-created', onCreated)
+  }, [selectedTourId, statusFilter, setSearchParams])
+
+  const deepLinkIncidentId = searchParams.get('incidentId')
+  useEffect(() => {
+    if (!deepLinkIncidentId || incidents.length === 0) return
+    const match = incidents.find((item) => String(item.id) === String(deepLinkIncidentId))
+    if (match) setSelectedIncident(match)
+  }, [deepLinkIncidentId, incidents])
 
   const { data: incidentDetail, isLoading: isLoadingDetail } = useIncidentDetail(
     selectedIncident?.id ?? null,

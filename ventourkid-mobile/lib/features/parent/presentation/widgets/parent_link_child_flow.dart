@@ -8,7 +8,9 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../data/models/parent_link_api_models.dart';
 import '../../domain/entities/parent_dashboard.dart';
+import '../utils/dob_input_formatter.dart';
 import '../viewmodels/parent_link_view_state.dart';
+import 'parent_link_dob_field.dart';
 
 class ParentLinkChildFlow extends ConsumerStatefulWidget {
   const ParentLinkChildFlow({
@@ -29,7 +31,9 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
   final _formKey = GlobalKey<FormState>();
   final _identityController = TextEditingController();
   final _fullNameController = TextEditingController();
+  final _birthDateController = TextEditingController();
   final _otpController = TextEditingController();
+  final _otpFocusNode = FocusNode();
   DateTime? _birthDate;
   bool _useIdentity = false;
 
@@ -42,6 +46,7 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
         setState(() => _useIdentity = next);
       }
     });
+    _otpFocusNode.addListener(_onOtpFocusChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(parentLinkViewModelProvider.notifier).initialize();
     });
@@ -49,10 +54,46 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
 
   @override
   void dispose() {
+    _otpFocusNode.removeListener(_onOtpFocusChange);
     _identityController.dispose();
     _fullNameController.dispose();
+    _birthDateController.dispose();
     _otpController.dispose();
+    _otpFocusNode.dispose();
     super.dispose();
+  }
+
+  /// Keyboard dismiss (back / drag) often leaves the field focused, so a later
+  /// tap does nothing. Bounce focus to force the IME back up.
+  void _reopenOtpKeyboard() {
+    if (_otpFocusNode.hasFocus) {
+      _otpFocusNode.unfocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _otpFocusNode.requestFocus();
+      });
+      return;
+    }
+    _otpFocusNode.requestFocus();
+  }
+
+  void _onOtpFocusChange() {
+    if (_otpFocusNode.hasFocus) _ensureOtpFieldVisible();
+  }
+
+  void _ensureOtpFieldVisible() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_otpFocusNode.hasFocus) return;
+      final focusContext = _otpFocusNode.context;
+      if (focusContext == null || !focusContext.mounted) return;
+      if (Scrollable.maybeOf(focusContext) == null) return;
+      Scrollable.ensureVisible(
+        focusContext,
+        alignment: 0.1,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   String _formatDate(String? value) {
@@ -72,10 +113,22 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
       firstDate: DateTime(now.year - 25),
       lastDate: now,
       locale: const Locale('vi'),
+      // Input mode uses Android's number pad (no `/`) — calendar only.
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
     );
     if (picked != null) {
-      setState(() => _birthDate = picked);
+      setState(() {
+        _birthDate = picked;
+        _birthDateController.value = TextEditingValue(
+          text: parentLinkDobFormat.format(picked),
+          selection: TextSelection.collapsed(offset: 10),
+        );
+      });
     }
+  }
+
+  void _onBirthDateChanged(String value) {
+    setState(() => _birthDate = parseParentLinkDob(value));
   }
 
   @override
@@ -84,6 +137,11 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
       if (next.step == ParentLinkStep.otpVerify &&
           previous?.step != ParentLinkStep.otpVerify) {
         _otpController.clear();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _otpFocusNode.requestFocus();
+          _ensureOtpFieldVisible();
+        });
       }
       if (next.otpCode != _otpController.text) {
         _otpController.value = TextEditingValue(
@@ -143,10 +201,11 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
             activity: state.selectedActivity!,
             identityController: _identityController,
             fullNameController: _fullNameController,
-            birthDate: _birthDate,
+            birthDateController: _birthDateController,
             useIdentity: _useIdentity,
             isSubmitting: state.isSubmitting,
             onPickBirthDate: _pickBirthDate,
+            onBirthDateChanged: _onBirthDateChanged,
             onBack: state.activities.length > 1 ? notifier.backToActivities : null,
             onSubmit: () {
               if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -169,9 +228,11 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
             activity: state.selectedActivity,
             otpCandidate: state.otpCandidate,
             otpController: _otpController,
+            otpFocusNode: _otpFocusNode,
             isSubmitting: state.isSubmitting,
             formatDate: _formatDate,
             onOtpChanged: notifier.updateOtpCode,
+            onOtpTap: _reopenOtpKeyboard,
             onBack: notifier.backToStudentForm,
             onVerify: () async {
               final result = await notifier.verifyOtp();
@@ -380,10 +441,11 @@ class _StudentFormPanel extends StatelessWidget {
     required this.activity,
     required this.identityController,
     required this.fullNameController,
-    required this.birthDate,
+    required this.birthDateController,
     required this.useIdentity,
     required this.isSubmitting,
     required this.onPickBirthDate,
+    required this.onBirthDateChanged,
     required this.onSubmit,
     this.onBack,
   });
@@ -392,10 +454,11 @@ class _StudentFormPanel extends StatelessWidget {
   final TripLinkActivityModel activity;
   final TextEditingController identityController;
   final TextEditingController fullNameController;
-  final DateTime? birthDate;
+  final TextEditingController birthDateController;
   final bool useIdentity;
   final bool isSubmitting;
   final VoidCallback onPickBirthDate;
+  final ValueChanged<String> onBirthDateChanged;
   final VoidCallback onSubmit;
   final VoidCallback? onBack;
 
@@ -450,6 +513,7 @@ class _StudentFormPanel extends StatelessWidget {
           TextFormField(
             controller: identityController,
             keyboardType: TextInputType.number,
+            scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
             decoration: const InputDecoration(
               labelText: 'Mã định danh học sinh (CCCD)',
               prefixIcon: Icon(Iconsax.personalcard),
@@ -474,6 +538,7 @@ class _StudentFormPanel extends StatelessWidget {
           TextFormField(
             controller: fullNameController,
             enabled: !useIdentity && !isSubmitting,
+            scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
             decoration: const InputDecoration(
               labelText: 'Họ và tên học sinh',
               prefixIcon: Icon(Iconsax.user),
@@ -487,21 +552,21 @@ class _StudentFormPanel extends StatelessWidget {
             },
           ),
           const SizedBox(height: 10),
-          InputDecorator(
-            decoration: InputDecoration(
-              labelText: 'Ngày sinh',
-              prefixIcon: const Icon(Iconsax.calendar),
-              suffixIcon: IconButton(
-                onPressed: useIdentity || isSubmitting ? null : onPickBirthDate,
-                icon: const Icon(Iconsax.calendar_edit),
-              ),
-            ),
-            child: Text(
-              birthDate == null
-                  ? 'Chọn ngày sinh'
-                  : DateFormat('dd/MM/yyyy').format(birthDate!),
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
+          ParentLinkDobField(
+            controller: birthDateController,
+            enabled: !useIdentity && !isSubmitting,
+            onChanged: onBirthDateChanged,
+            onPickFromCalendar: onPickBirthDate,
+            validator: (value) {
+              if (identityController.text.trim().isNotEmpty) return null;
+              if ((value ?? '').trim().isEmpty) {
+                return 'Nhập ngày sinh';
+              }
+              if (parseParentLinkDob(value) == null) {
+                return 'Ngày sinh không hợp lệ';
+              }
+              return null;
+            },
           ),
           const SizedBox(height: 14),
           const ParentBanner(
@@ -536,9 +601,11 @@ class _OtpVerifyPanel extends StatelessWidget {
     required this.activity,
     required this.otpCandidate,
     required this.otpController,
+    required this.otpFocusNode,
     required this.isSubmitting,
     required this.formatDate,
     required this.onOtpChanged,
+    required this.onOtpTap,
     required this.onBack,
     required this.onVerify,
   });
@@ -546,9 +613,11 @@ class _OtpVerifyPanel extends StatelessWidget {
   final TripLinkActivityModel? activity;
   final TripLinkOtpResultModel? otpCandidate;
   final TextEditingController otpController;
+  final FocusNode otpFocusNode;
   final bool isSubmitting;
   final String Function(String?) formatDate;
   final ValueChanged<String> onOtpChanged;
+  final VoidCallback onOtpTap;
   final VoidCallback onBack;
   final Future<void> Function() onVerify;
 
@@ -577,16 +646,21 @@ class _OtpVerifyPanel extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         TextFormField(
+          key: const Key('parent-link-otp-field'),
           controller: otpController,
+          focusNode: otpFocusNode,
           autofocus: true,
           keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
           maxLength: 6,
+          scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 160),
           decoration: const InputDecoration(
             labelText: 'Mã OTP (6 chữ số)',
             prefixIcon: Icon(Iconsax.lock),
             counterText: '',
           ),
           onChanged: onOtpChanged,
+          onTap: onOtpTap,
         ),
         const SizedBox(height: 8),
         FilledButton.icon(
