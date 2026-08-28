@@ -4,6 +4,7 @@ import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.identity.service.RateLimitService;
 import com.ventourkids.features.schoolregistration.dto.RegistrationRequestResponse;
 import com.ventourkids.features.schoolregistration.dto.RegistrationStatusResponse;
+import com.ventourkids.features.schoolregistration.dto.ResendSchoolRepresentativeOtpRequest;
 import com.ventourkids.features.schoolregistration.dto.SubmitSchoolRepresentativeRegistrationRequest;
 import com.ventourkids.features.schoolregistration.dto.VerifySchoolRepresentativePhoneRequest;
 import com.ventourkids.features.schoolregistration.service.SchoolRepresentativeRegistrationService;
@@ -63,6 +64,15 @@ public class SchoolRepresentativeRegistrationController {
             @Valid @RequestBody VerifySchoolRepresentativePhoneRequest payload) {
         return ResponseEntity.ok(registrationService.verifyPhoneOtp(
                 payload.requestId(), payload.email(), payload.otpCode()));
+    }
+
+    @PostMapping("/email-verification/resend")
+    @Operation(summary = "Resend registration OTP email for a pending request")
+    public ResponseEntity<RegistrationRequestResponse> resendEmailOtp(
+            @Valid @RequestBody ResendSchoolRepresentativeOtpRequest payload,
+            HttpServletRequest request) {
+        rateLimitService.check("resend_reg_otp_ip:" + clientIp(request), 10, 3600);
+        return ResponseEntity.ok(registrationService.resendEmailOtp(payload.requestId(), payload.email()));
     }
 
     @GetMapping("/{requestId}/status")

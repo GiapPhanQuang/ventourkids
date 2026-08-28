@@ -23,6 +23,7 @@ import {
   searchActiveSchools,
   submitSchoolRegistration,
   verifySchoolRegistrationEmail,
+  resendSchoolRegistrationOtp,
 } from '../api/schoolRegistrationApi'
 
 const heroVideo = '/videos/home-banner.mp4'
@@ -419,6 +420,22 @@ function SchoolRegistrationPage() {
       navigate('/login', { replace: true })
     } catch (err) {
       toast.error(err.message || 'Xác minh OTP thất bại.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const resendOtp = async () => {
+    if (!requestId) {
+      toast.error('Không tìm thấy phiên đăng ký. Vui lòng gửi lại từ bước trước.')
+      return
+    }
+    setIsSubmitting(true)
+    try {
+      await resendSchoolRegistrationOtp(requestId, form.email.trim().toLowerCase())
+      toast.success('Đã gửi lại mã OTP tới email của bạn.')
+    } catch (err) {
+      toast.error(err.message || 'Không thể gửi lại mã OTP.')
     } finally {
       setIsSubmitting(false)
     }
@@ -877,6 +894,15 @@ function SchoolRegistrationPage() {
                   </>
                 )}
               </PrimaryButton>
+
+              <button
+                className="flex h-14 w-full cursor-pointer items-center justify-center rounded-xl border border-neutral-300 bg-white text-base font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isSubmitting}
+                onClick={resendOtp}
+                type="button"
+              >
+                Gửi lại mã OTP
+              </button>
             </motion.form>
           )}
         </AnimatePresence>

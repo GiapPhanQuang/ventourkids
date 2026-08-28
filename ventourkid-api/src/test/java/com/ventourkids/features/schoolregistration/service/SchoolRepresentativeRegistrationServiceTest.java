@@ -108,6 +108,11 @@ class SchoolRepresentativeRegistrationServiceTest {
                 true);
     }
 
+    private void stubNoIdentifiersTaken() {
+        when(accountRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.empty());
+        when(accountRepository.findByPhoneNumber(anyString())).thenReturn(Optional.empty());
+    }
+
     private void stubSuccessfulSubmitPersistence() {
         when(passwordEncoder.encode(anyString())).thenReturn("encoded-password");
         when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -130,6 +135,7 @@ class SchoolRepresentativeRegistrationServiceTest {
     @Test
     void submitRequest_withNewSchool_createsPendingPhoneVerificationRequest() {
         stubNoDuplicates();
+        stubNoIdentifiersTaken();
         stubSuccessfulSubmitPersistence();
         when(schoolRepository.save(any(School.class))).thenAnswer(invocation -> {
             School school = invocation.getArgument(0);
@@ -165,6 +171,7 @@ class SchoolRepresentativeRegistrationServiceTest {
         existing.setId(existingSchoolId);
         existing.setStatus(SchoolStatus.ACTIVE);
         when(schoolRepository.findById(existingSchoolId)).thenReturn(Optional.of(existing));
+        stubNoIdentifiersTaken();
         stubSuccessfulSubmitPersistence();
 
         RegistrationRequestResponse response = service.submitRequest(existingSchoolCommand(), "127.0.0.1");
@@ -175,7 +182,10 @@ class SchoolRepresentativeRegistrationServiceTest {
 
     @Test
     void submitRequest_failsWhenPhoneAlreadyRegistered() {
-        when(accountRepository.existsByPhoneNumber(anyString())).thenReturn(true);
+        Account active = new Account();
+        active.setStatus(AccountStatus.ACTIVE);
+        when(accountRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.empty());
+        when(accountRepository.findByPhoneNumber(anyString())).thenReturn(Optional.of(active));
 
         assertThatThrownBy(() -> service.submitRequest(newSchoolCommand(), "127.0.0.1"))
                 .isInstanceOf(AppException.class)
@@ -184,7 +194,9 @@ class SchoolRepresentativeRegistrationServiceTest {
 
     @Test
     void submitRequest_failsWhenEmailAlreadyRegistered() {
-        when(accountRepository.existsByEmailIgnoreCase(anyString())).thenReturn(true);
+        Account active = new Account();
+        active.setStatus(AccountStatus.ACTIVE);
+        when(accountRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.of(active));
 
         assertThatThrownBy(() -> service.submitRequest(newSchoolCommand(), "127.0.0.1"))
                 .isInstanceOf(AppException.class)
@@ -227,6 +239,7 @@ class SchoolRepresentativeRegistrationServiceTest {
     @Test
     void submitRequest_clearsOtpWhenSmsDeliveryFails() {
         stubNoDuplicates();
+        stubNoIdentifiersTaken();
         when(passwordEncoder.encode(anyString())).thenReturn("encoded-password");
         when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(profileRepository.save(any(SchoolRepresentativeProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -251,6 +264,75 @@ class SchoolRepresentativeRegistrationServiceTest {
     }
 
     @Test
+    void submitRequest_resumesPendingRegistrationInsteadOfConflict() {
+        UUID accountId = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+
+        Account pending = new Account();
+        pending.setId(accountId);
+        pending.setEmail("minh.nguyen@dienthanh.example.edu.vn");
+        pending.setPhoneNumber("+84987654321");
+        pending.setStatus(AccountStatus.PHONE_VERIFICATION_PENDING);
+
+        School school = new School();
+        school.setId(existingSchoolId);
+        school.setStatus(SchoolStatus.ACTIVE);
+
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setAccount(pending);
+        profile.setSchool(school);
+
+        SchoolRepresentativeRegistrationRequest request = new SchoolRepresentativeRegistrationRequest();
+        request.setId(requestId);
+        request.setAccount(pending);
+        request.setProfile(profile);
+        request.setSchool(school);
+        request.setStatus(RegistrationRequestStatus.PENDING_PHONE_VERIFICATION);
+
+        when(accountRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.of(pending));
+        when(accountRepository.findByPhoneNumber(anyString())).thenReturn(Optional.of(pending));
+        when(requestRepository.findFirstByAccount_IdAndStatus(accountId, RegistrationRequestStatus.PENDING_PHONE_VERIFICATION))
+                .thenReturn(Optional.of(request));
+        when(schoolRepository.findById(existingSchoolId)).thenReturn(Optional.of(school));
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded-password");
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(profileRepository.save(any(SchoolRepresentativeProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(requestRepository.save(any(SchoolRepresentativeRegistrationRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(otpService.createRegisterOtp(anyString())).thenReturn("123456");
+        doNothing().when(emailClient).sendOtp(anyString(), anyString());
+
+        RegistrationRequestResponse response = service.submitRequest(existingSchoolCommand(), "127.0.0.1");
+
+        assertThat(response.requestId()).isEqualTo(requestId);
+        assertThat(response.status()).isEqualTo(RegistrationRequestStatus.PENDING_PHONE_VERIFICATION);
+        verify(accountRepository, never()).save(argThat(a -> a.getId() == null));
+        verify(otpService).createRegisterOtp("minh.nguyen@dienthanh.example.edu.vn");
+    }
+
+    @Test
+    void resendEmailOtp_sendsNewOtpForPendingRequest() {
+        UUID requestId = UUID.randomUUID();
+        Account account = new Account();
+        account.setEmail("representative@example.com");
+        account.setStatus(AccountStatus.PHONE_VERIFICATION_PENDING);
+
+        SchoolRepresentativeRegistrationRequest request = new SchoolRepresentativeRegistrationRequest();
+        request.setId(requestId);
+        request.setAccount(account);
+        request.setStatus(RegistrationRequestStatus.PENDING_PHONE_VERIFICATION);
+
+        when(requestRepository.findById(requestId)).thenReturn(Optional.of(request));
+        when(otpService.createRegisterOtp("representative@example.com")).thenReturn("654321");
+        doNothing().when(emailClient).sendOtp("representative@example.com", "654321");
+
+        RegistrationRequestResponse response = service.resendEmailOtp(requestId, "representative@example.com");
+
+        assertThat(response.requestId()).isEqualTo(requestId);
+        assertThat(response.message()).contains("resent");
+        verify(emailClient).sendOtp("representative@example.com", "654321");
+    }
+
+    @Test
     void verifyEmailOtp_activatesAccountAndAssignsRole() {
         UUID requestId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
@@ -269,7 +351,6 @@ class SchoolRepresentativeRegistrationServiceTest {
         role.setCode(AccountRole.SCHOOL_REPRESENTATIVE.name());
 
         when(requestRepository.findById(requestId)).thenReturn(Optional.of(request));
-        doNothing().when(otpService).verifyRegisterOtp("representative@example.com", "123456");
         when(accountRoleAssignmentRepository.existsByAccount_IdAndRole_Code(accountId, AccountRole.SCHOOL_REPRESENTATIVE.name()))
                 .thenReturn(false);
         when(roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(Optional.of(role));
@@ -282,6 +363,7 @@ class SchoolRepresentativeRegistrationServiceTest {
         assertThat(response.status()).isEqualTo(RegistrationRequestStatus.APPROVED);
         assertThat(account.getStatus()).isEqualTo(AccountStatus.ACTIVE);
         verify(accountRoleAssignmentRepository).save(any(AccountRoleAssignment.class));
+        verify(otpService).verifyRegisterOtp("representative@example.com", "123456");
         verify(otpService).clearRegisterOtp("representative@example.com");
     }
 
