@@ -22,6 +22,7 @@ public class SmtpEmailClient implements EmailClient {
     private final JavaMailSender mailSender;
     private final EmailProperties properties;
     private final OtpEmailTemplate otpEmailTemplate;
+    private final SmtpSendThrottle smtpSendThrottle;
     private final String smtpHost;
     private final int smtpPort;
     private final String smtpUsername;
@@ -30,6 +31,7 @@ public class SmtpEmailClient implements EmailClient {
             JavaMailSender mailSender,
             EmailProperties properties,
             OtpEmailTemplate otpEmailTemplate,
+            SmtpSendThrottle smtpSendThrottle,
             @Value("${spring.mail.host:}") String smtpHost,
             @Value("${spring.mail.port:587}") int smtpPort,
             @Value("${spring.mail.username:}") String smtpUsername
@@ -37,6 +39,7 @@ public class SmtpEmailClient implements EmailClient {
         this.mailSender = mailSender;
         this.properties = properties;
         this.otpEmailTemplate = otpEmailTemplate;
+        this.smtpSendThrottle = smtpSendThrottle;
         this.smtpHost = smtpHost;
         this.smtpPort = smtpPort;
         this.smtpUsername = smtpUsername;
@@ -308,6 +311,7 @@ public class SmtpEmailClient implements EmailClient {
             helper.setText(plain, html);
 
             log.info("Sending {} email to {} via SMTP {}:{}", purpose, maskEmail(recipient), smtpHost, smtpPort);
+            smtpSendThrottle.awaitTurn();
             mailSender.send(message);
             log.info("SMTP accepted {} email for {}", purpose, maskEmail(recipient));
         } catch (MessagingException | MailException | UnsupportedEncodingException exception) {

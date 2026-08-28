@@ -22,8 +22,9 @@ class SmtpEmailClientTest {
                 "ventourkids@gmail.com", "VentourKids", "OTP", "Mã: %s",
                 "", "", "", "", "", "", ""
         );
+        SmtpSendThrottle throttle = new SmtpSendThrottle(new EmailProperties(otp, new EmailProperties.Smtp(0, 0, 0), null));
         SmtpEmailClient client = new SmtpEmailClient(
-                sender, new EmailProperties(otp), mock(OtpEmailTemplate.class),
+                sender, new EmailProperties(otp, null, null), mock(OtpEmailTemplate.class), throttle,
                 "smtp.gmail.com", 587, "ventourkids@gmail.com"
         );
 
@@ -45,8 +46,9 @@ class SmtpEmailClientTest {
                 "ventourkids@gmail.com", "VentourKids", "OTP", "Mã: %s",
                 "", "", "", "", "", "", ""
         );
+        SmtpSendThrottle throttle = new SmtpSendThrottle(new EmailProperties(otp, new EmailProperties.Smtp(0, 0, 0), null));
         SmtpEmailClient client = new SmtpEmailClient(
-                sender, new EmailProperties(otp), mock(OtpEmailTemplate.class),
+                sender, new EmailProperties(otp, null, null), mock(OtpEmailTemplate.class), throttle,
                 "smtp.gmail.com", 587, "ventourkids@gmail.com"
         );
 

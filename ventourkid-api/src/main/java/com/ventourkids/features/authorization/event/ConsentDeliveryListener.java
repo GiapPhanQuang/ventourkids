@@ -46,13 +46,9 @@ public class ConsentDeliveryListener {
         List<String> errors = new ArrayList<>();
 
         if (StringUtils.hasText(event.parentEmail())) {
-            try {
-                emailClient.sendConsentInvitation(event.parentEmail(), event.studentName(), event.tourName(), event.consentUrl());
-                channels.add("EMAIL");
-            } catch (RuntimeException exception) {
-                errors.add("EMAIL: " + safeMessage(exception));
-                errors.add("EMAIL: delivery failed; SMS fallback is disabled");
-            }
+            emailClient.sendConsentInvitation(
+                    event.parentEmail(), event.studentName(), event.tourName(), event.consentUrl());
+            channels.add("EMAIL");
         } else {
             errors.add("EMAIL: parent email is missing");
         }

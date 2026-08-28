@@ -35,7 +35,8 @@ class VehicleInspectionConfirmPage extends ConsumerStatefulWidget {
 }
 
 class _VehicleInspectionConfirmPageState
-    extends ConsumerState<VehicleInspectionConfirmPage> {
+    extends ConsumerState<VehicleInspectionConfirmPage>
+    with WidgetsBindingObserver {
   static const _otpLength = 6;
 
   final Map<String, bool> _checks = {
@@ -55,11 +56,27 @@ class _VehicleInspectionConfirmPageState
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _otpController.dispose();
     _otpFocusNode.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _otpFocusNode.unfocus();
+    }
   }
 
   bool get _allChecked => _checks.values.every((v) => v);
@@ -731,9 +748,9 @@ class _OtpSignatureSection extends StatelessWidget {
   }
 }
 
-/// Single hidden TextField + visual digit boxes so teachers can type continuously,
-/// paste, or use SMS autofill without tapping each cell.
-class _OtpCodeInput extends StatelessWidget {
+/// Visual digit boxes with a full-size transparent TextField on top so taps
+/// always reach the input and the keyboard can be re-shown after dismiss.
+class _OtpCodeInput extends StatefulWidget {
   const _OtpCodeInput({
     required this.controller,
     required this.focusNode,
@@ -749,73 +766,116 @@ class _OtpCodeInput extends StatelessWidget {
   final ValueChanged<String> onChanged;
 
   @override
+  State<_OtpCodeInput> createState() => _OtpCodeInputState();
+}
+
+class _OtpCodeInputState extends State<_OtpCodeInput> {
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_onFocusChanged);
+    widget.controller.addListener(_onTextChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_onFocusChanged);
+    widget.controller.removeListener(_onTextChanged);
+    super.dispose();
+  }
+
+  void _onFocusChanged() => setState(() {});
+  void _onTextChanged() => setState(() {});
+
+  void _openKeyboard() {
+    final node = widget.focusNode;
+    if (node.hasFocus) {
+      node.unfocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        node.requestFocus();
+      });
+      return;
+    }
+    node.requestFocus();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final code = controller.text;
+    final code = widget.controller.text;
+    final length = widget.length;
+    final focusNode = widget.focusNode;
+    final hasError = widget.hasError;
+
     return Stack(
       alignment: Alignment.center,
       children: [
-        Opacity(
-          opacity: 0.01,
+        Row(
+          children: [
+            for (var i = 0; i < length; i++) ...[
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 0.9,
+                  child: AnimatedContainer(
+                    duration: AppTheme.motionFast,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceLow,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      border: Border.all(
+                        color: hasError
+                            ? AppTheme.accentRed
+                            : (focusNode.hasFocus &&
+                                    i == code.length.clamp(0, length - 1))
+                                ? AppTheme.cta
+                                : AppTheme.neutral200,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Text(
+                      i < code.length ? code[i] : '',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: AppTheme.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                ),
+              ),
+              if (i < length - 1) const SizedBox(width: 8),
+            ],
+          ],
+        ),
+        Positioned.fill(
           child: TextField(
-            controller: controller,
+            controller: widget.controller,
             focusNode: focusNode,
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.oneTimeCode],
             maxLength: length,
+            autocorrect: false,
+            enableSuggestions: false,
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(length),
             ],
-            onChanged: onChanged,
+            onChanged: widget.onChanged,
+            onTap: _openKeyboard,
             decoration: const InputDecoration(
               counterText: '',
               border: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+              isDense: true,
             ),
-            style: const TextStyle(color: Colors.transparent, height: 0.01),
+            style: const TextStyle(
+              color: Colors.transparent,
+              fontSize: 1,
+              height: 1,
+            ),
             cursorColor: Colors.transparent,
             showCursor: false,
             enableInteractiveSelection: false,
-          ),
-        ),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => focusNode.requestFocus(),
-          child: Row(
-            children: [
-              for (var i = 0; i < length; i++) ...[
-                Expanded(
-                  child: AspectRatio(
-                    aspectRatio: 0.9,
-                    child: AnimatedContainer(
-                      duration: AppTheme.motionFast,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceLow,
-                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                        border: Border.all(
-                          color: hasError
-                              ? AppTheme.accentRed
-                              : (focusNode.hasFocus &&
-                                      i == code.length.clamp(0, length - 1))
-                                  ? AppTheme.cta
-                                  : AppTheme.neutral200,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Text(
-                        i < code.length ? code[i] : '',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              color: AppTheme.ink,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (i < length - 1) const SizedBox(width: 8),
-              ],
-            ],
           ),
         ),
       ],
