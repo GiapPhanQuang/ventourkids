@@ -53,9 +53,12 @@ export default defineConfig({
             const contentType = String(proxyRes.headers['content-type'] || '')
             if (contentType.includes('text/event-stream')) {
               // Prevent proxy/browser buffering that truncates chatbot SSE mid-answer.
+              proxyRes.headers['cache-control'] = 'no-cache, no-transform'
+              proxyRes.headers['x-accel-buffering'] = 'no'
               res.setHeader('Cache-Control', 'no-cache, no-transform')
               res.setHeader('X-Accel-Buffering', 'no')
               delete proxyRes.headers['content-length']
+              if (typeof res.flushHeaders === 'function') res.flushHeaders()
             }
           })
         },

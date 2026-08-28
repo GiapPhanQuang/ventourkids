@@ -282,7 +282,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context, fallbackRoute: '/tracking'),
+        leading: const RoleHomeBackLeading(),
         title: const Text('Theo dõi an toàn'),
         actions: [
           Padding(

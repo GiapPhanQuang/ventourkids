@@ -24,6 +24,7 @@ class IncidentReport {
     this.latitude,
     this.longitude,
     this.affectedStudentIds = const [],
+    this.affectedStudentNames = const {},
     this.lastCheckpointId,
     this.acknowledgedBy,
     this.acknowledgedAt,
@@ -52,6 +53,7 @@ class IncidentReport {
   final double? latitude;
   final double? longitude;
   final List<String> affectedStudentIds;
+  final Map<String, String> affectedStudentNames;
   final String? lastCheckpointId;
   final String? acknowledgedBy;
   final DateTime? acknowledgedAt;

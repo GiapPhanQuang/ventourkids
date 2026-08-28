@@ -373,10 +373,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(
-          context,
-          fallbackRoute: '/parent/dashboard',
-        ),
+        leading: const RoleHomeBackLeading(),
         title: Text(widget.title ?? 'Bảng tin'),
         backgroundColor: AppTheme.surface,
         elevation: 0,

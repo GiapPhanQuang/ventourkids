@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   AppBar,
@@ -43,12 +43,9 @@ import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined'
-import { getUnreadNotificationCount } from '../../features/notification/api/notificationApi'
-import { connectNotificationStream } from '../../features/notification/api/notificationStream'
 import NotificationBellPopover from '../../features/notification/components/NotificationBellPopover'
 import { useNotificationBadgeStore } from '../../features/notification/store/notificationBadgeStore'
-import { resolveNotificationActionPath } from '../../features/notification/utils/resolveNotificationActionPath'
-import { navigateFromNotification } from '../../features/notification/utils/navigateFromNotification'
+import { useNotificationLiveSync } from '../../features/notification/hooks/useNotificationLiveSync'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
@@ -58,8 +55,6 @@ import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined'
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined'
-import { toast } from 'sonner'
-
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
@@ -444,10 +439,9 @@ function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [bellAnchorEl, setBellAnchorEl] = useState(null)
   const unreadCount = useNotificationBadgeStore((s) => s.unreadCount)
-  const hydrateUnreadCount = useNotificationBadgeStore((s) => s.hydrateUnreadCount)
-  const bumpUnreadCount = useNotificationBadgeStore((s) => s.bumpUnreadCount)
   const setUnreadCount = useNotificationBadgeStore((s) => s.setUnreadCount)
   const resetUnread = useNotificationBadgeStore((s) => s.resetUnread)
+  const clearInbox = useNotificationBadgeStore((s) => s.clearInbox)
   const logout = useAuthStore((state) => state.logout)
   const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
@@ -459,60 +453,13 @@ function DashboardLayout() {
     : presentation.contextTitle
   const bellOpen = Boolean(bellAnchorEl)
 
-  useEffect(() => {
-    let cancelled = false
-
-    getUnreadNotificationCount()
-      .then((data) => {
-        if (cancelled) return
-        hydrateUnreadCount(data?.unreadCount ?? 0)
-      })
-      .catch(() => {
-        if (!cancelled) hydrateUnreadCount(0)
-      })
-
-    // Single app-wide SSE connection for the badge + inbox fan-out.
-    const stream = connectNotificationStream((message) => {
-      if (message?.type === 'NOTIFICATION_CREATED') {
-        bumpUnreadCount(message?.unreadCount)
-        if (message.notification) {
-          const n = message.notification
-          const actionPath = resolveNotificationActionPath(n.payload)
-          toast.message(n.title || 'Thông báo mới', {
-            description: n.body || undefined,
-            action: actionPath
-              ? {
-                  label: 'Mở',
-                  onClick: () => navigateFromNotification(navigate, actionPath),
-                }
-              : undefined,
-          })
-          window.dispatchEvent(new CustomEvent('notifications-created', { detail: message }))
-        }
-        return
-      }
-      if (message?.type === 'UNREAD_COUNT') {
-        setUnreadCount(message?.unreadCount)
-        window.dispatchEvent(new CustomEvent('notifications-unread-updated', {
-          detail: { unreadCount: message?.unreadCount },
-        }))
-        return
-      }
-      // CONNECTED: hydrate without clobbering a higher live badge.
-      hydrateUnreadCount(message?.unreadCount)
-    })
-
-    return () => {
-      cancelled = true
-      stream.disconnect()
-    }
-  }, [bumpUnreadCount, hydrateUnreadCount, navigate, setUnreadCount])
-
+  useNotificationLiveSync()
   const handleLogout = async () => {
     try {
       await logout()
     } finally {
       resetUnread()
+      clearInbox()
       navigate('/login', { replace: true })
     }
   }

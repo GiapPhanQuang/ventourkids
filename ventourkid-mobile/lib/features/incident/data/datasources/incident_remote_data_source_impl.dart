@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/network/dio_client.dart';
 import '../mappers/incident_report_payload_mapper.dart';
+import '../mappers/incident_student_label.dart';
 import '../models/incident_report_model.dart';
 import 'incident_remote_data_source.dart';
 
@@ -14,8 +15,10 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
   static const _base = '/v1/incidents';
 
   IncidentReportModel _toIncidentReportModel(dynamic raw) {
-    return IncidentReportModel.fromJson(
-      normalizeIncidentReportPayload(Map<String, dynamic>.from(raw as Map)),
+    final payload = Map<String, dynamic>.from(raw as Map);
+    return bindAffectedStudentNames(
+      IncidentReportModel.fromJson(normalizeIncidentReportPayload(payload)),
+      parseAffectedStudentNames(payload),
     );
   }
 

@@ -66,10 +66,7 @@ public class IncidentNotificationListener {
                 ? event.title().trim()
                 : "Có báo cáo sự cố mới. Vui lòng mở ứng dụng để xem chi tiết.";
 
-        Set<UUID> staffRecipients = new LinkedHashSet<>();
-        staffRecipients.addAll(recipientResolver.findActiveAccountIdsByRoleTypes(
-                Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")));
-        staffRecipients.addAll(guideRecipientResolver.findAssignedGuideAccountIds(operationPlanId));
+        Set<UUID> staffRecipients = fieldStaffRecipients(operationPlanId, event.tourId());
         if (!staffRecipients.isEmpty()) {
             notificationService.createInApp(
                     NotificationType.INCIDENT_ALERT,
@@ -79,7 +76,7 @@ public class IncidentNotificationListener {
                     body,
                     event.incidentId(),
                     "INCIDENT",
-                    incidentPayload(event.incidentId(), operationPlanId, null),
+                    incidentPayload(event.incidentId(), operationPlanId, event.tourId(), null),
                     "incident.created.staff",
                     staffRecipients);
             lifecycleEmailDispatcher.send(
@@ -90,33 +87,17 @@ public class IncidentNotificationListener {
                     body + " Vui lòng mở VentourKids để xem chi tiết.");
         }
 
-        if (event.affectedStudentIds() == null || event.affectedStudentIds().isEmpty()) {
-            return;
-        }
-        Set<UUID> parentRecipients = new LinkedHashSet<>(
-                parentRecipientResolver.findParentAccountIdsForRosterStudents(
-                        operationPlanId, event.affectedStudentIds()));
-        if (parentRecipients.isEmpty()) {
-            log.debug("[IncidentNotification] No parent recipients for incident {}", event.incidentId());
-            return;
-        }
-
-        notificationService.createInApp(
+        notifyAffectedParents(
+                event.incidentId(),
+                operationPlanId,
+                event.affectedStudentIds(),
+                null,
                 NotificationType.INCIDENT_ALERT,
                 mapPriority(event.severity()),
-                NotificationCategory.SAFETY,
                 title,
                 body,
-                event.incidentId(),
-                "INCIDENT",
-                incidentPayload(event.incidentId(), operationPlanId, null),
                 "incident.created",
-                parentRecipients);
-        lifecycleEmailDispatcher.send(
-                parentRecipients,
-                null,
                 title + " – VentourKids",
-                title,
                 body + " Vui lòng mở app VentourKids để xem cập nhật.");
     }
 
@@ -128,33 +109,20 @@ public class IncidentNotificationListener {
                         : report.getTourId())
                 .orElse(event.tourId());
 
-        Set<UUID> parentRecipients = new LinkedHashSet<>(
-                parentRecipientResolver.findParentAccountIdsForRosterStudents(
-                        operationPlanId, List.of(event.missingStudentId())));
-        if (!parentRecipients.isEmpty()) {
-            notificationService.createInApp(
-                    NotificationType.MISSING_STUDENT,
-                    NotificationPriority.CRITICAL,
-                    NotificationCategory.SAFETY,
-                    "Cảnh báo mất liên lạc học sinh",
-                    "Đoàn đang xác minh thông tin. Vui lòng chờ cập nhật.",
-                    event.incidentId(),
-                    "INCIDENT",
-                    incidentPayload(event.incidentId(), operationPlanId, event.missingStudentId()),
-                    "incident.missing_student",
-                    parentRecipients);
-            lifecycleEmailDispatcher.send(
-                    parentRecipients,
-                    null,
-                    "Cảnh báo mất liên lạc học sinh – VentourKids",
-                    "Cảnh báo mất liên lạc học sinh",
-                    "Đoàn đang xác minh thông tin. Vui lòng chờ cập nhật trên app VentourKids.");
-        }
+        notifyAffectedParents(
+                event.incidentId(),
+                operationPlanId,
+                List.of(event.missingStudentId()),
+                event.missingStudentId(),
+                NotificationType.MISSING_STUDENT,
+                NotificationPriority.CRITICAL,
+                "Cảnh báo mất liên lạc học sinh",
+                "Đoàn đang xác minh thông tin. Vui lòng chờ cập nhật.",
+                "incident.missing_student",
+                "Cảnh báo mất liên lạc học sinh – VentourKids",
+                "Đoàn đang xác minh thông tin. Vui lòng chờ cập nhật trên app VentourKids.");
 
-        Set<UUID> staffRecipients = new LinkedHashSet<>();
-        staffRecipients.addAll(recipientResolver.findActiveAccountIdsByRoleTypes(
-                Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")));
-        staffRecipients.addAll(guideRecipientResolver.findAssignedGuideAccountIds(operationPlanId));
+        Set<UUID> staffRecipients = fieldStaffRecipients(operationPlanId, event.tourId());
         staffRecipients.addAll(findActiveFieldAdultAccountIds(operationPlanId));
         if (!staffRecipients.isEmpty()) {
             String staffBody = "Một học sinh được báo mất liên lạc. Bên vận hành gọi ngay số trường / GV đoàn trên hồ sơ tour — "
@@ -167,7 +135,7 @@ public class IncidentNotificationListener {
                     staffBody,
                     event.incidentId(),
                     "INCIDENT",
-                    incidentPayload(event.incidentId(), operationPlanId, event.missingStudentId()),
+                    incidentPayload(event.incidentId(), operationPlanId, event.tourId(), event.missingStudentId()),
                     "incident.missing_student.staff",
                     staffRecipients);
             lifecycleEmailDispatcher.send(
@@ -177,6 +145,66 @@ public class IncidentNotificationListener {
                     "Khẩn cấp: mất liên lạc học sinh",
                     staffBody);
         }
+    }
+
+    /**
+     * Parents on the tour: linked children when the report names students,
+     * otherwise every ACTIVE trip-linked parent (delay / property / no-student reports).
+     */
+    private void notifyAffectedParents(
+            UUID incidentId,
+            UUID operationPlanId,
+            List<UUID> affectedStudentIds,
+            UUID missingStudentId,
+            NotificationType type,
+            NotificationPriority priority,
+            String title,
+            String body,
+            String sourceEvent,
+            String emailSubject,
+            String emailBody) {
+        Set<UUID> parentRecipients = resolveParentRecipients(operationPlanId, affectedStudentIds);
+        if (parentRecipients.isEmpty()) {
+            log.debug("[IncidentNotification] No parent recipients for incident {}", incidentId);
+            return;
+        }
+        notificationService.createInApp(
+                type,
+                priority,
+                NotificationCategory.SAFETY,
+                title,
+                body,
+                incidentId,
+                "INCIDENT",
+                incidentPayload(incidentId, operationPlanId, null, missingStudentId),
+                sourceEvent,
+                parentRecipients);
+        lifecycleEmailDispatcher.send(
+                parentRecipients,
+                null,
+                emailSubject,
+                title,
+                emailBody);
+    }
+
+    private Set<UUID> resolveParentRecipients(UUID operationPlanId, List<UUID> affectedStudentIds) {
+        if (affectedStudentIds == null || affectedStudentIds.isEmpty()) {
+            return new LinkedHashSet<>(parentRecipientResolver.findParentAccountIdsForTour(operationPlanId));
+        }
+        return new LinkedHashSet<>(
+                parentRecipientResolver.findParentAccountIdsForRosterStudents(
+                        operationPlanId, affectedStudentIds));
+    }
+
+    private Set<UUID> fieldStaffRecipients(UUID operationPlanId, UUID bookingId) {
+        Set<UUID> staffRecipients = new LinkedHashSet<>();
+        staffRecipients.addAll(recipientResolver.findActiveAccountIdsByRoleTypes(
+                Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")));
+        staffRecipients.addAll(guideRecipientResolver.findAssignedGuideAccountIds(operationPlanId));
+        staffRecipients.addAll(recipientResolver.findAccompanyingTeacherAccountIds(operationPlanId));
+        staffRecipients.addAll(recipientResolver.findSchoolRepresentativeAccountIds(
+                operationPlanId, bookingId));
+        return staffRecipients;
     }
 
     private Set<UUID> findActiveFieldAdultAccountIds(UUID operationPlanId) {
@@ -189,19 +217,35 @@ public class IncidentNotificationListener {
                 """, (rs, row) -> rs.getObject(1, UUID.class), operationPlanId));
     }
 
-    private static Map<String, Object> incidentPayload(UUID incidentId, UUID operationPlanId, UUID rosterStudentId) {
+    private static Map<String, Object> incidentPayload(
+            UUID incidentId,
+            UUID operationPlanId,
+            UUID bookingId,
+            UUID rosterStudentId) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("actionPath", "/tour-manager/incidents?incidentId=" + incidentId);
+        payload.put("schoolActionPath", schoolIncidentPath(operationPlanId, incidentId));
         payload.put("mobileActionPath", "/incident/" + incidentId);
         payload.put("incidentId", incidentId.toString());
         if (operationPlanId != null) {
             payload.put("tourId", operationPlanId.toString());
             payload.put("operationPlanId", operationPlanId.toString());
         }
+        if (bookingId != null) {
+            payload.put("bookingId", bookingId.toString());
+        }
         if (rosterStudentId != null) {
             payload.put("missingStudentId", rosterStudentId.toString());
         }
         return payload;
+    }
+
+    private static String schoolIncidentPath(UUID operationPlanId, UUID incidentId) {
+        StringBuilder path = new StringBuilder("/school-rep/incidents?incidentId=").append(incidentId);
+        if (operationPlanId != null) {
+            path.append("&tourId=").append(operationPlanId);
+        }
+        return path.toString();
     }
 
     private static UUID resolveOperationPlanId(UUID tourInstanceId, UUID tourId) {

@@ -5,6 +5,7 @@ import '../../domain/entities/incident_status.dart';
 import '../../domain/entities/incident_type.dart';
 import '../../domain/repositories/incident_repository.dart';
 import '../datasources/incident_remote_data_source.dart';
+import '../mappers/incident_student_label.dart';
 import '../models/incident_report_model.dart';
 import 'package:dio/dio.dart';
 
@@ -235,6 +236,7 @@ class IncidentRepositoryImpl implements IncidentRepository {
         latitude: m.latitude,
         longitude: m.longitude,
         affectedStudentIds: m.affectedStudentIds,
+        affectedStudentNames: affectedStudentNamesOf(m),
         lastCheckpointId: m.lastCheckpointId,
         acknowledgedBy: m.acknowledgedBy,
         acknowledgedAt:

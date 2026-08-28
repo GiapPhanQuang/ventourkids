@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,12 @@ public interface BookingRosterAccompanyingRepository extends JpaRepository<Booki
 
     List<BookingRosterAccompanying> findByOperationPlan_IdAndRosterStatus(
             UUID operationPlanId, AccompanyingRosterStatus rosterStatus);
+
+    boolean existsByOperationPlan_IdAndAccountIdAndRosterStatusAndParticipantRoleIn(
+            UUID operationPlanId,
+            UUID accountId,
+            AccompanyingRosterStatus rosterStatus,
+            Collection<AccompanyingParticipantRole> roles);
 
     List<BookingRosterAccompanying> findByOperationPlan_Id(UUID operationPlanId);
 

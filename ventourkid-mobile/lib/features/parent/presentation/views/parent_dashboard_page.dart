@@ -321,48 +321,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       showDragHandle: true,
       isScrollControlled: true,
       backgroundColor: AppTheme.surfaceLowest,
-      builder: (context) {
-        final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
-        return AnimatedPadding(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          padding: EdgeInsets.only(bottom: keyboardHeight),
-          child: SafeArea(
-            child: DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: 0.86,
-              maxChildSize: 0.94,
-              minChildSize: 0.45,
-              builder: (context, controller) => ListView(
-                controller: controller,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 48),
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Quay lại',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Iconsax.arrow_left),
-                      ),
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  child,
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (context) => _ParentSheetScaffold(title: title, child: child),
     );
   }
 
@@ -2819,6 +2778,121 @@ class _DrawerNavTile extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ParentSheetScaffold extends StatefulWidget {
+  const _ParentSheetScaffold({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  State<_ParentSheetScaffold> createState() => _ParentSheetScaffoldState();
+}
+
+class _ParentSheetScaffoldState extends State<_ParentSheetScaffold> {
+  final _sheet = DraggableScrollableController();
+  bool _expandedForKeyboard = false;
+  double _lastInset = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboardOpen = inset > 80;
+    final insetGrew = inset > _lastInset + 20;
+    _lastInset = inset;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncSheetToKeyboard(keyboardOpen, scrollField: insetGrew);
+    });
+  }
+
+  @override
+  void dispose() {
+    _sheet.dispose();
+    super.dispose();
+  }
+
+  void _scrollFocusedFieldIntoView() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null || !focusContext.mounted) return;
+    if (Scrollable.maybeOf(focusContext) == null) return;
+    Scrollable.ensureVisible(
+      focusContext,
+      alignment: 0.1,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  }
+
+  void _syncSheetToKeyboard(bool keyboardOpen, {required bool scrollField}) {
+    if (!mounted || !_sheet.isAttached) return;
+    if (keyboardOpen && !_expandedForKeyboard) {
+      _expandedForKeyboard = true;
+      _sheet
+          .animateTo(
+            0.96,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+          )
+          .whenComplete(() {
+            if (mounted) _scrollFocusedFieldIntoView();
+          });
+      return;
+    }
+    if (keyboardOpen && scrollField) {
+      _scrollFocusedFieldIntoView();
+    } else if (!keyboardOpen) {
+      _expandedForKeyboard = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboardOpen = keyboardHeight > 80;
+
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: keyboardHeight),
+      child: SafeArea(
+        bottom: !keyboardOpen,
+        child: DraggableScrollableSheet(
+          controller: _sheet,
+          expand: false,
+          initialChildSize: 0.86,
+          maxChildSize: 0.96,
+          minChildSize: 0.45,
+          builder: (context, controller) => ListView(
+            controller: controller,
+            padding: EdgeInsets.fromLTRB(16, 0, 16, keyboardOpen ? 24 : 48),
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Quay lại',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Iconsax.arrow_left),
+                  ),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              widget.child,
+              if (keyboardOpen) SizedBox(height: keyboardHeight.clamp(200, 360).toDouble()),
+            ],
           ),
         ),
       ),
