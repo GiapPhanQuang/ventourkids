@@ -36,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -89,21 +91,23 @@ public class SchoolRepresentativeRegistrationService {
     public RegistrationRequestResponse submitRequest(SubmitSchoolRepresentativeRegistrationRequest command,
             String clientIp) {
         String normalizedPhone = phoneNumberValidator.requireE164(command.phone());
+        String normalizedEmail = normalizeEmail(command.email());
 
         rateLimitService.check("submit_registration_ip:" + clientIp, 5, 3600);
         rateLimitService.check("submit_registration_phone:" + normalizedPhone, 3, 3600);
 
-        if (accountRepository.existsByPhoneNumber(normalizedPhone)) {
-            throw new AppException("AUTH_PHONE_EXISTS", "Phone number already registered", HttpStatus.CONFLICT);
+        Optional<Account> pendingByEmail = accountRepository.findByEmailIgnoreCase(normalizedEmail)
+                .filter(account -> account.getStatus() == AccountStatus.PHONE_VERIFICATION_PENDING);
+        if (pendingByEmail.isPresent()) {
+            return resumePendingRegistration(pendingByEmail.get(), command, normalizedPhone, normalizedEmail);
         }
-        if (accountRepository.existsByEmailIgnoreCase(command.email())) {
-            throw new AppException("AUTH_EMAIL_EXISTS", "Email already registered", HttpStatus.CONFLICT);
-        }
+
+        ensureRegistrationIdentifiersAvailable(normalizedEmail, normalizedPhone, null);
 
         School school = resolveSchool(command);
 
         Account account = new Account();
-        account.setEmail(command.email());
+        account.setEmail(normalizedEmail);
         account.setPhoneNumber(normalizedPhone);
         account.setFullName(command.fullName());
         account.setPasswordHash(passwordEncoder.encode(command.password()));
@@ -122,7 +126,7 @@ public class SchoolRepresentativeRegistrationService {
         profile.setPositionTitle(positionTitle);
         profile.setDepartment(blankToNull(command.department()));
         profile.setParticipationReason(blankToNull(command.reason()));
-        profile.setContactEmail(command.email());
+        profile.setContactEmail(normalizedEmail);
         profile.setContactPhone(normalizedPhone);
         profileRepository.save(profile);
 
@@ -133,16 +137,25 @@ public class SchoolRepresentativeRegistrationService {
         request.setStatus(RegistrationRequestStatus.PENDING_PHONE_VERIFICATION);
         request = requestRepository.save(request);
 
-        String email = command.email().trim().toLowerCase(java.util.Locale.ROOT);
-        String otp = otpService.createRegisterOtp(email);
-        try {
-            emailClient.sendOtp(email, otp);
-        } catch (RuntimeException e) {
-            otpService.clearPendingAfterDeliveryFailure(email);
-            throw e;
-        }
+        sendRegistrationOtp(normalizedEmail);
 
         return new RegistrationRequestResponse(request.getId(), request.getStatus(), "OTP sent to email");
+    }
+
+    /**
+     * Resend registration OTP for a pending school-representative request (e.g. after OTP TTL expired).
+     */
+    @Transactional(readOnly = true)
+    public RegistrationRequestResponse resendEmailOtp(UUID requestId, String email) {
+        String normalizedEmail = normalizeEmail(email);
+        SchoolRepresentativeRegistrationRequest request = loadPendingRequestForEmail(requestId, normalizedEmail);
+
+        rateLimitService.check("resend_reg_otp_email:" + normalizedEmail, 5, 3600);
+        rateLimitService.check("resend_reg_otp_request:" + requestId, 5, 3600);
+
+        sendRegistrationOtp(normalizedEmail);
+
+        return new RegistrationRequestResponse(request.getId(), request.getStatus(), "OTP resent to email");
     }
 
     private School resolveSchool(SubmitSchoolRepresentativeRegistrationRequest command) {
@@ -205,20 +218,9 @@ public class SchoolRepresentativeRegistrationService {
 
     @Transactional
     public RegistrationRequestResponse verifyPhoneOtp(UUID requestId, String email, String otpCode) {
-        String normalizedEmail = email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT);
+        String normalizedEmail = normalizeEmail(email);
 
-        SchoolRepresentativeRegistrationRequest request = requestRepository.findById(requestId)
-                .orElseThrow(() -> new AppException("REQUEST_NOT_FOUND", "Registration request not found",
-                        HttpStatus.NOT_FOUND));
-
-        if (request.getStatus() != RegistrationRequestStatus.PENDING_PHONE_VERIFICATION) {
-            throw new AppException("INVALID_STATE", "Request is not pending phone verification",
-                    HttpStatus.BAD_REQUEST);
-        }
-
-        if (!request.getAccount().getEmail().equalsIgnoreCase(normalizedEmail)) {
-            throw new AppException("EMAIL_MISMATCH", "Email does not match request", HttpStatus.BAD_REQUEST);
-        }
+        SchoolRepresentativeRegistrationRequest request = loadPendingRequestForEmail(requestId, normalizedEmail);
 
         otpService.verifyRegisterOtp(normalizedEmail, otpCode);
 
@@ -262,6 +264,107 @@ public class SchoolRepresentativeRegistrationService {
                 .orElseThrow(() -> new AppException("REQUEST_NOT_FOUND", "Registration request not found",
                         HttpStatus.NOT_FOUND));
         return new RegistrationStatusResponse(request.getId(), request.getStatus());
+    }
+
+    private RegistrationRequestResponse resumePendingRegistration(
+            Account account,
+            SubmitSchoolRepresentativeRegistrationRequest command,
+            String normalizedPhone,
+            String normalizedEmail) {
+        ensureRegistrationIdentifiersAvailable(normalizedEmail, normalizedPhone, account.getId());
+
+        SchoolRepresentativeRegistrationRequest request = requestRepository
+                .findFirstByAccount_IdAndStatus(account.getId(), RegistrationRequestStatus.PENDING_PHONE_VERIFICATION)
+                .orElseThrow(() -> new AppException(
+                        "REGISTRATION_INCOMPLETE",
+                        "Pending registration request not found",
+                        HttpStatus.CONFLICT));
+
+        School school = resolveSchool(command);
+
+        account.setPhoneNumber(normalizedPhone);
+        account.setFullName(command.fullName());
+        account.setPasswordHash(passwordEncoder.encode(command.password()));
+        accountRepository.save(account);
+
+        String positionTitle = StringUtils.hasText(command.positionTitle())
+                ? command.positionTitle().trim()
+                : "Người đại diện";
+
+        SchoolRepresentativeProfile profile = request.getProfile();
+        profile.setSchool(school);
+        profile.setFullName(command.fullName());
+        profile.setPositionTitle(positionTitle);
+        profile.setDepartment(blankToNull(command.department()));
+        profile.setParticipationReason(blankToNull(command.reason()));
+        profile.setContactEmail(normalizedEmail);
+        profile.setContactPhone(normalizedPhone);
+        profileRepository.save(profile);
+
+        request.setSchool(school);
+        requestRepository.save(request);
+
+        sendRegistrationOtp(normalizedEmail);
+
+        return new RegistrationRequestResponse(request.getId(), request.getStatus(), "OTP sent to email");
+    }
+
+    private void ensureRegistrationIdentifiersAvailable(String email, String phone, UUID exceptAccountId) {
+        accountRepository.findByEmailIgnoreCase(email).ifPresent(account -> {
+            if (exceptAccountId != null && exceptAccountId.equals(account.getId())) {
+                return;
+            }
+            if (account.getStatus() != AccountStatus.PHONE_VERIFICATION_PENDING) {
+                throw new AppException("AUTH_EMAIL_EXISTS", "Email already registered", HttpStatus.CONFLICT);
+            }
+        });
+
+        accountRepository.findByPhoneNumber(phone).ifPresent(account -> {
+            if (exceptAccountId != null && exceptAccountId.equals(account.getId())) {
+                return;
+            }
+            if (account.getStatus() != AccountStatus.PHONE_VERIFICATION_PENDING) {
+                throw new AppException("AUTH_PHONE_EXISTS", "Phone number already registered", HttpStatus.CONFLICT);
+            }
+            if (!account.getEmail().equalsIgnoreCase(email)) {
+                throw new AppException("AUTH_PHONE_EXISTS", "Phone number already registered", HttpStatus.CONFLICT);
+            }
+        });
+    }
+
+    private SchoolRepresentativeRegistrationRequest loadPendingRequestForEmail(UUID requestId, String normalizedEmail) {
+        SchoolRepresentativeRegistrationRequest request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new AppException("REQUEST_NOT_FOUND", "Registration request not found",
+                        HttpStatus.NOT_FOUND));
+
+        if (request.getStatus() != RegistrationRequestStatus.PENDING_PHONE_VERIFICATION) {
+            throw new AppException("INVALID_STATE", "Request is not pending phone verification",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        if (!request.getAccount().getEmail().equalsIgnoreCase(normalizedEmail)) {
+            throw new AppException("EMAIL_MISMATCH", "Email does not match request", HttpStatus.BAD_REQUEST);
+        }
+
+        if (request.getAccount().getStatus() != AccountStatus.PHONE_VERIFICATION_PENDING) {
+            throw new AppException("INVALID_STATE", "Account is not pending verification", HttpStatus.BAD_REQUEST);
+        }
+
+        return request;
+    }
+
+    private void sendRegistrationOtp(String normalizedEmail) {
+        String otp = otpService.createRegisterOtp(normalizedEmail);
+        try {
+            emailClient.sendOtp(normalizedEmail, otp);
+        } catch (RuntimeException e) {
+            otpService.clearPendingAfterDeliveryFailure(normalizedEmail);
+            throw e;
+        }
+    }
+
+    private static String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String blankToNull(String value) {

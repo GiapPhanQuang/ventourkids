@@ -80,6 +80,7 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/logout",
                                                                 "/api/v1/auth/school-representative-requests",
                                                                 "/api/v1/auth/school-representative-requests/email-verification",
+                                                                "/api/v1/auth/school-representative-requests/email-verification/resend",
                                                                 // Invitation activation — public; auth is via challenge JWT claim, not Bearer
                                                                 "/api/v1/auth/invitations/accept",
                                                                 "/api/v1/auth/invitations/set-password",

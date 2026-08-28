@@ -77,6 +77,15 @@ export async function verifySchoolRegistrationEmail(requestId, email, otpCode) {
   return response.data
 }
 
+export async function resendSchoolRegistrationOtp(requestId, email) {
+  const response = await axiosClient.post(
+    '/v1/auth/school-representative-requests/email-verification/resend',
+    { requestId, email: email.trim().toLowerCase() },
+    { skipAuthRefresh: true },
+  )
+  return response.data
+}
+
 export async function getRegistrationStatus(requestId) {
   const response = await axiosClient.get(`/v1/auth/school-representative-requests/${requestId}/status`, {
     skipAuthRefresh: true,
