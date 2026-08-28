@@ -59,9 +59,14 @@ public class ContractController {
 
     @GetMapping("/api/v1/contracts/revenue")
     @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'CONTRACT_APPROVE', 'BOOKING_VIEW')")
-    public ResponseEntity<ApiResponse<List<ContractRevenueItemResponse>>> listRevenue() {
+    public ResponseEntity<ApiResponse<List<ContractRevenueItemResponse>>> listRevenue(Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        boolean salesOnly = actor.roles().contains("SALES_STAFF")
+                && !actor.roles().contains("TOUR_MANAGER")
+                && !actor.roles().contains("ADMIN");
+        UUID salesFilter = salesOnly ? actor.profileId() : null;
         return ResponseEntity.ok(ApiResponse.success("Recognized contract revenue",
-                contractService.listRecognizedRevenue()));
+                contractService.listRecognizedRevenue(salesFilter)));
     }
 
     /** Gửi duyệt nội dung TRƯỚC khi ký — routing có điều kiện (ADR-ALT-02): có thể auto-approve. */

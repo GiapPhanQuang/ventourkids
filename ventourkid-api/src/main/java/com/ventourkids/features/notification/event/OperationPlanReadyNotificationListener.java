@@ -7,6 +7,7 @@ import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.GuideNotificationRecipientResolver;
 import com.ventourkids.features.notification.service.GuideTourAssignmentNotifier;
+import com.ventourkids.features.notification.service.LifecycleEmailDispatcher;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
@@ -43,6 +44,7 @@ public class OperationPlanReadyNotificationListener {
     private final GuideTourAssignmentNotifier guideTourAssignmentNotifier;
     private final NotificationRecipientResolver recipientResolver;
     private final ParentNotificationRecipientResolver parentRecipientResolver;
+    private final LifecycleEmailDispatcher lifecycleEmailDispatcher;
     private final OperationPlanRepository operationPlanRepository;
     private final BookingRepository bookingRepository;
     private final TourPackageRepository tourPackageRepository;
@@ -53,6 +55,7 @@ public class OperationPlanReadyNotificationListener {
             GuideTourAssignmentNotifier guideTourAssignmentNotifier,
             NotificationRecipientResolver recipientResolver,
             ParentNotificationRecipientResolver parentRecipientResolver,
+            LifecycleEmailDispatcher lifecycleEmailDispatcher,
             OperationPlanRepository operationPlanRepository,
             BookingRepository bookingRepository,
             TourPackageRepository tourPackageRepository) {
@@ -61,6 +64,7 @@ public class OperationPlanReadyNotificationListener {
         this.guideTourAssignmentNotifier = guideTourAssignmentNotifier;
         this.recipientResolver = recipientResolver;
         this.parentRecipientResolver = parentRecipientResolver;
+        this.lifecycleEmailDispatcher = lifecycleEmailDispatcher;
         this.operationPlanRepository = operationPlanRepository;
         this.bookingRepository = bookingRepository;
         this.tourPackageRepository = tourPackageRepository;
@@ -69,32 +73,56 @@ public class OperationPlanReadyNotificationListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onOperationPlanReady(OperationPlanEvents.Ready event) {
         UUID planId = event.operationPlanId();
-        Set<UUID> recipients = guideRecipientResolver.findAssignedGuideAccountIds(planId);
-        if (recipients.isEmpty()) {
-            log.info("[OpPlanNotification] No assigned guides for READY plan {} — skip TOUR_READY", planId);
-            return;
-        }
-
         OperationPlan plan = operationPlanRepository.findById(planId).orElse(null);
         String tourName = resolveTourName(plan);
         LocalDate tourDate = resolveTourDate(plan);
+        String datePart = tourDate != null ? " (ngày " + DATE_FMT.format(tourDate) + ")" : "";
 
-        notificationService.createInApp(
-                NotificationType.TOUR_READY,
-                NotificationPriority.HIGH,
-                NotificationCategory.ACTIVITY,
-                "Tour bạn phụ trách đã sẵn sàng",
-                buildReadyBody(tourName, tourDate),
-                planId,
-                "OPERATION_PLAN",
-                planPayload(planId, tourName, tourDate, "/operator/operation-plans/" + planId,
-                        "/guide/itinerary?tourId=" + planId),
-                "operation_plan.ready",
-                recipients);
-
-        if (plan != null) {
-            guideTourAssignmentNotifier.emailAssignedGuidesOnReady(plan, recipients);
+        Set<UUID> guides = guideRecipientResolver.findAssignedGuideAccountIds(planId);
+        if (!guides.isEmpty()) {
+            notificationService.createInApp(
+                    NotificationType.TOUR_READY,
+                    NotificationPriority.HIGH,
+                    NotificationCategory.ACTIVITY,
+                    "Tour bạn phụ trách đã sẵn sàng",
+                    buildReadyBody(tourName, tourDate),
+                    planId,
+                    "OPERATION_PLAN",
+                    planPayload(planId, tourName, tourDate, "/operator/operation-plans/" + planId,
+                            "/guide/itinerary?tourId=" + planId),
+                    "operation_plan.ready",
+                    guides);
+            if (plan != null) {
+                guideTourAssignmentNotifier.emailAssignedGuidesOnReady(plan, guides);
+            }
+        } else {
+            log.info("[OpPlanNotification] No assigned guides for READY plan {} — skip guide TOUR_READY", planId);
         }
+
+        Set<UUID> stakeholders = new LinkedHashSet<>();
+        if (plan != null && plan.getBookingId() != null) {
+            stakeholders.addAll(recipientResolver.findBookingStakeholderAccountIds(
+                    plan.getBookingId(), true, true));
+        }
+        Set<UUID> parents = new LinkedHashSet<>(parentRecipientResolver.findParentAccountIdsForTour(planId));
+        parents.removeAll(guides);
+        stakeholders.removeAll(guides);
+        stakeholders.removeAll(parents);
+
+        String readyBody = tourName + datePart
+                + " đã hoàn tất kế hoạch vận hành và sẵn sàng khởi hành. Theo dõi trên VentourKids.";
+        lifecycleEmailDispatcher.send(
+                stakeholders,
+                event.actorAccountId(),
+                "Tour đã sẵn sàng – VentourKids",
+                "Tour đã sẵn sàng",
+                readyBody);
+        lifecycleEmailDispatcher.send(
+                parents,
+                event.actorAccountId(),
+                "Tour của con đã sẵn sàng – VentourKids",
+                "Tour đã sẵn sàng",
+                readyBody);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -116,7 +144,7 @@ public class OperationPlanReadyNotificationListener {
         Set<UUID> guideIds = new LinkedHashSet<>(guideRecipientResolver.findAssignedGuideAccountIds(planId));
         Set<UUID> otherIds = new LinkedHashSet<>();
         if (plan != null && plan.getBookingId() != null) {
-            otherIds.addAll(recipientResolver.findBookingStakeholderAccountIds(plan.getBookingId(), true, false));
+            otherIds.addAll(recipientResolver.findBookingStakeholderAccountIds(plan.getBookingId(), true, true));
         }
         parentIds.removeAll(guideIds);
         otherIds.removeAll(parentIds);
@@ -147,6 +175,13 @@ public class OperationPlanReadyNotificationListener {
                 planId, tourName, tourDate, title, body, priority, sourceEvent, webPath,
                 completedPath,
                 otherIds);
+
+        lifecycleEmailDispatcher.send(
+                guideIds, null, title + " – VentourKids", title, body);
+        lifecycleEmailDispatcher.send(
+                parentIds, null, title + " – VentourKids", title, body);
+        lifecycleEmailDispatcher.send(
+                otherIds, null, title + " – VentourKids", title, body);
     }
 
     private void sendLifecycle(

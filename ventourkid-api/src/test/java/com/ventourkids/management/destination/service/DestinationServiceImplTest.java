@@ -24,6 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,13 +43,16 @@ class DestinationServiceImplTest {
     @Mock
     private DestinationRepository destinationRepository;
     @Mock
+    private DestinationDedupeService destinationDedupeService;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private DestinationService destinationService;
 
     @BeforeEach
     void setUp() {
-        destinationService = new DestinationServiceImpl(destinationRepository, eventPublisher);
+        destinationService = new DestinationServiceImpl(
+                destinationRepository, destinationDedupeService, eventPublisher);
     }
 
     private Destination makeDestination(DestinationStatus status) {
@@ -76,6 +80,7 @@ class DestinationServiceImplTest {
     // DST-TC-001 — Oracle: ADR-06 §Decision (status defaults to ACTIVE on create)
     @Test
     void create_shouldDefaultStatusActive() {
+        when(destinationDedupeService.findMatches(any(), isNull())).thenReturn(List.of());
         when(destinationRepository.save(any(Destination.class))).thenAnswer(inv -> inv.getArgument(0));
 
         DestinationResponse response = destinationService.create(makeCreateRequest(), ACTOR_ACCOUNT_ID);

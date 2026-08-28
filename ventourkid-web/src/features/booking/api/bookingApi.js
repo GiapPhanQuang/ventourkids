@@ -90,6 +90,38 @@ export async function cancelBooking(bookingId, cancellation) {
   return unwrap(response)
 }
 
+export async function getTourCancellationQuote(bookingId, params = {}) {
+  const response = await axiosClient.get(`/v1/bookings/${bookingId}/tour-cancellation/quote`, { params })
+  return unwrap(response)
+}
+
+export async function listTourCancellations(bookingId) {
+  const response = await axiosClient.get(`/v1/bookings/${bookingId}/tour-cancellations`)
+  return unwrap(response, [])
+}
+
+export async function listOpenTourCancellationRequests() {
+  const response = await axiosClient.get(`/v1/tour-cancellations/requests`)
+  return unwrap(response, [])
+}
+
+export async function requestTourCancellation(bookingId, payload) {
+  const response = await axiosClient.post(`/v1/bookings/${bookingId}/tour-cancellation/request`, payload)
+  return unwrap(response)
+}
+
+export async function rejectTourCancellation(bookingId, rejectionReason) {
+  const response = await axiosClient.post(`/v1/bookings/${bookingId}/tour-cancellation/reject`, {
+    rejectionReason,
+  })
+  return unwrap(response)
+}
+
+export async function executeTourCancellation(bookingId, payload) {
+  const response = await axiosClient.post(`/v1/bookings/${bookingId}/tour-cancellation`, payload)
+  return unwrap(response)
+}
+
 export async function getActiveProposal(bookingId) {
   const response = await axiosClient.get(`/v1/bookings/${bookingId}/versions/active`)
   return unwrap(response)
@@ -144,6 +176,12 @@ export async function regenerateContractFromActiveTemplate(contractId) {
 export async function listContractTemplates() {
   const response = await axiosClient.get('/v1/contract-templates')
   return unwrap(response, [])
+}
+
+/** Bản HTML chuẩn từ seeder (Điều 12 khớp policy). Không ghi DB — chỉ để nạp editor rồi phát hành. */
+export async function getCanonicalContractTemplate() {
+  const response = await axiosClient.get('/v1/contract-templates/canonical')
+  return unwrap(response)
 }
 
 export async function publishContractTemplate(payload) {

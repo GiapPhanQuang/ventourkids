@@ -2,12 +2,12 @@ package com.ventourkids.features.retention.service;
 
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.identity.service.AuditEventService;
+import com.ventourkids.features.retention.repository.RetentionJdbcRepository;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.util.List;
@@ -15,7 +15,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -29,7 +28,7 @@ class FaceRetentionServiceTest {
     private final RetentionLegalHoldService legalHoldService = mock(RetentionLegalHoldService.class);
     private final AuditEventService auditEventService = mock(AuditEventService.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
-    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final RetentionJdbcRepository retentionRepository = mock(RetentionJdbcRepository.class);
     private final S3Client s3Client = mock(S3Client.class);
 
     private FaceRetentionService service;
@@ -42,7 +41,7 @@ class FaceRetentionServiceTest {
                 legalHoldService,
                 auditEventService,
                 kafkaEventPublisher,
-                jdbcTemplate,
+                retentionRepository,
                 s3Client,
                 "ventourkids-local");
     }
@@ -67,8 +66,9 @@ class FaceRetentionServiceTest {
         BookingRosterStudent student = mock(BookingRosterStudent.class);
         when(student.getId()).thenReturn(studentId);
         when(rosterStudentRepository.findByOperationPlan_Id(planId)).thenReturn(List.of(student));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), any(Object[].class))).thenReturn(false);
-        when(jdbcTemplate.update(anyString(), any(Object[].class))).thenReturn(0);
+        when(retentionRepository.findCaptureDocumentIds(studentId)).thenReturn(List.of());
+        when(retentionRepository.findProfileImageDocumentMetadataId(studentId)).thenReturn(null);
+        when(retentionRepository.deleteEmbeddings(studentId)).thenReturn(0);
 
         int purged = service.purgeByOperationPlan(planId);
 
@@ -86,8 +86,9 @@ class FaceRetentionServiceTest {
         BookingRosterStudent student = mock(BookingRosterStudent.class);
         when(student.getId()).thenReturn(studentId);
         when(rosterStudentRepository.findByOperationPlan_Id(planId)).thenReturn(List.of(student));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), any(Object[].class))).thenReturn(false);
-        when(jdbcTemplate.update(anyString(), any(Object[].class))).thenReturn(2);
+        when(retentionRepository.findCaptureDocumentIds(studentId)).thenReturn(List.of());
+        when(retentionRepository.findProfileImageDocumentMetadataId(studentId)).thenReturn(null);
+        when(retentionRepository.deleteEmbeddings(studentId)).thenReturn(2);
 
         int purged = service.purgeByOperationPlan(planId);
 

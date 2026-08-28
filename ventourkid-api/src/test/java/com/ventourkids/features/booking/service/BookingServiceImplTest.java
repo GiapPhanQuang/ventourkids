@@ -24,6 +24,7 @@ import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileR
 import com.ventourkids.features.identity.repository.TourOperatorStaffProfileRepository;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
@@ -495,6 +496,7 @@ class BookingServiceImplTest {
         plan.setId(UUID.randomUUID());
         plan.setBookingId(BOOKING_ID);
         plan.setLeadOperatorStaffProfileId(operatorProfileId);
+        plan.setStatus(OperationPlanStatus.READY);
 
         Account account = new Account();
         account.setFullName("Nguyen Van Operator");
@@ -511,6 +513,7 @@ class BookingServiceImplTest {
         assertThat(response.operatorStaffProfileId()).isEqualTo(operatorProfileId);
         assertThat(response.operatorStaffName()).isEqualTo("Nguyen Van Operator");
         assertThat(response.operationPlanId()).isEqualTo(plan.getId());
+        assertThat(response.operationPlanStatus()).isEqualTo("READY");
     }
 
     @Test

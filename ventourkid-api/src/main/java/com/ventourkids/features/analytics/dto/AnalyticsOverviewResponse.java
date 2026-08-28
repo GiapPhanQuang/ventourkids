@@ -8,5 +8,8 @@ public record AnalyticsOverviewResponse(
         long bookingCount,
         Double averageRating,
         long ratingCount,
-        String currency) {
+        String currency,
+        /** Retained after late cancel: sum(amount_paid − actual_refund) for EXECUTED cancellations in range. */
+        BigDecimal cancellationIncome,
+        long cancellationCount) {
 }

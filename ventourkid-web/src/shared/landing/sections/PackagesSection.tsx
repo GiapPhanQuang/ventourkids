@@ -101,7 +101,7 @@ function PackagesSection() {
         ) : null}
 
         {!loading && !error && packages.length > 0 ? (
-          <div className="mt-10 grid gap-6 sm:mt-12 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr]">
+          <div className="mt-10 grid items-stretch gap-6 sm:mt-12 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr]">
             <motion.article
               className="relative min-h-[340px] overflow-hidden rounded-[18px] sm:min-h-[420px] sm:rounded-[22px] md:col-span-2 lg:col-span-1 lg:row-span-2 lg:min-h-[560px]"
               whileHover={{ y: -8 }}
@@ -134,26 +134,30 @@ function PackagesSection() {
                 .join(' · ')
 
               return (
-                <motion.article className="group" key={pkg.id} whileHover={{ y: -8 }}>
+                <motion.article className="group flex h-full flex-col" key={pkg.id} whileHover={{ y: -8 }}>
                   {image ? (
-                    <img alt={pkg.name} className="h-[200px] w-full rounded-[16px] object-cover sm:h-[220px]" src={image} />
+                    <img
+                      alt={pkg.name}
+                      className="h-[200px] w-full shrink-0 rounded-[16px] object-cover sm:h-[220px]"
+                      src={image}
+                    />
                   ) : (
                     <div
                       aria-hidden
-                      className="flex h-[200px] w-full items-center justify-center rounded-[16px] bg-gradient-to-br from-neutral-100 to-neutral-200 sm:h-[220px]"
+                      className="flex h-[200px] w-full shrink-0 items-center justify-center rounded-[16px] bg-gradient-to-br from-neutral-100 to-neutral-200 sm:h-[220px]"
                     >
                       <MapPin size={28} className="text-neutral-400" />
                     </div>
                   )}
-                  <h3 className="mt-4 line-clamp-2 text-xl font-semibold">{pkg.name}</h3>
-                  <p className="mt-2 flex items-center gap-1.5 text-xs text-neutral-400">
-                    <MapPin size={12} />
+                  <h3 className="mt-4 line-clamp-2 min-h-[3.25rem] text-xl font-semibold">{pkg.name}</h3>
+                  <p className="mt-2 flex min-h-5 items-center gap-1.5 text-xs text-neutral-400">
+                    <MapPin size={12} className="shrink-0" />
                     <span className="line-clamp-1">{destinations}</span>
                   </p>
-                  <p className="mt-3 min-h-[46px] line-clamp-2 text-sm leading-6 text-neutral-500">
+                  <p className="mt-3 flex-1 line-clamp-2 text-sm leading-6 text-neutral-500">
                     {pkg.description?.trim() || meta || 'Xem chi tiết lịch trình và điều kiện đặt tour.'}
                   </p>
-                  <div className="mt-5 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="mt-5 flex shrink-0 flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-lg font-medium sm:text-xl">{formatVnd(pkg.basePrice)} / học sinh</p>
                     <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.98 }}>
                       <Link

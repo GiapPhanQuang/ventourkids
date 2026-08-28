@@ -58,6 +58,34 @@ public class SystemPolicyBootstrapRunner implements ApplicationRunner {
                 "Archive incident records for 3 years. Never purged by MEDIA retention.",
                 1095, "ARCHIVE", null);
         seedDeveloperMode();
+        seedTourCancellationPolicy();
+    }
+
+    private void seedTourCancellationPolicy() {
+        if (systemPolicyRepository.findByCode("TOUR_CANCELLATION").isPresent()) {
+            return;
+        }
+        SystemPolicy policy = new SystemPolicy();
+        policy.setCode("TOUR_CANCELLATION");
+        policy.setCategory("BOOKING");
+        policy.setName("Tour cancellation refund bands");
+        policy.setDescription(
+                "Suggested refund when cancelling ACCEPTED/CONFIRMED tours (school / operator fault / force majeure).");
+        policy.setValueText("gte14");
+        ObjectNode root = objectMapper.createObjectNode();
+        ObjectNode bands = root.putObject("bands");
+        bands.putObject("gte14").put("minDays", 14).put("keepDepositPercent", 0)
+                .put("description", "Hoàn 100% đã thu trừ phí cố định");
+        bands.putObject("d7_13").put("minDays", 7).put("maxDays", 13).put("keepDepositPercent", 50)
+                .put("description", "Giữ 50% cọc");
+        bands.putObject("d3_6").put("minDays", 3).put("maxDays", 6).put("keepDepositPercent", 100)
+                .put("description", "Giữ 100% cọc");
+        bands.putObject("lt3").put("maxDays", 2).put("keepDepositPercent", 100).put("noRefund", true)
+                .put("description", "Không hoàn");
+        root.put("operatorFaultFullRefund", true);
+        root.put("forceMajeureFullRefund", true);
+        policy.setValueJsonb(root);
+        systemPolicyRepository.save(policy);
     }
 
     private void seedDeveloperMode() {

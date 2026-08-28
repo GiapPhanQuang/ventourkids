@@ -23,6 +23,7 @@ public record GuideAssignmentBoardResponse(
             UUID accompanyingId,
             UUID profileId,
             String fullName,
+            String phone,
             String phoneMasked) {
     }
 

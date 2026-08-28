@@ -83,4 +83,11 @@ public interface EmailClient {
             String roleLabel) {
         throw new UnsupportedOperationException("Existing-account tour invite email is not supported");
     }
+
+    /**
+     * Decision-milestone transactional mail (proposal rejected, tour confirmed, plan ready, etc.).
+     */
+    default void sendLifecycleNotice(String email, String subject, String heading, String body) {
+        throw new UnsupportedOperationException("Lifecycle notice email is not supported");
+    }
 }

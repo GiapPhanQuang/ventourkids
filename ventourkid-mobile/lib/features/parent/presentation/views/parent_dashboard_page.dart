@@ -376,12 +376,15 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       title: 'Liên kết học sinh',
       child: ParentLinkChildFlow(
         linkedChild: data.child,
-        onLinked: () {
+        onLinked: ({expiresAt}) {
           Navigator.of(context).pop();
           ref
               .read(parentDashboardViewModelProvider.notifier)
               .load(selectedRosterStudentId: data.child?.rosterStudentId);
-          _showMessage(context, 'Liên kết học sinh thành công.');
+          final expiryLabel = expiresAt == null
+              ? ''
+              : ' Liên kết hết hạn lúc ${DateFormat('dd/MM/yyyy HH:mm').format(expiresAt.toLocal())}.';
+          _showMessage(context, 'Liên kết học sinh thành công.$expiryLabel');
         },
       ),
     );
@@ -421,6 +424,10 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                     _InfoRow(label: 'Ngày sinh', value: child.dateOfBirth),
                     _InfoRow(label: 'Trạng thái', value: child.statusLabel),
                     _InfoRow(label: 'Liên kết', value: child.linkedAtLabel),
+                    _InfoRow(
+                      label: 'Hết hạn liên kết',
+                      value: child.linkExpiresAtLabel,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1778,8 +1785,13 @@ class _ChildProfileSummary extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                           subtitle: Text(
-                            '${child!.className} - ${child!.schoolName}\n${child!.tripLabel}',
-                            maxLines: 2,
+                            [
+                              '${child!.className} - ${child!.schoolName}',
+                              child!.tripLabel,
+                              if (child!.linkExpiresAtLabel != '—')
+                                'Hết hạn liên kết: ${child!.linkExpiresAtLabel}',
+                            ].join('\n'),
+                            maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                           ),
                           isThreeLine: true,
@@ -1905,6 +1917,15 @@ class _StudentHeader extends StatelessWidget {
                     color: AppTheme.accentGreen,
                     icon: Iconsax.tick_circle,
                   ),
+                  if (child.linkExpiresAtLabel != '—') ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Hết hạn liên kết: ${child.linkExpiresAtLabel}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

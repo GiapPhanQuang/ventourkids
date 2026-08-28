@@ -34,6 +34,7 @@ import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
+import com.ventourkids.management.operationplan.dto.UpdatePlanItemRequest;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
@@ -57,6 +58,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -400,6 +402,53 @@ class OperationPlanServiceImplTest {
         return cp;
     }
 
+    // ===== updatePlanItem — legType preservation regression (2026-08-26) =====
+    // Editing a required ATTENDANCE item's config used to unconditionally force legType to
+    // "BOARDING", silently corrupting ALIGHTING/HEADCOUNT items ("Kiểm soát sĩ số xuống xe"). That
+    // then made seedBoardingAttendanceIfEmpty's anchorsWithAlightingHeadcount check think the
+    // checkpoint had no alighting item and seed a duplicate — which then blocked
+    // ensureRequiredAttendanceDone forever (a session nobody knew to open for the phantom
+    // duplicate). See OperationPlanServiceImpl.updatePlanItem.
+
+    @Test
+    void updatePlanItem_preservesAlightingLegType_whenEditingRequiredAttendanceItemConfig() {
+        UUID planId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
+
+        OperationPlan plan = makePlan(OperationPlanStatus.PENDING_PLANNING, null);
+        plan.setId(planId);
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+
+        OperationCheckpoint checkpoint = checkpoint("DROPOFF", "Trường Đại Học FPT", 3);
+        checkpoint.setId(checkpointId);
+        checkpoint.setOperationPlanId(planId);
+        when(operationCheckpointRepository.findById(checkpointId)).thenReturn(Optional.of(checkpoint));
+
+        OperationPlanItem item = new OperationPlanItem();
+        item.setId(itemId);
+        item.setOperationPlanId(planId);
+        item.setItemKind("ATTENDANCE");
+        item.setAnchorCheckpointId(checkpointId);
+        item.setRequired(true);
+        item.setTitle("Kiểm soát sĩ số xuống xe");
+        item.setAttendanceConfig(
+                "{\"perVehicle\":true,\"legType\":\"ALIGHTING\",\"attendanceMode\":\"HEADCOUNT\","
+                        + "\"faceRecognitionRequired\":false}");
+        when(operationPlanItemRepository.findById(itemId)).thenReturn(Optional.of(item));
+        lenient().when(executionService.hasRuntimeSessions(itemId)).thenReturn(false);
+        when(operationPlanItemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdatePlanItemRequest req = new UpdatePlanItemRequest();
+        // Only touches faceRecognitionRequired — legType must survive untouched.
+        req.setConfig(Map.of("faceRecognitionRequired", true));
+
+        operationPlanService.updatePlanItem(planId, itemId, req, UUID.randomUUID(), true);
+
+        assertThat(item.getActiveConfig()).contains("\"legType\":\"ALIGHTING\"");
+        assertThat(item.getActiveConfig()).doesNotContain("\"legType\":\"BOARDING\"");
+    }
+
     // ===== Nhóm C — Self-claim (EDS-002 §5, ADR-OPPLAN-operator-self-claim) =====
 
     // OPPLAN-TC-121
@@ -447,6 +496,83 @@ class OperationPlanServiceImplTest {
 
         assertThat(plan.getLeadOperatorStaffProfileId()).isEqualTo(newLead);
         verify(stateMachine).recordLeadReassignment(plan, tmAccountId, "Operator cũ nghỉ phép");
+        verify(stateMachine, never()).transition(any(), any(), any(), any());
+    }
+
+    @Test
+    void assignLead_firstAssignWithoutReason_succeeds() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PENDING_PLANNING, null);
+        UUID newLead = UUID.randomUUID();
+        UUID tmAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(newLead);
+        operationPlanService.assignLead(plan.getId(), req, tmAccountId);
+
+        assertThat(plan.getLeadOperatorStaffProfileId()).isEqualTo(newLead);
+        verify(stateMachine).recordLeadReassignment(plan, tmAccountId, null);
+    }
+
+    @Test
+    void assignLead_whenReassignWithoutReason_throwsReasonRequired() {
+        OperationPlan plan = makePlan(OperationPlanStatus.READY, UUID.randomUUID());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(UUID.randomUUID());
+        req.setReason("   ");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_REASON_REQUIRED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void assignLead_whenSameLead_throwsUnchanged() {
+        UUID existingLead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, existingLead);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(existingLead);
+        req.setReason("Trùng người");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_UNCHANGED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void assignLead_whenPlanCompleted_throwsLeadLocked() {
+        OperationPlan plan = makePlan(OperationPlanStatus.COMPLETED, UUID.randomUUID());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setOperatorProfileId(UUID.randomUUID());
+        req.setReason("Không được đổi");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.assignLead(plan.getId(), req, UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_LOCKED");
+        verify(stateMachine, never()).recordLeadReassignment(any(), any(), any());
+    }
+
+    @Test
+    void claim_whenPlanCancelled_throwsLeadLocked() {
+        OperationPlan plan = makePlan(OperationPlanStatus.CANCELLED, null);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.claim(plan.getId(), UUID.randomUUID(), UUID.randomUUID()));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_LEAD_LOCKED");
         verify(stateMachine, never()).transition(any(), any(), any(), any());
     }
 

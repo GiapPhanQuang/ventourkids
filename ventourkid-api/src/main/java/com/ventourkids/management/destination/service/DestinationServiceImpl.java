@@ -10,6 +10,8 @@ import com.ventourkids.management.destination.event.DestinationCreatedEvent;
 import com.ventourkids.management.destination.event.DestinationStatusChangedEvent;
 import com.ventourkids.management.destination.event.DestinationUpdatedEvent;
 import com.ventourkids.management.destination.repository.DestinationRepository;
+import com.ventourkids.management.destination.service.DestinationDedupeService.DestinationCandidate;
+import com.ventourkids.management.destination.service.DestinationDedupeService.DestinationDuplicateMatch;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,17 +26,23 @@ import java.util.UUID;
 public class DestinationServiceImpl implements DestinationService {
 
     private final DestinationRepository destinationRepository;
+    private final DestinationDedupeService destinationDedupeService;
     private final ApplicationEventPublisher eventPublisher;
 
     public DestinationServiceImpl(DestinationRepository destinationRepository,
+            DestinationDedupeService destinationDedupeService,
             ApplicationEventPublisher eventPublisher) {
         this.destinationRepository = destinationRepository;
+        this.destinationDedupeService = destinationDedupeService;
         this.eventPublisher = eventPublisher;
     }
 
     @Override
     @Transactional
     public DestinationResponse create(CreateDestinationRequest req, UUID actorAccountId) {
+        assertNoHardDuplicate(toCandidate(req.getName(), req.getPhone(), req.getAddress(),
+                req.getLatitude(), req.getLongitude()), null);
+
         Destination destination = new Destination();
         applyFields(destination, req.getName(), req.getContactFullName(), req.getPhone(), req.getEmail(),
                 req.getAddress(), req.getLastUpdatedPrice(), req.getLatitude(), req.getLongitude());
@@ -50,6 +58,9 @@ public class DestinationServiceImpl implements DestinationService {
     @Transactional
     public DestinationResponse update(UUID id, UpdateDestinationRequest req, UUID actorAccountId) {
         Destination destination = getOrThrow(id);
+        assertNoHardDuplicate(toCandidate(req.getName(), req.getPhone(), req.getAddress(),
+                req.getLatitude(), req.getLongitude()), id);
+
         applyFields(destination, req.getName(), req.getContactFullName(), req.getPhone(), req.getEmail(),
                 req.getAddress(), req.getLastUpdatedPrice(), req.getLatitude(), req.getLongitude());
 
@@ -105,6 +116,32 @@ public class DestinationServiceImpl implements DestinationService {
         // No reference check against Activity/TourPackage here — modules creating
         // references enforce "ACTIVE only for new references" themselves (ADR-06).
         return changeStatus(destination, DestinationStatus.INACTIVE, actorAccountId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DestinationDuplicateMatch> checkDuplicates(DestinationCandidate candidate, UUID excludeDestinationId) {
+        return destinationDedupeService.findMatches(candidate, excludeDestinationId);
+    }
+
+    private void assertNoHardDuplicate(DestinationCandidate candidate, UUID excludeDestinationId) {
+        List<DestinationDuplicateMatch> matches = destinationDedupeService.findMatches(candidate, excludeDestinationId);
+        DestinationDuplicateMatch hard = matches.stream()
+                .filter(m -> DestinationDedupeService.STRENGTH_HARD.equals(m.matchStrength()))
+                .findFirst()
+                .orElse(null);
+        if (hard != null) {
+            throw new AppException(
+                    "DST_DESTINATION_DUPLICATE",
+                    "Đối tác \"" + hard.name() + "\" đã tồn tại — hãy chọn bản ghi có sẵn thay vì tạo mới.",
+                    HttpStatus.CONFLICT,
+                    destinationDedupeService.toDetails(hard, matches));
+        }
+    }
+
+    private static DestinationCandidate toCandidate(
+            String name, String phone, String address, Double latitude, Double longitude) {
+        return new DestinationCandidate(name, address, phone, latitude, longitude);
     }
 
     private DestinationResponse changeStatus(Destination destination, DestinationStatus toStatus, UUID actorAccountId) {

@@ -87,6 +87,29 @@ class TripLinkOtpResultModel {
   String? get parentPhoneMasked => emailMasked;
 }
 
+class TripLinkVerifyResultModel {
+  const TripLinkVerifyResultModel({
+    this.linkId,
+    this.rosterStudentId,
+    this.status,
+    this.expiresAt,
+  });
+
+  factory TripLinkVerifyResultModel.fromJson(Map<String, dynamic> json) {
+    return TripLinkVerifyResultModel(
+      linkId: json['linkId']?.toString(),
+      rosterStudentId: json['rosterStudentId']?.toString(),
+      status: json['status'] as String?,
+      expiresAt: DateTime.tryParse(json['expiresAt']?.toString() ?? ''),
+    );
+  }
+
+  final String? linkId;
+  final String? rosterStudentId;
+  final String? status;
+  final DateTime? expiresAt;
+}
+
 class TripLinkStudentMatchRequest {
   const TripLinkStudentMatchRequest({
     this.identityNumber,

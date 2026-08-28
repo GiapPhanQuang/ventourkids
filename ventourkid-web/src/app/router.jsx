@@ -16,11 +16,9 @@ import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPag
 import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
 import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
-import ParentTourHistoryDetailPage from '../features/dashboard/pages/ParentTourHistoryDetailPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
-import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
 import ContactPage from '../shared/landing/pages/ContactPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
@@ -48,6 +46,7 @@ import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPa
 import ContractRevenuePage from '../features/booking/pages/sales/ContractRevenuePage'
 import ContractTemplatePage from '../features/booking/pages/manager/ContractTemplatePage'
 import SalesWorkloadPage from '../features/booking/pages/manager/SalesWorkloadPage'
+import TourCancellationRequestsPage from '../features/booking/pages/manager/TourCancellationRequestsPage'
 import SalesAnalyticsPage from '../features/analytics/pages/SalesAnalyticsPage'
 import TourManagerAnalyticsPage from '../features/analytics/pages/TourManagerAnalyticsPage'
 import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
@@ -193,14 +192,6 @@ export const router = createBrowserRouter([
             children: [
               { path: '/dashboard', element: <DashboardPage /> },
               {
-                path: '/parent/tours/:tourId/history',
-                element: <ParentTourHistoryDetailPage />,
-              },
-              {
-                path: '/schedule',
-                element: schoolOnly(<ModulePlaceholderPage title="Lịch trình" description="Theo dõi lịch tour, sự kiện và các hạn chót của nhà trường." />, PERMISSIONS.TOUR_VIEW),
-              },
-              {
                 path: '/tour-requests',
                 element: <Navigate to="/school-rep/bookings" replace />,
               },
@@ -254,6 +245,17 @@ export const router = createBrowserRouter([
               },
               { path: '/tour-manager/contract-templates', element: requirePerm(<ContractTemplatePage />, PERMISSIONS.CONTRACT_APPROVE) },
               {
+                path: '/tour-manager/tour-cancellations',
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN]}
+                    permissions={[PERMISSIONS.BOOKING_VIEW, PERMISSIONS.BOOKING_MANAGE]}
+                  >
+                    <TourCancellationRequestsPage />
+                  </AccessRoute>
+                ),
+              },
+              {
                 path: '/tour-manager/sales-workload',
                 element: (
                   <AccessRoute
@@ -301,18 +303,6 @@ export const router = createBrowserRouter([
                     <StudentRosterPage />
                   </AccessRoute>
                 ),
-              },
-              {
-                path: '/documents',
-                element: schoolOnly(<ModulePlaceholderPage title="Hồ sơ & chấp thuận" description="Duyệt hồ sơ và theo dõi từng phạm vi chấp thuận." />, PERMISSIONS.DOCUMENT_REVIEW),
-              },
-              {
-                path: '/teachers',
-                element: schoolOnly(<ModulePlaceholderPage title="Giáo viên & giám sát" description="Quản lý tài khoản và phân công giám sát tour." />, PERMISSIONS.TEACHER_VIEW),
-              },
-              {
-                path: '/messages',
-                element: schoolOnly(<ModulePlaceholderPage title="Tin nhắn" description="Trao đổi với phụ huynh, giáo viên và đội ngũ tour." />, PERMISSIONS.MESSAGE_VIEW),
               },
               {
                 path: '/management/schools',

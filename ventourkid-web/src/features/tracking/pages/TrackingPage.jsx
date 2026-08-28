@@ -43,7 +43,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { trackingApi } from '../api/trackingApi'
 import Map4dMapPanel from '../components/Map4dMapPanel'
 import { useTracking } from '../hooks/useTracking'
-import { getStateMeta, locationKey, normalizeFreshness } from '../utils/trackerState'
+import { formatSinceLastFix, getStateMeta, locationKey, normalizeFreshness } from '../utils/trackerState'
 
 const OPERATION_LIST_SIZE = 100
 
@@ -60,7 +60,7 @@ function formatDate(value) {
 function formatTime(value, withDate = false) {
   if (!value) return '-'
   return new Intl.DateTimeFormat('vi-VN', {
-    ...(withDate ? { day: '2-digit', month: '2-digit' } : {}),
+    ...(withDate ? { day: '2-digit', month: '2-digit', year: 'numeric' } : {}),
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(value))
@@ -127,21 +127,47 @@ function LocationDetails({ location }) {
   if (!location) {
     return <Typography variant="body2" color="text.secondary">Chọn một HDV để xem vị trí điện thoại gần nhất.</Typography>
   }
+  const live = normalizeFreshness(location.freshness) === 'LIVE'
+  const since = formatSinceLastFix(location.lastSeenAgeSeconds)
   const details = [
     ['Vị trí', location.latitude == null || location.longitude == null ? 'Chưa nhận dữ liệu GPS' : `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`],
     ['Ghi nhận', formatTime(location.recordedAt, true)],
-    ['Độ trễ', location.lastSeenAgeSeconds == null ? '-' : `${location.lastSeenAgeSeconds} giây`],
-    ['Độ chính xác', location.accuracyMeters == null ? '-' : `${Math.round(location.accuracyMeters)} m`],
-    ['Chất lượng', location.qualityStatus || '-'],
+    [live ? 'Cập nhật' : 'Mất tín hiệu', live
+      ? (since ? `${since} trước` : '-')
+      : (since ? `${since} trước` : 'Chưa từng nhận GPS')],
+    ['Độ chính xác GPS', location.accuracyMeters == null ? '-' : `${Math.round(location.accuracyMeters)} m`],
   ]
+  const recent = Array.isArray(location.recentPositions) && location.recentPositions.length
+    ? location.recentPositions.slice(0, 5)
+    : (location.latitude != null ? [{
+        latitude: location.latitude,
+        longitude: location.longitude,
+        accuracyMeters: location.accuracyMeters,
+        recordedAt: location.recordedAt,
+      }] : [])
   return (
-    <Stack divider={<Divider flexItem />}>
-      {details.map(([label, value]) => (
-        <Stack key={label} direction="row" spacing={2} sx={{ justifyContent: 'space-between', py: 0.8 }}>
-          <Typography variant="caption" color="text.secondary">{label}</Typography>
-          <Typography variant="caption" sx={{ fontWeight: 700, textAlign: 'right' }}>{value}</Typography>
+    <Stack>
+      <Stack divider={<Divider flexItem />}>
+        {details.map(([label, value]) => (
+          <Stack key={label} direction="row" spacing={2} sx={{ justifyContent: 'space-between', py: 0.8 }}>
+            <Typography variant="caption" color="text.secondary">{label}</Typography>
+            <Typography variant="caption" sx={{ fontWeight: 700, textAlign: 'right' }}>{value}</Typography>
+          </Stack>
+        ))}
+      </Stack>
+      <Typography variant="caption" sx={{ fontWeight: 800, mt: 1.25, mb: 0.5 }}>5 vị trí mới nhất</Typography>
+      {recent.length ? recent.map((point, index) => (
+        <Stack key={`${point.recordedAt}-${index}`} direction="row" spacing={1} sx={{ justifyContent: 'space-between', py: 0.45 }}>
+          <Typography variant="caption" color="text.secondary">#{index + 1} · {formatTime(point.recordedAt, true)}</Typography>
+          <Typography variant="caption" sx={{ fontWeight: 700, textAlign: 'right' }}>
+            {point.latitude == null || point.longitude == null
+              ? '-'
+              : `${Number(point.latitude).toFixed(6)}, ${Number(point.longitude).toFixed(6)}`}
+          </Typography>
         </Stack>
-      ))}
+      )) : (
+        <Typography variant="caption" color="text.secondary">Chưa có lịch sử vị trí.</Typography>
+      )}
     </Stack>
   )
 }
@@ -325,7 +351,7 @@ export default function TrackingPage() {
   const stats = {
     vehicles: tracking.locations.length,
     online: tracking.locations.filter((item) => normalizeFreshness(item.freshness) === 'LIVE').length,
-    offline: tracking.locations.filter((item) => ['STALE', 'UNKNOWN'].includes(normalizeFreshness(item.freshness))).length,
+    offline: tracking.locations.filter((item) => normalizeFreshness(item.freshness) !== 'LIVE').length,
     alerts: tracking.activeAlerts.length,
   }
   const canAcknowledge = hasAnyPermission(user, [PERMISSIONS.TRACKING_ALERT_MANAGE])
@@ -464,8 +490,8 @@ export default function TrackingPage() {
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, borderBlock: '1px solid', borderColor: 'divider', mb: 1.5 }}>
             {[
               [<DirectionsBusOutlinedIcon />, 'Điện thoại HDV đang theo dõi', stats.vehicles],
-              [<GpsFixedOutlinedIcon />, 'Trực tiếp', stats.online],
-              [<SignalWifiOffOutlinedIcon />, 'Cũ / chưa có tín hiệu', stats.offline],
+              [<GpsFixedOutlinedIcon />, 'Có tín hiệu', stats.online],
+              [<SignalWifiOffOutlinedIcon />, 'Mất tín hiệu', stats.offline],
               [<WarningAmberOutlinedIcon />, 'Cảnh báo mở', stats.alerts],
             ].map(([icon, label, value], index) => (
               <Stack key={label} direction="row" spacing={1.25} sx={{ alignItems: 'center', px: 2, py: 1.25, borderRight: { lg: index < 3 ? '1px solid' : 0 }, borderColor: 'divider' }}>
@@ -481,7 +507,7 @@ export default function TrackingPage() {
                 size="small"
                 value={locationFilter}
                 onChange={(event) => setLocationFilter(event.target.value)}
-                placeholder="Lọc HDV, xe hoặc độ mới"
+                placeholder="Lọc HDV hoặc xe"
                 InputProps={{ startAdornment: <InputAdornment position="start"><SearchOutlinedIcon fontSize="small" /></InputAdornment> }}
               />
               <List disablePadding sx={{ mt: 1, maxHeight: 360, overflow: 'auto' }}>
@@ -509,6 +535,7 @@ export default function TrackingPage() {
                 key={operationPlanId}
                 locations={filteredLocations}
                 checkpoints={tracking.checkpoints}
+                trail={[...(selectedLocation?.recentPositions || [])].slice().reverse()}
                 selectedId={locationKey(selectedLocation)}
                 onSelectLocation={(location) => setSelectedLocationId(locationKey(location))}
                 style={{ width: '100%', height: '100%', minHeight: 420 }}

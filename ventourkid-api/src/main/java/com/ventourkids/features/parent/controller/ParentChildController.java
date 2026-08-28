@@ -1,16 +1,9 @@
 package com.ventourkids.features.parent.controller;
 
 import com.ventourkids.common.api.ApiResponse;
-import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.parent.dto.ParentTripConsentRequest;
 import com.ventourkids.features.parent.dto.ChildProfileResponse;
-import com.ventourkids.features.parent.dto.CreateParentTripLinkRequest;
-import com.ventourkids.features.parent.dto.LinkChildByFaceRequest;
-import com.ventourkids.features.parent.dto.LinkChildByFaceResponse;
-import com.ventourkids.features.parent.dto.LinkChildDetailsRequest;
-import com.ventourkids.features.parent.dto.LinkChildRequest;
-import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
 import com.ventourkids.features.parent.dto.ParentFaceAuthorizationRequest;
@@ -29,7 +22,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,14 +52,6 @@ public class ParentChildController {
         this.parentTripLinkService = parentTripLinkService;
     }
 
-    @Operation(summary = "Deprecated: use trip-links OTP flow instead of identifier CHILD link")
-    @PostMapping("/link-child")
-    public ApiResponse<LinkChildResponse> linkChild(
-            @Valid @RequestBody LinkChildRequest request,
-            Authentication authentication) {
-        throw deprecatedChildLink();
-    }
-
     @Operation(summary = "Search students by ID, student code, or name before parent linking")
     @GetMapping("/link-child/search")
     public ApiResponse<List<ParentStudentSearchResponse>> searchChildren(
@@ -87,23 +71,6 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Parent linking prerequisites retrieved",
                 parentChildService.getLinkPrerequisites(actorId(authentication)));
-    }
-
-    @Operation(summary = "Deprecated: use trip-links OTP verify instead of direct link-by-id")
-    @PostMapping("/link-child/{studentId}")
-    public ApiResponse<LinkChildResponse> linkChildByStudentId(
-            @PathVariable UUID studentId,
-            @RequestBody(required = false) LinkChildDetailsRequest request,
-            Authentication authentication) {
-        throw tripLinkOtpRequired();
-    }
-
-    @Operation(summary = "Deprecated: create trip links only via OTP verify (/trip-links/{rosterStudentId}/verify)")
-    @PostMapping("/trip-links")
-    public ApiResponse<LinkChildResponse> createParentTripLink(
-            @Valid @RequestBody CreateParentTripLinkRequest request,
-            Authentication authentication) {
-        throw tripLinkOtpRequired();
     }
 
     @Operation(summary = "List trip candidates waiting for parent OTP verification")
@@ -144,14 +111,6 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Parent trip link verified",
                 parentTripLinkService.verifyOtp(actorId(authentication), rosterStudentId, request.otpCode()));
-    }
-
-    @Operation(summary = "Deprecated: use trip-links OTP flow instead of face CHILD link")
-    @PostMapping("/link-child/face")
-    public ApiResponse<LinkChildByFaceResponse> linkChildByFace(
-            @Valid @RequestBody LinkChildByFaceRequest request,
-            Authentication authentication) {
-        throw deprecatedChildLink();
     }
 
     @Operation(summary = "View linked child profile")
@@ -290,22 +249,5 @@ public class ParentChildController {
 
     private UUID actorId(Authentication authentication) {
         return UUID.fromString(authentication.getName());
-    }
-
-    private static AppException tripLinkOtpRequired() {
-        return new AppException(
-                "PAR_TRIP_LINK_OTP_REQUIRED",
-                "Parent trip links must be created via OTP verification "
-                        + "(POST /trip-links/activities/{operationPlanId}/otp then "
-                        + "POST /trip-links/{rosterStudentId}/verify)",
-                HttpStatus.GONE);
-    }
-
-    private static AppException deprecatedChildLink() {
-        return new AppException(
-                "PAR_CHILD_LINK_DEPRECATED",
-                "Long-term CHILD linking is deprecated. Use the trip OTP flow "
-                        + "(/trip-links/candidates → OTP → verify) instead.",
-                HttpStatus.GONE);
     }
 }

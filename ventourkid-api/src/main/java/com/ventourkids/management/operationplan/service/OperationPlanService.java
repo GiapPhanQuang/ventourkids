@@ -91,6 +91,12 @@ public interface OperationPlanService {
             boolean actorIsManagerOrAdmin, String reason, boolean overrideRequiredItems);
 
     /**
+     * Hủy plan (PENDING_PLANNING … READY → CANCELLED). Chỉ Tour Manager / Admin.
+     * Không cho hủy khi IN_PROGRESS hoặc COMPLETED — gọi từ TourCancellationService.
+     */
+    OperationPlanDetailResponse cancel(UUID planId, UUID actorAccountId, boolean actorIsManagerOrAdmin, String reason);
+
+    /**
      * Complete từ WF5 closing khi hard gates đã OK — bỏ qua kiểm tra lead/manager
      * (Guide cũng có thể kích hoạt khi checklist xanh hết). Attendance bắt buộc còn thiếu
      * được ghi nhận trong reason (override hệ thống).

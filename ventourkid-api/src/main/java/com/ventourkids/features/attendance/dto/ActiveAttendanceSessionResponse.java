@@ -8,6 +8,7 @@ public record ActiveAttendanceSessionResponse(
         UUID sessionId,
         UUID checkpointId,
         UUID planItemId,
+        UUID operationVehicleId,
         String sessionName,
         String sessionType,
         String status,

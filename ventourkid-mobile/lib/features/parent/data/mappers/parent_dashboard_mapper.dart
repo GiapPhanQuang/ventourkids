@@ -102,6 +102,7 @@ class ParentDashboardMapper {
       medicalNote: child.medicalNotes?.trim() ?? '',
       linkedAtLabel:
           'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
+      linkExpiresAtLabel: _formatDateTime(child.expiresAt),
     );
   }
 
@@ -195,5 +196,12 @@ class ParentDashboardMapper {
     final parsed = DateTime.tryParse(raw);
     if (parsed == null) return raw;
     return DateFormat('dd/MM/yyyy').format(parsed.toLocal());
+  }
+
+  static String _formatDateTime(String? raw) {
+    if (raw == null || raw.isEmpty) return '—';
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return raw;
+    return DateFormat('dd/MM/yyyy HH:mm').format(parsed.toLocal());
   }
 }

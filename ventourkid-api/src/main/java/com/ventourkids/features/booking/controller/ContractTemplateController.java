@@ -34,6 +34,14 @@ public class ContractTemplateController {
         return ResponseEntity.ok(ApiResponse.success("Active contract template", contractTemplateService.activeTemplate()));
     }
 
+    /** Canonical draft HTML (seeder). Load into editor then publish — does not overwrite ACTIVE. */
+    @GetMapping("/api/v1/contract-templates/canonical")
+    @PreAuthorize("hasAuthority('CONTRACT_APPROVE')")
+    public ResponseEntity<ApiResponse<ContractTemplateResponse>> canonical() {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Canonical contract template draft", contractTemplateService.canonicalDraft()));
+    }
+
     /** Publishes a new immutable version and retires the previously active template. */
     @PostMapping("/api/v1/contract-templates")
     @PreAuthorize("hasAuthority('CONTRACT_APPROVE')")

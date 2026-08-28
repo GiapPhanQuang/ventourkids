@@ -479,6 +479,7 @@ class AttendanceSessionSummary {
     required this.status,
     required this.summary,
     this.planItemId,
+    this.operationVehicleId,
     this.sessionName,
     this.sessionType,
     this.startedAt,
@@ -488,6 +489,12 @@ class AttendanceSessionSummary {
   final String sessionId;
   final String checkpointId;
   final String? planItemId;
+  // The vehicle this session was actually opened against on the backend — NOT the vehicle
+  // currently selected in the UI. Callers picking an "existing OPEN session" for the checkpoint
+  // must compare against this, not assume it matches whatever is selected locally (a stale OPEN
+  // session from a different vehicle can otherwise get silently reused, sending face-attendance
+  // captures against the wrong vehicle's roster while the UI still shows the right one selected).
+  final String? operationVehicleId;
   final String status;
   final Map<String, int> summary;
   final String? sessionName;
@@ -502,6 +509,10 @@ class AttendanceSessionSummary {
       checkpointId: json['checkpointId']?.toString() ?? '',
       planItemId: json['planItemId']?.toString().trim().isNotEmpty == true
           ? json['planItemId'].toString().trim()
+          : null,
+      operationVehicleId:
+          json['operationVehicleId']?.toString().trim().isNotEmpty == true
+          ? json['operationVehicleId'].toString().trim()
           : null,
       status: json['status']?.toString() ?? 'OPEN',
       sessionName: json['sessionName']?.toString(),

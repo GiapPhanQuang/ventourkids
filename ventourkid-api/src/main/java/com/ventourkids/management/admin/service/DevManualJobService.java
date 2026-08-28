@@ -9,9 +9,9 @@ import com.ventourkids.management.admin.dto.ManualJobCatalogResponse;
 import com.ventourkids.management.admin.dto.ManualJobRunResponse;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.admin.repository.DevManualJobJdbcRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -35,7 +35,7 @@ public class DevManualJobService {
     private final InvitationExpiryJob invitationExpiryJob;
     private final AuditEventService auditEventService;
     private final OperationPlanRepository operationPlanRepository;
-    private final JdbcTemplate jdbcTemplate;
+    private final DevManualJobJdbcRepository devManualJobJdbcRepository;
 
     public DevManualJobService(
             DeveloperModeService developerModeService,
@@ -43,13 +43,13 @@ public class DevManualJobService {
             InvitationExpiryJob invitationExpiryJob,
             AuditEventService auditEventService,
             OperationPlanRepository operationPlanRepository,
-            JdbcTemplate jdbcTemplate) {
+            DevManualJobJdbcRepository devManualJobJdbcRepository) {
         this.developerModeService = developerModeService;
         this.postTourRetentionJob = postTourRetentionJob;
         this.invitationExpiryJob = invitationExpiryJob;
         this.auditEventService = auditEventService;
         this.operationPlanRepository = operationPlanRepository;
-        this.jdbcTemplate = jdbcTemplate;
+        this.devManualJobJdbcRepository = devManualJobJdbcRepository;
     }
 
     public ManualJobCatalogResponse catalog() {
@@ -80,28 +80,7 @@ public class DevManualJobService {
 
     public List<CompletedPlanOptionResponse> listCompletedPlans() {
         developerModeService.requireEnabled();
-        return jdbcTemplate.query("""
-                SELECT op.id AS operation_plan_id,
-                       b.id AS booking_id,
-                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
-                       COALESCE(sch.name, '') AS school_name,
-                       op.planned_date,
-                       op.updated_at AS completed_at
-                FROM operation_plans op
-                JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                LEFT JOIN schools sch ON sch.id = b.school_id
-                WHERE op.status = 'COMPLETED'
-                ORDER BY op.updated_at DESC NULLS LAST
-                LIMIT 100
-                """,
-                (rs, rowNum) -> new CompletedPlanOptionResponse(
-                        rs.getObject("operation_plan_id", UUID.class),
-                        rs.getObject("booking_id", UUID.class),
-                        rs.getString("tour_name"),
-                        rs.getString("school_name"),
-                        rs.getDate("planned_date") == null ? null : rs.getDate("planned_date").toLocalDate(),
-                        rs.getTimestamp("completed_at") == null ? null : rs.getTimestamp("completed_at").toInstant()));
+        return devManualJobJdbcRepository.listCompletedPlans();
     }
 
     public ManualJobRunResponse run(UUID actorId, String jobKey, UUID operationPlanId) {

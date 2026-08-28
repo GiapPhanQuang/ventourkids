@@ -13,6 +13,7 @@ public record ChildProfileResponse(
         String tourName,
         LocalDate plannedDate,
         String tripLinkStatus,
+        Instant expiresAt,
         String fullName,
         String displayName,
         LocalDate dateOfBirth,

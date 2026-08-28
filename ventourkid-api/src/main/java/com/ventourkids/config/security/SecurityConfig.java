@@ -80,6 +80,7 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/logout",
                                                                 "/api/v1/auth/school-representative-requests",
                                                                 "/api/v1/auth/school-representative-requests/email-verification",
+                                                                "/api/v1/auth/school-representative-requests/email-verification/resend",
                                                                 // Invitation activation — public; auth is via challenge JWT claim, not Bearer
                                                                 "/api/v1/auth/invitations/accept",
                                                                 "/api/v1/auth/invitations/set-password",
@@ -127,12 +128,6 @@ public class SecurityConfig {
                                                 .hasAuthority(AccountPermission.PROFILE_READ.authority())
                                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/me/profile")
                                                 .hasAuthority(AccountPermission.PROFILE_UPDATE.authority())
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/privacy/anonymization-requests/*/approve")
-                                                .hasAuthority(AccountPermission.DATA_ANONYMIZATION_APPROVE.authority())
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/privacy/anonymization-requests")
-                                                .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
                                                 // EventSource cannot set Authorization; ticket is the authz.
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
                                                 .permitAll()

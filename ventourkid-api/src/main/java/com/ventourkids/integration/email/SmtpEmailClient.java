@@ -22,6 +22,7 @@ public class SmtpEmailClient implements EmailClient {
     private final JavaMailSender mailSender;
     private final EmailProperties properties;
     private final OtpEmailTemplate otpEmailTemplate;
+    private final SmtpSendThrottle smtpSendThrottle;
     private final String smtpHost;
     private final int smtpPort;
     private final String smtpUsername;
@@ -30,6 +31,7 @@ public class SmtpEmailClient implements EmailClient {
             JavaMailSender mailSender,
             EmailProperties properties,
             OtpEmailTemplate otpEmailTemplate,
+            SmtpSendThrottle smtpSendThrottle,
             @Value("${spring.mail.host:}") String smtpHost,
             @Value("${spring.mail.port:587}") int smtpPort,
             @Value("${spring.mail.username:}") String smtpUsername
@@ -37,6 +39,7 @@ public class SmtpEmailClient implements EmailClient {
         this.mailSender = mailSender;
         this.properties = properties;
         this.otpEmailTemplate = otpEmailTemplate;
+        this.smtpSendThrottle = smtpSendThrottle;
         this.smtpHost = smtpHost;
         this.smtpPort = smtpPort;
         this.smtpUsername = smtpUsername;
@@ -267,6 +270,19 @@ public class SmtpEmailClient implements EmailClient {
     }
 
     @Override
+    public void sendLifecycleNotice(String email, String subject, String heading, String body) {
+        String safeHeading = StringUtils.hasText(heading) ? heading.trim() : "Thông báo VentourKids";
+        String safeSubject = StringUtils.hasText(subject) ? subject.trim() : safeHeading + " – VentourKids";
+        String safeBody = StringUtils.hasText(body) ? body.trim() : "";
+        String plain = safeHeading + "\n\n" + safeBody + "\n\nEmail tự động từ VentourKids.";
+        String html = "<div style=\"font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#173042;line-height:1.5\">"
+                + "<h2 style=\"color:#0c5757;margin-bottom:8px\">" + escapeHtml(safeHeading) + "</h2>"
+                + "<p style=\"white-space:pre-wrap;margin:0 0 16px\">" + escapeHtml(safeBody) + "</p>"
+                + "<p style=\"font-size:12px;color:#64748b\">Email tự động từ VentourKids.</p></div>";
+        send(email, safeSubject, plain, html, "lifecycle notice");
+    }
+
+    @Override
     public void sendExistingAccountTourInvite(String email, String tourName, String roleLabel) {
         String safeTour = StringUtils.hasText(tourName) ? tourName : "một chuyến mới";
         String safeRole = StringUtils.hasText(roleLabel) ? roleLabel : "phụ huynh";
@@ -295,6 +311,7 @@ public class SmtpEmailClient implements EmailClient {
             helper.setText(plain, html);
 
             log.info("Sending {} email to {} via SMTP {}:{}", purpose, maskEmail(recipient), smtpHost, smtpPort);
+            smtpSendThrottle.awaitTurn();
             mailSender.send(message);
             log.info("SMTP accepted {} email for {}", purpose, maskEmail(recipient));
         } catch (MessagingException | MailException | UnsupportedEncodingException exception) {

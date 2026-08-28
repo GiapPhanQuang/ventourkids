@@ -6,29 +6,27 @@ import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.operationplan.repository.TourGuideAvailabilityJdbcRepository;
+import com.ventourkids.management.operationplan.repository.TourGuideAvailabilityJdbcRepository.ConflictRow;
 import com.ventourkids.management.tourguide.dto.TourGuideResponse;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import com.ventourkids.management.tourguide.service.TourGuideService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 
-import java.sql.Date;
-import java.sql.ResultSet;
-import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,18 +35,18 @@ class TourGuideAvailabilityServiceTest {
     @Mock private OperationPlanRepository planRepository;
     @Mock private OperationCheckpointRepository checkpointRepository;
     @Mock private TourGuideService tourGuideService;
-    @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private TourGuideAvailabilityJdbcRepository availabilityRepository;
 
     private TourGuideAvailabilityService service;
 
     @BeforeEach
     void setUp() {
         service = new TourGuideAvailabilityService(
-                planRepository, checkpointRepository, tourGuideService, jdbcTemplate);
+                planRepository, checkpointRepository, tourGuideService, availabilityRepository);
     }
 
     @Test
-    void searchForPlan_marksInProgressAndOverlap() throws Exception {
+    void searchForPlan_marksInProgressAndOverlap() {
         UUID planId = UUID.randomUUID();
         UUID guideId = UUID.randomUUID();
         UUID otherPlanId = UUID.randomUUID();
@@ -67,21 +65,13 @@ class TourGuideAvailabilityServiceTest {
                 Instant.now(), Instant.now());
         when(tourGuideService.findAll(TourGuideStatus.ACTIVE, "Nguyen")).thenReturn(List.of(guide));
 
-        when(jdbcTemplate.query(anyString(), ArgumentMatchers.<RowMapper<Object>>any(), any(Object[].class)))
-                .thenAnswer(invocation -> {
-                    RowMapper<?> mapper = invocation.getArgument(1);
-                    ResultSet rs = org.mockito.Mockito.mock(ResultSet.class);
-                    when(rs.getObject("guide_id", UUID.class)).thenReturn(guideId);
-                    when(rs.getObject("plan_id", UUID.class)).thenReturn(otherPlanId);
-                    when(rs.getString("status")).thenReturn("IN_PROGRESS");
-                    when(rs.getDate("planned_date")).thenReturn(Date.valueOf("2026-08-10"));
-                    when(rs.getTimestamp("window_start"))
-                            .thenReturn(Timestamp.from(Instant.parse("2026-08-10T09:00:00Z")));
-                    when(rs.getTimestamp("window_end"))
-                            .thenReturn(Timestamp.from(Instant.parse("2026-08-10T12:00:00Z")));
-                    when(rs.getString("source")).thenReturn("VEHICLE_PRIMARY");
-                    return List.of(mapper.mapRow(rs, 0));
-                });
+        when(availabilityRepository.loadConflicts(eq(planId), any())).thenReturn(Map.of(
+                guideId, List.of(new ConflictRow(
+                        guideId, otherPlanId, OperationPlanStatus.IN_PROGRESS,
+                        LocalDate.of(2026, 8, 10),
+                        Instant.parse("2026-08-10T09:00:00Z"),
+                        Instant.parse("2026-08-10T12:00:00Z"),
+                        "VEHICLE_PRIMARY"))));
 
         List<TourGuideAvailabilityResponse> result = service.searchForPlan(planId, "Nguyen");
 
@@ -109,8 +99,7 @@ class TourGuideAvailabilityServiceTest {
                 UUID.randomUUID(), "Tran Thi B", "b@test.vn", "0901000002",
                 Instant.now(), Instant.now());
         when(tourGuideService.findAll(TourGuideStatus.ACTIVE, "Tran")).thenReturn(List.of(guide));
-        when(jdbcTemplate.query(anyString(), ArgumentMatchers.<RowMapper<Object>>any(), any(Object[].class)))
-                .thenReturn(List.of());
+        when(availabilityRepository.loadConflicts(eq(planId), any())).thenReturn(Map.of());
 
         List<TourGuideAvailabilityResponse> result = service.searchForPlan(planId, "Tran");
 

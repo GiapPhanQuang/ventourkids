@@ -39,13 +39,12 @@ import SalesBookingMetricCard from '../../booking/components/SalesBookingMetricC
 import { SALES_BOOKING_UI } from '../../booking/components/salesBookingUi'
 import {
   getAnalyticsOverview,
-  getFeedbackAnalytics,
   getMonthlyRevenue,
   getMonthlyRevenueDetail,
-  getTourManagerDailyOps,
   getTourPackageStats,
   getTourStatusAnalytics,
 } from '../api/analyticsApi'
+import TourManagerDashboard from './TourManagerDashboard'
 
 const MONTH_LABELS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12']
 const PIE_COLORS = ['#0c4a6e', '#0369a1', '#0284c7', '#059669', '#d97706', '#7c3aed', '#dc2626', '#64748b']
@@ -89,14 +88,20 @@ function yearEndIso(year) {
 /**
  * @param {{ role: 'sales' | 'tour-manager', crumbs?: Array, title?: string, description?: string }} props
  */
-export default function AnalyticsDashboard({
-  role = 'sales',
+export default function AnalyticsDashboard(props) {
+  if (props.role === 'tour-manager') {
+    return <TourManagerDashboard />
+  }
+  return <SalesAnalyticsDashboard {...props} />
+}
+
+function SalesAnalyticsDashboard({
   crumbs = [],
   title = 'Phân tích',
   description = '',
 }) {
-  const audience = role === 'tour-manager' ? 'tour_manager' : 'sales'
-  const isSales = role === 'sales'
+  const audience = 'sales'
+  const isSales = true
   const nowYear = new Date().getFullYear()
   const [year, setYear] = useState(nowYear)
   // Default through year-end so upcoming visit dates (e.g. confirmed tours next week) still appear.
@@ -122,34 +127,18 @@ export default function AnalyticsDashboard({
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      if (isSales) {
-        const [ov, rev, status, pkgs] = await Promise.all([
-          getAnalyticsOverview({ audience, from, to }),
-          getMonthlyRevenue({ audience, year }),
-          getTourStatusAnalytics({ audience, from, to }),
-          getTourPackageStats({ audience, from, to, limit: 20 }),
-        ])
-        setOverview(ov)
-        setMonthly(rev)
-        setTourStatus(status)
-        setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
-        setFeedback(null)
-        setDailyOps(null)
-      } else {
-        const [ov, status, pkgs, fb, ops] = await Promise.all([
-          getAnalyticsOverview({ audience, from, to }),
-          getTourStatusAnalytics({ audience, from, to }),
-          getTourPackageStats({ audience, from, to, limit: 20 }),
-          getFeedbackAnalytics({ audience, from, to }),
-          getTourManagerDailyOps({ audience, from, to }),
-        ])
-        setOverview(ov)
-        setMonthly(null)
-        setTourStatus(status)
-        setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
-        setFeedback(fb)
-        setDailyOps(ops)
-      }
+      const [ov, rev, status, pkgs] = await Promise.all([
+        getAnalyticsOverview({ audience, from, to }),
+        getMonthlyRevenue({ audience, year }),
+        getTourStatusAnalytics({ audience, from, to }),
+        getTourPackageStats({ audience, from, to, limit: 20 }),
+      ])
+      setOverview(ov)
+      setMonthly(rev)
+      setTourStatus(status)
+      setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
+      setFeedback(null)
+      setDailyOps(null)
     } catch (error) {
       toast.error(error?.message || 'Không tải được dữ liệu phân tích.')
       setOverview(null)
@@ -161,7 +150,7 @@ export default function AnalyticsDashboard({
     } finally {
       setLoading(false)
     }
-  }, [audience, from, isSales, to, year])
+  }, [audience, from, to, year])
 
   useEffect(() => {
     void load()
@@ -215,19 +204,6 @@ export default function AnalyticsDashboard({
   const openPackageDrilldown = async (pkg) => {
     setSelectedPackage(pkg)
     setPackageFeedback(null)
-    if (!isSales) {
-      try {
-        const fb = await getFeedbackAnalytics({
-          audience: 'tour_manager',
-          from,
-          to,
-          tourPackageId: pkg.tourPackageId,
-        })
-        setPackageFeedback(fb)
-      } catch (error) {
-        toast.error(error?.message || 'Không tải phản hồi gói tour.')
-      }
-    }
   }
 
   const onYearChange = (nextYear) => {
@@ -300,8 +276,8 @@ export default function AnalyticsDashboard({
           </div>
           <p className="mt-3 text-xs leading-relaxed text-slate-500">
             {isSales
-              ? 'Booking/funnel lọc theo ngày tham quan. Doanh thu chỉ đếm HĐ đã ghi nhận (finalize), không phải mọi booking đã xác nhận.'
-              : 'Phạm vi: kế hoạch vận hành toàn hệ thống và phản hồi sau tour.'}
+              ? 'Doanh số Sales = tổng HĐ đã finalize trong portfolio (vẫn tính thắng cả khi hủy muộn), theo ngày ghi nhận. “Thu từ hủy” chỉ là tham chiếu phần công ty giữ lại — không thay doanh số. Funnel booking lọc theo ngày tham quan.'
+              : 'Doanh thu tour (TM) = HĐ còn hiệu lực theo ngày vận hành. Thu từ hủy = đã thu − hoàn sau hủy muộn (rule B). Kế hoạch và phản hồi sau tour theo phạm vi hệ thống.'}
           </p>
         </div>
       </Card>
@@ -312,31 +288,31 @@ export default function AnalyticsDashboard({
           <>
             <SalesBookingMetricCard
               icon={Wallet}
-              label="Doanh thu đã ghi nhận"
+              label="Doanh số"
               value={`${formatMoney(overview?.totalRevenue)} ₫`}
-              hint="HĐ đã finalize trong kỳ"
+              hint="HĐ đã finalize · kể cả sau hủy"
               tone="info"
             />
             <SalesBookingMetricCard
               icon={TrendingUp}
-              label="Hợp đồng ghi nhận"
-              value={overview?.recognizedContractCount ?? 0}
-              hint="Số HĐ có doanh thu"
-              tone="success"
+              label="Thu từ hủy (tham chiếu)"
+              value={`${formatMoney(overview?.cancellationIncome)} ₫`}
+              hint={`${overview?.cancellationCount ?? 0} lần — không cộng vào doanh số`}
+              tone="warning"
             />
             <SalesBookingMetricCard
               icon={ClipboardList}
+              label="Hợp đồng đã chốt"
+              value={overview?.recognizedContractCount ?? 0}
+              hint="Số HĐ đã ghi nhận doanh số"
+              tone="success"
+            />
+            <SalesBookingMetricCard
+              icon={Package}
               label="Booking của tôi"
               value={overview?.bookingCount ?? 0}
               hint="Theo ngày tham quan"
               tone="neutral"
-            />
-            <SalesBookingMetricCard
-              icon={Package}
-              label="Gói đang bán"
-              value={packages.length}
-              hint="Có ít nhất 1 booking"
-              tone="warning"
             />
           </>
         ) : (
@@ -349,25 +325,25 @@ export default function AnalyticsDashboard({
               tone="info"
             />
             <SalesBookingMetricCard
+              icon={Wallet}
+              label="Doanh thu tour"
+              value={`${formatMoney(overview?.totalRevenue)} ₫`}
+              hint="HĐ còn hiệu lực · ngày vận hành"
+              tone="neutral"
+            />
+            <SalesBookingMetricCard
+              icon={TrendingUp}
+              label="Thu từ hủy"
+              value={`${formatMoney(overview?.cancellationIncome)} ₫`}
+              hint={`${overview?.cancellationCount ?? 0} lần hủy muộn`}
+              tone="warning"
+            />
+            <SalesBookingMetricCard
               icon={Star}
               label="Điểm phản hồi TB"
               value={overview?.averageRating != null ? `${overview.averageRating}/5` : '—'}
               hint={`${overview?.ratingCount ?? 0} đánh giá`}
               tone="success"
-            />
-            <SalesBookingMetricCard
-              icon={MessageSquareHeart}
-              label="Số đánh giá"
-              value={overview?.ratingCount ?? 0}
-              hint="Parent + SchoolRep"
-              tone="warning"
-            />
-            <SalesBookingMetricCard
-              icon={Wallet}
-              label="Doanh thu org (tham chiếu)"
-              value={`${formatMoney(overview?.totalRevenue)} ₫`}
-              hint="Không gắn portfolio Sales"
-              tone="neutral"
             />
           </>
         )}
@@ -489,7 +465,7 @@ export default function AnalyticsDashboard({
         {isSales ? (
           <ChartPanel
             icon={BarChart3}
-            title={`Doanh thu theo tháng · ${year}`}
+            title={`Doanh số theo tháng · ${year}`}
             subtitle="Click cột để xem danh sách HĐ trong tháng"
           >
             {loading ? (

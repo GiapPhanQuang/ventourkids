@@ -122,15 +122,16 @@ public class AdminManagementController {
     @PreAuthorize("hasAuthority('SESSION_MANAGE')")
     public ApiResponse<Page<AdminSessionResponse>> listSessions(
             @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) String keyword,
             Pageable pageable
     ) {
         return ApiResponse.success("Sessions retrieved successfully",
-                adminManagementService.listSessions(active, pageable));
+                adminManagementService.listSessions(active, keyword, pageable));
     }
 
     @DeleteMapping("/sessions/{sessionId}")
     @PreAuthorize("hasAuthority('SESSION_MANAGE')")
-    public ApiResponse<Void> revokeSession(Authentication authentication, @PathVariable UUID sessionId) {
+    public ApiResponse<Void> revokeSession(Authentication authentication, @PathVariable String sessionId) {
         adminManagementService.revokeSession(actorId(authentication), sessionId);
         return ApiResponse.success("Session revoked successfully", null);
     }

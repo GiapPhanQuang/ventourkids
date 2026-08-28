@@ -11,6 +11,9 @@ import com.ventourkids.features.authorization.dto.PublicConsentSubmitRequest;
 import com.ventourkids.features.authorization.entity.AuthorizationScope;
 import com.ventourkids.features.authorization.event.ConsentDeliveryRequestedEvent;
 import com.ventourkids.features.authorization.repository.AuthorizationRecordRepository;
+import com.ventourkids.features.authorization.repository.ConsentJdbcRepository;
+import com.ventourkids.features.authorization.repository.ConsentJdbcRepository.ConsentLinkRow;
+import com.ventourkids.features.authorization.repository.ConsentJdbcRepository.PublicConsentLinkRow;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
@@ -20,7 +23,6 @@ import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +44,6 @@ public class ParentConsentInvitationService {
     private static final String PARENT_EMAIL_REGEX = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$";
     private static final String OTP_PREFIX = "public-consent:otp:";
     private static final String ATTEMPT_PREFIX = "public-consent:attempt:";
-    /** Only face is parental opt-in; guide-phone GPS/media are mandatory tour terms. */
     private static final Set<String> OPT_IN_SCOPES = Set.of("FACE_ATTENDANCE");
     static final String DEFAULT_MANDATORY_TOUR_TERMS =
             "Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n"
@@ -53,7 +54,7 @@ public class ParentConsentInvitationService {
     private final OperationPlanRepository planRepository;
     private final BookingRosterStudentRepository studentRepository;
     private final AuthorizationRecordService authorizationService;
-    private final JdbcTemplate jdbc;
+    private final ConsentJdbcRepository consentRepository;
     private final ObjectMapper objectMapper;
     private final StringRedisTemplate redis;
     private final AuthProperties authProperties;
@@ -67,14 +68,14 @@ public class ParentConsentInvitationService {
 
     public ParentConsentInvitationService(OperationPlanRepository planRepository,
             BookingRosterStudentRepository studentRepository, AuthorizationRecordService authorizationService,
-            JdbcTemplate jdbc, ObjectMapper objectMapper, StringRedisTemplate redis, AuthProperties authProperties,
+            ConsentJdbcRepository consentRepository, ObjectMapper objectMapper, StringRedisTemplate redis, AuthProperties authProperties,
              EmailClient emailClient, ApplicationEventPublisher eventPublisher,
             ConsentConfigurationService consentConfigurationService,
             FaceConsentDeadlinePolicy consentDeadlinePolicy,
             ConsentGateService consentGateService,
             AuthorizationRecordRepository authorizationRecordRepository) {
         this.planRepository = planRepository; this.studentRepository = studentRepository;
-        this.authorizationService = authorizationService; this.jdbc = jdbc; this.objectMapper = objectMapper;
+        this.authorizationService = authorizationService; this.consentRepository = consentRepository; this.objectMapper = objectMapper;
         this.redis = redis; this.authProperties = authProperties;
         this.emailClient = emailClient; this.eventPublisher = eventPublisher;
         this.consentConfigurationService = consentConfigurationService;
@@ -135,17 +136,15 @@ public class ParentConsentInvitationService {
         int linksCreated = 0;
         int queued = 0;
         int skippedAlreadyConfirmed = 0;
-        String tourName = tourName(planId);
+        String tourName = consentRepository.findTourName(planId);
         for (BookingRosterStudent student : students) {
             ResolvedLink resolved = findOrCreateLink(planId, student);
-            LinkRow link = resolved.link();
+            InternalLinkRow link = resolved.link();
             if (resolved.created()) linksCreated++;
             if (isAlreadyConfirmed(planId, student.getId(), link.attrs())) {
                 skippedAlreadyConfirmed++;
                 continue;
             }
-            // Clear prior FACE declines/timeouts so resend starts a fresh PENDING cycle.
-            // Already-granted consent is skipped above and kept intact.
             authorizationRecordRepository.supersedeActive(
                     planId, student.getId(), AuthorizationScope.FACE_ATTENDANCE, Instant.now());
             String rawToken = token();
@@ -175,56 +174,32 @@ public class ParentConsentInvitationService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> statuses(UUID planId) {
         requirePlan(planId);
-        return jdbc.query("""
-                SELECT brs.id, brs.full_name_encrypted, brs.full_name_masked, brs.class_name,
-                       (NULLIF(brs.parent_email_encrypted, '') IS NOT NULL) has_parent_email,
-                       (NULLIF(brs.parent_phone_encrypted, '') IS NOT NULL) has_parent_phone,
-                       COALESCE(pl.attrs->>'consentStatus','PENDING') consent_status,
-                       pl.attrs->>'consentSentAt' sent_at, pl.attrs->>'consentRespondedAt' responded_at,
-                       pl.attrs->>'consentDeliveryStatus' delivery_status,
-                       pl.attrs->>'consentDeliveryChannels' delivery_channels
-                FROM booking_roster_students brs
-                LEFT JOIN LATERAL (
-                    SELECT candidate.attrs
-                    FROM parent_links candidate
-                    WHERE candidate.operation_plan_id=brs.operation_plan_id
-                      AND candidate.roster_student_id=brs.id
-                      AND candidate.link_type='TRIP' AND candidate.status='ACTIVE'
-                    ORDER BY candidate.updated_at DESC
-                    LIMIT 1
-                ) pl ON true
-                WHERE brs.operation_plan_id=? AND brs.roster_status='ACTIVE'
-                ORDER BY brs.class_name, brs.row_number
-                """, (rs, n) -> {
-                    String fullName = decrypt(rs.getString("full_name_encrypted"));
-                    if (!StringUtils.hasText(fullName)) fullName = rs.getString("full_name_masked");
-                    return Map.of(
-                            "rosterStudentId", rs.getObject("id", UUID.class), "studentName", String.valueOf(value(fullName)),
-                            "className", rs.getString("class_name") == null ? "" : rs.getString("class_name"),
-                            "hasParentEmail", rs.getBoolean("has_parent_email"), "hasParentPhone", rs.getBoolean("has_parent_phone"),
-                            "status", rs.getString("consent_status"), "sentAt", value(rs.getString("sent_at")),
-                            "respondedAt", value(rs.getString("responded_at")),
-                            "deliveryStatus", value(rs.getString("delivery_status")),
-                            "deliveryChannels", value(rs.getString("delivery_channels")));
-                }, planId);
+        return consentRepository.findConsentStatuses(planId).stream().map(raw -> {
+            String fullName = decrypt((String) raw.get("full_name_encrypted"));
+            if (!StringUtils.hasText(fullName)) fullName = (String) raw.get("full_name_masked");
+            return Map.<String, Object>of(
+                    "rosterStudentId", raw.get("id"), "studentName", String.valueOf(value(fullName)),
+                    "className", raw.get("class_name") == null ? "" : raw.get("class_name"),
+                    "hasParentEmail", raw.get("has_parent_email"), "hasParentPhone", raw.get("has_parent_phone"),
+                    "status", raw.get("consent_status"), "sentAt", value((String) raw.get("sent_at")),
+                    "respondedAt", value((String) raw.get("responded_at")),
+                    "deliveryStatus", value((String) raw.get("delivery_status")),
+                    "deliveryChannels", value((String) raw.get("delivery_channels")));
+        }).toList();
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> statusesForSchool(UUID planId, UUID schoolRepresentativeProfileId) {
-        Boolean allowed = jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM operation_plans op JOIN bookings b ON b.id=op.booking_id
-                  JOIN school_representative_profiles srp ON srp.school_id=b.school_id
-                  WHERE op.id=? AND srp.id=?)
-                """, Boolean.class, planId, schoolRepresentativeProfileId);
-        if (!Boolean.TRUE.equals(allowed)) throw new AppException("CONSENT_STATUS_FORBIDDEN", "Operation plan does not belong to this school", HttpStatus.FORBIDDEN);
+        if (!consentRepository.isSchoolAllowed(planId, schoolRepresentativeProfileId)) {
+            throw new AppException("CONSENT_STATUS_FORBIDDEN", "Operation plan does not belong to this school", HttpStatus.FORBIDDEN);
+        }
         return statuses(planId);
     }
 
     @Transactional
     public Map<String, Object> open(String token) {
         PublicLink link = requireLink(token);
-        jdbc.update("UPDATE parent_links SET attrs=jsonb_set(attrs,'{consentOpenedAt}',to_jsonb(?::text),true),updated_at=now() WHERE id=?",
-                Instant.now().toString(), link.linkId());
+        consentRepository.markConsentOpened(link.linkId(), Instant.now().toString());
         Map<String, Object> out = new LinkedHashMap<>(link.snapshot());
         out.put("studentName", link.studentName()); out.put("tourName", link.tourName()); out.put("emailMasked", maskEmail(link.email()));
         out.put("status", link.status());
@@ -249,7 +224,6 @@ public class ParentConsentInvitationService {
             throw new AppException("CONSENT_TERMS_REQUIRED",
                     "Mandatory tour terms (GPS, media) must be accepted", HttpStatus.BAD_REQUEST);
         }
-        // Possession of the emailed consent link token is sufficient proof (no second OTP step).
         String key = HashUtils.sha256(token);
         Map<String, Object> proof = new LinkedHashMap<>();
         proof.put("method", "PUBLIC_LINK_TOKEN");
@@ -277,51 +251,28 @@ public class ParentConsentInvitationService {
     }
 
     private ResolvedLink findOrCreateLink(UUID planId, BookingRosterStudent student) {
-        List<LinkRow> links = jdbc.query("""
-                SELECT pl.id, COALESCE(up.account_id,pl.parent_user_id) account_id, pl.attrs FROM parent_links pl
-                LEFT JOIN user_profiles up ON up.id=pl.parent_profile_id
-                WHERE pl.operation_plan_id=? AND pl.roster_student_id=? AND pl.link_type='TRIP' AND pl.status='ACTIVE'
-                ORDER BY CASE WHEN COALESCE(up.account_id,pl.parent_user_id) IS NULL THEN 1 ELSE 0 END, pl.updated_at DESC
-                LIMIT 1
-                """, (rs, n) -> new LinkRow(
-                        rs.getObject("id", UUID.class),
-                        rs.getObject("account_id", UUID.class),
-                        readMap(rs.getString("attrs"))),
-                planId, student.getId());
-        if (!links.isEmpty()) return new ResolvedLink(links.get(0), false);
-
+        List<ConsentLinkRow> links = consentRepository.findActiveLink(planId, student.getId());
+        if (!links.isEmpty()) {
+            ConsentLinkRow row = links.get(0);
+            return new ResolvedLink(
+                    new InternalLinkRow(row.id(), row.accountId(), readMap(row.attrsJson())),
+                    false);
+        }
         UUID linkId = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO parent_links
-                    (id, link_type, roster_student_id, operation_plan_id, school_id, status,
-                     student_display_name, linked_at, verified_by_system, attrs, created_at, updated_at)
-                VALUES (?, 'TRIP', ?, ?, ?, 'ACTIVE', ?, now(), false, '{}'::jsonb, now(), now())
-                """, linkId, student.getId(), planId, student.getSchoolId(), student.getFullName());
-        return new ResolvedLink(new LinkRow(linkId, null, Map.of()), true);
+        consentRepository.insertTripLink(linkId, student.getId(), planId, student.getSchoolId(), student.getFullName());
+        return new ResolvedLink(new InternalLinkRow(linkId, null, Map.of()), true);
     }
 
     private PublicLink requireLink(String token) {
         String hash = HashUtils.sha256(token);
-        List<PublicLink> rows = jdbc.query("""
-                SELECT pl.id,pl.operation_plan_id,pl.roster_student_id,COALESCE(up.account_id,pl.parent_user_id) account_id,
-                       pl.attrs,COALESCE(pl.attrs->>'consentStatus','PENDING') consent_status,
-                        brs.full_name_encrypted,brs.full_name_masked,brs.parent_email_encrypted,
-                       COALESCE(tp.name,'Hoạt động trải nghiệm') tour_name
-                FROM parent_links pl JOIN booking_roster_students brs ON brs.id=pl.roster_student_id
-                LEFT JOIN user_profiles up ON up.id=pl.parent_profile_id JOIN operation_plans op ON op.id=pl.operation_plan_id
-                JOIN bookings b ON b.id=op.booking_id LEFT JOIN tour_packages tp ON tp.id=b.tour_package_id
-                WHERE pl.attrs->>'consentTokenHash'=? AND pl.status='ACTIVE'
-                """, (rs,n)-> {
-                    Map<String,Object> attrs = readMap(rs.getString("attrs"));
-                    String fullName = decrypt(rs.getString("full_name_encrypted"));
-                    if (!StringUtils.hasText(fullName)) fullName = rs.getString("full_name_masked");
-                    return new PublicLink(rs.getObject("id",UUID.class),rs.getObject("operation_plan_id",UUID.class),
-                            rs.getObject("roster_student_id",UUID.class),rs.getObject("account_id",UUID.class),
-                             fullName,decrypt(rs.getString("parent_email_encrypted")),
-                            rs.getString("tour_name"),rs.getString("consent_status"), map(attrs.get("consentPackageSnapshot")));
-                }, hash);
+        List<PublicConsentLinkRow> rows = consentRepository.findByTokenHash(hash);
         if (rows.isEmpty()) throw new AppException("CONSENT_LINK_INVALID", "Consent link is invalid or expired", HttpStatus.NOT_FOUND);
-        PublicLink link=rows.get(0);
+        PublicConsentLinkRow row = rows.get(0);
+        Map<String, Object> attrs = readMap(row.attrsJson());
+        String fullName = decrypt(row.fullNameEncrypted());
+        if (!StringUtils.hasText(fullName)) fullName = row.fullNameMasked();
+        PublicLink link = new PublicLink(row.linkId(), row.operationPlanId(), row.rosterStudentId(), row.accountId(),
+                fullName, decrypt(row.parentEmailEncrypted()), row.tourName(), row.consentStatus(), map(attrs.get("consentPackageSnapshot")));
         Object deadline = link.snapshot().get("deadlineAt");
         if (deadline != null) {
             try {
@@ -329,16 +280,22 @@ public class ParentConsentInvitationService {
                     throw new AppException("CONSENT_LINK_EXPIRED", "Consent response deadline has passed", HttpStatus.GONE);
                 }
             } catch (java.time.format.DateTimeParseException ignored) {
-                // Older packages may not have an ISO deadline; keep them readable.
             }
         }
         return link;
     }
 
-    private void updateAttrs(UUID id, Map<String,Object> patch) { try { jdbc.update("UPDATE parent_links SET attrs=attrs || CAST(? AS jsonb),updated_at=now() WHERE id=?", objectMapper.writeValueAsString(patch), id); } catch(Exception e){ throw new IllegalStateException(e); } }
-    private Map<String,Object> readMap(String json) { try { return objectMapper.readValue(json,new TypeReference<>(){}); } catch(Exception e){ return new LinkedHashMap<>(); } }
-    @SuppressWarnings("unchecked") private Map<String,Object> map(Object value){ return value instanceof Map<?,?> m ? (Map<String,Object>)m : Map.of(); }
-    private String decrypt(String value){ if(!StringUtils.hasText(value)) return null; try{return new com.ventourkids.features.roster.service.AesStringConverter().convertToEntityAttribute(value);}catch(Exception e){return null;} }
+    private void updateAttrs(UUID id, Map<String, Object> patch) {
+        try {
+            consentRepository.updateLinkAttrs(id, objectMapper.writeValueAsString(patch));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private Map<String, Object> readMap(String json) { try { return objectMapper.readValue(json, new TypeReference<>(){}); } catch (Exception e) { return new LinkedHashMap<>(); } }
+    @SuppressWarnings("unchecked") private Map<String, Object> map(Object value) { return value instanceof Map<?,?> m ? (Map<String,Object>)m : Map.of(); }
+    private String decrypt(String value) { if (!StringUtils.hasText(value)) return null; try { return new com.ventourkids.features.roster.service.AesStringConverter().convertToEntityAttribute(value); } catch (Exception e) { return null; } }
     private String normalizeParentEmail(String value) {
         if (!StringUtils.hasText(value)) return null;
         String normalized = value.trim().toLowerCase(Locale.ROOT);
@@ -350,13 +307,12 @@ public class ParentConsentInvitationService {
                     "Only FACE_ATTENDANCE opt-in consent is required", HttpStatus.BAD_REQUEST);
         }
     }
-    private OperationPlan requirePlan(UUID id){return planRepository.findById(id).orElseThrow(()->new AppException("OPPLAN_NOT_FOUND","Operation plan not found",HttpStatus.NOT_FOUND));}
-    private String tourName(UUID planId){return jdbc.queryForObject("SELECT COALESCE(tp.name,'Hoạt động trải nghiệm') FROM operation_plans op JOIN bookings b ON b.id=op.booking_id LEFT JOIN tour_packages tp ON tp.id=b.tour_package_id WHERE op.id=?",String.class,planId);}
-    private String token(){byte[] b=new byte[32];random.nextBytes(b);return Base64.getUrlEncoder().withoutPadding().encodeToString(b);}
-    private String otp(){int length=authProperties.otp().length(),bound=(int)Math.pow(10,length),floor=bound/10;return String.valueOf(floor+random.nextInt(bound-floor));}
-    private Object value(String s){return s==null?"":s;}
-    private record LinkRow(UUID id, UUID accountId, Map<String, Object> attrs) {}
-    private record ResolvedLink(LinkRow link, boolean created){}
-    private String maskEmail(String email) { if (!StringUtils.hasText(email) || !email.contains("@")) return "***"; String[] p=email.split("@",2); return p[0].length() <= 2 ? "***@" + p[1] : p[0].substring(0,2) + "***@" + p[1]; }
-    private record PublicLink(UUID linkId,UUID planId,UUID studentId,UUID accountId,String studentName,String email,String tourName,String status,Map<String,Object> snapshot){}
+    private OperationPlan requirePlan(UUID id) { return planRepository.findById(id).orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND", "Operation plan not found", HttpStatus.NOT_FOUND)); }
+    private String token() { byte[] b = new byte[32]; random.nextBytes(b); return Base64.getUrlEncoder().withoutPadding().encodeToString(b); }
+    private String otp() { int length = authProperties.otp().length(), bound = (int) Math.pow(10, length), floor = bound / 10; return String.valueOf(floor + random.nextInt(bound - floor)); }
+    private Object value(String s) { return s == null ? "" : s; }
+    private record InternalLinkRow(UUID id, UUID accountId, Map<String, Object> attrs) {}
+    private record ResolvedLink(InternalLinkRow link, boolean created) {}
+    private String maskEmail(String email) { if (!StringUtils.hasText(email) || !email.contains("@")) return "***"; String[] p = email.split("@", 2); return p[0].length() <= 2 ? "***@" + p[1] : p[0].substring(0, 2) + "***@" + p[1]; }
+    private record PublicLink(UUID linkId, UUID planId, UUID studentId, UUID accountId, String studentName, String email, String tourName, String status, Map<String, Object> snapshot) {}
 }

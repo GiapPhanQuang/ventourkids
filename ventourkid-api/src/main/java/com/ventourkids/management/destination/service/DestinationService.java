@@ -4,6 +4,8 @@ import com.ventourkids.management.destination.dto.CreateDestinationRequest;
 import com.ventourkids.management.destination.dto.DestinationResponse;
 import com.ventourkids.management.destination.dto.UpdateDestinationRequest;
 import com.ventourkids.management.destination.entity.DestinationStatus;
+import com.ventourkids.management.destination.service.DestinationDedupeService.DestinationCandidate;
+import com.ventourkids.management.destination.service.DestinationDedupeService.DestinationDuplicateMatch;
 
 import java.util.List;
 import java.util.UUID;
@@ -27,4 +29,6 @@ public interface DestinationService {
 
     /** @throws com.ventourkids.common.exception.AppException DST_ALREADY_INACTIVE (409) if already INACTIVE */
     DestinationResponse deactivate(UUID id, UUID actorAccountId);
+
+    List<DestinationDuplicateMatch> checkDuplicates(DestinationCandidate candidate, UUID excludeDestinationId);
 }

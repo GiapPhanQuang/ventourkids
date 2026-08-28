@@ -5,6 +5,7 @@ import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
+import com.ventourkids.features.notification.service.LifecycleEmailDispatcher;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -35,6 +36,7 @@ public class OperationPlanWorkflowNotificationListener {
 
     private final NotificationService notificationService;
     private final NotificationRecipientResolver recipientResolver;
+    private final LifecycleEmailDispatcher lifecycleEmailDispatcher;
     private final OperationPlanRepository operationPlanRepository;
     private final BookingRepository bookingRepository;
     private final TourPackageRepository tourPackageRepository;
@@ -42,11 +44,13 @@ public class OperationPlanWorkflowNotificationListener {
     public OperationPlanWorkflowNotificationListener(
             NotificationService notificationService,
             NotificationRecipientResolver recipientResolver,
+            LifecycleEmailDispatcher lifecycleEmailDispatcher,
             OperationPlanRepository operationPlanRepository,
             BookingRepository bookingRepository,
             TourPackageRepository tourPackageRepository) {
         this.notificationService = notificationService;
         this.recipientResolver = recipientResolver;
+        this.lifecycleEmailDispatcher = lifecycleEmailDispatcher;
         this.operationPlanRepository = operationPlanRepository;
         this.bookingRepository = bookingRepository;
         this.tourPackageRepository = tourPackageRepository;
@@ -85,6 +89,13 @@ public class OperationPlanWorkflowNotificationListener {
                 payload,
                 "operation_plan.roster_confirm_requested",
                 school);
+        lifecycleEmailDispatcher.send(
+                school,
+                event.actorAccountId(),
+                "Yêu cầu xác nhận sĩ số – VentourKids",
+                "Yêu cầu xác nhận sĩ số",
+                "Danh sách học sinh chuyến " + tourName
+                        + " đã được cập nhật. Vui lòng mở kế hoạch trên VentourKids và bấm \"Xác nhận sĩ số\".");
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -128,6 +139,13 @@ public class OperationPlanWorkflowNotificationListener {
                 payload,
                 "operation_plan.roster_confirmed_by_school",
                 operators);
+        lifecycleEmailDispatcher.send(
+                operators,
+                event.actorAccountId(),
+                "Trường đã xác nhận sĩ số – VentourKids",
+                "Trường đã xác nhận sĩ số",
+                "Nhà trường đã xác nhận sĩ số chuyến " + tourName
+                        + ". Bạn có thể tiếp tục chốt danh sách và lên kế hoạch trên VentourKids.");
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -163,6 +181,13 @@ public class OperationPlanWorkflowNotificationListener {
                 payload,
                 "operation_plan.submitted_for_review",
                 managers);
+        lifecycleEmailDispatcher.send(
+                managers,
+                event.actorAccountId(),
+                "Kế hoạch vận hành chờ duyệt – VentourKids",
+                "Kế hoạch vận hành chờ duyệt",
+                "Operator đã gửi duyệt kế hoạch chuyến " + tourName
+                        + ". Mở VentourKids để xem và phê duyệt.");
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -203,6 +228,12 @@ public class OperationPlanWorkflowNotificationListener {
                 payload,
                 event.approved() ? "operation_plan.approved" : "operation_plan.returned",
                 lead);
+        lifecycleEmailDispatcher.send(
+                lead,
+                event.actorAccountId(),
+                title + " – VentourKids",
+                title,
+                body + " Vui lòng mở VentourKids để tiếp tục.");
     }
 
     private String resolveTourName(Booking booking) {

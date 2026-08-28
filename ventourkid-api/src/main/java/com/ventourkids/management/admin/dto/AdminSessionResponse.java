@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record AdminSessionResponse(
-        UUID sessionId,
+        String sessionId,
         UUID accountId,
         String accountName,
         String email,

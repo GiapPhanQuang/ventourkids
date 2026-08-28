@@ -151,6 +151,7 @@ class ParentChildSummary {
     required this.dateOfBirth,
     required this.medicalNote,
     required this.linkedAtLabel,
+    required this.linkExpiresAtLabel,
   });
 
   final String? rosterStudentId;
@@ -164,6 +165,7 @@ class ParentChildSummary {
   final String dateOfBirth;
   final String medicalNote;
   final String linkedAtLabel;
+  final String linkExpiresAtLabel;
 }
 
 class ParentDocumentStatus {

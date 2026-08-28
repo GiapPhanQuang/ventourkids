@@ -13,13 +13,14 @@ import com.ventourkids.features.tracking.dto.OpsDto.StartJourneyRequest;
 import com.ventourkids.features.tracking.entity.OperationCheckpointEvent;
 import com.ventourkids.features.tracking.entity.VehicleJourney;
 import com.ventourkids.features.tracking.repository.OperationCheckpointEventRepository;
+import com.ventourkids.features.tracking.repository.TrackingQueryJdbcRepository;
+import com.ventourkids.features.tracking.repository.TrackingQueryJdbcRepository.CheckpointProgressRow;
 import com.ventourkids.features.tracking.repository.VehicleJourneyRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +42,7 @@ public class CheckpointProgressService {
 
     private static final Logger log = LoggerFactory.getLogger(CheckpointProgressService.class);
 
-    private final JdbcTemplate jdbcTemplate;
+    private final TrackingQueryJdbcRepository trackingQueryJdbcRepository;
     private final VehicleJourneyRepository vehicleJourneyRepository;
     private final OperationCheckpointEventRepository checkpointEventRepository;
     private final VehicleJourneyService vehicleJourneyService;
@@ -52,7 +53,7 @@ public class CheckpointProgressService {
     private final ObjectMapper objectMapper;
 
     public CheckpointProgressService(
-            JdbcTemplate jdbcTemplate,
+            TrackingQueryJdbcRepository trackingQueryJdbcRepository,
             VehicleJourneyRepository vehicleJourneyRepository,
             OperationCheckpointEventRepository checkpointEventRepository,
             VehicleJourneyService vehicleJourneyService,
@@ -61,7 +62,7 @@ public class CheckpointProgressService {
             GeofenceCheckpointProperties geofenceCheckpointProperties,
             TrackingSseService trackingSseService,
             ObjectMapper objectMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.trackingQueryJdbcRepository = trackingQueryJdbcRepository;
         this.vehicleJourneyRepository = vehicleJourneyRepository;
         this.checkpointEventRepository = checkpointEventRepository;
         this.vehicleJourneyService = vehicleJourneyService;
@@ -160,7 +161,7 @@ public class CheckpointProgressService {
             UUID operationVehicleId,
             UUID checkpointId) {
         ensureVehicleOnPlan(tourId, operationVehicleId);
-        CheckpointRow target = loadCheckpoint(tourId, checkpointId);
+        CheckpointProgressRow target = loadCheckpoint(tourId, checkpointId);
         VehicleJourney journey = ensureActiveJourney(tourId, operationVehicleId, actorId);
 
         CheckpointProgressResponse before = buildProgress(tourId, operationVehicleId, journey);
@@ -292,16 +293,8 @@ public class CheckpointProgressService {
 
     private void ensureRequiredAttendanceDone(
             UUID tourId, UUID checkpointId, UUID operationVehicleId) {
-        List<Map<String, Object>> required = jdbcTemplate.queryForList("""
-                SELECT i.id, i.title
-                FROM operation_plan_items i
-                WHERE i.operation_plan_id = ?
-                  AND i.anchor_checkpoint_id = ?
-                  AND i.item_kind = 'ATTENDANCE'
-                  AND i.required = true
-                  AND (i.operation_vehicle_id IS NULL OR i.operation_vehicle_id = ?)
-                ORDER BY i.sort_order
-                """, tourId, checkpointId, operationVehicleId);
+        List<Map<String, Object>> required =
+                trackingQueryJdbcRepository.findRequiredAttendancePlanItems(tourId, checkpointId, operationVehicleId);
         List<String> incomplete = new ArrayList<>();
         for (Map<String, Object> row : required) {
             UUID planItemId = (UUID) row.get("id");
@@ -321,21 +314,7 @@ public class CheckpointProgressService {
 
     private CheckpointProgressResponse buildProgress(
             UUID tourId, UUID operationVehicleId, VehicleJourney journey) {
-        List<CheckpointRow> stops = jdbcTemplate.query("""
-                SELECT oc.id, oc.sort_order, oc.kind, oc.name, dest.id AS destination_id
-                FROM operation_checkpoints oc
-                LEFT JOIN activity_templates act ON act.id = oc.activity_id
-                LEFT JOIN destinations dest ON dest.id = act.destination_id
-                WHERE oc.operation_plan_id = ?
-                ORDER BY oc.sort_order ASC, oc.name ASC
-                """,
-                (rs, rowNum) -> new CheckpointRow(
-                        rs.getObject("id", UUID.class),
-                        rs.getInt("sort_order"),
-                        rs.getString("kind"),
-                        rs.getString("name"),
-                        rs.getObject("destination_id", UUID.class)),
-                tourId);
+        List<CheckpointProgressRow> stops = trackingQueryJdbcRepository.findCheckpointsByPlan(tourId);
 
         Map<UUID, Instant> arrivedAtByCheckpoint = new HashMap<>();
         Map<UUID, Instant> completedAtByCheckpoint = new HashMap<>();
@@ -355,7 +334,7 @@ public class CheckpointProgressService {
         UUID nextId = null;
         String nextName = null;
         boolean foundActive = false;
-        for (CheckpointRow stop : stops) {
+        for (CheckpointProgressRow stop : stops) {
             Instant completedAt = completedAtByCheckpoint.get(stop.id());
             Instant arrivedAt = arrivedAtByCheckpoint.get(stop.id());
             String status;
@@ -406,7 +385,7 @@ public class CheckpointProgressService {
             UUID tourId,
             UUID operationVehicleId,
             UUID journeyId,
-            CheckpointRow completed,
+            CheckpointProgressRow completed,
             Instant completedAt,
             CheckpointProgressResponse progress,
             boolean promptTourClosing) {
@@ -445,39 +424,21 @@ public class CheckpointProgressService {
     }
 
     private void ensureVehicleOnPlan(UUID tourId, UUID operationVehicleId) {
-        Integer count = jdbcTemplate.queryForObject("""
-                SELECT count(*) FROM operation_vehicles
-                WHERE id = ? AND operation_plan_id = ?
-                """, Integer.class, operationVehicleId, tourId);
-        if (count == null || count == 0) {
+        int count = trackingQueryJdbcRepository.countVehicleOnPlan(operationVehicleId, tourId);
+        if (count == 0) {
             throw new AppException(
                     "CP_VEHICLE_NOT_FOUND",
-                    "Vehicle does not belong to this tour",
+                    "Xe không thuộc tour này",
                     HttpStatus.NOT_FOUND);
         }
     }
 
-    private CheckpointRow loadCheckpoint(UUID tourId, UUID checkpointId) {
-        List<CheckpointRow> rows = jdbcTemplate.query("""
-                SELECT id, sort_order, kind, name
-                FROM operation_checkpoints
-                WHERE id = ? AND operation_plan_id = ?
-                """,
-                (rs, rowNum) -> new CheckpointRow(
-                        rs.getObject("id", UUID.class),
-                        rs.getInt("sort_order"),
-                        rs.getString("kind"),
-                        rs.getString("name"),
-                        null),
-                checkpointId,
-                tourId);
-        if (rows.isEmpty()) {
-            throw new AppException(
-                    "CP_CHECKPOINT_NOT_FOUND",
-                    "Checkpoint not found on this tour",
-                    HttpStatus.NOT_FOUND);
-        }
-        return rows.get(0);
+    private CheckpointProgressRow loadCheckpoint(UUID tourId, UUID checkpointId) {
+        return trackingQueryJdbcRepository.findCheckpointByIdAndPlan(checkpointId, tourId)
+                .orElseThrow(() -> new AppException(
+                        "CP_CHECKPOINT_NOT_FOUND",
+                        "Không tìm thấy checkpoint trong tour này",
+                        HttpStatus.NOT_FOUND));
     }
 
     private void ensureArrivalRecorded(UUID journeyId, UUID checkpointId) {
@@ -489,8 +450,5 @@ public class CheckpointProgressService {
                     "Xe chưa được xác nhận đến mốc này qua GPS — không thể hoàn thành",
                     HttpStatus.CONFLICT);
         }
-    }
-
-    private record CheckpointRow(UUID id, int sortOrder, String kind, String name, UUID destinationId) {
     }
 }

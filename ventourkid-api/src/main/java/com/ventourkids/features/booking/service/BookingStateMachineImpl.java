@@ -57,7 +57,11 @@ public class BookingStateMachineImpl implements BookingStateMachine {
             new TransitionRule(BookingStatus.PENDING, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")),
             new TransitionRule(BookingStatus.IN_CONSULTATION, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
-                    Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")));
+                    Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")),
+            new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.TOUR_CANCELLED, BookingStatus.CANCELLED,
+                    Set.of("TOUR_MANAGER", "ADMIN")),
+            new TransitionRule(BookingStatus.CONFIRMED, BookingTransitionEvent.TOUR_CANCELLED, BookingStatus.CANCELLED,
+                    Set.of("TOUR_MANAGER", "ADMIN")));
 
     private final AuditLogRepository auditLogRepository;
     private final ApplicationEventPublisher eventPublisher;

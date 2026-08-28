@@ -130,18 +130,3 @@ export async function removeItineraryItem(packageId, itemId) {
   const response = await axiosClient.delete(`/v1/tour-packages/${packageId}/itinerary-items/${itemId}`)
   return unwrap(response, null)
 }
-
-export async function listTags() {
-  const response = await axiosClient.get('/v1/tags')
-  return unwrap(response, [])
-}
-
-export async function attachTag(packageId, tagId) {
-  const response = await axiosClient.post(`/v1/tour-packages/${packageId}/tags/${tagId}`)
-  return unwrap(response, null)
-}
-
-export async function detachTag(packageId, tagId) {
-  const response = await axiosClient.delete(`/v1/tour-packages/${packageId}/tags/${tagId}`)
-  return unwrap(response, null)
-}

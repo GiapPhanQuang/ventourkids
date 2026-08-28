@@ -18,5 +18,11 @@ public enum BookingTransitionEvent {
     TOUR_STARTED,
     /** Đồng bộ từ OperationPlan IN_PROGRESS→COMPLETED. Actor SYSTEM. */
     TOUR_COMPLETED,
-    CANCEL
+    /** Hủy sớm (DRAFT / PENDING / IN_CONSULTATION) — School / Sales / TM. */
+    CANCEL,
+    /**
+     * Hủy chuyến đã chốt (ACCEPTED / CONFIRMED) — chỉ Tour Manager / Admin,
+     * kèm cascade plan CANCEL + ghi nhận hoàn tiền theo policy.
+     */
+    TOUR_CANCELLED
 }

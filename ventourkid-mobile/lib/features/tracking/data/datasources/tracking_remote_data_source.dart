@@ -157,7 +157,25 @@ class TrackingRemoteDataSource {
         'longitude': lng,
         'accuracyMeters': accuracyMeters,
         'batteryLevel': batteryLevel,
+        'eventType': 'POSITION',
         'recordedAt': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  Future<void> postGpsGapReport({
+    required String operationPlanId,
+    required String reason,
+    required String action,
+    String? checkpointId,
+  }) async {
+    await _dioClient.dio.post(
+      '/v1/tracking/operations/$operationPlanId/gps-gap-reports',
+      data: {
+        'reason': reason,
+        'action': action,
+        if (checkpointId != null && checkpointId.isNotEmpty)
+          'checkpointId': checkpointId,
       },
     );
   }

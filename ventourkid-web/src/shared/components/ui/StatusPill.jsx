@@ -28,6 +28,7 @@ const STATUS_TONE = {
   PENDING_REVIEW: 'warning', // Contract.status — chờ duyệt nội dung trước ký (ADR-ALT-02)
   APPROVED_FOR_SIGNING: 'info', // Contract.status — được phép in/ký
   SIGNED: 'success', // Contract.status — đã đính bản ký
+  TERMINATED: 'danger', // Hủy chuyến sau ký
   CANCELLED: 'danger',
   COMPLETED: 'neutral',
   // OperationPlan.status (KTBMS-OPPLAN) — APPROVED/CANCELLED dùng chung map ở trên.
@@ -57,6 +58,7 @@ const STATUS_LABEL = {
   PENDING_REVIEW: 'Chờ duyệt',
   APPROVED_FOR_SIGNING: 'Sẵn sàng ký',
   SIGNED: 'Đã ký',
+  TERMINATED: 'Đã thanh lý (hủy chuyến)',
   CANCELLED: 'Đã huỷ',
   COMPLETED: 'Hoàn thành',
   PENDING_PLANNING: 'Chờ lên kế hoạch',

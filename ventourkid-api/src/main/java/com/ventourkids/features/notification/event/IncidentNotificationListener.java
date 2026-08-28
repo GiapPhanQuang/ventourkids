@@ -9,6 +9,7 @@ import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.GuideNotificationRecipientResolver;
+import com.ventourkids.features.notification.service.LifecycleEmailDispatcher;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
@@ -36,6 +37,7 @@ public class IncidentNotificationListener {
     private final ParentNotificationRecipientResolver parentRecipientResolver;
     private final NotificationRecipientResolver recipientResolver;
     private final GuideNotificationRecipientResolver guideRecipientResolver;
+    private final LifecycleEmailDispatcher lifecycleEmailDispatcher;
     private final IncidentReportRepository incidentReportRepository;
     private final JdbcTemplate jdbcTemplate;
 
@@ -44,12 +46,14 @@ public class IncidentNotificationListener {
             ParentNotificationRecipientResolver parentRecipientResolver,
             NotificationRecipientResolver recipientResolver,
             GuideNotificationRecipientResolver guideRecipientResolver,
+            LifecycleEmailDispatcher lifecycleEmailDispatcher,
             IncidentReportRepository incidentReportRepository,
             JdbcTemplate jdbcTemplate) {
         this.notificationService = notificationService;
         this.parentRecipientResolver = parentRecipientResolver;
         this.recipientResolver = recipientResolver;
         this.guideRecipientResolver = guideRecipientResolver;
+        this.lifecycleEmailDispatcher = lifecycleEmailDispatcher;
         this.incidentReportRepository = incidentReportRepository;
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -78,6 +82,12 @@ public class IncidentNotificationListener {
                     incidentPayload(event.incidentId(), operationPlanId, null),
                     "incident.created.staff",
                     staffRecipients);
+            lifecycleEmailDispatcher.send(
+                    staffRecipients,
+                    null,
+                    title + " – VentourKids",
+                    title,
+                    body + " Vui lòng mở VentourKids để xem chi tiết.");
         }
 
         if (event.affectedStudentIds() == null || event.affectedStudentIds().isEmpty()) {
@@ -102,6 +112,12 @@ public class IncidentNotificationListener {
                 incidentPayload(event.incidentId(), operationPlanId, null),
                 "incident.created",
                 parentRecipients);
+        lifecycleEmailDispatcher.send(
+                parentRecipients,
+                null,
+                title + " – VentourKids",
+                title,
+                body + " Vui lòng mở app VentourKids để xem cập nhật.");
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -127,6 +143,12 @@ public class IncidentNotificationListener {
                     incidentPayload(event.incidentId(), operationPlanId, event.missingStudentId()),
                     "incident.missing_student",
                     parentRecipients);
+            lifecycleEmailDispatcher.send(
+                    parentRecipients,
+                    null,
+                    "Cảnh báo mất liên lạc học sinh – VentourKids",
+                    "Cảnh báo mất liên lạc học sinh",
+                    "Đoàn đang xác minh thông tin. Vui lòng chờ cập nhật trên app VentourKids.");
         }
 
         Set<UUID> staffRecipients = new LinkedHashSet<>();
@@ -135,18 +157,25 @@ public class IncidentNotificationListener {
         staffRecipients.addAll(guideRecipientResolver.findAssignedGuideAccountIds(operationPlanId));
         staffRecipients.addAll(findActiveFieldAdultAccountIds(operationPlanId));
         if (!staffRecipients.isEmpty()) {
+            String staffBody = "Một học sinh được báo mất liên lạc. Bên vận hành gọi ngay số trường / GV đoàn trên hồ sơ tour — "
+                    + "leo thang 30 phút trên app không thay cây điện thoại.";
             notificationService.createInApp(
                     NotificationType.MISSING_STUDENT,
                     NotificationPriority.CRITICAL,
                     NotificationCategory.SAFETY,
                     "Khẩn cấp: mất liên lạc học sinh",
-                    "Một học sinh được báo mất liên lạc. Bên vận hành gọi ngay số trường / GV đoàn trên hồ sơ tour — "
-                            + "leo thang 30 phút trên app không thay cây điện thoại.",
+                    staffBody,
                     event.incidentId(),
                     "INCIDENT",
                     incidentPayload(event.incidentId(), operationPlanId, event.missingStudentId()),
                     "incident.missing_student.staff",
                     staffRecipients);
+            lifecycleEmailDispatcher.send(
+                    staffRecipients,
+                    null,
+                    "Khẩn cấp: mất liên lạc học sinh – VentourKids",
+                    "Khẩn cấp: mất liên lạc học sinh",
+                    staffBody);
         }
     }
 

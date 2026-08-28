@@ -27,6 +27,7 @@ import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatus
 import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
+import TourCancellationPanel from '../../components/TourCancellationPanel'
 import {
   formatCheckpointTime,
   previewCheckpoints,
@@ -301,6 +302,21 @@ function BookingDetailPage() {
 
       <BookingProgressStepper status={booking.status} isSchoolView isOffline={isOffline} />
 
+      {!isOffline && ['ACCEPTED', 'CONFIRMED'].includes(booking.status) ? (
+        <TourCancellationPanel
+          booking={booking}
+          mode="school"
+          onDone={async () => {
+            try {
+              const updated = await getBooking(booking.id)
+              setBooking(updated)
+            } catch {
+              /* ignore */
+            }
+          }}
+        />
+      ) : null}
+
       {operationPlan?.rosterLockedAt ? (
         <ConsentStatusPanel plan={operationPlan} schoolView />
       ) : null}
@@ -309,7 +325,7 @@ function BookingDetailPage() {
         <Card className="mt-4">
           <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Giám sát chuyến đi</p>
           <p className="mt-1 text-sm text-neutral-600">
-            Xem vị trí điện thoại HDV (kèm checkpoint), ảnh đã duyệt, lịch sử điểm danh và sự cố. Không có GPS học sinh hay GPS gắn xe.
+            Xem vị trí điện thoại HDV (kèm checkpoint), ảnh đã duyệt, lịch sử điểm danh và sự cố.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button

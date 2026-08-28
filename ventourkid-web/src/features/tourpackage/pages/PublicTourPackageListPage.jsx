@@ -138,29 +138,31 @@ function PackageCard({ tour }) {
     .join(' · ')
 
   return (
-    <motion.article className="group" whileHover={{ y: -6 }}>
-      <Link to={`/tour-packages/${tour.id}`} className="block focus-visible:outline-none">
+    <motion.article className="group flex h-full flex-col" whileHover={{ y: -6 }}>
+      <Link to={`/tour-packages/${tour.id}`} className="flex h-full flex-col focus-visible:outline-none">
         {cover ? (
           <img
             alt={cover.caption || tour.name}
-            className="h-[210px] w-full rounded-[18px] object-cover sm:h-[230px]"
+            className="h-[210px] w-full shrink-0 rounded-[18px] object-cover sm:h-[230px]"
             loading="lazy"
             src={cover.url}
           />
         ) : (
-          <div className="flex h-[210px] w-full items-center justify-center rounded-[18px] bg-neutral-200 sm:h-[230px]">
+          <div className="flex h-[210px] w-full shrink-0 items-center justify-center rounded-[18px] bg-neutral-200 sm:h-[230px]">
             <MapPin className="text-neutral-400" size={28} />
           </div>
         )}
-        <h3 className="mt-4 line-clamp-2 text-xl font-semibold leading-snug tracking-tight">{tour.name}</h3>
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-neutral-400">
-          <MapPin size={12} />
+        <h3 className="mt-4 line-clamp-2 min-h-[3.25rem] text-xl font-semibold leading-snug tracking-tight">
+          {tour.name}
+        </h3>
+        <p className="mt-2 flex min-h-5 items-center gap-1.5 text-xs text-neutral-400">
+          <MapPin size={12} className="shrink-0" />
           <span className="line-clamp-1">{destinations}</span>
         </p>
-        <p className="mt-3 min-h-[44px] line-clamp-2 text-sm leading-6 text-neutral-500">
+        <p className="mt-3 flex-1 line-clamp-2 text-sm leading-6 text-neutral-500">
           {tour.description?.trim() || meta || 'Xem chi tiết lịch trình và điều kiện đặt tour.'}
         </p>
-        <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-5 flex shrink-0 flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-lg font-medium">{formatVnd(tour.basePrice)} / học sinh</p>
           <span className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-4 py-2.5 text-sm text-neutral-950 transition group-hover:border-neutral-900">
             Xem chi tiết <ArrowRight size={15} />
@@ -192,7 +194,6 @@ function PublicTourPackageListPage() {
   const [gradeFilter, setGradeFilter] = useState('')
   const [durationFilter, setDurationFilter] = useState('')
   const [destinationFilter, setDestinationFilter] = useState('')
-  const [tagFilter, setTagFilter] = useState('')
   const [maxPriceFilter, setMaxPriceFilter] = useState('')
 
   useEffect(() => {
@@ -210,10 +211,9 @@ function PublicTourPackageListPage() {
     if (gradeFilter) filters.targetGrade = gradeFilter
     if (durationFilter) filters.durationDays = durationFilter
     if (destinationFilter) filters.destinationName = destinationFilter
-    if (tagFilter) filters.tag = tagFilter
     if (maxPriceFilter) filters.maxPrice = maxPriceFilter
     return filters
-  }, [keyword, gradeFilter, durationFilter, destinationFilter, tagFilter, maxPriceFilter])
+  }, [keyword, gradeFilter, durationFilter, destinationFilter, maxPriceFilter])
 
   const loadPackages = async ({ filters = activeFilters, isRetry = false } = {}) => {
     const loadId = latestLoadIdRef.current + 1
@@ -272,13 +272,9 @@ function PublicTourPackageListPage() {
     () => [...new Set(packages.flatMap((p) => p.destinationNames ?? []))],
     [packages],
   )
-  const tagOptions = useMemo(
-    () => [...new Set(packages.flatMap((p) => p.tagNames ?? []))],
-    [packages],
-  )
 
   const hasFilters = Boolean(
-    keyword.trim() || gradeFilter || durationFilter || destinationFilter || tagFilter || maxPriceFilter,
+    keyword.trim() || gradeFilter || durationFilter || destinationFilter || maxPriceFilter,
   )
 
   const resetFilters = () => {
@@ -286,7 +282,6 @@ function PublicTourPackageListPage() {
     setGradeFilter('')
     setDurationFilter('')
     setDestinationFilter('')
-    setTagFilter('')
     setMaxPriceFilter('')
   }
 
@@ -390,14 +385,6 @@ function PublicTourPackageListPage() {
                   </option>
                 ))}
               </select>
-              <select className={fieldClass} disabled={loading} value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}>
-                <option value="">Chủ đề</option>
-                {tagOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -424,7 +411,7 @@ function PublicTourPackageListPage() {
             ) : null}
 
             {!loading && !error && rows.length > 0 ? (
-              <motion.div {...fadeUp} className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+              <motion.div {...fadeUp} className="grid items-stretch gap-8 sm:grid-cols-2 lg:grid-cols-3">
                 {rows.map((tour) => (
                   <PackageCard key={tour.id} tour={tour} />
                 ))}

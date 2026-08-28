@@ -4,8 +4,12 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.search.service.TourPackageSearchService;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
+import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.entity.ActivityKind;
+import com.ventourkids.management.destination.entity.Destination;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageImage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.repository.TourPackageImageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
@@ -18,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -200,5 +205,55 @@ class PublicTourPackageServiceImplTest {
         assertThat(response.images()).hasSize(2);
         assertThat(response.images().get(0).isCover()).isTrue();
         assertThat(response.images().get(0).url()).startsWith("https://cdn.example/");
+    }
+
+    @Test
+    void findPublicById_shouldSortItineraryChronologicallyAndPreferItemTitle() {
+        TourPackage published = makePublished("Gói Hà Nội", new BigDecimal("350000"));
+        Destination museum = new Destination();
+        museum.setName("Bảo tàng Lịch sử quân sự Việt Nam");
+        Activity activity = new Activity();
+        activity.setName("Tham quan khu trưng bày trong nhà");
+        activity.setDestination(museum);
+
+        TourPackageItineraryItem dropoff = itineraryStop(published, ActivityKind.DROPOFF, 1, LocalTime.of(17, 0), 1, null, null);
+        TourPackageItineraryItem pickup = itineraryStop(published, ActivityKind.PICKUP, 0, LocalTime.of(7, 0), 0, null, null);
+        TourPackageItineraryItem morning = itineraryStop(published, ActivityKind.NORMAL, 2, LocalTime.of(9, 30), 1,
+                activity, "Vào cổng & tham quan trong nhà");
+
+        when(tourPackageRepository.findByIdAndStatus(published.getId(), TourPackageStatus.PUBLISHED))
+                .thenReturn(Optional.of(published));
+        when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(published.getId()))
+                .thenReturn(List.of(dropoff, pickup, morning));
+
+        PublicTourPackageResponse response = publicTourPackageService.findPublicById(published.getId());
+
+        assertThat(response.itineraryItems()).hasSize(3);
+        assertThat(response.itineraryItems().get(0).kind()).isEqualTo("PICKUP");
+        assertThat(response.itineraryItems().get(0).timeOfDay()).isEqualTo(LocalTime.of(7, 0));
+        assertThat(response.itineraryItems().get(1).title()).isEqualTo("Vào cổng & tham quan trong nhà");
+        assertThat(response.itineraryItems().get(1).activityName()).isEqualTo("Tham quan khu trưng bày trong nhà");
+        assertThat(response.itineraryItems().get(2).kind()).isEqualTo("DROPOFF");
+        assertThat(response.itineraryItems().get(2).timeOfDay()).isEqualTo(LocalTime.of(17, 0));
+    }
+
+    private static TourPackageItineraryItem itineraryStop(
+            TourPackage tourPackage,
+            ActivityKind kind,
+            int sortOrder,
+            LocalTime timeOfDay,
+            int dayNo,
+            Activity activity,
+            String title) {
+        TourPackageItineraryItem item = new TourPackageItineraryItem();
+        item.setId(UUID.randomUUID());
+        item.setTourPackage(tourPackage);
+        item.setKind(kind);
+        item.setSortOrder(sortOrder);
+        item.setTimeOfDay(timeOfDay);
+        item.setDayNo(dayNo);
+        item.setActivity(activity);
+        item.setTitle(title);
+        return item;
     }
 }

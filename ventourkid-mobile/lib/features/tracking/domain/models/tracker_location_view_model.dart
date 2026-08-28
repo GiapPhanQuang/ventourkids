@@ -1,3 +1,26 @@
+class TrackerRecentFix {
+  const TrackerRecentFix({
+    this.latitude,
+    this.longitude,
+    this.accuracyMeters,
+    this.recordedAt,
+  });
+
+  final double? latitude;
+  final double? longitude;
+  final double? accuracyMeters;
+  final DateTime? recordedAt;
+
+  factory TrackerRecentFix.fromJson(Map<String, dynamic> json) {
+    return TrackerRecentFix(
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      accuracyMeters: (json['accuracyMeters'] as num?)?.toDouble(),
+      recordedAt: DateTime.tryParse(json['recordedAt']?.toString() ?? ''),
+    );
+  }
+}
+
 class TrackerLocationViewModel {
   const TrackerLocationViewModel({
     this.operationVehicleId,
@@ -15,13 +38,14 @@ class TrackerLocationViewModel {
     this.qualityStatus,
     this.batteryLevel,
     this.lastSeenAgeSeconds,
+    this.recentPositions = const [],
   });
 
   /// Preferred identity for guide-phone GPS (one row per operation vehicle).
   final String? operationVehicleId;
   final String? tourGuideId;
   final String? guideName;
-  /// LIVE / STALE / UNKNOWN from backend freshness window.
+  /// LIVE / LOST from backend (STALE and UNKNOWN are treated as LOST).
   final String? freshness;
 
   final String targetType;
@@ -35,6 +59,7 @@ class TrackerLocationViewModel {
   final int? batteryLevel;
   final DateTime recordedAt;
   final int? lastSeenAgeSeconds;
+  final List<TrackerRecentFix> recentPositions;
 
   /// Stable key for list/map selection: operationVehicleId → tourGuideId.
   String get locationKey {
@@ -51,10 +76,8 @@ class TrackerLocationViewModel {
 
   String get effectiveFreshness {
     final value = freshness?.trim().toUpperCase();
-    if (value == null || value.isEmpty) return 'UNKNOWN';
     if (value == 'ONLINE' || value == 'LIVE') return 'LIVE';
-    if (value == 'STALE') return 'STALE';
-    return 'UNKNOWN';
+    return 'LOST';
   }
 
   /// Live fix with a non-offline signal — battery/% only makes sense then.
@@ -66,14 +89,7 @@ class TrackerLocationViewModel {
   bool get showsBattery => hasLiveSignal && batteryLevel != null;
 
   String get freshnessLabel {
-    switch (effectiveFreshness) {
-      case 'LIVE':
-        return 'Trực tiếp';
-      case 'STALE':
-        return 'Cũ';
-      default:
-        return hasCoordinates ? 'Không rõ' : 'Chưa có tín hiệu vị trí';
-    }
+    return effectiveFreshness == 'LIVE' ? 'Có tín hiệu' : 'Mất tín hiệu';
   }
 
   String get displayTitle {
@@ -113,6 +129,10 @@ class TrackerLocationViewModel {
       batteryLevel: (json['batteryLevel'] as num?)?.toInt(),
       recordedAt: recordedAt,
       lastSeenAgeSeconds: (json['lastSeenAgeSeconds'] as num?)?.toInt(),
+      recentPositions: (json['recentPositions'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) => TrackerRecentFix.fromJson(Map<String, dynamic>.from(item)))
+          .toList(growable: false),
     );
   }
 
@@ -158,6 +178,7 @@ class TrackerLocationViewModel {
       batteryLevel: batteryLevel ?? this.batteryLevel,
       recordedAt: recordedAt,
       lastSeenAgeSeconds: lastSeenAgeSeconds,
+      recentPositions: recentPositions,
     );
   }
 
@@ -206,6 +227,7 @@ class TrackerLocationViewModel {
         batteryLevel: null,
         recordedAt: next.recordedAt,
         lastSeenAgeSeconds: next.lastSeenAgeSeconds,
+        recentPositions: next.recentPositions,
       );
     }
     return next;

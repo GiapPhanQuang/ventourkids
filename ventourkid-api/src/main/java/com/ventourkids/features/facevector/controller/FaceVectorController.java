@@ -207,10 +207,11 @@ public class FaceVectorController {
     @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
     public ApiResponse<List<OfflineFaceTemplateResponse>> listOfflineTemplates(
             @PathVariable UUID tourId,
+            @RequestParam(required = false) UUID operationVehicleId,
             Authentication authentication) {
         return ApiResponse.success(
                 "Offline face templates retrieved",
-                faceVectorService.listOfflineFaceTemplates(actorId(authentication), tourId));
+                faceVectorService.listOfflineFaceTemplates(actorId(authentication), tourId, operationVehicleId));
     }
 
     @Operation(summary = "Capture face-assisted attendance and write match log")
