@@ -122,6 +122,23 @@ class PublicTourPackageServiceImplTest {
         assertThat(responses.get(0).name()).isEqualTo("Gói vừa");
     }
 
+    @Test
+    void searchPublic_whenElasticsearchReturnsEmpty_shouldFallbackToDatabaseFilters() {
+        when(tourPackageSearchService.searchPublishedPackageIds(
+                any(), any(), any(), any(), any(), any(), any(), any(Integer.class)))
+                .thenReturn(List.of());
+        when(tourPackageRepository.findByStatusOrderByNameAsc(TourPackageStatus.PUBLISHED))
+                .thenReturn(List.of(
+                        makePublished("Bao tang lich su", new BigDecimal("850000")),
+                        makePublished("Cong vien nuoc", new BigDecimal("650000"))));
+
+        List<PublicTourPackageResponse> responses = publicTourPackageService.searchPublic(
+                null, null, null, null, null, null, "Bao");
+
+        assertThat(responses).hasSize(1);
+        assertThat(responses.get(0).name()).isEqualTo("Bao tang lich su");
+    }
+
     // PKG-TC-007 — Oracle: KTBMS-TOURPACKAGE-EDS-001 §9.3. findByIdAndStatus makes
     // DRAFT (existing!) and truly-missing ids produce the IDENTICAL 404 — no
     // existence leak toward guests.
