@@ -105,10 +105,10 @@ function formatScheduleLabel(dayNo, timeOfDay) {
 const anchorLabel = (kind) =>
   kind === 'PICKUP' ? 'Đón học sinh tại trường' : 'Trả học sinh tại trường'
 
-function DayTimeFields({ dayNo, timeOfDay, onDayNoChange, onTimeOfDayChange, disabled }) {
+function DayTimeFields({ dayNo, timeOfDay, onDayNoChange, onTimeOfDayChange, disabled, showDayHint = true }) {
   return (
     <div className="grid gap-2 sm:grid-cols-[minmax(88px,110px)_minmax(120px,140px)]">
-      <Field label="Ngày thứ" hint={DAY_HINT}>
+      <Field label="Ngày thứ" hint={showDayHint ? DAY_HINT : undefined}>
         <input
           type="number"
           min="1"
@@ -870,6 +870,30 @@ function TourPackageDetailPage() {
     }
   }
 
+  const onNewItemKindChange = (kind) => {
+    setNewItemKind(kind)
+    setNewItemTimeOfDay(defaultTimeForKind(kind))
+    if (kind !== 'NORMAL') {
+      setNewItemDestinationId('')
+      setActivities((items) => (isNew ? items.filter((activity) => activity.clientKey) : []))
+      setActivityDrafts([])
+      setItineraryDrafts({})
+    }
+    setItineraryError(null)
+  }
+
+  const newItemKindSelect = (
+    <select
+      className={inputClasses}
+      value={newItemKind}
+      onChange={(event) => onNewItemKindChange(event.target.value)}
+    >
+      <option value="NORMAL">Điểm tham quan</option>
+      <option value="PICKUP">Đón học sinh (đầu lịch trình)</option>
+      <option value="DROPOFF">Trả học sinh (cuối lịch trình)</option>
+    </select>
+  )
+
   const onAddItineraryItem = async (activity = null, draftId = null) => {
     setItineraryError(null)
     const draft = activity
@@ -1350,28 +1374,9 @@ function TourPackageDetailPage() {
             <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
               <SectionTitle icon={Plus}>Thêm điểm dừng</SectionTitle>
               <div className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-[minmax(190px,230px)_1fr]">
-                  <select
-                    className={inputClasses}
-                    value={newItemKind}
-                    onChange={(event) => {
-                      const kind = event.target.value
-                      setNewItemKind(kind)
-                      setNewItemTimeOfDay(defaultTimeForKind(kind))
-                      if (kind !== 'NORMAL') {
-                        setNewItemDestinationId('')
-                        setActivities((items) => (isNew ? items.filter((activity) => activity.clientKey) : []))
-                        setActivityDrafts([])
-                        setItineraryDrafts({})
-                      }
-                      setItineraryError(null)
-                    }}
-                  >
-                    <option value="NORMAL">Điểm tham quan</option>
-                    <option value="PICKUP">Đón học sinh (đầu lịch trình)</option>
-                    <option value="DROPOFF">Trả học sinh (cuối lịch trình)</option>
-                  </select>
-                  {newItemKind === 'NORMAL' ? (
+                {newItemKind === 'NORMAL' ? (
+                  <div className="grid gap-3 sm:grid-cols-[minmax(190px,230px)_1fr]">
+                    {newItemKindSelect}
                     <select
                       className={inputClasses}
                       value={newItemDestinationId}
@@ -1391,15 +1396,21 @@ function TourPackageDetailPage() {
                         </option>
                       ))}
                     </select>
-                  ) : (
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-[minmax(190px,230px)_auto] sm:items-start">
+                    <Field label="Loại điểm dừng">
+                      {newItemKindSelect}
+                    </Field>
                     <DayTimeFields
                       dayNo={newItemDayNo}
                       timeOfDay={newItemTimeOfDay}
                       onDayNoChange={setNewItemDayNo}
                       onTimeOfDayChange={setNewItemTimeOfDay}
+                      showDayHint={false}
                     />
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {newItemKind === 'NORMAL' ? (
                   <div className="space-y-3">
@@ -1564,17 +1575,13 @@ function TourPackageDetailPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    <div className="flex items-start gap-2 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
-                      <p className="text-xs text-sky-700">
-                        Điểm đón/trả là mốc chung của gói (chỉ cần giờ). Hoạt động đón/trả thật sẽ tự gắn theo địa chỉ từng trường khi tạo booking.
-                      </p>
-                    </div>
-                    <div className="flex justify-end">
-                      <Button type="button" icon={<Plus size={14} />} onClick={() => onAddItineraryItem()}>
-                        Thêm điểm đón/trả
-                      </Button>
-                    </div>
+                  <div className="flex flex-col gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-neutral-400">
+                      Điểm đón/trả là mốc chung của gói (chỉ cần giờ). Hoạt động đón/trả thật sẽ tự gắn theo địa chỉ từng trường khi tạo booking.
+                    </p>
+                    <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => onAddItineraryItem()}>
+                      Thêm điểm đón/trả
+                    </Button>
                   </div>
                 )}
               </div>
