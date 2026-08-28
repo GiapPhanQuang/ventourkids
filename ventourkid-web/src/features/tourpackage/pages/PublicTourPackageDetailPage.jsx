@@ -6,6 +6,7 @@ import { USER_ROLES, getUserRole } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
 import PublicShell from '../components/PublicShell'
 import { getPublicTourPackage } from '../api/publicTourPackageApi'
+import { compareItineraryItems } from '../utils/itinerarySort'
 import { formatVnd } from '../constants'
 import { volcanoImage } from '../../../shared/landing/data/landingData'
 
@@ -39,7 +40,9 @@ function PublicTourPackageDetailPage() {
       if (!groups.has(day)) groups.set(day, [])
       groups.get(day).push(item)
     }
-    return [...groups.entries()].sort(([a], [b]) => a - b)
+    return [...groups.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([day, dayItems]) => [day, [...dayItems].sort(compareItineraryItems)])
   }, [itineraryItems])
 
   useEffect(() => {

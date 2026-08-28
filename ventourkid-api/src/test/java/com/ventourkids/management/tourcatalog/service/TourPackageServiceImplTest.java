@@ -120,6 +120,18 @@ class TourPackageServiceImplTest {
         return req;
     }
 
+    private CreateTourPackageRequest.ItineraryLine itineraryLine(String activityClientKey, LocalTime timeOfDay,
+            int sortOrder) {
+        CreateTourPackageRequest.ItineraryLine line = new CreateTourPackageRequest.ItineraryLine();
+        line.setKind(ActivityKind.NORMAL);
+        line.setActivityClientKey(activityClientKey);
+        line.setTitle("Bước lịch trình");
+        line.setDayNo(1);
+        line.setTimeOfDay(timeOfDay);
+        line.setSortOrder(sortOrder);
+        return line;
+    }
+
     private MockMultipartFile imageFile(String filename, String contentType) {
         return new MockMultipartFile("images", filename, contentType, "image-bytes".getBytes());
     }
@@ -483,6 +495,55 @@ class TourPackageServiceImplTest {
 
         assertThat(exception.getCode()).isEqualTo("PKG_ANCHOR_SLOT_EXISTS");
         assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        verify(itineraryItemRepository, never()).save(any());
+    }
+
+    @Test
+    void create_withInterleavedDestinationsOnSameDay_shouldReject() {
+        when(tourPackageRepository.save(any(TourPackage.class))).thenAnswer(inv -> {
+            TourPackage tourPackage = inv.getArgument(0);
+            tourPackage.setId(PACKAGE_ID);
+            return tourPackage;
+        });
+
+        Destination destinationOne = new Destination();
+        destinationOne.setId(UUID.randomUUID());
+        destinationOne.setStatus(DestinationStatus.ACTIVE);
+        Destination destinationTwo = new Destination();
+        destinationTwo.setId(UUID.randomUUID());
+        destinationTwo.setStatus(DestinationStatus.ACTIVE);
+        when(destinationRepository.findById(destinationOne.getId())).thenReturn(Optional.of(destinationOne));
+        when(destinationRepository.findById(destinationTwo.getId())).thenReturn(Optional.of(destinationTwo));
+        when(activityRepository.save(any(Activity.class))).thenAnswer(inv -> {
+            Activity activity = inv.getArgument(0);
+            activity.setId(UUID.randomUUID());
+            return activity;
+        });
+
+        CreateTourPackageRequest.ActivityTemplateLine activityOne = new CreateTourPackageRequest.ActivityTemplateLine();
+        activityOne.setClientKey("act-1");
+        activityOne.setName("Hoạt động 1");
+        activityOne.setDestinationId(destinationOne.getId());
+
+        CreateTourPackageRequest.ActivityTemplateLine activityTwo = new CreateTourPackageRequest.ActivityTemplateLine();
+        activityTwo.setClientKey("act-2");
+        activityTwo.setName("Hoạt động 2");
+        activityTwo.setDestinationId(destinationTwo.getId());
+
+        CreateTourPackageRequest.ItineraryLine morning = itineraryLine("act-1", LocalTime.parse("08:00"), 0);
+        CreateTourPackageRequest.ItineraryLine midday = itineraryLine("act-2", LocalTime.parse("10:00"), 1);
+        CreateTourPackageRequest.ItineraryLine afternoon = itineraryLine("act-1", LocalTime.parse("14:00"), 2);
+
+        CreateTourPackageRequest req = new CreateTourPackageRequest();
+        req.setName("Gói xen kẽ địa điểm");
+        req.setTargetGrade("Khối 4 - 5");
+        req.setActivities(List.of(activityOne, activityTwo));
+        req.setItinerary(List.of(morning, midday, afternoon));
+
+        AppException exception = assertThrows(AppException.class,
+                () -> tourPackageService.create(req, ACTOR_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(exception.getCode()).isEqualTo("PKG_ITINERARY_DESTINATION_INTERLEAVED");
         verify(itineraryItemRepository, never()).save(any());
     }
 

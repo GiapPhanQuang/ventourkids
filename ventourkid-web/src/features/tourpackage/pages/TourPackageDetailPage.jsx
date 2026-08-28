@@ -33,6 +33,7 @@ import {
 } from '../api/tourPackageApi'
 import { TOUR_PACKAGE_STATUS_LABELS } from '../constants'
 import { tourPackageSchema, toTourPackagePayload } from '../schemas/tourPackageSchema'
+import { reindexSortOrder, sortItinerary, validateItineraryDestinationBlocks } from '../utils/itinerarySort'
 
 const TAB_INFO = 'Thông tin chung'
 const TAB_ITINERARY = 'Lịch trình'
@@ -89,9 +90,6 @@ const inputClasses =
 
 const MAX_PENDING_IMAGES = 10
 
-// PICKUP always first, DROPOFF always last, NORMAL in the middle by schedule
-// (mirrors TourPackageServiceImpl.findItineraryItems).
-const KIND_RANK = { PICKUP: 0, NORMAL: 1, DROPOFF: 2 }
 const DAY_HINT = 'Ngày thứ N trong gói (không phải ngày lịch).'
 
 function defaultTimeForKind(kind) {
@@ -104,17 +102,6 @@ function formatScheduleLabel(dayNo, timeOfDay) {
   return `Ngày ${dayNo ?? 1} · ${timeOfDay || '—'}`
 }
 
-function sortItinerary(items) {
-  return [...items].sort((a, b) => {
-    const rank = (KIND_RANK[a.kind] ?? 1) - (KIND_RANK[b.kind] ?? 1)
-    if (rank !== 0) return rank
-    const order = (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-    if (order !== 0) return order
-    const day = (a.dayNo ?? 1) - (b.dayNo ?? 1)
-    if (day !== 0) return day
-    return (a.timeOfDay ?? '').localeCompare(b.timeOfDay ?? '')
-  })
-}
 const anchorLabel = (kind) =>
   kind === 'PICKUP' ? 'Đón học sinh tại trường' : 'Trả học sinh tại trường'
 
@@ -173,6 +160,18 @@ function ItineraryItemEditor({
     if (patch.dayNo !== undefined) setDayNo(patch.dayNo)
     if (patch.timeOfDay !== undefined) setTimeOfDay(patch.timeOfDay)
     if (isNew) onLocalChange(item.id, patch)
+  }
+
+  const resetDraftFromItem = () => {
+    setTitle(item.title ?? '')
+    setDescription(item.description ?? '')
+    setDayNo(item.dayNo ?? 1)
+    setTimeOfDay(item.timeOfDay ?? '')
+  }
+
+  const handleCancel = () => {
+    resetDraftFromItem()
+    setExpanded(false)
   }
 
   if (readOnly) {
@@ -249,7 +248,7 @@ function ItineraryItemEditor({
       {!isNew ? (
         <div className="flex justify-end gap-2">
           {collapsible ? (
-            <Button type="button" size="sm" variant="ghost" onClick={() => setExpanded(false)}>
+            <Button type="button" size="sm" variant="ghost" onClick={handleCancel}>
               Huỷ
             </Button>
           ) : null}
@@ -258,13 +257,17 @@ function ItineraryItemEditor({
             size="sm"
             icon={<Check size={14} />}
             disabled={saving || !timeOfDay}
-            onClick={() => {
-              onSave(item.id, {
+            onClick={async () => {
+              const saved = await onSave(item.id, {
                 ...(item.kind === 'NORMAL' ? { title: title.trim() } : {}),
                 description: description.trim() || null,
                 dayNo,
                 timeOfDay,
               })
+              if (!saved) {
+                resetDraftFromItem()
+                return
+              }
               if (collapsible) setExpanded(false)
             }}
           >
@@ -515,6 +518,14 @@ function TourPackageDetailPage() {
     setSaving(true)
     try {
       if (isNew) {
+        const itineraryValidation = validateItineraryDestinationBlocks(itineraryItems)
+        if (!itineraryValidation.valid) {
+          setItineraryError(itineraryValidation.message)
+          toast.error(itineraryValidation.message)
+          setActiveTab(TAB_ITINERARY)
+          return
+        }
+
         // Itinerary is captured inline and submitted together (like the booking proposal flow).
         const payload = {
           ...toTourPackagePayload(values),
@@ -526,7 +537,7 @@ function TourPackageDetailPage() {
               detail: activity.detail ?? null,
               destinationId: activity.destinationId,
             })),
-          itinerary: sortItinerary(itineraryItems).map((it) => ({
+          itinerary: reindexSortOrder(itineraryItems).map((it) => ({
             kind: it.kind,
             dayNo: it.dayNo ?? 1,
             timeOfDay: it.timeOfDay,
@@ -575,6 +586,14 @@ function TourPackageDetailPage() {
   }
 
   const requestPublish = () => {
+    const itineraryValidation = validateItineraryDestinationBlocks(itineraryItems)
+    if (!itineraryValidation.valid) {
+      setItineraryError(itineraryValidation.message)
+      toast.error(itineraryValidation.message)
+      setActiveTab(TAB_ITINERARY)
+      return
+    }
+
     const values = getValues()
     const missing = []
     if (!values.durationDays) missing.push('thời lượng')
@@ -700,21 +719,33 @@ function TourPackageDetailPage() {
   }
 
   const updateLocalItineraryItem = (itemId, patch) => {
-    setItineraryItems((items) => items.map((item) => (
+    setItineraryItems((items) => reindexSortOrder(items.map((item) => (
       item.id === itemId ? { ...item, ...patch } : item
-    )))
+    ))))
   }
 
   const onSaveItineraryItem = async (itemId, payload) => {
     setItineraryError(null)
+    const simulated = reindexSortOrder(itineraryItems.map((item) => (
+      item.id === itemId ? { ...item, ...payload } : item
+    )))
+    const itineraryValidation = validateItineraryDestinationBlocks(simulated)
+    if (!itineraryValidation.valid) {
+      setItineraryError(itineraryValidation.message)
+      toast.error(itineraryValidation.message)
+      return false
+    }
+
     setSavingItemId(itemId)
     try {
       await updateItineraryItem(id, itemId, payload)
       const items = await listItineraryItems(id)
       setItineraryItems(items)
       toast.success('Đã lưu điểm dừng.')
+      return true
     } catch (error) {
       setItineraryError(error?.message || 'Lưu điểm dừng không thành công.')
+      return false
     } finally {
       setSavingItemId(null)
     }
@@ -806,7 +837,7 @@ function TourPackageDetailPage() {
             destinationName: activity.destinationName ?? selectedDestinationName,
           })
         }
-        return next
+        return reindexSortOrder(next)
       })
       resetDestinationForm()
       toast.success('Đã thêm điểm đến vào lịch trình. Có thể chọn điểm đến khác.')
@@ -871,7 +902,7 @@ function TourPackageDetailPage() {
 
     // Create mode: accumulate locally and submit the whole itinerary with the package.
     if (isNew) {
-      setItineraryItems((items) => [
+      setItineraryItems((items) => reindexSortOrder([
         ...items,
         {
           id: `tmp-${crypto.randomUUID()}`,
@@ -886,7 +917,7 @@ function TourPackageDetailPage() {
           activityName: activity ? activity.name : anchorLabel(kind),
           destinationName: activity ? activity.destinationName : null,
         },
-      ])
+      ]))
       if (activity) {
         removeItineraryDraft(activity.id, draftId)
       } else {
@@ -1000,7 +1031,12 @@ function TourPackageDetailPage() {
       .sort((a, b) => a.firstIdx - b.firstIdx)
       .map((dest) => ({
         destinationName: dest.destinationName,
-        activities: Array.from(dest.activities.values()).sort((a, b) => a.firstIdx - b.firstIdx),
+        activities: Array.from(dest.activities.values())
+          .sort((a, b) => a.firstIdx - b.firstIdx)
+          .map((activity) => ({
+            ...activity,
+            items: sortItinerary(activity.items),
+          })),
       }))
   })()
 
@@ -1431,7 +1467,7 @@ function TourPackageDetailPage() {
                                     className="flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500"
                                     onClick={() =>
                                       isNew
-                                        ? setItineraryItems((items) => items.filter((it) => it.id !== item.id))
+                                        ? setItineraryItems((items) => reindexSortOrder(items.filter((it) => it.id !== item.id)))
                                         : setRemovingItemId(item.id)
                                     }
                                     aria-label="Xoá itinerary item"
@@ -1578,7 +1614,7 @@ function TourPackageDetailPage() {
                     {!readOnly ? (
                       <button
                         className="flex size-7 shrink-0 items-center justify-center rounded-full text-neutral-300 hover:bg-red-50 hover:text-red-400 transition-colors"
-                        onClick={() => isNew ? setItineraryItems((items) => items.filter((it) => it.id !== item.id)) : setRemovingItemId(item.id)}
+                        onClick={() => isNew ? setItineraryItems((items) => reindexSortOrder(items.filter((it) => it.id !== item.id))) : setRemovingItemId(item.id)}
                         aria-label="Xoá"
                       >
                         <Trash2 size={13} />
@@ -1637,7 +1673,7 @@ function TourPackageDetailPage() {
                                   <button
                                     type="button"
                                     className="flex size-7 shrink-0 items-center justify-center rounded-full text-neutral-300 transition-colors hover:bg-red-50 hover:text-red-400"
-                                    onClick={() => isNew ? setItineraryItems((items) => items.filter((it) => it.id !== item.id)) : setRemovingItemId(item.id)}
+                                    onClick={() => isNew ? setItineraryItems((items) => reindexSortOrder(items.filter((it) => it.id !== item.id))) : setRemovingItemId(item.id)}
                                     aria-label="Xoá"
                                   >
                                     <Trash2 size={13} />
@@ -1717,7 +1753,7 @@ function TourPackageDetailPage() {
                         className="flex size-7 shrink-0 items-center justify-center rounded-full text-neutral-300 hover:bg-red-50 hover:text-red-400 transition-colors"
                         onClick={() =>
                           isNew
-                            ? setItineraryItems((items) => items.filter((it) => it.id !== item.id))
+                            ? setItineraryItems((items) => reindexSortOrder(items.filter((it) => it.id !== item.id)))
                             : setRemovingItemId(item.id)
                         }
                         aria-label="Xoá"

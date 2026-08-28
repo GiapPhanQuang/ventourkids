@@ -11,6 +11,9 @@ import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.destination.entity.Destination;
 import com.ventourkids.management.destination.entity.DestinationStatus;
 import com.ventourkids.management.destination.repository.DestinationRepository;
+import com.ventourkids.management.tourcatalog.TourPackageItinerarySort;
+import com.ventourkids.management.tourcatalog.TourPackageItineraryValidation;
+import com.ventourkids.management.tourcatalog.TourPackageItineraryValidation.ScheduleStop;
 import com.ventourkids.management.tourcatalog.dto.AddItineraryItemRequest;
 import com.ventourkids.management.tourcatalog.dto.CreateTourPackageRequest;
 import com.ventourkids.management.tourcatalog.dto.ReorderTourPackageImagesRequest;
@@ -43,7 +46,6 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -129,6 +131,7 @@ public class TourPackageServiceImpl implements TourPackageService {
         if (lines == null || lines.isEmpty()) {
             return;
         }
+        assertInlineItineraryDestinationBlocks(lines, inlineActivities);
         EnumSet<ActivityKind> seenAnchors = EnumSet.noneOf(ActivityKind.class);
         for (CreateTourPackageRequest.ItineraryLine line : lines) {
             ActivityKind kind = line.getKind() != null ? line.getKind() : ActivityKind.NORMAL;
@@ -228,6 +231,7 @@ public class TourPackageServiceImpl implements TourPackageService {
     @Override
     @Transactional
     public TourPackageResponse publish(UUID id, UUID actorAccountId) {
+        assertPackageItineraryDestinationBlocks(id);
         // Deliberately NO requirement on itinerary items / duration / price —
         // a package may be published with basic info only (ADR-09 §Consequences).
         TourPackage tourPackage = transition(id, "publish",
@@ -275,6 +279,11 @@ public class TourPackageServiceImpl implements TourPackageService {
                     "This package already has a " + kind + " slot", HttpStatus.CONFLICT);
         }
 
+        if (kind == ActivityKind.NORMAL && req.getActivityId() != null) {
+            assertItineraryAllowsNewNormalStop(packageId, req.getDayNo(), req.getTimeOfDay(), req.getSortOrder(),
+                    req.getActivityId());
+        }
+
         TourPackageItineraryItem saved = buildAndSaveItineraryLine(tourPackage, kind, req.getDayNo(), req.getTimeOfDay(),
                 req.getActivityId(), req.getTitle(), req.getDescription(), req.getSortOrder());
         eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
@@ -285,8 +294,11 @@ public class TourPackageServiceImpl implements TourPackageService {
     @Transactional
     public TourPackageItineraryItemResponse updateItineraryItem(UUID packageId, UUID itemId,
             UpdateItineraryItemRequest req, UUID actorAccountId) {
-        TourPackageItineraryItem item = itineraryItemRepository.findById(itemId)
-                .filter(existing -> existing.getTourPackage().getId().equals(packageId))
+        List<TourPackageItineraryItem> allItems = itineraryItemRepository
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId);
+        TourPackageItineraryItem item = allItems.stream()
+                .filter(existing -> existing.getId().equals(itemId))
+                .findFirst()
                 .orElseThrow(() -> new AppException("PKG_ITINERARY_ITEM_NOT_FOUND",
                         "Itinerary item not found", HttpStatus.NOT_FOUND));
         if (req.getDayNo() != null) {
@@ -306,6 +318,11 @@ public class TourPackageServiceImpl implements TourPackageService {
         }
         if (req.getSortOrder() != null) {
             item.setSortOrder(req.getSortOrder());
+        }
+        ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
+        if (kind == ActivityKind.NORMAL) {
+            TourPackageItineraryValidation.assertNoDestinationInterleaving(
+                    TourPackageItineraryValidation.fromItems(allItems));
         }
         TourPackageItineraryItem saved = itineraryItemRepository.save(item);
         eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
@@ -358,6 +375,67 @@ public class TourPackageServiceImpl implements TourPackageService {
         return itineraryItemRepository.save(item);
     }
 
+    private void assertPackageItineraryDestinationBlocks(UUID packageId) {
+        List<TourPackageItineraryItem> items = itineraryItemRepository
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId);
+        TourPackageItineraryValidation.assertNoDestinationInterleaving(TourPackageItineraryValidation.fromItems(items));
+    }
+
+    private void assertInlineItineraryDestinationBlocks(List<CreateTourPackageRequest.ItineraryLine> lines,
+            Map<String, Activity> inlineActivities) {
+        List<ScheduleStop> stops = new ArrayList<>();
+        for (CreateTourPackageRequest.ItineraryLine line : lines) {
+            ActivityKind kind = line.getKind() != null ? line.getKind() : ActivityKind.NORMAL;
+            if (kind != ActivityKind.NORMAL) {
+                continue;
+            }
+            String destinationKey = resolveInlineDestinationKey(line, inlineActivities);
+            if (!StringUtils.hasText(destinationKey)) {
+                continue;
+            }
+            stops.add(new ScheduleStop(
+                    line.getDayNo() != null ? line.getDayNo() : 1,
+                    line.getTimeOfDay(),
+                    line.getSortOrder() != null ? line.getSortOrder() : 0,
+                    destinationKey));
+        }
+        TourPackageItineraryValidation.assertNoDestinationInterleaving(stops);
+    }
+
+    private String resolveInlineDestinationKey(CreateTourPackageRequest.ItineraryLine line,
+            Map<String, Activity> inlineActivities) {
+        if (line.getActivityId() == null && StringUtils.hasText(line.getActivityClientKey())) {
+            Activity inline = inlineActivities.get(line.getActivityClientKey().trim());
+            if (inline != null && inline.getDestination() != null) {
+                return inline.getDestination().getId().toString();
+            }
+        }
+        if (line.getActivityId() != null) {
+            return activityRepository.findById(line.getActivityId())
+                    .map(activity -> activity.getDestination().getId().toString())
+                    .orElse("");
+        }
+        return "";
+    }
+
+    private void assertItineraryAllowsNewNormalStop(UUID packageId, Integer dayNo, LocalTime timeOfDay,
+            Integer sortOrder, UUID activityId) {
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(() -> new AppException("PKG_ACTIVITY_NOT_FOUND", "Referenced activity not found",
+                        HttpStatus.NOT_FOUND));
+        if (activity.getDestination() == null) {
+            return;
+        }
+        List<ScheduleStop> stops = new ArrayList<>(TourPackageItineraryValidation.fromItems(
+                itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId)));
+        stops.add(new ScheduleStop(
+                dayNo != null ? dayNo : 1,
+                timeOfDay,
+                sortOrder != null ? sortOrder : 0,
+                activity.getDestination().getId().toString()));
+        TourPackageItineraryValidation.assertNoDestinationInterleaving(stops);
+    }
+
     @Override
     @Transactional
     public void removeItineraryItem(UUID packageId, UUID itemId, UUID actorAccountId) {
@@ -376,21 +454,9 @@ public class TourPackageServiceImpl implements TourPackageService {
     public List<TourPackageItineraryItemResponse> findItineraryItems(UUID packageId) {
         getOrThrow(packageId);
         return itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId).stream()
-                // PICKUP always first, DROPOFF always last, NORMAL in the middle by day+time.
-                .sorted(Comparator.comparingInt(TourPackageServiceImpl::kindRank)
-                        .thenComparing(TourPackageItineraryItem::getSortOrder)
-                        .thenComparingInt(TourPackageItineraryItem::getDayNo)
-                        .thenComparing(TourPackageItineraryItem::getTimeOfDay))
+                .sorted(TourPackageItinerarySort.comparator())
                 .map(this::toItineraryResponse)
                 .toList();
-    }
-
-    private static int kindRank(TourPackageItineraryItem item) {
-        return switch (item.getKind()) {
-            case PICKUP -> 0;
-            case NORMAL -> 1;
-            case DROPOFF -> 2;
-        };
     }
 
     @Override
