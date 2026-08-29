@@ -322,6 +322,13 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private void requireSalesChangeAllowed(Booking booking) {
+        if (booking.getStatus() == BookingStatus.CANCELLED
+                || booking.getStatus() == BookingStatus.COMPLETED) {
+            throw new AppException("BKG_SALES_LOCKED",
+                    "Cannot change sales staff when the booking is "
+                            + booking.getStatus().name(),
+                    HttpStatus.CONFLICT);
+        }
         operationPlanRepository.findByBookingId(booking.getId()).ifPresent(plan -> {
             if (plan.getStatus() == OperationPlanStatus.COMPLETED
                     || plan.getStatus() == OperationPlanStatus.CANCELLED) {

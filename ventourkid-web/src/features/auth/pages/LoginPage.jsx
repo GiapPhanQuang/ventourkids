@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowUpRight, Compass, Eye, EyeOff, Lock, Smartphone, User } from 'lucide-react'
+import { ArrowUpRight, Eye, EyeOff, Lock, Smartphone, User } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useForm } from 'react-hook-form'
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { AuthCardBrand, AuthCornerBrand } from '../components/AuthBrandMark'
 import { login, googleLogin, logout as revokeSession } from '../api/authApi'
 import { useGoogleLogin } from '@react-oauth/google'
 import { ROLE_LABELS, WEB_PORTAL_ROLES, getDisplayName, getUserRole, isMobileOnlyRole } from '../accessControl'
@@ -185,24 +186,14 @@ function LoginPage() {
 
       <div className="absolute inset-0 bg-neutral-950/55" />
 
-      <motion.a
-        aria-label="VentourKids home"
-        className="absolute left-6 top-6 z-20 flex items-center gap-3 text-white sm:left-8 sm:top-8"
-        href="/"
-        variants={fadeUpMotion}
-        whileHover={{ y: -2 }}
-      >
-        <span className="grid size-12 place-items-center rounded-full border-2 border-white bg-neutral-950">
-          <Compass size={26} strokeWidth={2.5} />
-        </span>
-        <span className="text-[26px] font-bold leading-none tracking-tight">VentourKids</span>
-      </motion.a>
+      <AuthCornerBrand />
 
       <motion.main
         className="relative z-10 mx-auto w-full max-w-[460px] rounded-3xl border border-neutral-200 bg-white p-8 shadow-[0_24px_64px_rgba(0,0,0,0.35)] sm:p-10"
         variants={fadeUpMotion}
       >
         <motion.div className="mb-8 text-center" variants={fadeUpMotion}>
+          <AuthCardBrand />
           <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Đăng nhập</h1>
           <p className="mt-3 text-base leading-7 text-neutral-600">
             Truy cập cổng quản lý theo vai trò và quyền được cấp.
