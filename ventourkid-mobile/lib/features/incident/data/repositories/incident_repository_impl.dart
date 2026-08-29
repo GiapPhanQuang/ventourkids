@@ -55,7 +55,20 @@ class IncidentRepositoryImpl implements IncidentRepository {
       });
       return _toDomain(model);
     } on DioException catch (e) {
-      throw AppFailure(e.response?.data?['message'] ?? 'Không thể tạo báo cáo sự cố');
+      final timeout = e.type == DioExceptionType.connectionTimeout
+          || e.type == DioExceptionType.receiveTimeout
+          || e.type == DioExceptionType.sendTimeout;
+      // Create may already have succeeded server-side while notifications ran after commit.
+      throw AppFailure(
+        e.response?.data is Map
+            ? (e.response!.data['message']?.toString() ??
+                (timeout
+                    ? 'Máy chủ đang xử lý thông báo. Kiểm tra danh sách sự cố trước khi gửi lại.'
+                    : 'Không thể tạo báo cáo sự cố'))
+            : (timeout
+                ? 'Máy chủ đang xử lý thông báo. Kiểm tra danh sách sự cố trước khi gửi lại.'
+                : 'Không thể tạo báo cáo sự cố'),
+      );
     }
   }
 

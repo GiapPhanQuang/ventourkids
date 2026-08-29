@@ -15,6 +15,7 @@ import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.event.TransactionPhase;
@@ -58,8 +59,23 @@ public class IncidentNotificationListener {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /**
+     * AFTER_COMMIT + @Async: incident create must return 201 immediately.
+     * Sync FCM/email in this listener previously blocked the HTTP thread past mobile
+     * receiveTimeout (15s) → client showed "create failed" while DB + notifications already succeeded.
+     */
+    @Async("notificationDispatchExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onIncidentCreated(IncidentCreatedEvent event) {
+        try {
+            dispatchIncidentCreated(event);
+        } catch (RuntimeException exception) {
+            log.error("[IncidentNotification] Failed after incident {} was committed: {}",
+                    event.incidentId(), exception.getMessage(), exception);
+        }
+    }
+
+    private void dispatchIncidentCreated(IncidentCreatedEvent event) {
         UUID operationPlanId = resolveOperationPlanId(event.tourInstanceId(), event.tourId());
         String title = buildIncidentTitle(event.incidentType(), event.severity());
         String body = StringUtils.hasText(event.title())
@@ -101,8 +117,18 @@ public class IncidentNotificationListener {
                 body + " Vui lòng mở app VentourKids để xem cập nhật.");
     }
 
+    @Async("notificationDispatchExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onMissingStudentEscalated(MissingStudentEscalatedEvent event) {
+        try {
+            dispatchMissingStudentEscalated(event);
+        } catch (RuntimeException exception) {
+            log.error("[IncidentNotification] Failed after missing-student incident {} was committed: {}",
+                    event.incidentId(), exception.getMessage(), exception);
+        }
+    }
+
+    private void dispatchMissingStudentEscalated(MissingStudentEscalatedEvent event) {
         UUID operationPlanId = incidentReportRepository.findById(event.incidentId())
                 .map(report -> report.getTourInstanceId() != null
                         ? report.getTourInstanceId()
