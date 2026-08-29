@@ -8,6 +8,8 @@ import co.elastic.clients.json.JsonData;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.search.dto.TourPackageSearchReindexResponse;
 import com.ventourkids.features.search.repository.SearchSourceJdbcRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -25,6 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class TourPackageSearchService {
+    private static final Logger log = LoggerFactory.getLogger(TourPackageSearchService.class);
+
     private final ElasticsearchClient client;
     private final SearchSourceJdbcRepository searchSourceRepo;
     private final String tourPackagesIndex;
@@ -135,6 +139,7 @@ public class TourPackageSearchService {
                     .map(value -> UUID.fromString(String.valueOf(value)))
                     .toList();
         } catch (IOException | RuntimeException exception) {
+            log.warn("Tour package Elasticsearch search failed, falling back to PostgreSQL: {}", exception.getMessage());
             return null;
         }
     }

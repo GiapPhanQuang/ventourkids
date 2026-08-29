@@ -38,10 +38,35 @@ public class ElasticsearchIndexInitializer {
 
     @EventListener(ApplicationReadyEvent.class)
     public void initializeIndexes() {
+        logClusterHealth();
         createIfMissing(studentsIndex, studentsMapping());
         createIfMissing(faceSamplesIndex, faceSamplesMapping());
         createIfMissing(mediaIndex, mediaMapping());
         createIfMissing(tourPackagesIndex, tourPackagesMapping());
+        tuneSingleNodeReplicas(studentsIndex, faceSamplesIndex, mediaIndex, tourPackagesIndex);
+    }
+
+    private void logClusterHealth() {
+        try {
+            var health = client.cluster().health();
+            log.info("Elasticsearch cluster health: status={}, nodes={}, activeShards={}",
+                    health.status(), health.numberOfNodes(), health.activeShards());
+        } catch (IOException | RuntimeException exception) {
+            log.error("Elasticsearch is enabled but unreachable at startup: {}", exception.getMessage(), exception);
+        }
+    }
+
+    private void tuneSingleNodeReplicas(String... indices) {
+        for (String index : indices) {
+            try {
+                client.indices().putSettings(settings -> settings
+                        .index(index)
+                        .settings(s -> s.numberOfReplicas("0")));
+                log.info("Elasticsearch index {} replicas set to 0 (single-node)", index);
+            } catch (IOException | RuntimeException exception) {
+                log.warn("Unable to tune replicas for Elasticsearch index {}: {}", index, exception.getMessage());
+            }
+        }
     }
 
     private void createIfMissing(String index, String mappingJson) {
@@ -59,6 +84,9 @@ public class ElasticsearchIndexInitializer {
     private String analysis() {
         return """
                 "settings": {
+                  "index": {
+                    "number_of_replicas": 0
+                  },
                   "analysis": {
                     "analyzer": {
                       "vietnamese_analyzer": {

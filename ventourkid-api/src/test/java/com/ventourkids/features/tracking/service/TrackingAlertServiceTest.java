@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -40,7 +41,8 @@ class TrackingAlertServiceTest {
     @BeforeEach
     void setUp() {
         service = new TrackingAlertService(trackingAlertRepository, eventPublisher, trackingSseService);
-        when(trackingAlertRepository.save(any(TrackingAlert.class))).thenAnswer(invocation -> {
+        // Lenient: race-recovery test overrides save(); strict stubs would fail UnnecessaryStubbing.
+        lenient().when(trackingAlertRepository.save(any(TrackingAlert.class))).thenAnswer(invocation -> {
             TrackingAlert alert = invocation.getArgument(0);
             if (alert.getId() == null) {
                 alert.setId(UUID.randomUUID());

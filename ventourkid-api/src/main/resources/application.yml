@@ -205,6 +205,8 @@ elasticsearch:
   host: ${ELASTICSEARCH_HOST:localhost}
   port: ${ELASTICSEARCH_PORT:9200}
   scheme: ${ELASTICSEARCH_SCHEME:http}
+  connect-timeout-ms: ${ELASTICSEARCH_CONNECT_TIMEOUT_MS:5000}
+  socket-timeout-ms: ${ELASTICSEARCH_SOCKET_TIMEOUT_MS:30000}
   indexes:
     students: ${ELASTICSEARCH_STUDENTS_INDEX:ventourkids-students}
     face-samples: ${ELASTICSEARCH_FACE_SAMPLES_INDEX:ventourkids-face-samples}
