@@ -7,6 +7,7 @@ import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
 import com.ventourkids.features.parent.repository.ParentTripLinkRepository;
 import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,7 @@ class IncidentAccessPolicySchoolViewTest {
     @Mock private TripFieldGrantRepository tripFieldGrantRepository;
     @Mock private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock private OperationVehicleRepository operationVehicleRepository;
+    @Mock private BookingRosterAccompanyingRepository accompanyingRepository;
     @Mock private SchoolTourAccessService schoolTourAccessService;
 
     private IncidentAccessPolicyService policy;
@@ -49,7 +51,7 @@ class IncidentAccessPolicySchoolViewTest {
         policy = new IncidentAccessPolicyService(
                 operationPlanRepository, parentProfileRepository, parentTripLinkRepository,
                 tripFieldGrantRepository, tourGuideProfileRepository, operationVehicleRepository,
-                schoolTourAccessService);
+                accompanyingRepository, schoolTourAccessService);
         SecurityContextHolder.clearContext();
     }
 

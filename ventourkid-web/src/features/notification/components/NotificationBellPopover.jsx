@@ -46,39 +46,58 @@ export default function NotificationBellPopover({
   onUnreadChange,
 }) {
   const navigate = useNavigate()
-  const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [markingAll, setMarkingAll] = useState(false)
+  const items = useNotificationBadgeStore((s) => s.inboxItems)
+  const inboxHydrated = useNotificationBadgeStore((s) => s.inboxHydrated)
+  const hydrateUnreadCount = useNotificationBadgeStore((s) => s.hydrateUnreadCount)
   const setUnreadCount = useNotificationBadgeStore((s) => s.setUnreadCount)
   const decrementUnread = useNotificationBadgeStore((s) => s.decrementUnread)
   const resetUnread = useNotificationBadgeStore((s) => s.resetUnread)
+  const replaceInboxItems = useNotificationBadgeStore((s) => s.replaceInboxItems)
+  const markInboxItemRead = useNotificationBadgeStore((s) => s.markInboxItemRead)
+  const markInboxAllRead = useNotificationBadgeStore((s) => s.markInboxAllRead)
 
   const applyUnread = onUnreadChange ?? setUnreadCount
 
-  const load = useCallback(() => {
-    setLoading(true)
+  const load = useCallback((options = {}) => {
+    const { showSpinner = true, authoritative = false } = options
+    if (showSpinner) setLoading(true)
     listNotifications({ filter: 'ALL', page: 0, size: 8 })
       .then((page) => {
-        setItems(page?.items ?? [])
+        replaceInboxItems(page?.items ?? [])
         const unread = parseUnreadCount(page?.unreadCount)
-        // Popover open refresh is authoritative from REST.
-        if (unread != null) applyUnread(unread)
+        if (unread == null) return
+        if (authoritative) applyUnread(unread)
+        else hydrateUnreadCount(unread)
       })
       .catch((error) => toast.error(error?.message || 'Không tải được thông báo.'))
       .finally(() => setLoading(false))
-  }, [applyUnread])
+  }, [applyUnread, hydrateUnreadCount, replaceInboxItems])
+
+  // Prefetch as soon as the header mounts so SSE items can merge into a live list.
+  useEffect(() => {
+    load({ showSpinner: !inboxHydrated, authoritative: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot hydrate
+  }, [])
 
   useEffect(() => {
-    if (open) load()
+    if (open) load({ showSpinner: false, authoritative: true })
   }, [open, load])
+
+  useEffect(() => {
+    const onCreated = () => {
+      load({ showSpinner: false, authoritative: false })
+    }
+    window.addEventListener('notifications-created', onCreated)
+    return () => window.removeEventListener('notifications-created', onCreated)
+  }, [load])
 
   const handleOpenItem = async (item) => {
     if (!item.read) {
       try {
         await markNotificationRead(item.recipientId)
-        setItems((prev) =>
-          prev.map((row) => (row.recipientId === item.recipientId ? { ...row, read: true } : row)),
-        )
+        markInboxItemRead(item.recipientId)
         decrementUnread()
       } catch (error) {
         toast.error(error?.message || 'Không đánh dấu đã đọc được.')
@@ -93,7 +112,7 @@ export default function NotificationBellPopover({
     setMarkingAll(true)
     try {
       await markAllNotificationsRead()
-      setItems((prev) => prev.map((row) => ({ ...row, read: true })))
+      markInboxAllRead()
       resetUnread()
       toast.success('Đã đánh dấu tất cả là đã đọc.')
     } catch (error) {
@@ -143,7 +162,7 @@ export default function NotificationBellPopover({
       <Divider />
 
       <Box sx={{ flex: 1, minHeight: 120, overflowY: 'auto' }}>
-        {loading ? (
+        {loading && items.length === 0 ? (
           <Box sx={{ display: 'grid', minHeight: 120, placeItems: 'center' }}>
             <CircularProgress size={28} />
           </Box>
@@ -157,7 +176,7 @@ export default function NotificationBellPopover({
           </Box>
         ) : null}
 
-        {!loading && items.length > 0 ? (
+        {items.length > 0 ? (
           <List disablePadding>
             {items.map((item) => (
               <ListItemButton

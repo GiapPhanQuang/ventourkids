@@ -7,6 +7,7 @@ import { makeAuthUser, renderWithAuth } from '../../../test/renderWithAuth'
 import DestinationDetailPage from './DestinationDetailPage'
 import * as destinationApi from '../api/destinationApi'
 import * as map4dApi from '../api/map4dApi'
+import { toast } from 'sonner'
 
 vi.mock('../../../shared/components/ConfirmDialog', () => ({
   default: () => null,
@@ -52,6 +53,7 @@ function renderCreatePage(permissions) {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks()
   destinationApi.checkDestinationDuplicates.mockResolvedValue([])
   destinationApi.createDestination.mockResolvedValue({
     id: '00000000-0000-4000-8000-000000000099',
@@ -165,5 +167,65 @@ describe('DestinationDetailPage Map4D autocomplete', () => {
         }),
       ),
     )
+  })
+})
+
+describe('DestinationDetailPage duplicate detection', () => {
+  test('shows duplicate check error when preflight API fails', async () => {
+    destinationApi.checkDestinationDuplicates.mockRejectedValue(
+      new Error('function unaccent(text) does not exist'),
+    )
+    renderCreatePage([PERMISSIONS.DESTINATION_VIEW, PERMISSIONS.DESTINATION_MANAGE])
+
+    fireEvent.change(screen.getByLabelText(/tên đối tác/i), {
+      target: { value: 'Côn Sơn Kiếp Bạc' },
+    })
+
+    expect(await screen.findByText(/không kiểm tra được đối tác trùng/i)).toBeInTheDocument()
+    expect(screen.getByText(/function unaccent\(text\) does not exist/i)).toBeInTheDocument()
+  })
+
+  test('disables save and shows hard duplicate banner', async () => {
+    const user = userEvent.setup()
+    destinationApi.checkDestinationDuplicates.mockResolvedValue([
+      {
+        destinationId: '72d926d4-1ec2-4e20-9e74-810744878496',
+        name: 'Côn Sơn-Kiếp Bạc',
+        address: 'Phường Trần Hưng Đạo, Thành phố Hải Phòng',
+        matchStrength: 'HARD',
+        reason: 'Trùng tên đối tác',
+      },
+    ])
+    renderCreatePage([PERMISSIONS.DESTINATION_VIEW, PERMISSIONS.DESTINATION_MANAGE])
+
+    await user.type(screen.getByLabelText(/tên đối tác/i), 'Côn Sơn Kiếp Bạc')
+
+    expect(await screen.findByText(/đối tác trùng — không thể lưu bản ghi mới/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /lưu đối tác/i })).toBeDisabled()
+  })
+
+  test('does not create when hard duplicate is already shown', async () => {
+    const user = userEvent.setup()
+    destinationApi.checkDestinationDuplicates.mockResolvedValue([
+      {
+        destinationId: '72d926d4-1ec2-4e20-9e74-810744878496',
+        name: 'Côn Sơn-Kiếp Bạc',
+        address: 'Phường Trần Hưng Đạo, Thành phố Hải Phòng',
+        matchStrength: 'HARD',
+        reason: 'Trùng tên đối tác',
+      },
+    ])
+    renderCreatePage([PERMISSIONS.DESTINATION_VIEW, PERMISSIONS.DESTINATION_MANAGE])
+
+    await user.type(screen.getByLabelText(/tên đối tác/i), 'Côn Sơn Kiếp Bạc')
+    await user.type(screen.getByLabelText(/địa chỉ/i), 'Phường Trần Hưng Đạo, Thành phố Hải Phòng, Việt Nam')
+
+    const saveButton = screen.getByRole('button', { name: /lưu đối tác/i })
+    await waitFor(() => expect(saveButton).toBeDisabled())
+
+    await user.click(saveButton)
+
+    expect(destinationApi.createDestination).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })

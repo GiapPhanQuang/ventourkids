@@ -99,6 +99,63 @@ public class NotificationRecipientResolver {
     }
 
     /**
+     * Teachers / GVCN on the plan roster (vehicle assignment not required).
+     * {@code tourRef} may be an operation-plan id or a booking id.
+     */
+    public Set<UUID> findAccompanyingTeacherAccountIds(UUID tourRef) {
+        if (tourRef == null) {
+            return Set.of();
+        }
+        return jdbcTemplate.query("""
+                SELECT DISTINCT accompanying.account_id
+                FROM booking_roster_accompanying accompanying
+                JOIN accounts a ON a.id = accompanying.account_id
+                WHERE accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND accompanying.account_id IS NOT NULL
+                  AND COALESCE(a.status, 'ACTIVE') = 'ACTIVE'
+                  AND (
+                        accompanying.operation_plan_id = ?
+                     OR accompanying.operation_plan_id IN (
+                            SELECT op.id FROM operation_plans op WHERE op.booking_id = ?
+                        )
+                      )
+                """,
+                (rs, rowNum) -> rs.getObject("account_id", UUID.class),
+                tourRef,
+                tourRef).stream().collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * School representatives of the school that owns this tour (booking and/or plan).
+     */
+    public Set<UUID> findSchoolRepresentativeAccountIds(UUID operationPlanId, UUID bookingId) {
+        if (operationPlanId == null && bookingId == null) {
+            return Set.of();
+        }
+        return jdbcTemplate.query("""
+                SELECT DISTINCT school.account_id
+                FROM bookings b
+                LEFT JOIN operation_plans op ON op.booking_id = b.id
+                JOIN user_profiles designated
+                  ON designated.id = b.school_representative_profile_id
+                 AND designated.role_type = 'SCHOOL_REP'
+                JOIN user_profiles school
+                  ON school.role_type = 'SCHOOL_REP'
+                 AND school.school_id = COALESCE(b.school_id, designated.school_id)
+                JOIN accounts a ON a.id = school.account_id
+                WHERE (op.id = ? OR b.id = ?)
+                  AND COALESCE(school.status, 'ACTIVE') = 'ACTIVE'
+                  AND COALESCE(a.status, 'ACTIVE') = 'ACTIVE'
+                  AND school.account_id IS NOT NULL
+                """,
+                (rs, rowNum) -> rs.getObject("account_id", UUID.class),
+                operationPlanId,
+                bookingId != null ? bookingId : operationPlanId).stream()
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
      * Teachers / GVCN assigned to a vehicle on the plan (for face-enrollment reminders).
      * Does not require FACE_ENROLLMENT_CAPTURE — reminder is informational.
      */

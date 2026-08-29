@@ -5,7 +5,7 @@ import com.ventourkids.management.destination.service.DestinationDedupeService.D
 import java.util.UUID;
 
 /**
- * Request body for pre-flight destination duplicate check (geo + name/phone).
+ * Request body for pre-flight destination duplicate check (name, address, geo).
  */
 public class DestinationDuplicateCheckRequest {
 

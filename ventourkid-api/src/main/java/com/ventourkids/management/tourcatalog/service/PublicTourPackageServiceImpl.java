@@ -4,6 +4,7 @@ import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.search.service.TourPackageSearchService;
 import com.ventourkids.management.activity.entity.ActivityKind;
+import com.ventourkids.management.tourcatalog.TourPackageItinerarySort;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
@@ -19,9 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -77,7 +76,7 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
         if (hasSearchFilter) {
             List<UUID> elasticsearchIds = tourPackageSearchService.searchPublishedPackageIds(
                     gradeFilter, durationDays, destinationFilter, tagFilter, minPrice, maxPrice, keywordFilter, 500);
-            if (elasticsearchIds != null) {
+            if (elasticsearchIds != null && !elasticsearchIds.isEmpty()) {
                 return packageResponsesByIds(elasticsearchIds, summary)
                     .stream()
                     .filter(pkg -> matchesPublicFilters(pkg, gradeFilter, durationDays, destinationFilter,
@@ -267,28 +266,9 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
         return StringUtils.hasText(value) ? value.trim() : null;
     }
 
-    /** Guest-facing timeline: chronological by day/time (not admin sort_order). */
+    /** Guest-facing timeline: PICKUP first, DROPOFF last, then day/time. */
     static List<TourPackageItineraryItem> sortForPublicDisplay(List<TourPackageItineraryItem> items) {
-        if (items == null || items.isEmpty()) {
-            return List.of();
-        }
-        List<TourPackageItineraryItem> sorted = new ArrayList<>(items);
-        sorted.sort(Comparator
-                .comparingInt(TourPackageItineraryItem::getDayNo)
-                .thenComparing(TourPackageItineraryItem::getTimeOfDay,
-                        Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparingInt(PublicTourPackageServiceImpl::kindRank)
-                .thenComparingInt(TourPackageItineraryItem::getSortOrder));
-        return sorted;
-    }
-
-    private static int kindRank(TourPackageItineraryItem item) {
-        ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
-        return switch (kind) {
-            case PICKUP -> 0;
-            case NORMAL -> 1;
-            case DROPOFF -> 2;
-        };
+        return TourPackageItinerarySort.sort(items);
     }
 
     private static PublicTourPackageResponse.PublicItineraryItemResponse toPublicItineraryItem(

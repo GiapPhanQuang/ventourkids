@@ -7,6 +7,7 @@ import com.ventourkids.management.destination.entity.Destination;
 import com.ventourkids.management.destination.entity.DestinationStatus;
 import com.ventourkids.management.destination.event.DestinationStatusChangedEvent;
 import com.ventourkids.management.destination.repository.DestinationRepository;
+import com.ventourkids.management.destination.service.DestinationDedupeService.DestinationDuplicateMatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -90,6 +91,36 @@ class DestinationServiceImplTest {
         ArgumentCaptor<Destination> captor = ArgumentCaptor.forClass(Destination.class);
         verify(destinationRepository).save(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo(DestinationStatus.ACTIVE);
+    }
+
+    @Test
+    void create_whenConSonHardDuplicate_shouldThrowAndNeverSave() {
+        UUID existingId = UUID.fromString("72d926d4-1ec2-4e20-9e74-810744878496");
+        DestinationDuplicateMatch hard = new DestinationDuplicateMatch(
+                existingId,
+                "Côn Sơn-Kiếp Bạc",
+                "Côn Sơn-Kiếp Bạc, Phường Trần Hưng Đạo, Thành phố Hải Phòng",
+                null,
+                null,
+                21.1443745,
+                106.3354348,
+                DestinationDedupeService.STRENGTH_HARD,
+                "Trùng tên đối tác",
+                null);
+        when(destinationDedupeService.findMatches(any(), isNull())).thenReturn(List.of(hard));
+
+        CreateDestinationRequest req = new CreateDestinationRequest();
+        req.setName("Côn Sơn Kiếp Bạc");
+        req.setAddress("Phường Trần Hưng Đạo, Thành phố Hải Phòng, Việt Nam");
+        req.setLatitude(21.1492542);
+        req.setLongitude(106.3829923);
+
+        AppException exception = assertThrows(AppException.class,
+                () -> destinationService.create(req, ACTOR_ACCOUNT_ID));
+
+        assertThat(exception.getCode()).isEqualTo("DST_DESTINATION_DUPLICATE");
+        assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        verify(destinationRepository, never()).save(any());
     }
 
     // DST-TC-003 — Oracle: ADR-06 §Decision (2-state machine) + EDS-000 §5 event catalog

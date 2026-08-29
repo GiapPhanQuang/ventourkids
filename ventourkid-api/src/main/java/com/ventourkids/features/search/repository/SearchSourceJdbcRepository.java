@@ -5,6 +5,7 @@ import com.ventourkids.features.search.dto.StudentImageSearchResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.text.Normalizer;
 import java.time.Instant;
@@ -230,7 +231,7 @@ public class SearchSourceJdbcRepository {
         doc.put("durationDays", row.get("duration_days"));
         doc.put("minCapacity", row.get("min_capacity"));
         doc.put("maxCapacity", row.get("max_capacity"));
-        doc.put("basePrice", row.get("base_price"));
+        doc.put("basePrice", numericField(row.get("base_price")));
         doc.put("status", row.get("status"));
         doc.put("tagNames", stringList(row.get("tags")));
         Timestamp updatedAt = (Timestamp) row.get("updated_at");
@@ -649,6 +650,23 @@ public class SearchSourceJdbcRepository {
         String normalized = Normalizer.normalize(value.trim().toLowerCase(), Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "");
         return normalized.replace('đ', 'd').replace('Đ', 'D');
+    }
+
+    private static Double numericField(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal.doubleValue();
+        }
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        try {
+            return Double.parseDouble(String.valueOf(value));
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 
     private static List<String> stringList(Object value) {

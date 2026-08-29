@@ -58,10 +58,16 @@ public class ParentNotificationRecipientResolver {
                 operationPlanId);
     }
 
+    /**
+     * Parents linked to the given roster students only (TRIP on that roster row, or CHILD
+     * of the same student). Never falls back to every parent on the tour.
+     *
+     * {@code tourRef} may be an operation-plan id or a booking id.
+     */
     public List<UUID> findParentAccountIdsForRosterStudents(
-            UUID operationPlanId,
+            UUID tourRef,
             Collection<UUID> rosterStudentIds) {
-        if (operationPlanId == null || rosterStudentIds == null || rosterStudentIds.isEmpty()) {
+        if (tourRef == null || rosterStudentIds == null || rosterStudentIds.isEmpty()) {
             return List.of();
         }
         Set<UUID> uniqueStudentIds = rosterStudentIds.stream()
@@ -70,25 +76,40 @@ public class ParentNotificationRecipientResolver {
         if (uniqueStudentIds.isEmpty()) {
             return List.of();
         }
-        String placeholders = uniqueStudentIds.stream().map(id -> "?").collect(Collectors.joining(", "));
-        Object[] params = new Object[uniqueStudentIds.size() + 1];
-        params[0] = operationPlanId;
-        int index = 1;
+        String studentPlaceholders = uniqueStudentIds.stream().map(id -> "?").collect(Collectors.joining(", "));
+        Object[] params = new Object[uniqueStudentIds.size() + 2];
+        int index = 0;
         for (UUID studentId : uniqueStudentIds) {
             params[index++] = studentId;
         }
+        params[index++] = tourRef;
+        params[index] = tourRef;
         return jdbcTemplate.query("""
                 SELECT DISTINCT COALESCE(pl.parent_user_id, up.account_id) AS account_id
-                FROM parent_links pl
-                LEFT JOIN user_profiles up ON up.id = pl.parent_profile_id
-                    AND up.role_type = 'PARENT'
-                WHERE pl.operation_plan_id = ?
-                  AND pl.roster_student_id IN (%s)
-                  AND pl.status = 'ACTIVE'
-                  AND pl.link_type = 'TRIP'
-                  AND (pl.expires_at IS NULL OR pl.expires_at > now())
+                FROM booking_roster_students brs
+                JOIN parent_links pl
+                    ON (
+                        (pl.link_type = 'TRIP' AND pl.roster_student_id = brs.id)
+                        OR (pl.link_type = 'CHILD'
+                            AND (pl.roster_student_id = brs.id
+                                 OR (pl.student_id IS NOT NULL AND pl.student_id = brs.student_id)))
+                       )
+                   AND COALESCE(pl.status, 'ACTIVE') IN ('ACTIVE', 'VERIFIED')
+                   AND COALESCE(pl.link_status, 'ACTIVE') = 'ACTIVE'
+                   AND pl.revoked_at IS NULL
+                   AND (pl.expires_at IS NULL OR pl.expires_at > now())
+                LEFT JOIN user_profiles up
+                    ON up.id = pl.parent_profile_id
+                   AND up.role_type = 'PARENT'
+                WHERE brs.id IN (%s)
+                  AND (
+                        brs.operation_plan_id = ?
+                     OR brs.operation_plan_id IN (
+                            SELECT op.id FROM operation_plans op WHERE op.booking_id = ?
+                        )
+                      )
                   AND COALESCE(pl.parent_user_id, up.account_id) IS NOT NULL
-                """.formatted(placeholders),
+                """.formatted(studentPlaceholders),
                 (rs, rowNum) -> rs.getObject("account_id", UUID.class),
                 params);
     }
