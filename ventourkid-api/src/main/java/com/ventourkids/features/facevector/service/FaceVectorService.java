@@ -386,6 +386,21 @@ public class FaceVectorService {
                 .filter(values -> values != null && !values.isEmpty())
                 .toList();
         List<Double> aggregatedEmbedding = detectedEmbeddings.isEmpty() ? List.of() : aggregateEmbeddings(detectedEmbeddings);
+        if (aggregatedEmbedding.isEmpty()) {
+            // extractFirstEmbedding(required=false) swallows InsightFaceUnavailableException into
+            // "0 faces detected" per pose (only a server-side log.warn) — so if EVERY one of the 5
+            // poses came back empty, this call must fail loudly instead of silently continuing to
+            // save just the client-supplied mobile embedding below. That used to report a plain
+            // "enrollment succeeded" to the caller while never creating the SERVER_INSIGHTFACE
+            // vector media matching depends on — attendance kept working (it only needs the mobile
+            // vector), so the gap went unnoticed until media personalization silently found no one.
+            // Fails before any image/capture row is persisted, so nothing is left half-written.
+            throw new AppException(
+                    "FACE-024",
+                    "Dịch vụ nhận diện khuôn mặt (InsightFace) không xử lý được ảnh đăng ký — "
+                            + "vui lòng thử lại sau ít phút.",
+                    HttpStatus.SERVICE_UNAVAILABLE);
+        }
 
         List<FaceEnrollmentCaptureResponse> captures = new ArrayList<>();
         StoredFaceImage profileImage = null;
@@ -1586,12 +1601,25 @@ public class FaceVectorService {
                 1,
                 EMBEDDING_SOURCE_SERVER_INSIGHTFACE);
         if (results.isEmpty()) {
+            // TEMP DIAGNOSTIC — the SQL has no similarity cutoff (ORDER BY distance LIMIT 1), so
+            // an empty result here means literally ZERO rows exist in face_embedding for this
+            // school+tour with embedding_source=SERVER_INSIGHTFACE (roster_status=ACTIVE,
+            // status=ACTIVE, is_primary=true) — not "found but too dissimilar". That's a
+            // different bug class (missing/mis-sourced enrollment row) than the branch below
+            // (found a candidate, just below threshold — an actual similarity/threshold issue).
+            // Remove once the "media never finds a match" investigation is closed.
+            log.warn(">>> [DEBUG-MEDIA-MATCH] tour={} school={}: zero SERVER_INSIGHTFACE candidate rows in scope "
+                            + "(no enrolled server-side vector found for anyone on this tour, not a similarity/threshold miss)",
+                    tourId, schoolId);
             return Optional.empty();
         }
         FaceSearchResult best = results.get(0);
         if (candidateMinConfidence != null
                 && best.confidence() != null
                 && best.confidence().compareTo(candidateMinConfidence) < 0) {
+            log.warn(">>> [DEBUG-MEDIA-MATCH] tour={} school={}: best candidate confidence={} below "
+                            + "candidateMinConfidence={} (student={}) — real similarity/threshold miss",
+                    tourId, schoolId, best.confidence(), candidateMinConfidence, best.rosterStudentId());
             return Optional.empty();
         }
         return Optional.of(best);

@@ -38,6 +38,10 @@ class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
       final detail = await _remote.getConversationBySession(sessionId);
       final config = await configFuture;
 
+      // Provider is autoDispose — user may have left the AI assistant screen
+      // while this bootstrap chain was in flight; writing to `state` after
+      // dispose throws.
+      if (!mounted) return;
       state = AiAssistantViewState(
         config: config,
         messages: detail.messages,
@@ -45,9 +49,8 @@ class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
         isBootstrapping: false,
       );
     } on Object catch (_) {
-      state = state.copyWith(
-        isBootstrapping: false,
-      );
+      if (!mounted) return;
+      state = state.copyWith(isBootstrapping: false);
     }
   }
 
@@ -57,12 +60,14 @@ class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
       final accountId = await _tokenStorage.getAccountId();
       final sessionId = await _sessionStore.resetSession(accountId);
       final conversation = await _remote.createOrResumeConversation(sessionId);
+      if (!mounted) return;
       state = state.copyWith(
         messages: const [],
         conversationId: conversation.id,
         isBootstrapping: false,
       );
     } on Object catch (error) {
+      if (!mounted) return;
       state = state.copyWith(
         isBootstrapping: false,
         errorMessage: _mapError(error, 'Không thể tạo hội thoại mới.'),
@@ -77,7 +82,9 @@ class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
       return;
     }
     if (question.length > 2000) {
-      state = state.copyWith(errorMessage: 'Câu hỏi quá dài (tối đa 2000 ký tự).');
+      state = state.copyWith(
+        errorMessage: 'Câu hỏi quá dài (tối đa 2000 ký tự).',
+      );
       return;
     }
     if (!state.canSend) return;
@@ -125,7 +132,8 @@ class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
         try {
           final sync = await _remote.askQuestion(question);
           final syncAnswer = sync.answer.trim();
-          if (_isUsableAnswer(syncAnswer) && syncAnswer.length >= answer.length) {
+          if (_isUsableAnswer(syncAnswer) &&
+              syncAnswer.length >= answer.length) {
             answer = syncAnswer;
           } else if (syncAnswer.isNotEmpty && answer.isEmpty) {
             answer = syncAnswer;
@@ -139,13 +147,18 @@ class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
         throw StateError('Trợ lý AI không trả về nội dung. Vui lòng thử lại.');
       }
 
+      if (!mounted) return;
       final updated = state.messages.map((message) {
         if (message.id != assistantId) return message;
         return message.copyWith(content: answer);
       }).toList();
       state = state.copyWith(messages: updated, isSending: false);
     } on Object catch (error) {
-      final message = _mapError(error, 'Không thể gửi câu hỏi. Vui lòng thử lại.');
+      if (!mounted) return;
+      final message = _mapError(
+        error,
+        'Không thể gửi câu hỏi. Vui lòng thử lại.',
+      );
       final updated = state.messages.map((item) {
         if (item.id != assistantId) return item;
         return item.copyWith(content: message);

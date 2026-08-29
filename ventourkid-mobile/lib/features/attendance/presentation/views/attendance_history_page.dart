@@ -189,7 +189,9 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
         student.className,
         student.studentCode,
         student.vehicleLabel,
-      ].whereType<String>().any((value) => value.toLowerCase().contains(keyword));
+      ].whereType<String>().any(
+        (value) => value.toLowerCase().contains(keyword),
+      );
     }).toList();
   }
 
@@ -201,8 +203,9 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
       return student.normalizedStatus == _statusFilter;
     }).toList();
     students.sort((a, b) {
-      final rank = _statusRank(a.normalizedStatus)
-          .compareTo(_statusRank(b.normalizedStatus));
+      final rank = _statusRank(
+        a.normalizedStatus,
+      ).compareTo(_statusRank(b.normalizedStatus));
       if (rank != 0) return rank;
       return a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase());
     });
@@ -249,9 +252,9 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppTheme.onSurfaceVariant,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -442,7 +445,9 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
                     ],
                   )
                 : ListView.builder(
-                    key: ValueKey('${activity.planItemId}-$_statusFilter-$_query'),
+                    key: ValueKey(
+                      '${activity.planItemId}-$_statusFilter-$_query',
+                    ),
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     itemCount: entries.length,
@@ -450,13 +455,19 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
                       final entry = entries[index];
                       if (entry.header != null) {
                         return Padding(
-                          padding: EdgeInsets.fromLTRB(4, index == 0 ? 4 : 14, 4, 8),
+                          padding: EdgeInsets.fromLTRB(
+                            4,
+                            index == 0 ? 4 : 14,
+                            4,
+                            8,
+                          ),
                           child: Text(
                             entry.header!,
-                            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: AppTheme.neutral500,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  color: AppTheme.neutral500,
+                                  fontWeight: FontWeight.w800,
+                                ),
                           ),
                         );
                       }
@@ -480,7 +491,9 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
   List<_ListEntry> _listEntries(List<TourAttendanceStudentHistory> students) {
     if (_statusFilter != 'ALL') {
       return [
-        _ListEntry.header('${_statusLabel(_statusFilter)} (${students.length})'),
+        _ListEntry.header(
+          '${_statusLabel(_statusFilter)} (${students.length})',
+        ),
         ...students.map(_ListEntry.student),
       ];
     }
@@ -496,7 +509,9 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
     for (final status in const ['PENDING', 'ABSENT', 'PRESENT']) {
       final group = grouped[status] ?? const [];
       if (group.isEmpty) continue;
-      entries.add(_ListEntry.header('${_statusLabel(status)} (${group.length})'));
+      entries.add(
+        _ListEntry.header('${_statusLabel(status)} (${group.length})'),
+      );
       entries.addAll(group.map(_ListEntry.student));
     }
     return entries;
@@ -527,10 +542,8 @@ class _AttendanceHistoryPageState extends ConsumerState<AttendanceHistoryPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) => _StudentDetailSheet(
-        activity: activity,
-        student: student,
-      ),
+      builder: (context) =>
+          _StudentDetailSheet(activity: activity, student: student),
     );
   }
 
@@ -596,14 +609,17 @@ class _MessageState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppTheme.onSurfaceVariant,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: AppTheme.onSurfaceVariant),
           ),
           if (onAction != null && actionLabel != null) ...[
             const SizedBox(height: 16),
             Center(
-              child: FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+              child: FilledButton(
+                onPressed: onAction,
+                child: Text(actionLabel!),
+              ),
             ),
           ],
         ],
@@ -654,7 +670,10 @@ class _StatusFilterBar extends StatelessWidget {
                 onTap: () => onSelected(key),
                 borderRadius: BorderRadius.circular(99),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                  constraints: const BoxConstraints(
+                    minHeight: 44,
+                    minWidth: 44,
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Center(
@@ -662,7 +681,9 @@ class _StatusFilterBar extends StatelessWidget {
                         '$label $count',
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w800,
-                          color: isSelected ? Colors.white : AppTheme.onSurfaceVariant,
+                          color: isSelected
+                              ? Colors.white
+                              : AppTheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -739,8 +760,9 @@ class _SessionCard extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -757,7 +779,9 @@ class _SessionCard extends StatelessWidget {
                     child: Text(
                       open ? 'Đang mở' : 'Đã đóng',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: open ? AppTheme.accentGreen : AppTheme.neutral500,
+                        color: open
+                            ? AppTheme.accentGreen
+                            : AppTheme.neutral500,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -830,13 +854,14 @@ class _SessionSnapshotSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final students = [...session.students]..sort((a, b) {
-      final rank = _statusRank(
-        a.normalizedStatus,
-      ).compareTo(_statusRank(b.normalizedStatus));
-      if (rank != 0) return rank;
-      return a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase());
-    });
+    final students = [...session.students]
+      ..sort((a, b) {
+        final rank = _statusRank(
+          a.normalizedStatus,
+        ).compareTo(_statusRank(b.normalizedStatus));
+        if (rank != 0) return rank;
+        return a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase());
+      });
     final presentCount = students
         .where((student) => student.normalizedStatus == 'PRESENT')
         .length;
@@ -907,15 +932,18 @@ class _SessionSnapshotSheet extends StatelessWidget {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: (open ? AppTheme.accentGreen : AppTheme.neutral400)
-                            .withValues(alpha: 0.12),
+                        color:
+                            (open ? AppTheme.accentGreen : AppTheme.neutral400)
+                                .withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Text(
                         open ? 'Đang mở' : 'Đã đóng',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           fontWeight: FontWeight.w800,
-                          color: open ? AppTheme.accentGreen : AppTheme.neutral500,
+                          color: open
+                              ? AppTheme.accentGreen
+                              : AppTheme.neutral500,
                         ),
                       ),
                     ),
@@ -1009,20 +1037,17 @@ class _MiniCountChip extends StatelessWidget {
       ),
       child: Text(
         '$label $count',
-        style: Theme.of(
-          context,
-        ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w800, color: color),
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
       ),
     );
   }
 }
 
 class _StudentRow extends StatelessWidget {
-  const _StudentRow({
-    super.key,
-    required this.student,
-    required this.onTap,
-  });
+  const _StudentRow({super.key, required this.student, required this.onTap});
 
   final TourAttendanceStudentHistory student;
   final VoidCallback onTap;
@@ -1032,7 +1057,8 @@ class _StudentRow extends StatelessWidget {
     final status = student.normalizedStatus;
     final accent = _statusColor(status);
     final subtitle = [
-      if ((student.className ?? '').trim().isNotEmpty) 'Lớp ${student.className}',
+      if ((student.className ?? '').trim().isNotEmpty)
+        'Lớp ${student.className}',
       student.vehicleLabel,
       if (student.recordedAt != null)
         DateFormat('HH:mm').format(student.recordedAt!.toLocal()),
@@ -1040,7 +1066,8 @@ class _StudentRow extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: '${student.fullName}. ${_statusLabel(status)}. '
+      label:
+          '${student.fullName}. ${_statusLabel(status)}. '
           'Bấm để xem chi tiết điểm danh.',
       child: Material(
         color: AppTheme.surface,
@@ -1126,10 +1153,7 @@ class _StudentRow extends StatelessWidget {
 }
 
 class _StudentDetailSheet extends StatelessWidget {
-  const _StudentDetailSheet({
-    required this.activity,
-    required this.student,
-  });
+  const _StudentDetailSheet({required this.activity, required this.student});
 
   final TourAttendanceActivityHistory activity;
   final TourAttendanceStudentHistory student;
@@ -1203,8 +1227,9 @@ class _StudentDetailSheet extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: _statusColor(student.normalizedStatus)
-                      .withValues(alpha: 0.08),
+                  color: _statusColor(
+                    student.normalizedStatus,
+                  ).withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                 ),
                 child: Column(
@@ -1212,20 +1237,24 @@ class _StudentDetailSheet extends StatelessWidget {
                   children: [
                     Text(
                       marked
-                          ? DateFormat('HH:mm').format(student.recordedAt!.toLocal())
+                          ? DateFormat(
+                              'HH:mm',
+                            ).format(student.recordedAt!.toLocal())
                           : 'Chưa điểm danh',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.ink,
-                      ),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.ink,
+                          ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       marked
                           ? [
                               if (student.recordedAt != null)
-                                DateFormat('dd/MM/yyyy')
-                                    .format(student.recordedAt!.toLocal()),
+                                DateFormat(
+                                  'dd/MM/yyyy',
+                                ).format(student.recordedAt!.toLocal()),
                               if (_hasText(student.markedByName))
                                 student.markedByName,
                             ].whereType<String>().join(' · ')
@@ -1282,9 +1311,9 @@ class _DetailGroup extends StatelessWidget {
           for (var i = 0; i < rows.length; i++) ...[
             Text(
               rows[i].$1,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppTheme.neutral500,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppTheme.neutral500),
             ),
             const SizedBox(height: 2),
             Text(

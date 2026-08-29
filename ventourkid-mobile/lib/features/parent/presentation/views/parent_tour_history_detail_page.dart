@@ -9,6 +9,8 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../../shared/widgets/parent_ui.dart';
+import '../../../newsfeed/presentation/views/newsfeed_page.dart'
+    show downloadMediaToDevice;
 
 /// Past-tour detail for a linked child: tour summary + approved media gallery.
 class ParentTourHistoryDetailPage extends ConsumerStatefulWidget {
@@ -161,7 +163,8 @@ class _ParentTourHistoryDetailPageState
           .toString();
 
   String get _dateLabel {
-    final raw = _tour?['date'] ??
+    final raw =
+        _tour?['date'] ??
         _tour?['planned_date'] ??
         _tour?['plannedDate'] ??
         _tour?['completed_at'];
@@ -172,11 +175,12 @@ class _ParentTourHistoryDetailPageState
   }
 
   String get _attendanceLabel {
-    final raw = (_tour?['attendance_status'] ??
-            _tour?['attendanceStatus'] ??
-            'COMPLETED')
-        .toString()
-        .toUpperCase();
+    final raw =
+        (_tour?['attendance_status'] ??
+                _tour?['attendanceStatus'] ??
+                'COMPLETED')
+            .toString()
+            .toUpperCase();
     return switch (raw) {
       'PRESENT' || 'CHECKED_IN' => 'Có mặt',
       'ABSENT' => 'Vắng',
@@ -187,13 +191,15 @@ class _ParentTourHistoryDetailPageState
   }
 
   int? get _daysLeft {
-    final value = _tour?['media_retention_days_remaining'] ??
+    final value =
+        _tour?['media_retention_days_remaining'] ??
         _tour?['mediaRetentionDaysRemaining'];
     return value is num ? value.toInt() : null;
   }
 
   bool get _showRetentionWarning {
-    final show = _tour?['show_media_retention_banner'] == true ||
+    final show =
+        _tour?['show_media_retention_banner'] == true ||
         _tour?['showMediaRetentionBanner'] == true;
     final days = _daysLeft;
     return show && days != null && days >= 0;
@@ -228,70 +234,133 @@ class _ParentTourHistoryDetailPageState
     if (url.isEmpty) return;
     showDialog<void>(
       context: context,
-      builder: (context) {
-        return Dialog(
-          backgroundColor: const Color(0xFF0F172A),
-          insetPadding: const EdgeInsets.all(16),
-          child: Stack(
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: InteractiveViewer(
-                      child: Image.network(
+      // Own ScaffoldMessenger + Scaffold so the "Đang tải..." SnackBar from
+      // downloadMediaToDevice has somewhere to present — ScaffoldMessenger
+      // asserts if there is no descendant Scaffold at all, and without one
+      // it would otherwise be queued behind this dialog on the root Scaffold
+      // (invisible while open, per the same bug fixed in media_timeline_page).
+      builder: (dialogContext) => ScaffoldMessenger(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Builder(
+            builder: (dialogContext) {
+              var downloading = false;
+              return StatefulBuilder(
+                builder: (dialogContext, setDialogState) {
+                  Future<void> download() async {
+                    if (downloading) return;
+                    setDialogState(() => downloading = true);
+                    try {
+                      await downloadMediaToDevice(
+                        dialogContext,
                         url,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const Center(
-                          child: Icon(
-                            Iconsax.gallery_slash,
-                            color: Colors.white70,
-                            size: 48,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                        dio: ref.read(dioClientProvider).dio,
+                      );
+                    } finally {
+                      setDialogState(() => downloading = false);
+                    }
+                  }
+
+                  return Dialog(
+                    backgroundColor: const Color(0xFF0F172A),
+                    insetPadding: const EdgeInsets.all(16),
+                    child: Stack(
                       children: [
-                        Text(
-                          (item['caption']?.toString().trim().isNotEmpty ==
-                                  true)
-                              ? item['caption'].toString()
-                              : 'Khoảnh khắc chuyến tham quan',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AspectRatio(
+                              aspectRatio: 1,
+                              child: InteractiveViewer(
+                                child: Image.network(
+                                  url,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => const Center(
+                                    child: Icon(
+                                      Iconsax.gallery_slash,
+                                      color: Colors.white70,
+                                      size: 48,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 8, 16),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          (item['caption']
+                                                      ?.toString()
+                                                      .trim()
+                                                      .isNotEmpty ==
+                                                  true)
+                                              ? item['caption'].toString()
+                                              : 'Khoảnh khắc chuyến tham quan',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        if (_mediaTakenAt(item).isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            _mediaTakenAt(item),
+                                            style: const TextStyle(
+                                              color: Color(0xFF94A3B8),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Tải về máy',
+                                    onPressed: downloading ? null : download,
+                                    icon: downloading
+                                        ? const SizedBox.square(
+                                            dimension: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white70,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.file_download_outlined,
+                                            color: Colors.white70,
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: IconButton(
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                            icon: const Icon(
+                              Iconsax.close_circle,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
-                        if (_mediaTakenAt(item).isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            _mediaTakenAt(item),
-                            style: const TextStyle(color: Color(0xFF94A3B8)),
-                          ),
-                        ],
                       ],
                     ),
-                  ),
-                ],
-              ),
-              Positioned(
-                top: 4,
-                right: 4,
-                child: IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Iconsax.close_circle, color: Colors.white),
-                ),
-              ),
-            ],
+                  );
+                },
+              );
+            },
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -324,8 +393,8 @@ class _ParentTourHistoryDetailPageState
                       child: Text(
                         _error!,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -336,28 +405,24 @@ class _ParentTourHistoryDetailPageState
                       children: [
                         Text(
                           'LỊCH SỬ CHUYẾN ĐI',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                    color: AppTheme.onSurfaceVariant,
-                                  ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: AppTheme.onSurfaceVariant,
+                              ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           _tourName,
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
+                          style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                         if (_childName.isNotEmpty) ...[
                           const SizedBox(height: 6),
                           Text(
                             'Học sinh: $_childName',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
+                            style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(color: AppTheme.onSurfaceVariant),
                           ),
                         ],
@@ -395,23 +460,21 @@ class _ParentTourHistoryDetailPageState
                             width: double.infinity,
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: AppTheme.accentOrange.withValues(alpha: 0.14),
+                              color: AppTheme.accentOrange.withValues(
+                                alpha: 0.14,
+                              ),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               'Ảnh tour còn $_daysLeft ngày trước khi xóa. Hãy xem và lưu lại những khoảnh khắc quan trọng.',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
+                              style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(fontWeight: FontWeight.w600),
                             ),
                           )
                         else
                           Text(
                             'Dữ liệu realtime không còn khả dụng sau khi tour đóng. Chỉ còn lịch sử và media trong thời hạn lưu trữ.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: AppTheme.onSurfaceVariant),
                           ),
                         const SizedBox(height: 14),
@@ -456,18 +519,14 @@ class _ParentTourHistoryDetailPageState
                           const SizedBox(height: 10),
                           Text(
                             'Chưa có media đã duyệt',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleSmall
+                            style: Theme.of(context).textTheme.titleSmall
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'Ảnh/video gắn với học sinh sẽ hiện tại đây khi còn trong thời hạn lưu trữ.',
                             textAlign: TextAlign.center,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: AppTheme.onSurfaceVariant),
                           ),
                         ],
@@ -480,11 +539,11 @@ class _ParentTourHistoryDetailPageState
                       itemCount: _media.length,
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 0.86,
-                      ),
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
+                            childAspectRatio: 0.86,
+                          ),
                       itemBuilder: (context, index) {
                         final item = _media[index];
                         final url = _mediaUrl(item);
@@ -523,15 +582,15 @@ class _ParentTourHistoryDetailPageState
                                             fit: BoxFit.cover,
                                             errorBuilder: (_, _, _) =>
                                                 const ColoredBox(
-                                              color: AppTheme.neutral100,
-                                              child: Center(
-                                                child: Icon(
-                                                  Iconsax.gallery_slash,
-                                                  color: AppTheme
-                                                      .onSurfaceVariant,
+                                                  color: AppTheme.neutral100,
+                                                  child: Center(
+                                                    child: Icon(
+                                                      Iconsax.gallery_slash,
+                                                      color: AppTheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                  ),
                                                 ),
-                                              ),
-                                            ),
                                           ),
                                   ),
                                   Padding(
@@ -586,9 +645,9 @@ class _Chip extends StatelessWidget {
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: emphasized ? AppTheme.primary : AppTheme.onSurfaceVariant,
-            ),
+          fontWeight: FontWeight.w700,
+          color: emphasized ? AppTheme.primary : AppTheme.onSurfaceVariant,
+        ),
       ),
     );
   }
@@ -636,9 +695,9 @@ class _InfoTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.onSurfaceVariant,
-                      ),
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -646,9 +705,9 @@ class _InfoTile extends StatelessWidget {
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ],
             ),

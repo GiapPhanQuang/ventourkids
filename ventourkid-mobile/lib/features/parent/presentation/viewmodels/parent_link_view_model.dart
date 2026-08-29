@@ -20,17 +20,22 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
 
     try {
       final prerequisites = await _repository.getPrerequisites();
+      // Provider may be disposed (user left the linking flow) while these
+      // requests were in flight — writing to `state` after dispose throws.
+      if (!mounted) return;
       if (!prerequisites.canLink) {
         state = state.copyWith(
           step: ParentLinkStep.profileGate,
           prerequisites: prerequisites,
-          errorMessage: prerequisites.message ??
+          errorMessage:
+              prerequisites.message ??
               'Vui lòng cập nhật hồ sơ và số điện thoại trước khi liên kết.',
         );
         return;
       }
 
       final activities = await _repository.getTripLinkCandidates();
+      if (!mounted) return;
       if (activities.isEmpty) {
         state = state.copyWith(
           step: ParentLinkStep.selectActivity,
@@ -52,6 +57,7 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
         selectedActivity: selected,
       );
     } on AppFailure catch (error) {
+      if (!mounted) return;
       state = state.copyWith(
         step: ParentLinkStep.profileGate,
         errorMessage: error.message,
@@ -95,7 +101,9 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
   }) async {
     final activity = state.selectedActivity;
     if (activity == null) {
-      state = state.copyWith(errorMessage: 'Vui lòng chọn hoạt động trải nghiệm.');
+      state = state.copyWith(
+        errorMessage: 'Vui lòng chọn hoạt động trải nghiệm.',
+      );
       return;
     }
 
@@ -124,6 +132,7 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
         ),
       );
 
+      if (!mounted) return;
       state = state.copyWith(
         isSubmitting: false,
         step: ParentLinkStep.otpVerify,
@@ -133,13 +142,16 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
             'Đã gửi OTP tới ${result.emailMasked ?? 'email đã đăng ký'}.',
       );
     } on AppFailure catch (error) {
+      if (!mounted) return;
       state = state.copyWith(isSubmitting: false, errorMessage: error.message);
     }
   }
 
   void updateOtpCode(String value) {
     final digits = value.replaceAll(RegExp(r'\D'), '');
-    state = state.copyWith(otpCode: digits.length > 6 ? digits.substring(0, 6) : digits);
+    state = state.copyWith(
+      otpCode: digits.length > 6 ? digits.substring(0, 6) : digits,
+    );
   }
 
   Future<TripLinkVerifyResultModel?> verifyOtp() async {
@@ -159,9 +171,11 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
         rosterStudentId: candidate.rosterStudentId,
         otpCode: state.otpCode,
       );
+      if (!mounted) return result;
       state = state.copyWith(isSubmitting: false);
       return result;
     } on AppFailure catch (error) {
+      if (!mounted) return null;
       state = state.copyWith(isSubmitting: false, errorMessage: error.message);
       return null;
     }
