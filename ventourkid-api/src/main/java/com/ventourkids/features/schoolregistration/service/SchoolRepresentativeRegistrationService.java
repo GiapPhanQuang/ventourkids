@@ -90,6 +90,12 @@ public class SchoolRepresentativeRegistrationService {
     @Transactional
     public RegistrationRequestResponse submitRequest(SubmitSchoolRepresentativeRegistrationRequest command,
             String clientIp) {
+        if (!java.util.Objects.equals(command.password(), command.confirmPassword())) {
+            throw new AppException(
+                    "AUTH_PASSWORD_CONFIRM_MISMATCH",
+                    "Password confirmation does not match",
+                    HttpStatus.BAD_REQUEST);
+        }
         String normalizedPhone = phoneNumberValidator.requireE164(command.phone());
         String normalizedEmail = normalizeEmail(command.email());
 

@@ -74,6 +74,7 @@ class SchoolRepresentativeRegistrationServiceTest {
                 "minh.nguyen@dienthanh.example.edu.vn",
                 "0987654321",
                 "StrongPass@123",
+                "StrongPass@123",
                 null,
                 "Trường Tiểu học Diễn Thành",
                 "Xã Diễn Thành, Nghệ An",
@@ -93,6 +94,7 @@ class SchoolRepresentativeRegistrationServiceTest {
                 "Nguyễn Văn Minh",
                 "minh.nguyen@dienthanh.example.edu.vn",
                 "0987654321",
+                "StrongPass@123",
                 "StrongPass@123",
                 existingSchoolId,
                 null,
@@ -181,6 +183,35 @@ class SchoolRepresentativeRegistrationServiceTest {
     }
 
     @Test
+    void submitRequest_failsWhenPasswordConfirmationDoesNotMatch() {
+        SubmitSchoolRepresentativeRegistrationRequest command =
+                new SubmitSchoolRepresentativeRegistrationRequest(
+                        "School Rep",
+                        "rep@example.edu.vn",
+                        "0987654321",
+                        "StrongPass@123",
+                        "Different@123",
+                        existingSchoolId,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        true);
+
+        assertThatThrownBy(() -> service.submitRequest(command, "127.0.0.1"))
+                .isInstanceOf(AppException.class)
+                .satisfies(ex -> assertThat(((AppException) ex).getCode())
+                        .isEqualTo("AUTH_PASSWORD_CONFIRM_MISMATCH"));
+        verifyNoInteractions(accountRepository, requestRepository, schoolRepository);
+    }
+
+    @Test
     void submitRequest_failsWhenPhoneAlreadyRegistered() {
         Account active = new Account();
         active.setStatus(AccountStatus.ACTIVE);
@@ -216,7 +247,7 @@ class SchoolRepresentativeRegistrationServiceTest {
     void submitRequest_failsWhenNewSchoolPhoneMissing() {
         SubmitSchoolRepresentativeRegistrationRequest command =
                 new SubmitSchoolRepresentativeRegistrationRequest(
-                        "A", "a@b.com", "0987654321", "StrongPass@123",
+                        "A", "a@b.com", "0987654321", "StrongPass@123", "StrongPass@123",
                         null, "Trường A", "Địa chỉ A", null, null, null, 1.0, 2.0, null, null, null, true);
 
         assertThatThrownBy(() -> service.submitRequest(command, "127.0.0.1"))
@@ -228,7 +259,7 @@ class SchoolRepresentativeRegistrationServiceTest {
     void submitRequest_failsWhenNewSchoolRequiredFieldsMissing() {
         SubmitSchoolRepresentativeRegistrationRequest command =
                 new SubmitSchoolRepresentativeRegistrationRequest(
-                        "A", "a@b.com", "0987654321", "StrongPass@123",
+                        "A", "a@b.com", "0987654321", "StrongPass@123", "StrongPass@123",
                         null, null, null, null, null, null, null, null, null, null, null, true);
 
         assertThatThrownBy(() -> service.submitRequest(command, "127.0.0.1"))

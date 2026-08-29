@@ -46,6 +46,7 @@ class AuthDtoValidationTest {
                 "parent@example.com",
                 "A".repeat(120),
                 "P@ssw0rd123",
+                "P@ssw0rd123",
                 "123456",
                 true,
                 "PARENT");
@@ -59,11 +60,12 @@ class AuthDtoValidationTest {
                 "parent@example.com",
                 "Parent User",
                 "P@ssw0rd123",
+                "",
                 "12345",
                 false,
                 "PARENT");
 
-        assertThat(violatedProperties(request)).containsExactlyInAnyOrder("otpCode", "termsAccepted");
+        assertThat(violatedProperties(request)).containsExactlyInAnyOrder("confirmPassword", "otpCode", "termsAccepted");
     }
 
     @Test

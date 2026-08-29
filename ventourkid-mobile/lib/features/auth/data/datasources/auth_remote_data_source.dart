@@ -95,6 +95,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         'identifier': draft.identifier,
         'fullName': draft.fullName,
         'password': draft.password,
+        'confirmPassword': draft.confirmPassword,
         'otpCode': otpCode,
         'termsAccepted': draft.termsAccepted,
       },

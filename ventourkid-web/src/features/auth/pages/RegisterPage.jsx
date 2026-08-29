@@ -17,6 +17,7 @@ const initialForm = {
   fullName: '',
   email: '',
   password: '',
+  confirmPassword: '',
   otpCode: '',
   termsAccepted: false,
 }
@@ -119,6 +120,7 @@ function RegisterPage() {
   const [step, setStep] = useState('details')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [showTerms, setShowTerms] = useState(false)
   const navigate = useNavigate()
 
@@ -127,11 +129,14 @@ function RegisterPage() {
     isMet: rule.test(form.password),
   }))
   const isPasswordValid = evaluatedPasswordRules.every((rule) => rule.isMet)
+  const isPasswordConfirmed = form.confirmPassword.length > 0 && form.confirmPassword === form.password
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
   const identifier = form.email
   const isIdentifierValid = isEmailValid
   const shouldShowEmailError = form.email.trim().length > 0 && !isEmailValid
-  const canSubmitDetails = isPasswordValid && form.termsAccepted && isIdentifierValid
+  const shouldShowConfirmPasswordError =
+    form.confirmPassword.length > 0 && form.confirmPassword !== form.password
+  const canSubmitDetails = isPasswordValid && isPasswordConfirmed && form.termsAccepted && isIdentifierValid
 
   const updateField = (field) => (event) => {
     setForm((value) => ({ ...value, [field]: event.target.value }))
@@ -149,6 +154,10 @@ function RegisterPage() {
     }
     if (!isPasswordValid) {
       toast.error('Password does not meet all requirements.')
+      return
+    }
+    if (!isPasswordConfirmed) {
+      toast.error('Please enter the same password twice.')
       return
     }
     if (!form.termsAccepted) {
@@ -170,7 +179,7 @@ function RegisterPage() {
   const submitOtp = async (event) => {
     event.preventDefault()
     if (!canSubmitDetails) {
-      toast.error('Please complete password requirements and accept the Terms & Conditions.')
+      toast.error('Please complete password requirements, confirm your password, and accept the Terms & Conditions.')
       return
     }
     setIsSubmitting(true)
@@ -330,6 +339,39 @@ function RegisterPage() {
                     {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="register-confirm-password">
+                  Confirm password
+                </label>
+                <div className="relative">
+                  <input
+                    aria-invalid={shouldShowConfirmPasswordError}
+                    className={`${fieldBase} ${
+                      shouldShowConfirmPasswordError
+                        ? 'border-red-400 pr-12 focus:border-red-500 focus:ring-red-400/30'
+                        : 'border-neutral-300 pr-12 focus:border-amber-500'
+                    }`}
+                    id="register-confirm-password"
+                    onChange={updateField('confirmPassword')}
+                    placeholder="Confirm password"
+                    required
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={form.confirmPassword}
+                  />
+                  <button
+                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-800"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    type="button"
+                  >
+                    {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
+                {shouldShowConfirmPasswordError ? (
+                  <p className="mt-2 text-sm text-red-600">Password confirmation does not match.</p>
+                ) : null}
               </div>
 
               <ul className="space-y-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3.5">

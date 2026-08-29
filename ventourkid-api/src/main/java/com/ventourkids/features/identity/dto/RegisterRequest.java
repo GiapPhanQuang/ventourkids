@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Size;
  * @param fullName    the user's full name
  * @param email       the user's email address
  * @param password    the user's password
+ * @param confirmPassword repeated password confirmation
  * @param otpCode     the OTP code for verification
  * @param termsAccepted whether the user accepted the current terms
  * @param role        an optional role associated with the registration request
@@ -25,6 +26,8 @@ public record RegisterRequest(
                 @NotBlank(message = "{validation.fullName.required}") @Size(max = 120, message = "{validation.fullName.max}") String fullName,
 
                 @NotBlank(message = "{validation.password.required}") String password,
+
+                @NotBlank(message = "{validation.password.required}") String confirmPassword,
 
                 @NotBlank(message = "{validation.otp.required}") @Pattern(regexp = "\\d{6}", message = "{validation.otp.format}") String otpCode,
 

@@ -196,6 +196,7 @@ class AuthServiceTest {
                 " Parent@Example.com ",
                 "Parent User",
                 "P@ssw0rd123",
+                "P@ssw0rd123",
                 "123456",
                 true,
                 null));
@@ -240,6 +241,7 @@ class AuthServiceTest {
                 "parent@example.com",
                 "Parent User",
                 "P@ssw0rd123",
+                "P@ssw0rd123",
                 "123456",
                 true,
                 null));
@@ -258,6 +260,24 @@ class AuthServiceTest {
         assertEquals("Parent User", profile.getFullName());
         assertNull(profile.getContactPhone());
         assertEquals("parent@example.com", profile.getContactEmail());
+    }
+
+    @Test
+    void rejectsRegistrationWhenPasswordConfirmationDoesNotMatch() {
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.register(new RegisterRequest(
+                        "parent@example.com",
+                        "Parent User",
+                        "P@ssw0rd123",
+                        "Different@123",
+                        "123456",
+                        true,
+                        null)));
+
+        assertEquals("AUTH_PASSWORD_CONFIRM_MISMATCH", exception.getCode());
+        verifyNoInteractions(otpService);
+        verify(accountRepository, never()).save(any(Account.class));
     }
 
     @Test
@@ -513,6 +533,7 @@ class AuthServiceTest {
                 () -> authService.register(new RegisterRequest(
                         "parent@example.com",
                         "Parent User",
+                        "P@ssw0rd123",
                         "P@ssw0rd123",
                         "123456",
                         true,

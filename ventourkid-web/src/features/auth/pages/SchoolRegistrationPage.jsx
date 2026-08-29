@@ -34,6 +34,7 @@ const initialForm = {
   phone: '',
   email: '',
   password: '',
+  confirmPassword: '',
   agreeToTerms: false,
   existingSchoolId: null,
   schoolName: '',
@@ -156,6 +157,7 @@ function SchoolRegistrationPage() {
   const [stepIndex, setStepIndex] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [requestId, setRequestId] = useState(null)
   const [schoolSource, setSchoolSource] = useState('db')
   const [selectedSchool, setSelectedSchool] = useState(null)
@@ -173,15 +175,19 @@ function SchoolRegistrationPage() {
     isMet: rule.test(form.password),
   }))
   const isPasswordValid = evaluatedPasswordRules.every((rule) => rule.isMet)
+  const isPasswordConfirmed = form.confirmPassword.length > 0 && form.confirmPassword === form.password
   const isPhoneValid = isVietnamPhoneNumber(form.phone)
   const isEmailValid = isEmail(form.email)
   const shouldShowPhoneError = form.phone.trim().length > 0 && !isPhoneValid
   const shouldShowEmailError = form.email.trim().length > 0 && !isEmailValid
+  const shouldShowConfirmPasswordError =
+    form.confirmPassword.length > 0 && form.confirmPassword !== form.password
   const canContinueAccount =
     form.fullName.trim() &&
     isEmailValid &&
     isPhoneValid &&
     isPasswordValid &&
+    isPasswordConfirmed &&
     form.agreeToTerms
 
   const updateField = (field) => (event) => setForm((v) => ({ ...v, [field]: event.target.value }))
@@ -254,6 +260,7 @@ function SchoolRegistrationPage() {
     if (!isEmailValid) return toast.error('Email không hợp lệ.')
     if (!isPhoneValid) return toast.error('Số điện thoại không hợp lệ.')
     if (!isPasswordValid) return toast.error('Mật khẩu chưa đủ điều kiện.')
+    if (!isPasswordConfirmed) return toast.error('Vui lòng nhập lại mật khẩu trùng khớp.')
     if (!form.agreeToTerms) return toast.error('Vui lòng đồng ý điều khoản.')
     setStepIndex(1)
   }
@@ -354,6 +361,7 @@ function SchoolRegistrationPage() {
         email: form.email.trim(),
         phone: normalizePhoneNumber(form.phone),
         password: form.password,
+        confirmPassword: form.confirmPassword,
         agreeToTerms: form.agreeToTerms,
         ...(hasDbSchool
           ? { existingSchoolId: selectedSchool.id }
@@ -617,6 +625,39 @@ function SchoolRegistrationPage() {
                     {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-reg-confirm-password">
+                  Xác nhận mật khẩu *
+                </label>
+                <div className="relative">
+                  <input
+                    aria-invalid={shouldShowConfirmPasswordError}
+                    className={`${fieldBase} ${
+                      shouldShowConfirmPasswordError
+                        ? 'border-red-400 pr-12 focus:border-red-500 focus:ring-red-400/30'
+                        : 'border-neutral-300 pr-12 focus:border-amber-500'
+                    }`}
+                    id="school-reg-confirm-password"
+                    onChange={updateField('confirmPassword')}
+                    placeholder="Nhập lại mật khẩu"
+                    required
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={form.confirmPassword}
+                  />
+                  <button
+                    aria-label={showConfirmPassword ? 'Ẩn xác nhận mật khẩu' : 'Hiện xác nhận mật khẩu'}
+                    className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-800"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    type="button"
+                  >
+                    {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
+                {shouldShowConfirmPasswordError ? (
+                  <p className="mt-2 text-sm text-red-600">Mật khẩu xác nhận không khớp.</p>
+                ) : null}
               </div>
 
               <ul className="space-y-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3.5">
