@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Box, IconButton, Tooltip, Typography } from '@mui/material'
+import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material'
+import CenterFocusStrongOutlinedIcon from '@mui/icons-material/CenterFocusStrongOutlined'
 import MyLocationOutlinedIcon from '@mui/icons-material/MyLocationOutlined'
 
 import { env } from '../../../core/config/env'
@@ -9,7 +10,6 @@ const DEFAULT_CENTER = { lat: 21.028511, lng: 105.804817 }
 const MAP4D_SDK_ID = 'map4d-web-sdk'
 const MAP4D_CALLBACK = '__ventourKidsMap4dLoaded'
 const OVERLAY_DRAW_DELAY_MS = 250
-const SELECTION_FOCUS_DELAY_MS = OVERLAY_DRAW_DELAY_MS + 50
 let map4dSdkPromise
 
 function loadMap4dSdk() {
@@ -258,22 +258,19 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     }
   }, [checkpointMarkers, mapReady, selectedId, validLocations, validTrail])
 
-  useEffect(() => {
-    if (!mapReady || !selectedId) return
+  const selectedCoordinate = useMemo(() => {
+    if (!selectedId) return null
     const selected = validLocations.find((location) => locationKey(location) === selectedId)
-    const coordinate = coordinateOf(selected)
-    if (!coordinate) return
-    // Marker redraw calls map.resize() after its delay. Focus afterwards,
-    // otherwise that resize can restore the previous viewport and make a list
-    // selection look as though it did nothing.
-    const timer = window.setTimeout(() => {
-      mapRef.current?.resize?.()
-      focusCamera(mapRef.current, coordinate)
-    }, SELECTION_FOCUS_DELAY_MS)
-    return () => window.clearTimeout(timer)
-  }, [mapReady, selectedId, validLocations])
+    return coordinateOf(selected)
+  }, [selectedId, validLocations])
 
-  const recenter = useCallback(() => {
+  const focusSelectedGuide = useCallback(() => {
+    if (!mapRef.current || !selectedCoordinate) return
+    mapRef.current.resize?.()
+    focusCamera(mapRef.current, selectedCoordinate)
+  }, [selectedCoordinate])
+
+  const fitAll = useCallback(() => {
     if (!mapRef.current || !allCoordinates.length) return
     focusCamera(mapRef.current, centerOf(allCoordinates), allCoordinates.length > 1 ? 12 : 14)
   }, [allCoordinates])
@@ -291,19 +288,42 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     )
   }
 
+  const mapControlSx = {
+    bgcolor: 'background.paper',
+    border: '1px solid',
+    borderColor: 'divider',
+    boxShadow: 2,
+    '&:hover': { bgcolor: 'background.paper' },
+    '&.Mui-disabled': { bgcolor: 'background.paper' },
+  }
+
   return (
     <Box sx={{ position: 'relative', ...style }}>
       <Box ref={nodeRef} sx={{ width: '100%', height: '100%', minHeight: 'inherit' }} />
       {allCoordinates.length > 0 && (
-        <Tooltip title="Hiển thị toàn bộ điểm">
-          <IconButton
-            onClick={recenter}
-            aria-label="Hiển thị toàn bộ điểm"
-            sx={{ position: 'absolute', right: 12, bottom: 36, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', boxShadow: 2, '&:hover': { bgcolor: 'background.paper' } }}
-          >
-            <MyLocationOutlinedIcon />
-          </IconButton>
-        </Tooltip>
+        <Stack spacing={1} sx={{ position: 'absolute', right: 12, bottom: 36 }}>
+          <Tooltip title={selectedCoordinate ? 'Về vị trí HDV đang chọn' : 'HDV đang chọn chưa có vị trí GPS'}>
+            <span>
+              <IconButton
+                onClick={focusSelectedGuide}
+                disabled={!selectedCoordinate}
+                aria-label="Về vị trí HDV đang chọn"
+                sx={mapControlSx}
+              >
+                <MyLocationOutlinedIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Tooltip title="Hiển thị toàn bộ điểm">
+            <IconButton
+              onClick={fitAll}
+              aria-label="Hiển thị toàn bộ điểm"
+              sx={mapControlSx}
+            >
+              <CenterFocusStrongOutlinedIcon />
+            </IconButton>
+          </Tooltip>
+        </Stack>
       )}
     </Box>
   )
