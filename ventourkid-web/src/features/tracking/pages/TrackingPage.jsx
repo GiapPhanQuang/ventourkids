@@ -43,7 +43,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { trackingApi } from '../api/trackingApi'
 import Map4dMapPanel from '../components/Map4dMapPanel'
 import { useTracking } from '../hooks/useTracking'
-import { formatSinceLastFix, getStateMeta, locationKey, normalizeFreshness } from '../utils/trackerState'
+import { formatSinceLastFix, getStateMeta, isTrackingEndedStatus, locationKey, normalizeFreshness } from '../utils/trackerState'
 
 const OPERATION_LIST_SIZE = 100
 
@@ -88,8 +88,8 @@ function connectionMeta(state) {
   return { label: 'Chưa kết nối', color: 'default', icon: <SignalWifiOffOutlinedIcon /> }
 }
 
-function TrackerRow({ location, selected, onSelect }) {
-  const state = getStateMeta(location.freshness)
+function TrackerRow({ location, selected, onSelect, operationStatus }) {
+  const state = getStateMeta(location.freshness, operationStatus)
   const title = location.guideName || location.vehicleLabel || 'Hướng dẫn viên'
   return (
     <ListItemButton
@@ -123,18 +123,24 @@ function TrackerRow({ location, selected, onSelect }) {
   )
 }
 
-function LocationDetails({ location }) {
+function LocationDetails({ location, operationStatus }) {
   if (!location) {
     return <Typography variant="body2" color="text.secondary">Chọn một HDV để xem vị trí điện thoại gần nhất.</Typography>
   }
-  const live = normalizeFreshness(location.freshness) === 'LIVE'
+  const freshness = normalizeFreshness(location.freshness, operationStatus)
+  const live = freshness === 'LIVE'
+  const ended = freshness === 'ENDED'
   const since = formatSinceLastFix(location.lastSeenAgeSeconds)
+  const signalLabel = live ? 'Cập nhật' : ended ? 'Kết thúc theo dõi' : 'Mất tín hiệu'
+  const signalValue = live
+    ? (since ? `${since} trước` : '-')
+    : ended
+      ? (since ? `Vị trí cuối · ${since} trước` : 'Đã dừng gửi GPS')
+      : (since ? `${since} trước` : 'Chưa từng nhận GPS')
   const details = [
     ['Vị trí', location.latitude == null || location.longitude == null ? 'Chưa nhận dữ liệu GPS' : `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`],
     ['Ghi nhận', formatTime(location.recordedAt, true)],
-    [live ? 'Cập nhật' : 'Mất tín hiệu', live
-      ? (since ? `${since} trước` : '-')
-      : (since ? `${since} trước` : 'Chưa từng nhận GPS')],
+    [signalLabel, signalValue],
     ['Độ chính xác GPS', location.accuracyMeters == null ? '-' : `${Math.round(location.accuracyMeters)} m`],
   ]
   const recent = Array.isArray(location.recentPositions) && location.recentPositions.length
@@ -348,10 +354,13 @@ export default function TrackingPage() {
     || filteredLocations[0]
     || null
   const connection = connectionMeta(tracking.connectionState)
+  const operationStatus = selectedOperation?.status || tracking.operationStatus
+  const tourEnded = isTrackingEndedStatus(operationStatus)
   const stats = {
     vehicles: tracking.locations.length,
-    online: tracking.locations.filter((item) => normalizeFreshness(item.freshness) === 'LIVE').length,
-    offline: tracking.locations.filter((item) => normalizeFreshness(item.freshness) !== 'LIVE').length,
+    online: tracking.locations.filter((item) => normalizeFreshness(item.freshness, operationStatus) === 'LIVE').length,
+    offline: tracking.locations.filter((item) => normalizeFreshness(item.freshness, operationStatus) === 'LOST').length,
+    ended: tracking.locations.filter((item) => normalizeFreshness(item.freshness, operationStatus) === 'ENDED').length,
     alerts: tracking.activeAlerts.length,
   }
   const canAcknowledge = hasAnyPermission(user, [PERMISSIONS.TRACKING_ALERT_MANAGE])
@@ -489,13 +498,17 @@ export default function TrackingPage() {
         <>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, borderBlock: '1px solid', borderColor: 'divider', mb: 1.5 }}>
             {[
-              [<DirectionsBusOutlinedIcon />, 'Điện thoại HDV đang theo dõi', stats.vehicles],
-              [<GpsFixedOutlinedIcon />, 'Có tín hiệu', stats.online],
-              [<SignalWifiOffOutlinedIcon />, 'Mất tín hiệu', stats.offline],
-              [<WarningAmberOutlinedIcon />, 'Cảnh báo mở', stats.alerts],
-            ].map(([icon, label, value], index) => (
+              [<DirectionsBusOutlinedIcon />, 'Điện thoại HDV đang theo dõi', stats.vehicles, false],
+              tourEnded
+                ? [<GpsFixedOutlinedIcon />, 'Đã kết thúc theo dõi', stats.ended || stats.vehicles, false]
+                : [<GpsFixedOutlinedIcon />, 'Có tín hiệu', stats.online, false],
+              tourEnded
+                ? [<SignalWifiOffOutlinedIcon />, 'Vị trí cuối (không realtime)', stats.vehicles, false]
+                : [<SignalWifiOffOutlinedIcon />, 'Mất tín hiệu', stats.offline, true],
+              [<WarningAmberOutlinedIcon />, 'Cảnh báo mở', stats.alerts, true],
+            ].map(([icon, label, value, warn], index) => (
               <Stack key={label} direction="row" spacing={1.25} sx={{ alignItems: 'center', px: 2, py: 1.25, borderRight: { lg: index < 3 ? '1px solid' : 0 }, borderColor: 'divider' }}>
-                <Box sx={{ color: index > 1 && value ? 'warning.main' : 'primary.main', display: 'flex' }}>{icon}</Box>
+                <Box sx={{ color: warn && value ? 'warning.main' : 'primary.main', display: 'flex' }}>{icon}</Box>
                 <Box><Typography variant="caption" color="text.secondary">{label}</Typography><Typography sx={{ fontWeight: 800 }}>{value}</Typography></Box>
               </Stack>
             ))}
@@ -518,6 +531,7 @@ export default function TrackingPage() {
                     key={key}
                     location={location}
                     selected={locationKey(selectedLocation) === key}
+                    operationStatus={operationStatus}
                     onSelect={() => setSelectedLocationId(key)}
                   />
                   )
@@ -527,7 +541,7 @@ export default function TrackingPage() {
               {tracking.loading && <CircularProgress size={24} sx={{ alignSelf: 'center', my: 3 }} />}
               <Divider sx={{ my: 1 }} />
               <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.5 }}>Vị trí gần nhất</Typography>
-              <LocationDetails location={selectedLocation} />
+              <LocationDetails location={selectedLocation} operationStatus={operationStatus} />
             </Paper>
 
             <Paper variant="outlined" sx={{ borderRadius: 1, overflow: 'hidden', minHeight: { xs: 420, lg: 620 } }}>
@@ -537,6 +551,7 @@ export default function TrackingPage() {
                 checkpoints={tracking.checkpoints}
                 trail={[...(selectedLocation?.recentPositions || [])].slice().reverse()}
                 selectedId={locationKey(selectedLocation)}
+                operationStatus={operationStatus}
                 onSelectLocation={(location) => setSelectedLocationId(locationKey(location))}
                 style={{ width: '100%', height: '100%', minHeight: 420 }}
               />

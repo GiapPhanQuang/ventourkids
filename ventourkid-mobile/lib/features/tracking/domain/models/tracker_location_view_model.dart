@@ -45,7 +45,7 @@ class TrackerLocationViewModel {
   final String? operationVehicleId;
   final String? tourGuideId;
   final String? guideName;
-  /// LIVE / LOST from backend (STALE and UNKNOWN are treated as LOST).
+  /// LIVE / LOST / ENDED from backend (STALE and UNKNOWN are treated as LOST).
   final String? freshness;
 
   final String targetType;
@@ -77,6 +77,7 @@ class TrackerLocationViewModel {
   String get effectiveFreshness {
     final value = freshness?.trim().toUpperCase();
     if (value == 'ONLINE' || value == 'LIVE') return 'LIVE';
+    if (value == 'ENDED' || value == 'STOPPED') return 'ENDED';
     return 'LOST';
   }
 
@@ -89,7 +90,11 @@ class TrackerLocationViewModel {
   bool get showsBattery => hasLiveSignal && batteryLevel != null;
 
   String get freshnessLabel {
-    return effectiveFreshness == 'LIVE' ? 'Có tín hiệu' : 'Mất tín hiệu';
+    return switch (effectiveFreshness) {
+      'LIVE' => 'Có tín hiệu',
+      'ENDED' => 'Đã kết thúc theo dõi',
+      _ => 'Mất tín hiệu',
+    };
   }
 
   String get displayTitle {
@@ -330,11 +335,13 @@ class TrackingSnapshotViewModel {
     required this.locations,
     required this.checkpoints,
     required this.alerts,
+    this.operationStatus,
   });
 
   final List<TrackerLocationViewModel> locations;
   final List<TrackingCheckpointViewModel> checkpoints;
   final List<TrackingAlertViewModel> alerts;
+  final String? operationStatus;
 
   factory TrackingSnapshotViewModel.fromJson(Map<String, dynamic> json) {
     List<T> parseList<T>(
@@ -348,8 +355,18 @@ class TrackingSnapshotViewModel {
           .toList(growable: false);
     }
 
+    final operationStatus = json['operationStatus']?.toString();
+    final trackingEnded = _isTrackingEndedStatus(operationStatus);
+    final locations = parseList('locations', TrackerLocationViewModel.tryParse)
+        .map(
+          (location) => trackingEnded
+              ? location.copyWith(freshness: 'ENDED')
+              : location,
+        )
+        .toList(growable: false);
+
     return TrackingSnapshotViewModel(
-      locations: parseList('locations', TrackerLocationViewModel.tryParse),
+      locations: locations,
       checkpoints: parseList(
         'checkpoints',
         (map) => TrackingCheckpointViewModel.fromJson(map),
@@ -358,8 +375,14 @@ class TrackingSnapshotViewModel {
         'activeAlerts',
         (map) => TrackingAlertViewModel.fromJson(map),
       ),
+      operationStatus: operationStatus,
     );
   }
+}
+
+bool _isTrackingEndedStatus(String? status) {
+  final value = status?.trim().toUpperCase();
+  return value == 'COMPLETED' || value == 'CANCELLED';
 }
 
 class TrackingOperationViewModel {

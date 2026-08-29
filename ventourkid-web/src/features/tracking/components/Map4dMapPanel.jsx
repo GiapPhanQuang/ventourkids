@@ -99,7 +99,7 @@ function checkpointCoordinateKey(checkpoint) {
   return `${coordinate.lat.toFixed(6)},${coordinate.lng.toFixed(6)}`
 }
 
-export default function Map4dMapPanel({ locations = [], checkpoints = [], trail = [], selectedId, onSelectLocation, style }) {
+export default function Map4dMapPanel({ locations = [], checkpoints = [], trail = [], selectedId, operationStatus, onSelectLocation, style }) {
   const nodeRef = useRef(null)
   const mapRef = useRef(null)
   const map4dRef = useRef(null)
@@ -221,7 +221,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
       })
 
       validLocations.forEach((location, index) => {
-        const state = getStateMeta(location.freshness)
+        const state = getStateMeta(location.freshness, operationStatus)
         const labelText = `HDV${index + 1}`
         const selected = locationKey(location) === selectedId
         const color = state.color || '#1976d2'
@@ -256,7 +256,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     return () => {
       window.clearTimeout(overlayTimerRef.current)
     }
-  }, [checkpointMarkers, mapReady, selectedId, validLocations, validTrail])
+  }, [checkpointMarkers, mapReady, operationStatus, selectedId, validLocations, validTrail])
 
   const selectedCoordinate = useMemo(() => {
     if (!selectedId) return null
