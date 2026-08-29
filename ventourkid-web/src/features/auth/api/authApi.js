@@ -75,11 +75,12 @@ export async function sendPasswordResetOtp({ email }) {
   }, { skipAuthRefresh: true })
 }
 
-export async function registerParent({ identifier, fullName, password, otpCode, termsAccepted }) {
+export async function registerParent({ identifier, fullName, password, confirmPassword, otpCode, termsAccepted }) {
   const response = await axiosClient.post('/v1/auth/register', {
     identifier: identifier.trim(),
     fullName: fullName.trim(),
     password,
+    confirmPassword,
     otpCode: otpCode.trim(),
     termsAccepted,
   }, { skipAuthRefresh: true })

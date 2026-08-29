@@ -15,8 +15,12 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -1103,36 +1107,133 @@ public class AttendanceSessionJdbcRepository {
         }
     }
 
-    public void insertPendingAttendanceRecords(UUID sessionId, UUID checkpointId, List<UUID> rosterStudentIds) {
+    /**
+     * Latest known status per roster student across every session already opened for this tour
+     * (any checkpoint, any vehicle), for students whose latest record is ABSENT — used to
+     * carry-forward an absence (and its reason) straight into a newly opened session instead of
+     * making the guide re-enter the same reason at every checkpoint. Correctly excludes a student
+     * whose latest record is PRESENT even if they were absent earlier (e.g. joined late) — only
+     * the single most recent record per student decides, via {@code DISTINCT ON}.
+     */
+    public Map<UUID, String> findLatestAbsentReasons(UUID tourId, List<UUID> rosterStudentIds) {
+        if (rosterStudentIds == null || rosterStudentIds.isEmpty()) {
+            return Map.of();
+        }
+        String studentColumn = attendanceRecordStudentColumn();
+        String placeholders = String.join(",", rosterStudentIds.stream().map(id -> "?").toList());
+        List<Object> params = new ArrayList<>();
+        params.add(tourId);
+        params.addAll(rosterStudentIds);
+
+        List<Object[]> rows = jdbcTemplate.query("""
+                SELECT DISTINCT ON (r.%1$s)
+                    r.%1$s AS roster_student_id,
+                    r.final_status,
+                    r.override_reason
+                FROM attendance_records r
+                JOIN attendance_sessions s ON s.id = r.session_id
+                WHERE s.tour_id = ?
+                  AND r.%1$s IN (%2$s)
+                  AND r.final_status IS NOT NULL
+                  AND r.final_status <> 'PENDING'
+                ORDER BY r.%1$s, COALESCE(r.recorded_at, r.updated_at) DESC, r.updated_at DESC
+                """.formatted(studentColumn, placeholders),
+                (rs, rowNum) -> new Object[] {
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getString("final_status"),
+                        rs.getString("override_reason"),
+                },
+                params.toArray());
+
+        Map<UUID, String> reasons = new LinkedHashMap<>();
+        for (Object[] row : rows) {
+            if (!"ABSENT".equals(row[1])) {
+                continue;
+            }
+            reasons.put((UUID) row[0], (String) row[2]);
+        }
+        return reasons;
+    }
+
+    /**
+     * @param carriedAbsentReasons rosterStudentId -> override reason (possibly null/blank) for
+     *                             students whose most recent status elsewhere in this tour was
+     *                             ABSENT — see {@link #findLatestAbsentReasons}. Those students get
+     *                             a resolved ABSENT row instead of PENDING, so they need no action
+     *                             from the guide but stay correctable via the normal manual-override
+     *                             flow. Method is MANUAL_OVERRIDE (not a new CARRIED_FORWARD value)
+     *                             — ck_attendance_records_method is a fixed DB check constraint with
+     *                             no migration tooling in this repo (raw SQL, ddl-auto: none), so a
+     *                             new method value would need a manually-run ALTER before this could
+     *                               ship; MANUAL_OVERRIDE is already allowed and semantically close
+     *                             enough (an override applied on the student's behalf). Pass
+     *                             {@code Map.of()} to disable.
+     */
+    public void insertPendingAttendanceRecords(
+            UUID sessionId,
+            UUID checkpointId,
+            List<UUID> rosterStudentIds,
+            Map<UUID, String> carriedAbsentReasons) {
         String studentColumn = attendanceRecordStudentColumn();
         boolean hasCheckpointColumn = hasAttendanceRecordCheckpointColumn();
-        String recordColumns = hasCheckpointColumn
+        String conflictTarget = attendanceRecordConflictTarget(studentColumn);
+
+        String pendingColumns = hasCheckpointColumn
                 ? "id, session_id, checkpoint_id, %s, final_status, method, created_at, updated_at".formatted(studentColumn)
                 : "id, session_id, %s, final_status, method, created_at, updated_at".formatted(studentColumn);
-        String recordValues = hasCheckpointColumn
+        String pendingValues = hasCheckpointColumn
                 ? "?, ?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now()"
                 : "?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now()";
-        String conflictTarget = attendanceRecordConflictTarget(studentColumn);
-        String insertSql = """
+        String pendingInsertSql = """
                 INSERT INTO attendance_records
                     (%s)
                 VALUES (%s)
                 ON CONFLICT %s DO NOTHING
-                """.formatted(recordColumns, recordValues, conflictTarget);
+                """.formatted(pendingColumns, pendingValues, conflictTarget);
 
+        String carriedColumns = hasCheckpointColumn
+                ? "id, session_id, checkpoint_id, %s, final_status, method, override_reason, recorded_at, created_at, updated_at".formatted(studentColumn)
+                : "id, session_id, %s, final_status, method, override_reason, recorded_at, created_at, updated_at".formatted(studentColumn);
+        String carriedValues = hasCheckpointColumn
+                ? "?, ?, ?, ?, 'ABSENT', 'MANUAL_OVERRIDE', ?, now(), now(), now()"
+                : "?, ?, ?, 'ABSENT', 'MANUAL_OVERRIDE', ?, now(), now(), now()";
+        String carriedInsertSql = """
+                INSERT INTO attendance_records
+                    (%s)
+                VALUES (%s)
+                ON CONFLICT %s DO NOTHING
+                """.formatted(carriedColumns, carriedValues, conflictTarget);
+
+        // Batched (jdbcTemplate.batchUpdate), not a per-student jdbcTemplate.update(...) loop: the
+        // DB here is remote (Supabase, not localhost — see application.yml/.env), so one round trip
+        // per roster student (up to ~120 on a full-tour roster) turns startSession() into as many
+        // sequential network round trips, easily adding up past mobile's 15s Dio timeout — this hit
+        // hardest exactly when offline sync calls startSession() once per stale local session
+        // queued up over a long test day. Splitting into (at most) two batches collapses that to
+        // one or two round trips regardless of roster size.
+        List<Object[]> carriedBatchArgs = new ArrayList<>();
+        List<Object[]> pendingBatchArgs = new ArrayList<>();
         for (UUID rosterStudentId : rosterStudentIds) {
-            if (hasCheckpointColumn) {
-                jdbcTemplate.update(insertSql,
-                        UUID.randomUUID(),
-                        sessionId,
-                        checkpointId,
-                        rosterStudentId);
-            } else {
-                jdbcTemplate.update(insertSql,
-                        UUID.randomUUID(),
-                        sessionId,
-                        rosterStudentId);
+            // containsKey, not a null-check on the value — a carried absence can legitimately have
+            // no reason recorded, and that must still take the "carried" branch, not "pending".
+            boolean carried = carriedAbsentReasons != null && carriedAbsentReasons.containsKey(rosterStudentId);
+            if (carried) {
+                String carriedReason = carriedAbsentReasons.get(rosterStudentId);
+                Object reasonParam = (carriedReason == null || carriedReason.isBlank()) ? null : carriedReason;
+                carriedBatchArgs.add(hasCheckpointColumn
+                        ? new Object[] {UUID.randomUUID(), sessionId, checkpointId, rosterStudentId, reasonParam}
+                        : new Object[] {UUID.randomUUID(), sessionId, rosterStudentId, reasonParam});
+                continue;
             }
+            pendingBatchArgs.add(hasCheckpointColumn
+                    ? new Object[] {UUID.randomUUID(), sessionId, checkpointId, rosterStudentId}
+                    : new Object[] {UUID.randomUUID(), sessionId, rosterStudentId});
+        }
+        if (!carriedBatchArgs.isEmpty()) {
+            jdbcTemplate.batchUpdate(carriedInsertSql, carriedBatchArgs);
+        }
+        if (!pendingBatchArgs.isEmpty()) {
+            jdbcTemplate.batchUpdate(pendingInsertSql, pendingBatchArgs);
         }
     }
 
@@ -1208,6 +1309,77 @@ public class AttendanceSessionJdbcRepository {
                     reason,
                     actorId);
         }
+    }
+
+    /** One already-validated record to write in {@link #batchUpsertAttendanceRecordOverride}. */
+    public record OverrideBatchRow(
+            UUID sessionId,
+            UUID checkpointId,
+            UUID rosterStudentId,
+            String finalStatus,
+            String reason,
+            UUID actorId) {
+    }
+
+    /**
+     * Batched form of {@link #upsertAttendanceRecordOverride} — same SQL, one round trip for the
+     * whole list instead of one per row. Used by offline sync (`syncOffline()`), which can carry
+     * dozens of records queued up over a long offline stretch; against the remote Supabase DB each
+     * individual round trip is real network latency (~50ms), and syncOfflineAttendanceRecord()
+     * already made several per record even before this write step. Safe to batch here specifically
+     * because every row passed in has ALREADY been through the same conflict/session-status checks
+     * syncOfflineAttendanceRecord() always did (session-match, not-CLOSED, no stale-version clash)
+     * — this call only ever receives rows already decided to be writable, so a constraint violation
+     * on one row (which would abort the whole JDBC batch) is not an expected/handled outcome here,
+     * same as it already wasn't for the single-row form.
+     */
+    public void batchUpsertAttendanceRecordOverride(List<OverrideBatchRow> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        String studentColumn = attendanceRecordStudentColumn();
+        boolean hasCheckpointColumn = hasAttendanceRecordCheckpointColumn();
+        String conflictTarget = attendanceRecordConflictTarget(studentColumn);
+
+        String sql = hasCheckpointColumn
+                ? """
+                INSERT INTO attendance_records
+                    (id, session_id, checkpoint_id, %s, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'MANUAL_OVERRIDE', ?, ?, now(), now(), now(), now())
+                ON CONFLICT %s DO UPDATE SET
+                    final_status = EXCLUDED.final_status,
+                    method = 'MANUAL_OVERRIDE',
+                    checkpoint_id = EXCLUDED.checkpoint_id,
+                    override_reason = EXCLUDED.override_reason,
+                    overridden_by = EXCLUDED.overridden_by,
+                    overridden_at = now(),
+                    recorded_at = now(),
+                    updated_at = now()
+                """.formatted(studentColumn, conflictTarget)
+                : """
+                INSERT INTO attendance_records
+                    (id, session_id, %s, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'MANUAL_OVERRIDE', ?, ?, now(), now(), now(), now())
+                ON CONFLICT %s DO UPDATE SET
+                    final_status = EXCLUDED.final_status,
+                    method = 'MANUAL_OVERRIDE',
+                    override_reason = EXCLUDED.override_reason,
+                    overridden_by = EXCLUDED.overridden_by,
+                    overridden_at = now(),
+                    recorded_at = now(),
+                    updated_at = now()
+                """.formatted(studentColumn, conflictTarget);
+
+        List<Object[]> batchArgs = rows.stream()
+                .map(row -> hasCheckpointColumn
+                        ? new Object[] {
+                            UUID.randomUUID(), row.sessionId(), row.checkpointId(), row.rosterStudentId(),
+                            row.finalStatus(), row.reason(), row.actorId()}
+                        : new Object[] {
+                            UUID.randomUUID(), row.sessionId(), row.rosterStudentId(),
+                            row.finalStatus(), row.reason(), row.actorId()})
+                .toList();
+        jdbcTemplate.batchUpdate(sql, batchArgs);
     }
 
     public void closeSessionRow(UUID sessionId, UUID actorId, Timestamp closedAt, String summaryJson) {
@@ -1524,6 +1696,34 @@ public class AttendanceSessionJdbcRepository {
                 sessionId,
                 rosterStudentId);
         return count == null ? 0 : count;
+    }
+
+    /**
+     * Batched form of {@link #countRosterStudentInSession} — one round trip to check membership
+     * for every roster student sharing this session in an offline-sync batch, instead of one
+     * round trip per student. Returns the subset of {@code rosterStudentIds} that IS in the
+     * session (same ACTIVE-roster rule as the single-student form).
+     */
+    public Set<UUID> filterRosterStudentsInSession(UUID sessionId, Collection<UUID> rosterStudentIds) {
+        if (rosterStudentIds == null || rosterStudentIds.isEmpty()) {
+            return Set.of();
+        }
+        List<UUID> ids = new ArrayList<>(rosterStudentIds);
+        String placeholders = String.join(",", ids.stream().map(id -> "?").toList());
+        List<Object> params = new ArrayList<>();
+        params.add(sessionId);
+        params.addAll(ids);
+        return new HashSet<>(jdbcTemplate.query("""
+                SELECT brs.id
+                FROM attendance_sessions session_row
+                JOIN booking_roster_students brs
+                  ON brs.operation_plan_id = session_row.tour_id
+                WHERE session_row.id = ?
+                  AND brs.id IN (%s)
+                  AND brs.roster_status = 'ACTIVE'
+                """.formatted(placeholders),
+                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                params.toArray()));
     }
 
     /**

@@ -16,6 +16,7 @@ public record SubmitSchoolRepresentativeRegistrationRequest(
     @NotBlank @Email @Size(max = 254) String email,
     @NotBlank @Pattern(regexp = "^[0-9+ ]{9,20}$") String phone,
     @NotBlank @Size(min = 8, max = 72) String password,
+    @NotBlank @Size(min = 8, max = 72) String confirmPassword,
 
     UUID existingSchoolId,
     @Size(max = 255) String schoolName,

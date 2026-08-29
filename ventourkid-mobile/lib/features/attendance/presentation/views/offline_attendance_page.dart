@@ -262,7 +262,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         sessionType: cachedSession.sessionType,
       );
       unawaited(
-        ref.read(offlineAttendanceRepositoryProvider).saveActiveSession(corrected),
+        ref
+            .read(offlineAttendanceRepositoryProvider)
+            .saveActiveSession(corrected),
       );
       if (mounted) {
         setState(() => _activeSession = corrected);
@@ -760,7 +762,8 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       // Trust the backend's own record of which vehicle this session belongs to over whatever
       // happens to be selected locally right now — see AttendanceSessionSummary.operationVehicleId.
       // Only falls back to the local selection for sessions from before that field existed.
-      operationVehicleId: summary.operationVehicleId ?? _selectedVehicleId ?? '',
+      operationVehicleId:
+          summary.operationVehicleId ?? _selectedVehicleId ?? '',
       status: summary.status,
       studentCount: _filteredStudents.length,
       startedAt: summary.startedAt ?? DateTime.now().toUtc(),
@@ -874,7 +877,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         .getCommandQueue();
     final activeSession = await ref
         .read(offlineAttendanceRepositoryProvider)
-        .getActiveSession(tourId: session.tourId, planItemId: session.planItemId);
+        .getActiveSession(
+          tourId: session.tourId,
+          planItemId: session.planItemId,
+        );
     if (!mounted) return;
     setState(() {
       _commands = commands;
@@ -944,7 +950,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     // getCachedSessionResults' doc comment). If the guide backs out to the itinerary before any
     // full refresh happens, the cache must already reflect the tap that just landed.
     unawaited(
-      ref.read(offlineAttendanceRepositoryProvider).cacheSessionResults(updated),
+      ref
+          .read(offlineAttendanceRepositoryProvider)
+          .cacheSessionResults(updated),
     );
   }
 
@@ -983,7 +991,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       ),
     );
 
-    if (_hasConnection) {
+    // Same guard as _closeSession(): _hasConnection alone isn't enough — a session opened
+    // while briefly offline (or raced with its own startSession() call) still carries a
+    // 'local-...' placeholder id until _materializeLocalSessionsBeforeSync() swaps it for a
+    // real server UUID during the next sync. Sending that placeholder straight to
+    // PUT .../records/{rosterStudentId}/override throws a UUID parse error server-side
+    // (MethodArgumentTypeMismatchException) instead of ever reaching the offline queue below.
+    if (_hasConnection && !session.sessionId.startsWith('local-')) {
       try {
         final updated = await ref
             .read(offlineAttendanceRepositoryProvider)
@@ -1041,7 +1055,16 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   Future<void> _loadSessionResults() async {
     final sessionId = _activeSession?.sessionId;
-    if (sessionId == null || sessionId.isEmpty || !_hasConnection) return;
+    // Same 'local-' guard as _closeSession()/_markStudent() — this session may have been
+    // restored from the local snapshot before its startSession() ever synced to the server, in
+    // which case sessionId is still a placeholder and GET .../results/{sessionId} would 400 on
+    // the UUID parse rather than actually loading anything.
+    if (sessionId == null ||
+        sessionId.isEmpty ||
+        !_hasConnection ||
+        sessionId.startsWith('local-')) {
+      return;
+    }
     // Called both from a mounted-guarded context (_handleConnectivityChanged) and directly from
     // _bootstrap()'s tail end, after several of its own awaits with no fresh mounted check right
     // before this call — so this entry-point setState needs its own guard too (see the same
@@ -1267,7 +1290,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   // _students is already scoped to _selectedVehicleId (see _loadStudents' operationVehicleId
   // param) — equivalent to face_attendance_page's old _studentsForVehicle.
-  AttendanceStudent? _studentForFaceResult(FaceAttendanceCaptureResult? result) {
+  AttendanceStudent? _studentForFaceResult(
+    FaceAttendanceCaptureResult? result,
+  ) {
     if (result == null) return null;
     final ids = <String>{
       if (result.detectedStudentId != null) result.detectedStudentId!,
@@ -1520,7 +1545,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   // _loadFaceTemplates); intersecting with _students means a stray/stale template for a roster row
   // that no longer exists on this vehicle can't inflate the count.
   Set<String> get _faceEnrolledStudentIds {
-    final enrolledIds = _faceTemplates.map((template) => template.rosterStudentId).toSet();
+    final enrolledIds = _faceTemplates
+        .map((template) => template.rosterStudentId)
+        .toSet();
     return _students
         .map((student) => student.rosterStudentId)
         .where(enrolledIds.contains)
@@ -1709,296 +1736,492 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: RefreshIndicator(
-              onRefresh: () => _refreshTours(),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _StatusPanel(
-                    session: _activeSession,
-                    selectedTourName: selectedTour?.tourName,
-                    pendingCount: _pendingCount,
-                    conflictCount: _conflictCount,
-                    markedCount: _markedCount,
-                    studentCount: filteredStudents.length,
-                    presentCount: _presentCount,
-                    absentCount: _absentCount,
-                    pendingStudentCount: _pendingStudentCount,
-                  ),
-                  const SizedBox(height: 12),
-                  if (_itinerarySessionOpen) ...[
-                    _ItinerarySessionBanner(
-                      sessionName: _sessionNameController.text.trim().isEmpty
-                          ? 'Phiên điểm danh'
-                          : _sessionNameController.text.trim(),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  _ConnectionModeBanner(
-                    hasConnection: _hasConnection,
-                    pendingCount: _pendingCount,
-                  ),
-                  const SizedBox(height: 12),
-                  _Panel(
-                    child: Column(
+            // Column + Expanded (not Scaffold.bottomNavigationBar) so the sticky footer below
+            // works regardless of whether this page owns the full screen or is embedded inside a
+            // parent shell with its own bottom nav — bottomNavigationBar only sizes correctly
+            // against the nearest Scaffold's own bounds, and got mis-measured when nested (footer
+            // rendered at the top of this page's slice instead of pinned to its bottom).
+            child: Column(
+              children: [
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () => _refreshTours(),
+                    child: ListView(
+                      padding: const EdgeInsets.all(16),
                       children: [
-                        // Tour/checkpoint/vehicle/session-name are all pre-filled and locked
-                        // (onChanged: null / readOnly) whenever opened from the itinerary — which
-                        // is the ONLY way into this screen in the current app (no route pushes
-                        // here without fromItinerary=true). Showing 4 full-height dropdown-styled
-                        // fields the guide can never actually interact with was pure scroll-past
-                        // friction between them and the student list / scan button. The tour name
-                        // is still shown up top in _StatusPanel's title; the checkpoint/session
-                        // name reappears once a session is open via _ItinerarySessionBanner —
-                        // nothing here is silently lost, just not repeated a 3rd time as inert
-                        // form fields. Kept intact (unchanged) for the non-itinerary direct-entry
-                        // case, where these are genuinely the only way to pick them.
-                        if (!widget.fromItinerary) ...[
-                          DropdownButtonFormField<String>(
-                            isExpanded: true,
-                            key: ValueKey(
-                              'attendance-tour-${_selectedTourId ?? 'none'}-${_tours.length}',
-                            ),
-                            initialValue:
-                                _selectedTourId != null &&
-                                    _tours.any(
-                                      (tour) => tour.tourId == _selectedTourId,
-                                    )
-                                ? _selectedTourId
-                                : null,
-                            decoration: const InputDecoration(
-                              labelText: 'Tour',
-                              prefixIcon: Icon(Icons.route_outlined),
-                            ),
-                            items: _tours
-                                .map(
-                                  (tour) => DropdownMenuItem(
-                                    value: tour.tourId,
-                                    child: Text(
-                                      tour.tourName,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: _loading || widget.fromItinerary
-                                ? null
-                                : (tourId) {
-                                    if (tourId == null) return;
-                                    Future.wait([
-                                      _loadCheckpoints(tourId, refresh: true),
-                                      _loadSessions(tourId),
-                                      _loadStudents(tourId, refresh: true),
-                                      _loadFaceTemplates(tourId, refresh: true),
-                                    ]);
-                                  },
+                        _StatusPanel(
+                          session: _activeSession,
+                          selectedTourName: selectedTour?.tourName,
+                          pendingCount: _pendingCount,
+                          conflictCount: _conflictCount,
+                          markedCount: _markedCount,
+                          studentCount: filteredStudents.length,
+                          presentCount: _presentCount,
+                          absentCount: _absentCount,
+                          pendingStudentCount: _pendingStudentCount,
+                        ),
+                        const SizedBox(height: 12),
+                        if (_itinerarySessionOpen) ...[
+                          _ItinerarySessionBanner(
+                            sessionName:
+                                _sessionNameController.text.trim().isEmpty
+                                ? 'Phiên điểm danh'
+                                : _sessionNameController.text.trim(),
                           ),
-                          const SizedBox(height: 10),
-                          DropdownButtonFormField<String>(
-                            isExpanded: true,
-                            key: ValueKey(
-                              'attendance-plan-item-${_selectedPlanItemId ?? 'none'}-${_checkpoints.length}',
-                            ),
-                            initialValue:
-                                _selectedPlanItemId != null &&
-                                    _checkpoints.any(
-                                      (item) =>
-                                          item.planItemId ==
-                                          _selectedPlanItemId,
-                                    )
-                                ? _selectedPlanItemId
-                                : null,
-                            decoration: InputDecoration(
-                              labelText: 'Lịch điểm danh',
-                              prefixIcon: _loadingCheckpoints
-                                  ? const Padding(
-                                      padding: EdgeInsets.all(12),
-                                      child: SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
-                                    )
-                                  : const Icon(Icons.place_outlined),
-                            ),
-                            items: _checkpoints
-                                .map(
-                                  (checkpoint) => DropdownMenuItem(
-                                    value: checkpoint.planItemId,
-                                    child: Text(
-                                      '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged:
-                                _loadingCheckpoints || widget.fromItinerary
-                                ? null
-                                : (planItemId) {
-                                    final selected = _checkpoints
-                                        .where(
-                                          (item) =>
-                                              item.planItemId == planItemId,
-                                        )
-                                        .firstOrNull;
-                                    setState(() {
-                                      _selectedPlanItemId = planItemId;
-                                      _selectedCheckpointId =
-                                          selected?.checkpointId;
-                                      _sessionResults = null;
-                                    });
-                                  },
-                          ),
-                          const SizedBox(height: 10),
-                          DropdownButtonFormField<String>(
-                            isExpanded: true,
-                            initialValue:
-                                _vehicleIds.contains(_selectedVehicleId)
-                                ? _selectedVehicleId
-                                : null,
-                            decoration: const InputDecoration(
-                              labelText: 'Xe điểm danh',
-                              prefixIcon: Icon(Icons.directions_bus_outlined),
-                            ),
-                            items: _vehicleIds
-                                .map(
-                                  (vehicleId) => DropdownMenuItem(
-                                    value: vehicleId,
-                                    child: Text(
-                                      _vehicleDisplayLabel(vehicleId),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: _loadingStudents || widget.fromItinerary
-                                ? null
-                                : (vehicleId) {
-                                    setState(() {
-                                      _selectedVehicleId = vehicleId;
-                                    });
-                                    final tourId = _selectedTourId;
-                                    if (tourId != null && vehicleId != null) {
-                                      _loadStudents(tourId, refresh: true);
-                                    }
-                                  },
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _sessionNameController,
-                            readOnly: widget.fromItinerary,
-                            decoration: const InputDecoration(
-                              labelText: 'Tên session',
-                              prefixIcon: Icon(Icons.edit_note_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                         ],
-                        SizedBox(
-                          width: double.infinity,
-                          child: SegmentedButton<OfflineAttendanceMode>(
-                            selected: {_mode},
-                            onSelectionChanged: (values) {
-                              if (values.isEmpty) return;
-                              setState(() {
-                                _mode = values.first;
-                                _contentView =
-                                    _mode == OfflineAttendanceMode.face
-                                    ? _AttendanceContentView.scanner
-                                    : _AttendanceContentView.students;
-                              });
-                            },
-                            segments: const [
-                              ButtonSegment(
-                                value: OfflineAttendanceMode.face,
-                                icon: Icon(Icons.face_retouching_natural),
-                                label: Text('Khuôn mặt'),
+                        _ConnectionModeBanner(
+                          hasConnection: _hasConnection,
+                          pendingCount: _pendingCount,
+                        ),
+                        const SizedBox(height: 12),
+                        if (!widget.fromItinerary)
+                          _Panel(
+                            child: Column(
+                              children: [
+                                // Tour/checkpoint/vehicle/session-name are all pre-filled and locked
+                                // (onChanged: null / readOnly) whenever opened from the itinerary — which
+                                // is the ONLY way into this screen in the current app (no route pushes
+                                // here without fromItinerary=true). Showing 4 full-height dropdown-styled
+                                // fields the guide can never actually interact with was pure scroll-past
+                                // friction between them and the student list / scan button. The tour name
+                                // is still shown up top in _StatusPanel's title; the checkpoint/session
+                                // name reappears once a session is open via _ItinerarySessionBanner —
+                                // nothing here is silently lost, just not repeated a 3rd time as inert
+                                // form fields. Kept intact (unchanged) for the non-itinerary direct-entry
+                                // case, where these are genuinely the only way to pick them.
+                                if (!widget.fromItinerary) ...[
+                                  DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    key: ValueKey(
+                                      'attendance-tour-${_selectedTourId ?? 'none'}-${_tours.length}',
+                                    ),
+                                    initialValue:
+                                        _selectedTourId != null &&
+                                            _tours.any(
+                                              (tour) =>
+                                                  tour.tourId ==
+                                                  _selectedTourId,
+                                            )
+                                        ? _selectedTourId
+                                        : null,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Tour',
+                                      prefixIcon: Icon(Icons.route_outlined),
+                                    ),
+                                    items: _tours
+                                        .map(
+                                          (tour) => DropdownMenuItem(
+                                            value: tour.tourId,
+                                            child: Text(
+                                              tour.tourName,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: _loading || widget.fromItinerary
+                                        ? null
+                                        : (tourId) {
+                                            if (tourId == null) return;
+                                            Future.wait([
+                                              _loadCheckpoints(
+                                                tourId,
+                                                refresh: true,
+                                              ),
+                                              _loadSessions(tourId),
+                                              _loadStudents(
+                                                tourId,
+                                                refresh: true,
+                                              ),
+                                              _loadFaceTemplates(
+                                                tourId,
+                                                refresh: true,
+                                              ),
+                                            ]);
+                                          },
+                                  ),
+                                  const SizedBox(height: 10),
+                                  DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    key: ValueKey(
+                                      'attendance-plan-item-${_selectedPlanItemId ?? 'none'}-${_checkpoints.length}',
+                                    ),
+                                    initialValue:
+                                        _selectedPlanItemId != null &&
+                                            _checkpoints.any(
+                                              (item) =>
+                                                  item.planItemId ==
+                                                  _selectedPlanItemId,
+                                            )
+                                        ? _selectedPlanItemId
+                                        : null,
+                                    decoration: InputDecoration(
+                                      labelText: 'Lịch điểm danh',
+                                      prefixIcon: _loadingCheckpoints
+                                          ? const Padding(
+                                              padding: EdgeInsets.all(12),
+                                              child: SizedBox.square(
+                                                dimension: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                              ),
+                                            )
+                                          : const Icon(Icons.place_outlined),
+                                    ),
+                                    items: _checkpoints
+                                        .map(
+                                          (checkpoint) => DropdownMenuItem(
+                                            value: checkpoint.planItemId,
+                                            child: Text(
+                                              '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged:
+                                        _loadingCheckpoints ||
+                                            widget.fromItinerary
+                                        ? null
+                                        : (planItemId) {
+                                            final selected = _checkpoints
+                                                .where(
+                                                  (item) =>
+                                                      item.planItemId ==
+                                                      planItemId,
+                                                )
+                                                .firstOrNull;
+                                            setState(() {
+                                              _selectedPlanItemId = planItemId;
+                                              _selectedCheckpointId =
+                                                  selected?.checkpointId;
+                                              _sessionResults = null;
+                                            });
+                                          },
+                                  ),
+                                  const SizedBox(height: 10),
+                                  DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    initialValue:
+                                        _vehicleIds.contains(_selectedVehicleId)
+                                        ? _selectedVehicleId
+                                        : null,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Xe điểm danh',
+                                      prefixIcon: Icon(
+                                        Icons.directions_bus_outlined,
+                                      ),
+                                    ),
+                                    items: _vehicleIds
+                                        .map(
+                                          (vehicleId) => DropdownMenuItem(
+                                            value: vehicleId,
+                                            child: Text(
+                                              _vehicleDisplayLabel(vehicleId),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged:
+                                        _loadingStudents || widget.fromItinerary
+                                        ? null
+                                        : (vehicleId) {
+                                            setState(() {
+                                              _selectedVehicleId = vehicleId;
+                                            });
+                                            final tourId = _selectedTourId;
+                                            if (tourId != null &&
+                                                vehicleId != null) {
+                                              _loadStudents(
+                                                tourId,
+                                                refresh: true,
+                                              );
+                                            }
+                                          },
+                                  ),
+                                  const SizedBox(height: 10),
+                                  TextField(
+                                    controller: _sessionNameController,
+                                    readOnly: widget.fromItinerary,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Tên session',
+                                      prefixIcon: Icon(
+                                        Icons.edit_note_outlined,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                        if (_showFaceControls) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FilledButton.icon(
+                                  onPressed: () {
+                                    setState(() {
+                                      _contentView =
+                                          _AttendanceContentView.scanner;
+                                      _faceScanRound += 1;
+                                    });
+                                  },
+                                  icon: const Icon(Icons.camera_alt_outlined),
+                                  label: Text(
+                                    _hasConnection
+                                        ? 'Quét khuôn mặt'
+                                        : 'Quét offline',
+                                  ),
+                                ),
                               ),
-                              ButtonSegment(
-                                value: OfflineAttendanceMode.manual,
-                                icon: Icon(Icons.fact_check_outlined),
-                                label: Text('Thủ công'),
-                              ),
+                              if (_contentView ==
+                                  _AttendanceContentView.scanner) ...[
+                                const SizedBox(width: 8),
+                                IconButton.outlined(
+                                  tooltip: 'Xem danh sách',
+                                  onPressed: () {
+                                    setState(() {
+                                      _contentView =
+                                          _AttendanceContentView.students;
+                                    });
+                                  },
+                                  icon: const Icon(Icons.groups_outlined),
+                                ),
+                              ],
                             ],
                           ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (_message != null) _Banner.success(_message!),
+                        if (_error != null) _Banner.error(_error!),
+                        if (showFaceScanner)
+                          _OfflineFaceModeView(
+                            key: ValueKey('offline-face-$_faceScanRound'),
+                            faceService: ref.watch(
+                              mobileFaceEmbeddingServiceProvider,
+                            ),
+                            enabled: _canFaceScan,
+                            hasConnection: _hasConnection,
+                            inFlightCaptures: _inFlightCaptures,
+                            activeSession: _activeSession,
+                            templateCount: _faceTemplates.length,
+                            onCaptured: _onFaceCaptured,
+                            // Unlike _StatusPanel's "$markedCount/$studentCount" chip up top (which
+                            // counts the WHOLE vehicle roster), both numbers here are restricted to
+                            // students who actually have a face enrolled — see _faceEnrolledMarkedCount
+                            // /_faceEnrolledStudentCount. A student who was never enrolled can't be
+                            // recognized by this scanner no matter what, so counting them against the
+                            // total would make the scanner look like it's failing on them instead of
+                            // just having nothing to match.
+                            markedCount: _faceEnrolledMarkedCount,
+                            totalCount: _faceEnrolledStudentCount,
+                          ),
+                        if (showStudentList) ...[
+                          _Panel(
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(
+                                labelText: 'Tìm học sinh',
+                                prefixIcon: Icon(Icons.search_rounded),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (_loadingResults) ...[
+                            const LinearProgressIndicator(),
+                            const SizedBox(height: 12),
+                          ],
+                          if (_loading)
+                            const _LoadingBlock()
+                          else if (filteredStudents.isEmpty)
+                            const _EmptyBlock()
+                          else ...[
+                            if (!_canMark) ...[
+                              Material(
+                                color: _sessionClosed
+                                    ? AppTheme.accentGreen.withValues(
+                                        alpha: 0.10,
+                                      )
+                                    : const Color(0xFFFFF7ED),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        _sessionClosed
+                                            ? Icons.lock_outline_rounded
+                                            : Icons.info_outline_rounded,
+                                        size: 18,
+                                        color: _sessionClosed
+                                            ? AppTheme.accentGreen
+                                            : const Color(0xFF9A3412),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          _sessionClosed
+                                              ? 'Phiên đã đóng — đang xem kết quả đã chốt. '
+                                                    'Không thể sửa Có / Vắng trên phiên này.'
+                                              : 'Chưa có phiên đang mở — nhấn «Mở phiên» ở trên '
+                                                    'rồi mới chọn Có / Vắng.',
+                                          style: TextStyle(
+                                            color: _sessionClosed
+                                                ? const Color(0xFF047857)
+                                                : const Color(0xFF9A3412),
+                                            fontSize: 13,
+                                            height: 1.35,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                            ListView.separated(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: filteredStudents.length,
+                              separatorBuilder: (context, index) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (context, index) {
+                                final student = filteredStudents[index];
+                                return _StudentTile(
+                                  student: student,
+                                  status: _statusForStudent(student),
+                                  absentReason: _absentReasonForStudent(
+                                    student,
+                                  ),
+                                  pendingSync: _pendingSyncForStudent(student),
+                                  syncResult:
+                                      marksByStudent[student.rosterStudentId]
+                                          ?.syncResult,
+                                  enabled: _canMark,
+                                  onStatusSelected: (status) =>
+                                      _handleManualStudentStatusSelected(
+                                        student,
+                                        status,
+                                      ),
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                // Pinned as a second Column item below the scrollable list — not
+                // Scaffold.bottomNavigationBar, which only sizes correctly against the nearest
+                // Scaffold's own bounds and mis-measured this page when it's embedded inside a parent
+                // shell that has its own bottom nav (rendered at the top of this page's slice instead
+                // of pinned to the bottom) — so mode/roster/session controls stay reachable without
+                // scrolling back up past a long student list, regardless of how this page is hosted.
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceLowest,
+                    border: Border(
+                      top: BorderSide(color: AppTheme.outlineVariant),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<OfflineAttendanceMode>(
+                          selected: {_mode},
+                          onSelectionChanged: (values) {
+                            if (values.isEmpty) return;
+                            setState(() {
+                              _mode = values.first;
+                              _contentView = _mode == OfflineAttendanceMode.face
+                                  ? _AttendanceContentView.scanner
+                                  : _AttendanceContentView.students;
+                            });
+                          },
+                          segments: const [
+                            ButtonSegment(
+                              value: OfflineAttendanceMode.face,
+                              icon: Icon(Icons.face_retouching_natural),
+                              label: Text('Khuôn mặt'),
+                            ),
+                            ButtonSegment(
+                              value: OfflineAttendanceMode.manual,
+                              icon: Icon(Icons.fact_check_outlined),
+                              label: Text('Thủ công'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed:
+                                  (_loadingStudents ||
+                                      _loadingFaceTemplates ||
+                                      _selectedTourId == null)
+                                  ? null
+                                  : () => Future.wait([
+                                      _loadStudents(
+                                        _selectedTourId!,
+                                        refresh: true,
+                                      ),
+                                      _loadFaceTemplates(
+                                        _selectedTourId!,
+                                        refresh: true,
+                                      ),
+                                    ]),
+                              icon: _loadingStudents || _loadingFaceTemplates
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.download_done_outlined),
+                              label: const Text('Tải roster'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (!_itinerarySessionOpen)
                             Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed:
-                                    (_loadingStudents ||
-                                        _loadingFaceTemplates ||
-                                        _selectedTourId == null)
+                              child: FilledButton.icon(
+                                onPressed: _startingSession
                                     ? null
-                                    : () => Future.wait([
-                                        _loadStudents(
-                                          _selectedTourId!,
-                                          refresh: true,
-                                        ),
-                                        _loadFaceTemplates(
-                                          _selectedTourId!,
-                                          refresh: true,
-                                        ),
-                                      ]),
-                                icon: _loadingStudents || _loadingFaceTemplates
+                                    : () => _startSession(mode: _mode),
+                                icon: _startingSession
                                     ? const SizedBox.square(
                                         dimension: 18,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
                                         ),
                                       )
-                                    : const Icon(Icons.download_done_outlined),
-                                label: const Text('Tải roster'),
+                                    : const Icon(Icons.play_circle_outline),
+                                label: Text(
+                                  _sessionClosed ? 'Mở phiên mới' : 'Mở phiên',
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            if (!_itinerarySessionOpen)
-                              Expanded(
-                                child: FilledButton.icon(
-                                  onPressed: _startingSession
-                                      ? null
-                                      : () => _startSession(mode: _mode),
-                                  icon: _startingSession
-                                      ? const SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(Icons.play_circle_outline),
-                                  label: Text(
-                                    _sessionClosed
-                                        ? 'Mở phiên mới'
-                                        : 'Mở phiên',
-                                  ),
-                                ),
-                              ),
-                            if (!_itinerarySessionOpen)
-                              const SizedBox(width: 8),
-                            if (_itinerarySessionOpen || _canMark)
-                              Expanded(
-                                child: FilledButton.icon(
-                                  onPressed: (_closingSession || !_canMark)
-                                      ? null
-                                      : _closeSession,
-                                  icon: _closingSession
-                                      ? const SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(Icons.stop_circle_outlined),
-                                  label: const Text('Đóng phiên'),
-                                ),
-                              )
-                            else
-                              IconButton.outlined(
-                                tooltip: 'Kết thúc session',
+                          if (!_itinerarySessionOpen) const SizedBox(width: 8),
+                          if (_itinerarySessionOpen || _canMark)
+                            Expanded(
+                              child: FilledButton.icon(
                                 onPressed: (_closingSession || !_canMark)
                                     ? null
                                     : _closeSession,
@@ -2010,163 +2233,30 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                         ),
                                       )
                                     : const Icon(Icons.stop_circle_outlined),
+                                label: const Text('Đóng phiên'),
                               ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_showFaceControls) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: () {
-                              setState(() {
-                                _contentView = _AttendanceContentView.scanner;
-                                _faceScanRound += 1;
-                              });
-                            },
-                            icon: const Icon(Icons.camera_alt_outlined),
-                            label: Text(
-                              _hasConnection ? 'Quét khuôn mặt' : 'Quét offline',
+                            )
+                          else
+                            IconButton.outlined(
+                              tooltip: 'Kết thúc session',
+                              onPressed: (_closingSession || !_canMark)
+                                  ? null
+                                  : _closeSession,
+                              icon: _closingSession
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.stop_circle_outlined),
                             ),
-                          ),
-                        ),
-                        if (_contentView == _AttendanceContentView.scanner) ...[
-                          const SizedBox(width: 8),
-                          IconButton.outlined(
-                            tooltip: 'Xem danh sách',
-                            onPressed: () {
-                              setState(() {
-                                _contentView = _AttendanceContentView.students;
-                              });
-                            },
-                            icon: const Icon(Icons.groups_outlined),
-                          ),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (_message != null) _Banner.success(_message!),
-                  if (_error != null) _Banner.error(_error!),
-                  if (showFaceScanner)
-                    _OfflineFaceModeView(
-                      key: ValueKey('offline-face-$_faceScanRound'),
-                      faceService: ref.watch(
-                        mobileFaceEmbeddingServiceProvider,
-                      ),
-                      enabled: _canFaceScan,
-                      hasConnection: _hasConnection,
-                      inFlightCaptures: _inFlightCaptures,
-                      activeSession: _activeSession,
-                      templateCount: _faceTemplates.length,
-                      onCaptured: _onFaceCaptured,
-                      // Unlike _StatusPanel's "$markedCount/$studentCount" chip up top (which
-                      // counts the WHOLE vehicle roster), both numbers here are restricted to
-                      // students who actually have a face enrolled — see _faceEnrolledMarkedCount
-                      // /_faceEnrolledStudentCount. A student who was never enrolled can't be
-                      // recognized by this scanner no matter what, so counting them against the
-                      // total would make the scanner look like it's failing on them instead of
-                      // just having nothing to match.
-                      markedCount: _faceEnrolledMarkedCount,
-                      totalCount: _faceEnrolledStudentCount,
-                    ),
-                  if (showStudentList) ...[
-                    _Panel(
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          labelText: 'Tìm học sinh',
-                          prefixIcon: Icon(Icons.search_rounded),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (_loadingResults) ...[
-                      const LinearProgressIndicator(),
-                      const SizedBox(height: 12),
-                    ],
-                    if (_loading)
-                      const _LoadingBlock()
-                    else if (filteredStudents.isEmpty)
-                      const _EmptyBlock()
-                    else ...[
-                      if (!_canMark) ...[
-                        Material(
-                          color: _sessionClosed
-                              ? AppTheme.accentGreen.withValues(alpha: 0.10)
-                              : const Color(0xFFFFF7ED),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  _sessionClosed
-                                      ? Icons.lock_outline_rounded
-                                      : Icons.info_outline_rounded,
-                                  size: 18,
-                                  color: _sessionClosed
-                                      ? AppTheme.accentGreen
-                                      : const Color(0xFF9A3412),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    _sessionClosed
-                                        ? 'Phiên đã đóng — đang xem kết quả đã chốt. '
-                                              'Không thể sửa Có / Vắng trên phiên này.'
-                                        : 'Chưa có phiên đang mở — nhấn «Mở phiên» ở trên '
-                                              'rồi mới chọn Có / Vắng.',
-                                    style: TextStyle(
-                                      color: _sessionClosed
-                                          ? const Color(0xFF047857)
-                                          : const Color(0xFF9A3412),
-                                      fontSize: 13,
-                                      height: 1.35,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: filteredStudents.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final student = filteredStudents[index];
-                          return _StudentTile(
-                            student: student,
-                            status: _statusForStudent(student),
-                            absentReason: _absentReasonForStudent(student),
-                            pendingSync: _pendingSyncForStudent(student),
-                            syncResult: marksByStudent[student.rosterStudentId]
-                                ?.syncResult,
-                            enabled: _canMark,
-                            onStatusSelected: (status) =>
-                                _handleManualStudentStatusSelected(
-                                  student,
-                                  status,
-                                ),
-                          );
-                        },
                       ),
                     ],
-                  ],
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

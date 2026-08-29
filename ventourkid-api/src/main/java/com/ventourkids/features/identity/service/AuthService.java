@@ -163,6 +163,12 @@ public class AuthService {
         rejectRole(request.role());
         String email = normalizeRequiredEmail(request.identifier());
         String fullName = normalizeFullName(request.fullName());
+        if (!java.util.Objects.equals(request.password(), request.confirmPassword())) {
+            throw new AppException(
+                    "AUTH_PASSWORD_CONFIRM_MISMATCH",
+                    "Password confirmation does not match",
+                    HttpStatus.BAD_REQUEST);
+        }
         passwordValidator.validate(request.password());
         validateTermsAccepted(request.termsAccepted());
         ensureEmailAvailable(email);

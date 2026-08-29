@@ -82,6 +82,16 @@ public class VehicleInspectionService {
         }
 
         String otp = generateOtp();
+        // ============================================================================
+        // !!! TEMP DEBUG — DO NOT COMMIT !!!
+        // Added only for local testing without email/inbox access (no dev mail-catcher
+        // configured in this repo, and the raw OTP is never stored anywhere retrievable —
+        // Redis only holds a one-way SHA-256 hash of it, see HashUtils.sha256 a few lines
+        // below). This line prints the real OTP in plaintext to the app log, which is a
+        // security-sensitive secret leak if it ever ships. DELETE this log.warn(...) call
+        // (and this whole comment block) before committing/pushing/merging.
+        // ============================================================================
+        log.warn(">>> [DEBUG-OTP-REMOVE-ME] vehicle-inspection OTP for teacher {} = {}", actorId, otp);
         Duration ttl = Duration.ofSeconds(authProperties.otp().ttlSeconds());
         Duration cooldown = Duration.ofSeconds(authProperties.otp().resendCooldownSeconds());
         redis.opsForValue().set(

@@ -61,6 +61,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -605,10 +606,19 @@ public class AttendanceSessionService {
                 sessionType,
                 actorId);
 
+        List<UUID> rosterStudentIds = students.stream().map(StudentRosterItem::rosterStudentId).toList();
+        // Carry an ABSENT student's (and their reason's) most recent status forward into this new
+        // session instead of leaving them PENDING again — a student absent at pickup stays absent
+        // for the rest of the tour without the guide re-entering the same reason at every stop.
+        // Computed here (same DB round trip as everything else in startSession) so the client's
+        // normal roster load already reflects it — no extra request, no follow-up refresh to race.
+        Map<UUID, String> carriedAbsentReasons =
+                sessionRepository.findLatestAbsentReasons(operationPlanId, rosterStudentIds);
         sessionRepository.insertPendingAttendanceRecords(
                 sessionId,
                 checkpointId,
-                students.stream().map(StudentRosterItem::rosterStudentId).toList());
+                rosterStudentIds,
+                carriedAbsentReasons);
 
         if (sessionRepository.hasAttendanceSessionNameColumn() && StringUtils.hasText(request.sessionName())) {
             sessionRepository.updateSessionName(sessionId, request.sessionName().trim());
@@ -858,15 +868,48 @@ public class AttendanceSessionService {
         List<OfflineSyncResponse.RecordResult> results = new ArrayList<>();
         List<OfflineSyncResponse.CommandResult> commandResults = new ArrayList<>();
 
+        // Every ATTENDANCE_MARK — whether a plain queued record or a command — is collected up
+        // front and processed together in ONE batched pass (syncOfflineAttendanceRecordsBatch)
+        // instead of one full validate-then-write round trip per item. Order doesn't matter to the
+        // mobile client: applySyncSummary() looks results up by syncKey/clientMutationId, not by
+        // array position (offline_attendance_data_source.dart), so folding these out of the
+        // records/commands interleaving here is safe.
+        List<AttendanceMarkEntry> markEntries = new ArrayList<>();
         if (request.records() != null) {
             for (OfflineSyncRequest.RecordItem item : request.records()) {
-                OfflineSyncResponse.RecordResult result = syncOfflineAttendanceRecord(actorId, item, "ATTENDANCE_MARK");
-                results.add(result);
-                if ("SYNCED".equals(result.result())) {
-                    synced++;
-                } else {
-                    conflicts++;
+                markEntries.add(new AttendanceMarkEntry(item, "ATTENDANCE_MARK", null));
+            }
+        }
+        if (request.commands() != null) {
+            for (OfflineSyncRequest.CommandItem command : request.commands()) {
+                if ("ATTENDANCE_MARK".equals(normalizeCommandType(command.type()))) {
+                    markEntries.add(new AttendanceMarkEntry(
+                            attendanceRecordFromCommand(command), "ATTENDANCE_MARK", command));
                 }
+            }
+        }
+        List<OfflineSyncResponse.RecordResult> markResults =
+                syncOfflineAttendanceRecordsBatch(actorId, markEntries);
+        for (int i = 0; i < markEntries.size(); i++) {
+            AttendanceMarkEntry entry = markEntries.get(i);
+            OfflineSyncResponse.RecordResult result = markResults.get(i);
+            results.add(result);
+            boolean isSynced = "SYNCED".equals(result.result());
+            if (isSynced) {
+                synced++;
+            } else {
+                conflicts++;
+            }
+            if (entry.command() != null) {
+                commandResults.add(isSynced
+                        ? OfflineSyncResponse.CommandResult.synced(entry.command().clientMutationId(), entry.type())
+                        : OfflineSyncResponse.CommandResult.conflict(
+                                entry.command().clientMutationId(),
+                                entry.type(),
+                                result.conflictCode(),
+                                result.serverVersion(),
+                                result.serverUpdatedAt(),
+                                result.serverValue()));
             }
         }
 
@@ -874,23 +917,7 @@ public class AttendanceSessionService {
             for (OfflineSyncRequest.CommandItem command : request.commands()) {
                 String type = normalizeCommandType(command.type());
                 if ("ATTENDANCE_MARK".equals(type)) {
-                    OfflineSyncRequest.RecordItem item = attendanceRecordFromCommand(command);
-                    OfflineSyncResponse.RecordResult recordResult = syncOfflineAttendanceRecord(actorId, item, type);
-                    results.add(recordResult);
-                    if ("SYNCED".equals(recordResult.result())) {
-                        synced++;
-                        commandResults.add(OfflineSyncResponse.CommandResult.synced(command.clientMutationId(), type));
-                    } else {
-                        conflicts++;
-                        commandResults.add(OfflineSyncResponse.CommandResult.conflict(
-                                command.clientMutationId(),
-                                type,
-                                recordResult.conflictCode(),
-                                recordResult.serverVersion(),
-                                recordResult.serverUpdatedAt(),
-                                recordResult.serverValue()));
-                    }
-                    continue;
+                    continue; // already handled in the batched pass above
                 }
 
                 if ("INCIDENT_CREATE".equals(type)) {
@@ -1022,79 +1049,155 @@ public class AttendanceSessionService {
         }
     }
 
-    private OfflineSyncResponse.RecordResult syncOfflineAttendanceRecord(
-            UUID actorId,
+    /** One attendance-mark item queued for {@link #syncOfflineAttendanceRecordsBatch}, tagging
+     * whether it came from a plain {@code records[]} entry ({@code command == null}) or an
+     * {@code ATTENDANCE_MARK} command (so its result can also be folded into commandResults). */
+    private record AttendanceMarkEntry(
             OfflineSyncRequest.RecordItem item,
-            String type) {
-        int sessionMatch = sessionRepository.countSessionMatchingPlanItem(
-                item.attendanceSessionId(), item.planItemId());
-        if (sessionMatch == 0) {
-            throw new AppException("ATT_PLAN_ITEM_MISMATCH",
-                    "Bản ghi offline không khớp với hoạt động điểm danh",
-                    HttpStatus.BAD_REQUEST);
+            String type,
+            OfflineSyncRequest.CommandItem command) {
+    }
+
+    /**
+     * Same validate-then-write semantics as the old per-item {@code syncOfflineAttendanceRecord}
+     * (session-match, not-CLOSED, no stale-version conflict, then write), but processes the whole
+     * batch in two passes instead of one full round-trip chain per item:
+     * <ol>
+     *   <li>Validate every entry, using per-session caches (status/checkpoint/roster-membership
+     *       fetched once per DISTINCT session in the batch, not once per record) so records
+     *       sharing a session — the common case, since offline sync usually carries one session's
+     *       backlog — don't re-query facts about that session over and over.</li>
+     *   <li>Batch-write every entry that passed validation in one SQL round trip
+     *       ({@link AttendanceSessionJdbcRepository#batchUpsertAttendanceRecordOverride}), then
+     *       build each SYNCED result directly from what was just written instead of re-fetching it
+     *       (the old code called {@code findCurrentAttendanceRecord} again right after writing).</li>
+     * </ol>
+     * Entries that fail validation get exactly the same CONFLICT result as before and are never
+     * added to the write batch — a constraint violation from an entry that shouldn't have been
+     * writable is not an expected/handled case here, same as it already wasn't for the old
+     * single-row form (see the repository method's javadoc for why batching only the WRITE step,
+     * after validation, doesn't reintroduce "one bad record fails the whole batch").
+     */
+    private List<OfflineSyncResponse.RecordResult> syncOfflineAttendanceRecordsBatch(
+            UUID actorId, List<AttendanceMarkEntry> entries) {
+        if (entries.isEmpty()) {
+            return List.of();
+        }
+        rejectSchoolRepOperate(actorId);
+
+        Map<UUID, String> statusBySession = new HashMap<>();
+        Map<UUID, UUID> checkpointBySession = new HashMap<>();
+        Map<UUID, Set<UUID>> validRosterStudentsBySession = new HashMap<>();
+
+        OfflineSyncResponse.RecordResult[] results = new OfflineSyncResponse.RecordResult[entries.size()];
+        List<AttendanceSessionJdbcRepository.OverrideBatchRow> toWrite = new ArrayList<>();
+        List<Integer> toWriteResultIndex = new ArrayList<>();
+
+        for (int i = 0; i < entries.size(); i++) {
+            OfflineSyncRequest.RecordItem item = entries.get(i).item();
+            String type = entries.get(i).type();
+            UUID sessionId = item.attendanceSessionId();
+
+            int sessionMatch = sessionRepository.countSessionMatchingPlanItem(sessionId, item.planItemId());
+            if (sessionMatch == 0) {
+                throw new AppException("ATT_PLAN_ITEM_MISMATCH",
+                        "Bản ghi offline không khớp với hoạt động điểm danh",
+                        HttpStatus.BAD_REQUEST);
+            }
+
+            String status = statusBySession.computeIfAbsent(sessionId, this::sessionStatus);
+            UUID checkpointId = checkpointBySession.computeIfAbsent(
+                    sessionId, id -> resolveRecordCheckpointId(id, null));
+
+            if ("CLOSED".equals(status)) {
+                Map<String, Object> conflictPayload = new LinkedHashMap<>();
+                conflictPayload.put("checkpointId", checkpointId);
+                conflictPayload.put("rosterStudentId", item.rosterStudentId());
+                conflictPayload.put("recordedAt", item.recordedAt());
+                writeAudit(sessionId, checkpointId, item.rosterStudentId(), actorId,
+                        "OFFLINE_SYNC_CONFLICT", item.reason(), conflictPayload);
+                results[i] = new OfflineSyncResponse.RecordResult(
+                        sessionId, item.rosterStudentId(), "CONFLICT", item.clientMutationId(), type,
+                        "CONFLICT_SESSION_CLOSED", null, null, Map.of("sessionStatus", status));
+                continue;
+            }
+            if (!"OPEN".equals(status)) {
+                // Mirrors overrideRecord()'s assertSessionOpen() for any status besides OPEN/CLOSED
+                // (there isn't one today, but this keeps the same hard-fail behavior if that ever
+                // changes, instead of silently treating an unknown status as writable).
+                throw new AppException("ATT-003", "Phiên điểm danh đã đóng", HttpStatus.CONFLICT);
+            }
+
+            Set<UUID> validRosterStudents = validRosterStudentsBySession.computeIfAbsent(sessionId, id -> {
+                Set<UUID> rosterStudentIds = entries.stream()
+                        .map(AttendanceMarkEntry::item)
+                        .filter(candidate -> id.equals(candidate.attendanceSessionId()))
+                        .map(OfflineSyncRequest.RecordItem::rosterStudentId)
+                        .collect(Collectors.toSet());
+                return sessionRepository.filterRosterStudentsInSession(id, rosterStudentIds);
+            });
+            if (!validRosterStudents.contains(item.rosterStudentId())) {
+                throw new AppException("ATT-002", "Không tìm thấy học sinh này trong phiên điểm danh",
+                        HttpStatus.NOT_FOUND);
+            }
+
+            // Only fetched when the client actually sent a baseVersion/serverUpdatedAt to diff
+            // against — with neither, hasServerChangedSinceClientBase(...) always short-circuits
+            // to false anyway (see its own null check), so the old code's unconditional fetch here
+            // was wasted work whenever the item carried no base version at all (the common case for
+            // a mark that was only ever created offline, never previously synced).
+            if (hasClientBaseVersion(item)) {
+                // Direct repository call (not the findCurrentAttendanceRecord(sessionId, studentId)
+                // service wrapper) since checkpointId is already known from the per-session cache
+                // above — the wrapper would otherwise re-resolve it with its own redundant query.
+                AttendanceRecordSnapshot currentRecord = sessionRepository.findCurrentAttendanceRecord(
+                        sessionId, item.rosterStudentId(), checkpointId);
+                if (hasServerChangedSinceClientBase(item, currentRecord)) {
+                    results[i] = new OfflineSyncResponse.RecordResult(
+                            sessionId, item.rosterStudentId(), "CONFLICT", item.clientMutationId(), type,
+                            "CONFLICT_RECORD_MODIFIED", currentRecord.serverVersion(), currentRecord.updatedAt(),
+                            toServerValue(currentRecord));
+                    continue;
+                }
+            }
+
+            String finalStatus = normalizeFinalStatus(item.finalStatus());
+            String reason = StringUtils.hasText(item.reason()) ? item.reason().trim() : "Offline field sync";
+            toWrite.add(new AttendanceSessionJdbcRepository.OverrideBatchRow(
+                    sessionId, checkpointId, item.rosterStudentId(), finalStatus, reason, actorId));
+            toWriteResultIndex.add(i);
         }
 
-        String status = sessionStatus(item.attendanceSessionId());
-        if ("CLOSED".equals(status)) {
-            UUID checkpointId = resolveRecordCheckpointId(item.attendanceSessionId(), null);
-            Map<String, Object> conflictPayload = new LinkedHashMap<>();
-            conflictPayload.put("checkpointId", checkpointId);
-            conflictPayload.put("rosterStudentId", item.rosterStudentId());
-            conflictPayload.put("recordedAt", item.recordedAt());
-            writeAudit(
-                    item.attendanceSessionId(),
-                    checkpointId,
-                    item.rosterStudentId(),
-                    actorId,
-                    "OFFLINE_SYNC_CONFLICT",
-                    item.reason(),
-                    conflictPayload);
-            return new OfflineSyncResponse.RecordResult(
-                    item.attendanceSessionId(),
-                    item.rosterStudentId(),
-                    "CONFLICT",
-                    item.clientMutationId(),
-                    type,
-                    "CONFLICT_SESSION_CLOSED",
-                    null,
-                    null,
-                    Map.of("sessionStatus", status));
+        if (!toWrite.isEmpty()) {
+            sessionRepository.batchUpsertAttendanceRecordOverride(toWrite);
+            Instant writtenAt = Instant.now();
+            for (int k = 0; k < toWrite.size(); k++) {
+                int i = toWriteResultIndex.get(k);
+                AttendanceSessionJdbcRepository.OverrideBatchRow row = toWrite.get(k);
+                OfflineSyncRequest.RecordItem item = entries.get(i).item();
+                String type = entries.get(i).type();
+
+                Map<String, Object> payload = Map.of(
+                        "sessionId", row.sessionId(),
+                        "checkpointId", row.checkpointId(),
+                        "rosterStudentId", row.rosterStudentId(),
+                        "finalStatus", row.finalStatus(),
+                        "reason", row.reason(),
+                        "actorId", actorId);
+                writeAudit(row.sessionId(), row.checkpointId(), row.rosterStudentId(), actorId,
+                        "RECORD_OVERRIDDEN", row.reason(), payload);
+                kafkaEventPublisher.publishAttendanceEvent("RECORD_OVERRIDDEN", payload);
+
+                AttendanceRecordSnapshot written = new AttendanceRecordSnapshot(
+                        row.sessionId(), row.checkpointId(), row.rosterStudentId(),
+                        row.finalStatus(), "MANUAL_OVERRIDE", row.reason(), writtenAt);
+                results[i] = new OfflineSyncResponse.RecordResult(
+                        row.sessionId(), row.rosterStudentId(), "SYNCED", item.clientMutationId(), type,
+                        null, written.serverVersion(), written.updatedAt(), toServerValue(written));
+            }
         }
 
-        AttendanceRecordSnapshot currentRecord = findCurrentAttendanceRecord(
-                item.attendanceSessionId(),
-                item.rosterStudentId());
-        if (hasClientBaseVersion(item) && hasServerChangedSinceClientBase(item, currentRecord)) {
-            return new OfflineSyncResponse.RecordResult(
-                    item.attendanceSessionId(),
-                    item.rosterStudentId(),
-                    "CONFLICT",
-                    item.clientMutationId(),
-                    type,
-                    "CONFLICT_RECORD_MODIFIED",
-                    currentRecord.serverVersion(),
-                    currentRecord.updatedAt(),
-                    toServerValue(currentRecord));
-        }
-
-        OverrideAttendanceRecordRequest overrideRequest = new OverrideAttendanceRecordRequest(
-                item.finalStatus(),
-                StringUtils.hasText(item.reason()) ? item.reason() : "Offline field sync",
-                null);
-        overrideRecord(actorId, item.attendanceSessionId(), item.rosterStudentId(), overrideRequest);
-        AttendanceRecordSnapshot updatedRecord = findCurrentAttendanceRecord(
-                item.attendanceSessionId(),
-                item.rosterStudentId());
-        return new OfflineSyncResponse.RecordResult(
-                item.attendanceSessionId(),
-                item.rosterStudentId(),
-                "SYNCED",
-                item.clientMutationId(),
-                type,
-                null,
-                updatedRecord == null ? null : updatedRecord.serverVersion(),
-                updatedRecord == null ? null : updatedRecord.updatedAt(),
-                updatedRecord == null ? null : toServerValue(updatedRecord));
+        return List.of(results);
     }
 
     /**

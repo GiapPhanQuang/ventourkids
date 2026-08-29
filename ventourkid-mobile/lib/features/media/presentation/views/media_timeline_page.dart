@@ -234,7 +234,16 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.black,
-      builder: (context) => _MediaDetailSheet(item: item),
+      // Own ScaffoldMessenger so SnackBars (e.g. "Đang tải...") render inside
+      // the sheet's overlay instead of being queued behind it on the root
+      // Scaffold — otherwise they're invisible while the sheet is open and
+      // only flash on the underlying screen after it closes.
+      builder: (context) => ScaffoldMessenger(
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: _MediaDetailSheet(item: item),
+        ),
+      ),
     );
     if (mounted) {
       _reload();
@@ -390,7 +399,9 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     final files = _selectedFiles;
     if (files.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng chọn ảnh hoặc video trước khi tải lên.')),
+        const SnackBar(
+          content: Text('Vui lòng chọn ảnh hoặc video trước khi tải lên.'),
+        ),
       );
       return;
     }
@@ -448,10 +459,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(
-          context,
-          fallbackRoute: _fallbackRoute,
-        ),
+        leading: buildAppBackLeading(context, fallbackRoute: _fallbackRoute),
         title: const Text('Thư viện ảnh chuyến đi'),
         actions: [
           IconButton(
@@ -497,7 +505,8 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                   linkedStudentName: _linkedStudentName,
                   hasLinkedStudent: _linkedStudentId != null,
                   uploadsEnabled: _uploadsEnabled,
-                  myChildFilterLabel: (_userRole ?? '').toUpperCase() == 'TEACHER'
+                  myChildFilterLabel:
+                      (_userRole ?? '').toUpperCase() == 'TEACHER'
                       ? 'Học sinh'
                       : 'Con của tôi',
                   selectedFiles: _selectedFiles,
@@ -1032,6 +1041,7 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
   late TourMediaItem _item;
   bool _savingLike = false;
   bool _savingComment = false;
+  bool _downloading = false;
 
   @override
   void initState() {
@@ -1086,6 +1096,20 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
     }
   }
 
+  Future<void> _download(String targetUrl) async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      await downloadMediaToDevice(
+        context,
+        targetUrl,
+        dio: ref.read(dioClientProvider).dio,
+      );
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isVideo = _item.mediaType.toUpperCase() == 'VIDEO';
@@ -1115,20 +1139,6 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Tải về tệp media',
-                  onPressed: () {
-                    final targetUrl = isVideo && _item.fileUrl.isNotEmpty
-                        ? _item.fileUrl
-                        : imageUrl;
-                    downloadMediaToDevice(
-                      context,
-                      targetUrl,
-                      dio: ref.read(dioClientProvider).dio,
-                    );
-                  },
-                  icon: const Icon(Icons.file_download_outlined, color: Colors.white),
                 ),
                 IconButton(
                   tooltip: 'Đóng',
@@ -1198,17 +1208,20 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                 const Spacer(),
                 IconButton.filledTonal(
                   tooltip: 'Tải media về máy',
-                  onPressed: () {
-                    final targetUrl = isVideo && _item.fileUrl.isNotEmpty
-                        ? _item.fileUrl
-                        : imageUrl;
-                    downloadMediaToDevice(
-                      context,
-                      targetUrl,
-                      dio: ref.read(dioClientProvider).dio,
-                    );
-                  },
-                  icon: const Icon(Icons.file_download_outlined),
+                  onPressed: _downloading
+                      ? null
+                      : () {
+                          final targetUrl = isVideo && _item.fileUrl.isNotEmpty
+                              ? _item.fileUrl
+                              : imageUrl;
+                          _download(targetUrl);
+                        },
+                  icon: _downloading
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.file_download_outlined),
                 ),
               ],
             ),
@@ -1624,9 +1637,22 @@ class _MediaTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      bestMatch == null
-                          ? _faceStatusLabel(item.faceProcessingStatus)
-                          : '${bestMatch.studentDisplayName ?? bestMatch.studentId} ${(bestMatch.confidence * 100).round()}%',
+                      // faceMatches is pre-sorted MATCHED > LOW_CONFIDENCE > UNKNOWN (see
+                      // _compareFaceMatches), but "first" can still be an UNKNOWN entry (a face
+                      // was detected, just never matched any roster student — studentId/name are
+                      // both null there) or the list can be empty (InsightFace found 0 faces even
+                      // though processing genuinely completed). Neither case is "found a match",
+                      // so they must not fall into the name-interpolation branch below — that
+                      // used to render the literal string "null 0%", and the empty-list case used
+                      // to show the generic _faceStatusLabel("COMPLETED") = "Đã phân loại khuôn
+                      // mặt", which reads as success even though nothing was actually found.
+                      bestMatch != null && bestMatch.matchStatus != 'UNKNOWN'
+                          ? '${bestMatch.studentDisplayName ?? bestMatch.studentId} ${(bestMatch.confidence * 100).round()}%'
+                          : item.faceMatches.isNotEmpty
+                          ? 'Có khuôn mặt, chưa nhận diện được'
+                          : item.faceProcessingStatus == 'COMPLETED'
+                          ? 'Không tìm thấy khuôn mặt trong ảnh'
+                          : _faceStatusLabel(item.faceProcessingStatus),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(

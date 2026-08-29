@@ -154,6 +154,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
       identifier: identifier,
       fullName: _nameController.text.trim(),
       password: _passwordController.text,
+      confirmPassword: _confirmPasswordController.text,
       termsAccepted: _acceptTerms,
     );
 

@@ -14,6 +14,7 @@ class ParentDashboardViewModel extends StateNotifier<ParentDashboardViewState> {
     String? selectedRosterStudentId,
     String? selectedTourId,
   }) async {
+    if (!mounted) return;
     final epoch = ++_loadEpoch;
     state = ParentDashboardViewState(data: state.data, isLoading: true);
     try {
@@ -21,10 +22,13 @@ class ParentDashboardViewModel extends StateNotifier<ParentDashboardViewState> {
         selectedRosterStudentId: selectedRosterStudentId,
         selectedTourId: selectedTourId,
       );
-      if (epoch != _loadEpoch) return;
+      // The provider may have been disposed (e.g. user left the dashboard
+      // screen) while this request was in flight — writing to `state` after
+      // dispose throws a StateError, so bail out before touching it.
+      if (!mounted || epoch != _loadEpoch) return;
       state = ParentDashboardViewState(data: dashboard);
     } on Object {
-      if (epoch != _loadEpoch) return;
+      if (!mounted || epoch != _loadEpoch) return;
       state = const ParentDashboardViewState(
         errorMessage: 'Không thể tải bảng điều khiển.',
       );

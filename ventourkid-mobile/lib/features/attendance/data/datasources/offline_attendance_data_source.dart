@@ -323,13 +323,15 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   }
 
   @override
-  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(String tourId) async {
+  Future<List<FieldFoodAllergyAlert>> listFoodAllergyAlerts(
+    String tourId,
+  ) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/attendance/active-tours/$tourId/food-allergy-alerts',
     );
-    return _dataList(response.data)
-        .map(FieldFoodAllergyAlert.fromJson)
-        .toList();
+    return _dataList(
+      response.data,
+    ).map(FieldFoodAllergyAlert.fromJson).toList();
   }
 
   @override
@@ -462,6 +464,16 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
     if (records.isEmpty && commands.isEmpty) {
       return OfflineSyncSummary.empty();
     }
+    // The default 15s Dio timeout (dio_client.dart) is sized for a single quick call — but the
+    // server processes this batch one record at a time (~0.5s/record measured against the remote
+    // Supabase DB: each write is its own round trip plus audit log + Kafka publish), so a backlog
+    // built up over a long offline stretch can genuinely take well past 15s even though every
+    // record does eventually sync successfully server-side. Without this override, the client gave
+    // up and showed "Kết nối quá thời gian" while the batch kept committing in the background —
+    // confusing (data wasn't lost) and risks a retry racing the still-running first attempt.
+    // ~1s/item budget (roughly 2x the measured per-record cost) with a floor matching the default.
+    final itemCount = records.length + commands.length;
+    final batchTimeout = Duration(seconds: itemCount <= 15 ? 15 : itemCount);
     final response = await _dio.dio.post<Map<String, dynamic>>(
       '/v1/offline/sync',
       data: {
@@ -470,6 +482,7 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
         if (commands.isNotEmpty)
           'commands': commands.map((command) => command.toSyncJson()).toList(),
       },
+      options: Options(sendTimeout: batchTimeout, receiveTimeout: batchTimeout),
     );
     final data = response.data?['data'];
     if (data is! Map<String, dynamic>) {
@@ -561,7 +574,9 @@ abstract interface class AttendanceLocalDataSource {
   /// Looks up an active session by its id alone, without knowing which (tourId, planItemId) slot
   /// it lives under — needed when a caller only has a bare session id in hand (e.g. remapping a
   /// `local-*` id queued before the current run, during sync).
-  Future<AttendanceSessionDraft?> findActiveSessionBySessionId(String sessionId);
+  Future<AttendanceSessionDraft?> findActiveSessionBySessionId(
+    String sessionId,
+  );
 
   Future<List<OfflineAttendanceMark>> getQueue();
 
@@ -587,7 +602,8 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   static const storagePrefix = 'attendance.offline.';
   static const _toursKey = 'attendance.offline.tours';
   static const _activeSessionPrefix = 'attendance.offline.activeSession.';
-  static const _activeSessionIndexKey = 'attendance.offline.activeSession.index';
+  static const _activeSessionIndexKey =
+      'attendance.offline.activeSession.index';
   static const _queueKey = 'attendance.offline.queue';
   static const _commandsKey = 'attendance.offline.commands';
   static const _checkpointsPrefix = 'attendance.offline.checkpoints.';
@@ -714,7 +730,10 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   }
 
   @override
-  Future<void> saveItinerary(String tourId, GuideTourItinerary itinerary) async {
+  Future<void> saveItinerary(
+    String tourId,
+    GuideTourItinerary itinerary,
+  ) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setString(
       '$_itineraryPrefix$tourId',
@@ -1319,9 +1338,7 @@ class OfflineAttendanceRepository {
     return templates;
   }
 
-  Future<AttendanceSessionResults?> getCachedSessionResults(
-    String sessionId,
-  ) {
+  Future<AttendanceSessionResults?> getCachedSessionResults(String sessionId) {
     return _local.getCachedSessionResults(sessionId);
   }
 
