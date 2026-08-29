@@ -72,6 +72,7 @@ export function useTracking(operationPlanId) {
     checkpoints: [],
     activeAlerts: [],
     generatedAt: null,
+    operationStatus: null,
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -91,6 +92,7 @@ export function useTracking(operationPlanId) {
           checkpoints: next.checkpoints ?? [],
           activeAlerts: next.activeAlerts ?? [],
           generatedAt: next.generatedAt ?? null,
+          operationStatus: next.operationStatus ?? null,
         })
       }
       setError(null)
@@ -211,7 +213,7 @@ export function useTracking(operationPlanId) {
 
     lifecycle.bootstrapTimer = window.setTimeout(() => {
       if (lifecycle.disposed) return
-      setSnapshot({ locations: [], checkpoints: [], activeAlerts: [], generatedAt: null })
+      setSnapshot({ locations: [], checkpoints: [], activeAlerts: [], generatedAt: null, operationStatus: null })
       if (!operationPlanId) {
         setConnectionState('IDLE')
         return

@@ -48,7 +48,11 @@ public class TrackingContractDto {
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
         private String qualityStatus;
-        /** LIVE = phone still sending GPS; LOST = no recent ping (phone GPS is binary). */
+        /**
+         * LIVE = phone still sending GPS;
+         * LOST = no recent ping while the tour is still being tracked;
+         * ENDED = tour completed/cancelled — tracking stopped intentionally (not an alarm).
+         */
         private String freshness;
         private Integer batteryLevel;
         private Instant recordedAt;
@@ -122,6 +126,8 @@ public class TrackingContractDto {
     @Builder
     public static class TrackingSnapshotResponse {
         private UUID operationPlanId;
+        /** Operation plan status (e.g. IN_PROGRESS, COMPLETED). */
+        private String operationStatus;
         private Instant generatedAt;
         private List<TrackerLocationView> locations;
         private List<CheckpointView> checkpoints;

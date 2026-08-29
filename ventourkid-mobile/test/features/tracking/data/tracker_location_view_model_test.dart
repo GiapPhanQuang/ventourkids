@@ -45,6 +45,44 @@ void main() {
       expect(model.matchesKey('guide-only'), isTrue);
     });
 
+    test('ENDED freshness is not shown as lost signal', () {
+      final model = TrackerLocationViewModel.fromJson({
+        'operationVehicleId': 'vehicle-ended',
+        'tourGuideId': 'guide-ended',
+        'targetType': 'TOUR_GUIDE',
+        'freshness': 'ENDED',
+        'latitude': 10.76,
+        'longitude': 106.66,
+        'recordedAt': '2026-07-07T03:00:00Z',
+      });
+      expect(model.effectiveFreshness, 'ENDED');
+      expect(model.hasLiveSignal, isFalse);
+      expect(model.freshnessLabel, 'Đã kết thúc theo dõi');
+    });
+
+    test('completed snapshot forces ENDED freshness on locations', () {
+      final snapshot = TrackingSnapshotViewModel.fromJson({
+        'operationStatus': 'COMPLETED',
+        'locations': [
+          {
+            'operationVehicleId': 'vehicle-1',
+            'tourGuideId': 'guide-1',
+            'guideName': 'Guide',
+            'targetType': 'TOUR_GUIDE',
+            'latitude': 10.76,
+            'longitude': 106.66,
+            'freshness': 'LOST',
+            'recordedAt': '2026-07-07T03:00:00Z',
+          },
+        ],
+        'checkpoints': [],
+        'activeAlerts': [],
+      });
+      expect(snapshot.operationStatus, 'COMPLETED');
+      expect(snapshot.locations.single.freshness, 'ENDED');
+      expect(snapshot.locations.single.freshnessLabel, 'Đã kết thúc theo dõi');
+    });
+
     test('ignores legacy student/hardware fields and empty identities', () {
       expect(
         TrackerLocationViewModel.tryParse({

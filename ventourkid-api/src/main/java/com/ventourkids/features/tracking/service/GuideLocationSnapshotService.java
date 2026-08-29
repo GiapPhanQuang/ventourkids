@@ -9,7 +9,10 @@ import com.ventourkids.features.tracking.entity.TrackingAlert;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import com.ventourkids.features.tracking.repository.TrackingQueryJdbcRepository;
 import com.ventourkids.features.tracking.repository.TrackingQueryJdbcRepository.TelemetryPositionRow;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -33,11 +36,13 @@ public class GuideLocationSnapshotService {
     private static final Duration SIGNAL_WINDOW = Duration.ofSeconds(90);
 
     private final OperationVehicleRepository operationVehicleRepository;
+    private final OperationPlanRepository operationPlanRepository;
     private final TrackingAlertRepository trackingAlertRepository;
     private final TrackingQueryJdbcRepository trackingQueryRepository;
 
     @Transactional(readOnly = true)
     public TrackingSnapshotResponse snapshot(UUID operationPlanId, Authentication authentication) {
+        String operationStatus = resolveOperationStatus(operationPlanId);
         List<TrackerLocationView> locations = locationsForPlan(operationPlanId, authentication);
         List<AlertView> alerts = trackingAlertRepository
                 .findByOperationPlanIdAndStatus(operationPlanId, "OPEN")
@@ -48,6 +53,7 @@ public class GuideLocationSnapshotService {
 
         return TrackingSnapshotResponse.builder()
                 .operationPlanId(operationPlanId)
+                .operationStatus(operationStatus)
                 .generatedAt(Instant.now())
                 .locations(locations)
                 .checkpoints(checkpoints)
@@ -57,14 +63,13 @@ public class GuideLocationSnapshotService {
 
     @Transactional(readOnly = true)
     public List<TrackerLocationView> locationsForPlan(UUID operationPlanId, Authentication authentication) {
+        boolean trackingEnded = isTrackingEnded(resolveOperationStatus(operationPlanId));
         List<OperationVehicle> vehicles =
                 operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId);
 
-        Set<UUID> parentVehicleIds = null;
         if (isParentOnly(authentication)) {
-            parentVehicleIds = trackingQueryRepository.findParentVisibleVehicleIds(
+            Set<UUID> allowed = trackingQueryRepository.findParentVisibleVehicleIds(
                     operationPlanId, UUID.fromString(authentication.getName()));
-            Set<UUID> allowed = parentVehicleIds;
             vehicles = vehicles.stream()
                     .filter(v -> allowed.contains(v.getId()))
                     .toList();
@@ -72,12 +77,12 @@ public class GuideLocationSnapshotService {
 
         List<TrackerLocationView> result = new ArrayList<>();
         for (OperationVehicle vehicle : vehicles) {
-            result.add(toLocationView(vehicle));
+            result.add(toLocationView(vehicle, trackingEnded));
         }
         return result;
     }
 
-    private TrackerLocationView toLocationView(OperationVehicle vehicle) {
+    private TrackerLocationView toLocationView(OperationVehicle vehicle, boolean trackingEnded) {
         String guideName = null;
         Instant recordedAt = null;
         BigDecimal lat = null;
@@ -120,7 +125,12 @@ public class GuideLocationSnapshotService {
 
         Long ageSeconds = null;
         String freshness = "LOST";
-        if (recordedAt != null) {
+        if (trackingEnded) {
+            freshness = "ENDED";
+            if (recordedAt != null) {
+                ageSeconds = Duration.between(recordedAt, Instant.now()).getSeconds();
+            }
+        } else if (recordedAt != null) {
             ageSeconds = Duration.between(recordedAt, Instant.now()).getSeconds();
             freshness = ageSeconds <= SIGNAL_WINDOW.getSeconds() ? "LIVE" : "LOST";
         }
@@ -143,6 +153,25 @@ public class GuideLocationSnapshotService {
                 .lastSeenAgeSeconds(ageSeconds)
                 .recentPositions(recentPositions)
                 .build();
+    }
+
+    private String resolveOperationStatus(UUID operationPlanId) {
+        return operationPlanRepository.findById(operationPlanId)
+                .map(OperationPlan::getStatus)
+                .map(Enum::name)
+                .orElse(null);
+    }
+
+    static boolean isTrackingEnded(String operationStatus) {
+        if (operationStatus == null || operationStatus.isBlank()) {
+            return false;
+        }
+        try {
+            OperationPlanStatus status = OperationPlanStatus.valueOf(operationStatus.trim().toUpperCase());
+            return status == OperationPlanStatus.COMPLETED || status == OperationPlanStatus.CANCELLED;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
     }
 
     private List<CheckpointView> loadCheckpoints(UUID operationPlanId) {
