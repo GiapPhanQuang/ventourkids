@@ -4,7 +4,6 @@ import {
   Building2,
   CheckCircle2,
   Circle,
-  Compass,
   Eye,
   EyeOff,
   MapPin,
@@ -25,6 +24,7 @@ import {
   verifySchoolRegistrationEmail,
   resendSchoolRegistrationOtp,
 } from '../api/schoolRegistrationApi'
+import { AuthCardBrand, AuthCornerBrand } from '../components/AuthBrandMark'
 
 const heroVideo = '/videos/home-banner.mp4'
 const SPECIAL_CHARACTERS = '-!@#$%^&*()+?'
@@ -469,18 +469,7 @@ function SchoolRegistrationPage() {
 
       <div className="absolute inset-0 bg-neutral-950/55" />
 
-      <motion.a
-        aria-label="VentourKids home"
-        className="absolute left-6 top-6 z-20 flex items-center gap-3 text-white sm:left-8 sm:top-8"
-        href="/"
-        variants={fadeUpMotion}
-        whileHover={{ y: -2 }}
-      >
-        <span className="grid size-12 place-items-center rounded-full border-2 border-white bg-neutral-950">
-          <Compass size={26} strokeWidth={2.5} />
-        </span>
-        <span className="text-[26px] font-bold leading-none tracking-tight">VentourKids</span>
-      </motion.a>
+      <AuthCornerBrand />
 
       <motion.main
         className="relative z-10 mx-auto w-full max-w-[520px] rounded-3xl border border-neutral-200 bg-white p-8 shadow-[0_24px_64px_rgba(0,0,0,0.35)] sm:p-10"
@@ -496,7 +485,8 @@ function SchoolRegistrationPage() {
           {stepIndex === 0 ? 'Quay lại đăng nhập' : 'Bước trước'}
         </motion.button>
 
-        <div className="mb-7">
+        <div className="mb-7 text-center">
+          <AuthCardBrand />
           <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Đăng ký đại diện trường</h1>
           <p className="mt-3 text-base leading-7 text-neutral-600">{stepSubtitles[stepIndex]}</p>
         </div>

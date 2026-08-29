@@ -82,9 +82,12 @@ function SalesOwnerCell({ booking }) {
 
 const OPERATOR_ASSIGNABLE_STATUSES = ['CONFIRMED', 'ONGOING']
 const TERMINAL_PLAN_STATUSES = ['COMPLETED', 'CANCELLED']
+const TERMINAL_BOOKING_STATUSES = ['COMPLETED', 'CANCELLED']
 
 function isTerminalPlan(booking) {
+  // Cancelled bookings often have no plan — still lock sales/operator reassignment.
   return TERMINAL_PLAN_STATUSES.includes(booking?.operationPlanStatus)
+    || TERMINAL_BOOKING_STATUSES.includes(booking?.status)
 }
 
 function canAssignOperatorToBooking(booking) {

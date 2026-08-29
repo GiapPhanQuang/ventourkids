@@ -8,9 +8,12 @@ import { SALES_BOOKING_UI } from './salesBookingUi'
 
 const OPERATOR_ASSIGNABLE_STATUSES = ['CONFIRMED', 'ONGOING']
 const TERMINAL_PLAN_STATUSES = ['COMPLETED', 'CANCELLED']
+const TERMINAL_BOOKING_STATUSES = ['COMPLETED', 'CANCELLED']
 
 function isTerminalPlan(booking) {
+  // Cancelled bookings often have no plan — still lock sales/operator reassignment.
   return TERMINAL_PLAN_STATUSES.includes(booking?.operationPlanStatus)
+    || TERMINAL_BOOKING_STATUSES.includes(booking?.status)
 }
 
 function isUnclaimed(booking) {
@@ -308,7 +311,7 @@ export default function AssignSalesDialog({
           </p>
         ) : isTerminalPlan(booking) ? (
           <p className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
-            Kế hoạch đã hoàn thành hoặc hủy — không đổi sales / nhân viên vận hành.
+            Kế hoạch/booking đã hoàn thành hoặc hủy — không đổi sales / nhân viên vận hành.
           </p>
         ) : null}
 

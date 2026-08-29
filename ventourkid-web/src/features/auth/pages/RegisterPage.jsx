@@ -1,9 +1,10 @@
-import { ArrowLeft, ArrowUpRight, CheckCircle2, Circle, Compass, Eye, EyeOff, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, CheckCircle2, Circle, Eye, EyeOff, X } from 'lucide-react'
 import { motion, AnimatePresence } from 'motion/react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { AuthCardBrand, AuthCornerBrand } from '../components/AuthBrandMark'
 import { registerParent, sendRegisterOtp } from '../api/authApi'
 import { USER_ROLES } from '../accessControl'
 
@@ -213,18 +214,7 @@ function RegisterPage() {
 
       <div className="absolute inset-0 bg-neutral-950/55" />
 
-      <motion.a
-        aria-label="VentourKids home"
-        className="absolute left-6 top-6 z-20 flex items-center gap-3 text-white sm:left-8 sm:top-8"
-        href="/"
-        variants={fadeUpMotion}
-        whileHover={{ y: -2 }}
-      >
-        <span className="grid size-12 place-items-center rounded-full border-2 border-white bg-neutral-950">
-          <Compass size={26} strokeWidth={2.5} />
-        </span>
-        <span className="text-[26px] font-bold leading-none tracking-tight">VentourKids</span>
-      </motion.a>
+      <AuthCornerBrand />
 
       <motion.div
         className="relative z-10 mx-auto w-full max-w-[480px] rounded-3xl border border-neutral-200 bg-white p-8 shadow-[0_24px_64px_rgba(0,0,0,0.35)] sm:p-10"
@@ -241,12 +231,15 @@ function RegisterPage() {
         </motion.button>
 
         <div className="mb-7">
-          <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Create parent account</h1>
-          <p className="mt-3 text-base leading-7 text-neutral-600">
-            {step === 'details'
-              ? 'Enter your email to receive your 6-digit code.'
-              : 'Enter the 6-digit code sent to your email.'}
-          </p>
+          <div className="text-center">
+            <AuthCardBrand />
+            <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Create parent account</h1>
+            <p className="mt-3 text-base leading-7 text-neutral-600">
+              {step === 'details'
+                ? 'Enter your email to receive your 6-digit code.'
+                : 'Enter the 6-digit code sent to your email.'}
+            </p>
+          </div>
           {step === 'details' && (
             <p className="mt-3 text-sm leading-6 text-neutral-500">
               Đại diện trường học?{' '}

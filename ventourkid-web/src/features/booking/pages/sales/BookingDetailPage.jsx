@@ -206,6 +206,7 @@ function BookingDetailPage() {
     ['ACCEPTED', 'CONFIRMED'].includes(booking.status)
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
   const isTerminalPlan = ['COMPLETED', 'CANCELLED'].includes(booking.operationPlanStatus)
+    || ['COMPLETED', 'CANCELLED'].includes(booking.status)
   const canAssignOperatorFromDetail =
     ['CONFIRMED', 'ONGOING'].includes(booking.status)
     && !booking.operatorStaffProfileId

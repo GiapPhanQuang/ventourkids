@@ -254,9 +254,11 @@ function PublicTourPackageListPage() {
   }
 
   useEffect(() => {
+    // Debounce text filters so typing price/keyword does not refetch (and steal focus) every keystroke.
+    const shouldDebounce = Boolean(keyword.trim() || maxPriceFilter)
     const timer = window.setTimeout(() => {
       loadPackages({ filters: activeFilters })
-    }, keyword.trim() ? 300 : 0)
+    }, shouldDebounce ? 300 : 0)
     return () => window.clearTimeout(timer)
   }, [activeFilters])
 
@@ -392,10 +394,10 @@ function PublicTourPackageListPage() {
                 Giá tối đa / học sinh
               </label>
               <input
-                className="h-11 w-44 rounded-full border border-neutral-200 bg-white px-4 text-sm outline-none focus:border-neutral-900"
-                disabled={loading}
+                className="h-11 w-44 rounded-full border border-neutral-200 bg-white px-4 text-sm outline-none focus:border-neutral-900 disabled:opacity-60"
                 id="filter-max-price"
                 inputMode="numeric"
+                min="0"
                 placeholder="VNĐ"
                 type="number"
                 value={maxPriceFilter}
