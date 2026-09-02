@@ -112,7 +112,16 @@ function ProposalReviewPage() {
         ]}
         title={`Đề xuất phiên bản #${proposal.versionNo}`}
         onRefresh={reload}
-        actions={<StatusPill status={proposal.status} />}
+        actions={(
+          <div className="flex flex-wrap items-center gap-2">
+            {proposal.modifiedFromPackage ? (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                Đã chỉnh so với gói
+              </span>
+            ) : null}
+            <StatusPill status={proposal.status} />
+          </div>
+        )}
       />
       <Card className="max-w-3xl">
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
@@ -176,6 +185,11 @@ function ProposalReviewPage() {
                       <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">
                         {itineraryKindLabel(it.kind)}
                       </span>
+                      {it.origin === 'ADDED' ? (
+                        <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+                          Thêm mới
+                        </span>
+                      ) : null}
                       <p className="text-sm font-semibold text-neutral-900">{it.title || it.activityName}</p>
                     </div>
                     <p className="mt-0.5 text-xs text-neutral-400">
@@ -221,22 +235,25 @@ function ProposalReviewPage() {
               >
                 <XCircle size={22} className="text-red-500" />
                 <span className="text-sm font-semibold text-neutral-900">Từ chối đề xuất</span>
-                <span className="text-xs text-neutral-500">Nhân viên kinh doanh sẽ nhận thông báo</span>
+                <span className="text-xs text-neutral-500">Gửi yêu cầu chỉnh — Sale sẽ tạo đề xuất mới</span>
               </button>
             </div>
 
             {decision === 'reject' && (
               <form noValidate onSubmit={handleSubmit(onReject)}>
                 <label className="mt-5 block">
-                  <span className="mb-1.5 block text-xs font-medium text-neutral-500">Lý do từ chối</span>
+                  <span className="mb-1.5 block text-xs font-medium text-neutral-500">Lý do từ chối / yêu cầu chỉnh sửa</span>
                   <textarea
                     rows={4}
                     className={`w-full rounded-xl border px-4 py-2.5 text-sm outline-none ${
                       errors.reason ? 'border-red-400' : 'border-neutral-200'
                     }`}
-                    placeholder="Ví dụ: mức giá vượt ngân sách nhà trường, cần điều chỉnh lịch trình phù hợp hơn..."
+                    placeholder="Ví dụ: cần bỏ điểm A, thêm bảo tàng B; hoặc mức giá vượt ngân sách nhà trường..."
                     {...register('reason')}
                   />
+                  <p className="mt-1.5 text-xs text-neutral-400">
+                    Nếu cần đổi lịch trình, giá hoặc sĩ số — ghi rõ yêu cầu. Sale sẽ gửi đề xuất mới.
+                  </p>
                   {errors.reason && <p className="mt-1 text-xs text-red-500">{errors.reason.message}</p>}
                 </label>
                 <div className="mt-5 flex gap-2">

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Copy, MapPin } from 'lucide-react'
+import { Copy, MapPin, Plus, Trash2 } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -14,6 +14,7 @@ import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
 import { createProposal, getBooking, getProposalTemplate, listProposalVersions } from '../../api/bookingApi'
 import { createProposalSchema } from '../../schemas/bookingSchemas'
+import { listActivities } from '../../../activity/api/activityApi'
 
 const inputClass = (hasError) =>
   `${SALES_BOOKING_UI.input} ${hasError ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20' : ''}`
@@ -41,6 +42,8 @@ const templateTimeOnTourDate = (instant, tourDate) => {
   return `${date}T${vietnamTime.slice(11)}`
 }
 
+const nextClientKey = () => `added-${crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`}`
+
 function CreateProposalPage() {
   const { id: bookingId } = useParams()
   const navigate = useNavigate()
@@ -48,7 +51,10 @@ function CreateProposalPage() {
   const [booking, setBooking] = useState(null)
   const [packageTemplate, setPackageTemplate] = useState(null)
   const [versions, setVersions] = useState([]) // các đề xuất đã gửi (mới nhất trước) — để xem lại & dùng lại
-  const [selected, setSelected] = useState([]) // package-seeded NORMAL items; editable but not addable/removable
+  const [selected, setSelected] = useState([]) // package-seeded + optional added NORMAL items
+  const [templateNormalCount, setTemplateNormalCount] = useState(0)
+  const [activities, setActivities] = useState([])
+  const [activityPickerId, setActivityPickerId] = useState('')
   // Đón/trả HS tại trường — 2 slot hệ thống luôn có, khoá, chỉ sửa giờ.
   const [pickupTime, setPickupTime] = useState('')
   const [dropoffTime, setDropoffTime] = useState('')
@@ -73,10 +79,27 @@ function CreateProposalPage() {
     },
   })
 
+  const mapTemplateNormals = useCallback((template, tourDate) => (
+    (template?.itineraryItems || [])
+      .filter((item) => (item.kind || 'NORMAL') === 'NORMAL')
+      .map((item) => ({
+        clientKey: item.packageItineraryItemId || nextClientKey(),
+        packageItineraryItemId: item.packageItineraryItemId,
+        activityId: item.activityId || null,
+        origin: 'PACKAGE',
+        startDatetime: templateTimeOnTourDate(item.startDatetime, tourDate),
+        title: item.title || item.activityName || '',
+        description: item.description || '',
+        destinationName: item.destinationName || '',
+        activityName: item.activityName || '',
+      }))
+  ), [])
+
   // Chỉ nạp lịch trình mẫu — giá/% cọc được set một lần cùng booking để tránh reset đè nhau.
   const applyPackageItinerary = useCallback((template, tourDate) => {
     if (!template?.tourPackageId) {
       setPackageTemplate(null)
+      setTemplateNormalCount(0)
       return
     }
     setPackageTemplate(template)
@@ -85,16 +108,10 @@ function CreateProposalPage() {
     const dropoff = items.find((item) => item.kind === 'DROPOFF')
     if (pickup) setPickupTime(templateTimeOnTourDate(pickup.startDatetime, tourDate))
     if (dropoff) setDropoffTime(templateTimeOnTourDate(dropoff.startDatetime, tourDate))
-    setSelected(items
-      .filter((item) => (item.kind || 'NORMAL') === 'NORMAL')
-      .map((item) => ({
-        packageItineraryItemId: item.packageItineraryItemId,
-        startDatetime: templateTimeOnTourDate(item.startDatetime, tourDate),
-        title: item.title || item.activityName || '',
-        description: item.description || '',
-        destinationName: item.destinationName || '',
-      })))
-  }, [])
+    const normals = mapTemplateNormals(template, tourDate)
+    setTemplateNormalCount(normals.length)
+    setSelected(normals)
+  }, [mapTemplateNormals])
 
   useEffect(() => {
     let cancelled = false
@@ -136,6 +153,7 @@ function CreateProposalPage() {
           applyPackageItinerary(template, b.desiredTourDate || '')
         } else {
           setPackageTemplate(null)
+          setTemplateNormalCount(0)
         }
       } catch {
         // Booking/template lỗi — form giữ defaultValues.
@@ -146,6 +164,24 @@ function CreateProposalPage() {
       cancelled = true
     }
   }, [applyPackageItinerary, bookingId, reset])
+
+  useEffect(() => {
+    if (!packageTemplate?.tourPackageId) {
+      setActivities([])
+      return undefined
+    }
+    let cancelled = false
+    listActivities({ status: 'ACTIVE' })
+      .then((items) => {
+        if (!cancelled) setActivities(Array.isArray(items) ? items : [])
+      })
+      .catch(() => {
+        if (!cancelled) setActivities([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [packageTemplate?.tourPackageId])
 
   // Tự tính lại tiền đặt cọc mỗi khi sale đổi số người / đơn giá / % cọc.
   const price = Number(useWatch({ control, name: 'pricePerStudent' })) || 0
@@ -158,10 +194,50 @@ function CreateProposalPage() {
   const expectedTotal = price * students + priceTeacher * teachers + priceParent * parents
   const depositAmount = Math.round((expectedTotal * percent) / 100)
 
-  const setItemField = (packageItineraryItemId, field, value) => {
+  const modifiedFromPackage = useMemo(() => {
+    if (!packageTemplate?.tourPackageId) return false
+    if (selected.some((item) => item.origin === 'ADDED' || !item.packageItineraryItemId)) return true
+    return selected.filter((item) => item.packageItineraryItemId).length !== templateNormalCount
+  }, [packageTemplate?.tourPackageId, selected, templateNormalCount])
+
+  const setItemField = (clientKey, field, value) => {
     setSelected((prev) => prev.map((item) => (
-      item.packageItineraryItemId === packageItineraryItemId ? { ...item, [field]: value } : item
+      item.clientKey === clientKey ? { ...item, [field]: value } : item
     )))
+  }
+
+  const removeItem = (clientKey) => {
+    setSelected((prev) => prev.filter((item) => item.clientKey !== clientKey))
+  }
+
+  const addActivityStop = () => {
+    const activity = activities.find((item) => String(item.id) === String(activityPickerId))
+    if (!activity) {
+      toast.error('Chọn một hoạt động ACTIVE để thêm vào đề xuất.')
+      return
+    }
+    const lastTime = selected.map((item) => item.startDatetime).filter(Boolean).sort().at(-1)
+    let nextTime = booking?.desiredTourDate ? `${booking.desiredTourDate}T08:00` : ''
+    if (lastTime) {
+      const next = new Date(`${lastTime}:00+07:00`)
+      next.setHours(next.getHours() + 1)
+      nextTime = toVietnamInput(next)
+    }
+    setSelected((prev) => [
+      ...prev,
+      {
+        clientKey: nextClientKey(),
+        packageItineraryItemId: null,
+        activityId: activity.id,
+        origin: 'ADDED',
+        startDatetime: nextTime,
+        title: activity.name || '',
+        description: '',
+        destinationName: activity.destinationName || activity.destination?.name || '',
+        activityName: activity.name || '',
+      },
+    ])
+    setActivityPickerId('')
   }
 
   // Nạp lại toàn bộ thông tin từ một đề xuất cũ để chỉnh sửa nhanh cho bản mới (Task: dùng lại đề xuất cũ).
@@ -182,7 +258,22 @@ function CreateProposalPage() {
     const dropoff = items.find((it) => it.kind === 'DROPOFF')
     if (pickup?.startDatetime) setPickupTime(toVietnamInput(pickup.startDatetime))
     if (dropoff?.startDatetime) setDropoffTime(toVietnamInput(dropoff.startDatetime))
-    if (!packageTemplate?.tourPackageId) {
+    if (packageTemplate?.tourPackageId) {
+      const normals = items
+        .filter((it) => (it.kind || 'NORMAL') === 'NORMAL')
+        .map((it) => ({
+          clientKey: it.packageItineraryItemId || nextClientKey(),
+          packageItineraryItemId: it.packageItineraryItemId || null,
+          activityId: it.activityId || null,
+          origin: it.origin || (it.packageItineraryItemId ? 'PACKAGE' : 'ADDED'),
+          startDatetime: it.startDatetime ? toVietnamInput(it.startDatetime) : '',
+          title: it.title || it.activityName || '',
+          description: it.description || '',
+          destinationName: it.destinationName || '',
+          activityName: it.activityName || '',
+        }))
+      setSelected(normals)
+    } else {
       setSelected([])
     }
     toast.success(`Đã nạp lại thông tin từ phiên bản #${v.versionNo}. Điều chỉnh rồi gửi bản mới.`)
@@ -206,21 +297,28 @@ function CreateProposalPage() {
       toast.error(`${missingLabel} chưa được nhập. Vui lòng nhập đầy đủ giờ cho toàn bộ lịch trình trước khi gửi.`)
       return
     }
+    if (packageTemplate?.tourPackageId && selected.length < 1) {
+      toast.error('Đề xuất theo gói cần ít nhất một mốc hoạt động giữa.')
+      return
+    }
 
     try {
-      const normalItems = selected.map((item) => ({
-        kind: 'NORMAL',
-        packageItineraryItemId: item.packageItineraryItemId,
-        startDatetime: vietnamInputToIso(item.startDatetime),
-        title: item.title.trim() || undefined,
-        description: item.description.trim() || undefined,
-      }))
+      const normalItems = selected.map((item) => {
+        const base = {
+          kind: 'NORMAL',
+          startDatetime: vietnamInputToIso(item.startDatetime),
+          title: item.title.trim() || undefined,
+          description: item.description.trim() || undefined,
+        }
+        if (item.packageItineraryItemId) {
+          return { ...base, packageItineraryItemId: item.packageItineraryItemId }
+        }
+        return { ...base, activityId: item.activityId }
+      })
       const payload = {
         ...values,
-        // NORMAL itinerary items are seeded server-side from the booking's tour package.
         itineraryItems: [
           { kind: 'PICKUP', startDatetime: vietnamInputToIso(pickupTime) },
-
           ...normalItems,
           { kind: 'DROPOFF', startDatetime: vietnamInputToIso(dropoffTime) },
         ],
@@ -242,7 +340,7 @@ function CreateProposalPage() {
           { label: 'Tạo đề xuất' },
         ]}
         title="Tạo đề xuất / Báo giá"
-        description="Điều chỉnh lịch trình, giá và điều khoản trước khi gửi cho nhà trường."
+        description="Điều chỉnh lịch trình trên nền gói tour, giá và điều khoản trước khi gửi cho nhà trường."
       />
 
       <BookingSummaryHeader booking={booking} />
@@ -253,13 +351,18 @@ function CreateProposalPage() {
         <Card>
           <p className="text-sm font-semibold text-neutral-900">Hoạt động trong chuyến đi</p>
           <p className="mt-1 text-xs text-neutral-400">
-            Lịch trình và các mốc hoạt động được seed từ gói tour. Sales có thể sửa giờ, tên và mô tả từng mốc, nhưng không thể thêm, xoá hoặc chọn lại hoạt động ở đây.
+            Lịch trình được nạp từ gói tour. Bạn có thể sửa giờ/tên/mô tả, xoá mốc không cần, hoặc thêm hoạt động từ danh mục.
           </p>
 
           {packageTemplate?.tourPackageId ? (
             <div className="mt-3 rounded-lg border border-sky-100 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-900">
               Đã nạp lịch trình mẫu và giá <span className="font-semibold">{Number(packageTemplate.pricePerStudent || 0).toLocaleString('vi-VN')}đ/HS</span>{' '}
-              từ gói tour <span className="font-semibold">{packageTemplate.tourPackageName}</span>. Các mốc hoạt động bên dưới được giữ theo gói tour.
+              từ gói tour <span className="font-semibold">{packageTemplate.tourPackageName}</span>.
+              {modifiedFromPackage ? (
+                <span className="ml-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Đã chỉnh so với gói
+                </span>
+              ) : null}
             </div>
           ) : null}
 
@@ -285,27 +388,84 @@ function CreateProposalPage() {
 
           {selected.length ? (
             <div className="mt-3 divide-y divide-neutral-100 overflow-hidden rounded-xl border border-neutral-200">
-              {selected
-                .map((item, index) => (
-                  <div key={item.packageItineraryItemId || index} className="px-3.5 py-2.5">
-                    <div className="flex items-center gap-3">
+              {selected.map((item, index) => (
+                <div key={item.clientKey} className="px-3.5 py-2.5">
+                  <div className="flex items-center gap-3">
                     <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">{index + 1}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-neutral-900">{item.title || 'Mốc lịch trình'}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-medium text-neutral-900">{item.title || item.activityName || 'Mốc lịch trình'}</p>
+                        {item.origin === 'ADDED' ? (
+                          <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">Thêm mới</span>
+                        ) : (
+                          <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">Theo gói</span>
+                        )}
+                      </div>
                       {item.destinationName ? <p className="truncate text-xs text-neutral-500">{item.destinationName}</p> : null}
                     </div>
-                    <input type="datetime-local" required value={item.startDatetime} onChange={(e) => setItemField(item.packageItineraryItemId, 'startDatetime', e.target.value)} className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none" />
-                    </div>
-                    <div className="mt-2 grid gap-2 pl-9 sm:grid-cols-2">
-                      <input value={item.title} onChange={(e) => setItemField(item.packageItineraryItemId, 'title', e.target.value)} placeholder="Tên mốc lịch trình" className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none" />
-                      <input value={item.description} onChange={(e) => setItemField(item.packageItineraryItemId, 'description', e.target.value)} placeholder="Mô tả (tuỳ chọn)" className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none" />
-                    </div>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={item.startDatetime}
+                      onChange={(e) => setItemField(item.clientKey, 'startDatetime', e.target.value)}
+                      className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item.clientKey)}
+                      className="rounded-lg border border-neutral-200 p-1.5 text-neutral-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                      title="Xoá mốc này"
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
-                ))}
+                  <div className="mt-2 grid gap-2 pl-9 sm:grid-cols-2">
+                    <input
+                      value={item.title}
+                      onChange={(e) => setItemField(item.clientKey, 'title', e.target.value)}
+                      placeholder="Tên mốc lịch trình"
+                      className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                    />
+                    <input
+                      value={item.description}
+                      onChange={(e) => setItemField(item.clientKey, 'description', e.target.value)}
+                      placeholder="Mô tả (tuỳ chọn)"
+                      className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
-            <p className="mt-3 text-sm text-neutral-400">Gói tour chưa có mốc hoạt động giữa.</p>
+            <p className="mt-3 text-sm text-neutral-400">
+              {packageTemplate?.tourPackageId
+                ? 'Chưa có mốc hoạt động giữa — thêm từ danh mục hoặc giữ ít nhất một điểm của gói.'
+                : 'Gói tour chưa có mốc hoạt động giữa.'}
+            </p>
           )}
+
+          {packageTemplate?.tourPackageId ? (
+            <div className="mt-3 flex flex-col gap-2 rounded-xl border border-dashed border-neutral-200 bg-neutral-50/70 p-3 sm:flex-row sm:items-center">
+              <select
+                value={activityPickerId}
+                onChange={(e) => setActivityPickerId(e.target.value)}
+                className="min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none"
+              >
+                <option value="">Chọn hoạt động để thêm…</option>
+                {activities.map((activity) => (
+                  <option key={activity.id} value={activity.id}>
+                    {activity.name}
+                    {activity.destinationName || activity.destination?.name
+                      ? ` · ${activity.destinationName || activity.destination?.name}`
+                      : ''}
+                  </option>
+                ))}
+              </select>
+              <Button type="button" variant="outline" size="sm" icon={<Plus size={14} />} onClick={addActivityStop}>
+                Thêm hoạt động
+              </Button>
+            </div>
+          ) : null}
 
           {booking ? (
             <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-100 bg-amber-50/60 px-3.5 py-2.5">
@@ -445,6 +605,9 @@ function CreateProposalPage() {
                     {v.expectedTotalAmount != null ? ` · Tổng ${Number(v.expectedTotalAmount).toLocaleString('vi-VN')}đ` : ''}
                     {v.depositPercent ? ` · Đặt cọc ${v.depositPercent}%` : ''}
                   </p>
+                  {v.modifiedFromPackage ? (
+                    <p className="mt-1 text-[11px] font-medium text-amber-700">Đã chỉnh so với gói</p>
+                  ) : null}
                   {v.otherInfo ? <p className="mt-1 line-clamp-2 text-xs text-neutral-400">{v.otherInfo}</p> : null}
                   <Button
                     type="button"

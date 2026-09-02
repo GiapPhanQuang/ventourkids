@@ -430,7 +430,8 @@ class BookingVersionServiceImplTest {
         org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
         when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
 
-        bookingVersionService.createProposal(BOOKING_ID, req, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+        BookingVersionResponse response = bookingVersionService.createProposal(
+                BOOKING_ID, req, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
         List<BookingItineraryItem> saved = captor.getValue().getItineraryItems();
         assertThat(saved).hasSize(3);
@@ -438,12 +439,252 @@ class BookingVersionServiceImplTest {
         assertThat(saved.get(0).getStartDatetime()).isEqualTo(pickupReq.getStartDatetime());
         assertThat(saved.get(1).getKind()).isEqualTo(ActivityKind.NORMAL);
         assertThat(saved.get(1).getActivityId()).isEqualTo(museumActivityId);
+        assertThat(saved.get(1).getOrigin()).isEqualTo(BookingItineraryItem.ORIGIN_PACKAGE);
+        assertThat(saved.get(1).getPackageItineraryItemId()).isEqualTo(normal.getId());
         assertThat(saved.get(1).getTitle()).isEqualTo("Bảo tàng - lịch riêng");
         assertThat(saved.get(1).getDescription()).isEqualTo("Tham quan theo lịch của trường");
         assertThat(saved.get(1).getStartDatetime()).isEqualTo(normalReq.getStartDatetime());
         assertThat(saved.get(2).getKind()).isEqualTo(ActivityKind.DROPOFF);
         assertThat(saved.get(2).getStartDatetime()).isEqualTo(dropoffReq.getStartDatetime());
         assertThat(saved).extracting(BookingItineraryItem::getSortOrder).containsExactly(0, 1, 2);
+        assertThat(response.modifiedFromPackage()).isFalse();
+        assertThat(response.itineraryItems().get(1).origin()).isEqualTo(BookingItineraryItem.ORIGIN_PACKAGE);
+        assertThat(response.itineraryItems().get(1).packageItineraryItemId()).isEqualTo(normal.getId());
+    }
+
+    @Test
+    void createProposal_whenOmittingPackageNormal_shouldMarkModifiedFromPackage() {
+        UUID packageId = UUID.randomUUID();
+        UUID keepActivityId = UUID.randomUUID();
+        UUID dropActivityId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setTourPackageId(packageId);
+        booking.setDesiredTourDate(java.time.LocalDate.of(2026, 7, 30));
+
+        TourPackage tourPackage = new TourPackage();
+        tourPackage.setId(packageId);
+
+        Activity keepActivity = activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE);
+        keepActivity.setId(keepActivityId);
+        keepActivity.setName("Điểm giữ");
+        Activity dropActivity = activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE);
+        dropActivity.setId(dropActivityId);
+        dropActivity.setName("Điểm bỏ");
+
+        TourPackageItineraryItem keep = packageStop(ActivityKind.NORMAL, keepActivity, "Giữ", 0,
+                java.time.LocalTime.of(8, 0));
+        TourPackageItineraryItem drop = packageStop(ActivityKind.NORMAL, dropActivity, "Bỏ", 1,
+                java.time.LocalTime.of(10, 0));
+        keep.setId(UUID.randomUUID());
+        drop.setId(UUID.randomUUID());
+
+        CreateProposalRequest req = validRequest();
+        CreateProposalRequest.ItineraryItem keepReq = new CreateProposalRequest.ItineraryItem();
+        keepReq.setKind(ActivityKind.NORMAL);
+        keepReq.setPackageItineraryItemId(keep.getId());
+        keepReq.setStartDatetime(java.time.Instant.parse("2026-07-30T01:00:00Z"));
+        req.setItineraryItems(List.of(keepReq));
+
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(tourPackageRepository.findById(packageId)).thenReturn(Optional.of(tourPackage));
+        when(tourPackageItineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId))
+                .thenReturn(List.of(keep, drop));
+        when(activityRepository.findById(keepActivityId)).thenReturn(Optional.of(keepActivity));
+        when(activityRepository.findAllById(any())).thenReturn(List.of(keepActivity));
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingVersionResponse response = bookingVersionService.createProposal(
+                BOOKING_ID, req, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.modifiedFromPackage()).isTrue();
+        assertThat(response.itineraryItems()).filteredOn(item -> item.kind() == ActivityKind.NORMAL).hasSize(1);
+        assertThat(response.itineraryItems().stream()
+                .filter(item -> item.kind() == ActivityKind.NORMAL)
+                .findFirst().orElseThrow().packageItineraryItemId()).isEqualTo(keep.getId());
+    }
+
+    @Test
+    void createProposal_whenAddingNormalActivity_shouldPersistAddedOrigin() {
+        UUID packageId = UUID.randomUUID();
+        UUID packageActivityId = UUID.randomUUID();
+        UUID addedActivityId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setTourPackageId(packageId);
+        booking.setDesiredTourDate(java.time.LocalDate.of(2026, 7, 30));
+
+        TourPackage tourPackage = new TourPackage();
+        tourPackage.setId(packageId);
+
+        Activity packageActivity = activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE);
+        packageActivity.setId(packageActivityId);
+        packageActivity.setName("Theo gói");
+        Activity addedActivity = activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE);
+        addedActivity.setId(addedActivityId);
+        addedActivity.setName("Điểm thêm");
+
+        TourPackageItineraryItem packageNormal = packageStop(ActivityKind.NORMAL, packageActivity, "Theo gói", 0,
+                java.time.LocalTime.of(8, 0));
+        packageNormal.setId(UUID.randomUUID());
+
+        CreateProposalRequest req = validRequest();
+        CreateProposalRequest.ItineraryItem keepReq = new CreateProposalRequest.ItineraryItem();
+        keepReq.setKind(ActivityKind.NORMAL);
+        keepReq.setPackageItineraryItemId(packageNormal.getId());
+        keepReq.setStartDatetime(java.time.Instant.parse("2026-07-30T01:00:00Z"));
+        CreateProposalRequest.ItineraryItem addReq = new CreateProposalRequest.ItineraryItem();
+        addReq.setKind(ActivityKind.NORMAL);
+        addReq.setActivityId(addedActivityId);
+        addReq.setStartDatetime(java.time.Instant.parse("2026-07-30T03:00:00Z"));
+        addReq.setTitle("Bảo tàng thêm");
+        req.setItineraryItems(List.of(keepReq, addReq));
+
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(tourPackageRepository.findById(packageId)).thenReturn(Optional.of(tourPackage));
+        when(tourPackageItineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId))
+                .thenReturn(List.of(packageNormal));
+        when(activityRepository.findById(packageActivityId)).thenReturn(Optional.of(packageActivity));
+        when(activityRepository.findById(addedActivityId)).thenReturn(Optional.of(addedActivity));
+        when(activityRepository.findAllById(any())).thenReturn(List.of(packageActivity, addedActivity));
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingVersionResponse response = bookingVersionService.createProposal(
+                BOOKING_ID, req, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.modifiedFromPackage()).isTrue();
+        assertThat(response.itineraryItems())
+                .filteredOn(item -> item.kind() == ActivityKind.NORMAL)
+                .extracting(BookingVersionResponse.ItineraryItem::origin)
+                .containsExactly(BookingItineraryItem.ORIGIN_PACKAGE, BookingItineraryItem.ORIGIN_ADDED);
+        assertThat(response.itineraryItems())
+                .filteredOn(item -> BookingItineraryItem.ORIGIN_ADDED.equals(item.origin()))
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.activityId()).isEqualTo(addedActivityId);
+                    assertThat(item.title()).isEqualTo("Bảo tàng thêm");
+                    assertThat(item.packageItineraryItemId()).isNull();
+                });
+    }
+
+    @Test
+    void createProposal_whenPackageHasNoNormalInRequest_shouldRequireNormalStop() {
+        UUID packageId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setTourPackageId(packageId);
+
+        TourPackage tourPackage = new TourPackage();
+        tourPackage.setId(packageId);
+        TourPackageItineraryItem normal = packageStop(ActivityKind.NORMAL,
+                activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE), "A", 0,
+                java.time.LocalTime.of(8, 0));
+        normal.setId(UUID.randomUUID());
+
+        CreateProposalRequest req = validRequest();
+        CreateProposalRequest.ItineraryItem pickupReq = new CreateProposalRequest.ItineraryItem();
+        pickupReq.setKind(ActivityKind.PICKUP);
+        pickupReq.setStartDatetime(java.time.Instant.parse("2026-07-30T00:30:00Z"));
+        req.setItineraryItems(List.of(pickupReq));
+
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(tourPackageRepository.findById(packageId)).thenReturn(Optional.of(tourPackage));
+        when(tourPackageItineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId))
+                .thenReturn(List.of(normal));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
+                BOOKING_ID, req, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_PROPOSAL_ITINERARY_REQUIRED");
+        verify(bookingVersionRepository, never()).save(any());
+    }
+
+    @Test
+    void createProposal_whenAddedActivityInactive_shouldThrowNotUsable() {
+        UUID packageId = UUID.randomUUID();
+        UUID packageActivityId = UUID.randomUUID();
+        UUID inactiveActivityId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setTourPackageId(packageId);
+
+        TourPackage tourPackage = new TourPackage();
+        tourPackage.setId(packageId);
+        Activity packageActivity = activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE);
+        packageActivity.setId(packageActivityId);
+        Activity inactive = activityWithStatuses(ActivityStatus.INACTIVE, DestinationStatus.ACTIVE);
+        inactive.setId(inactiveActivityId);
+
+        TourPackageItineraryItem packageNormal = packageStop(ActivityKind.NORMAL, packageActivity, "Theo gói", 0,
+                java.time.LocalTime.of(8, 0));
+        packageNormal.setId(UUID.randomUUID());
+
+        CreateProposalRequest req = validRequest();
+        CreateProposalRequest.ItineraryItem keepReq = new CreateProposalRequest.ItineraryItem();
+        keepReq.setKind(ActivityKind.NORMAL);
+        keepReq.setPackageItineraryItemId(packageNormal.getId());
+        keepReq.setStartDatetime(java.time.Instant.parse("2026-07-30T01:00:00Z"));
+        CreateProposalRequest.ItineraryItem addReq = new CreateProposalRequest.ItineraryItem();
+        addReq.setKind(ActivityKind.NORMAL);
+        addReq.setActivityId(inactiveActivityId);
+        addReq.setStartDatetime(java.time.Instant.parse("2026-07-30T03:00:00Z"));
+        req.setItineraryItems(List.of(keepReq, addReq));
+
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(tourPackageRepository.findById(packageId)).thenReturn(Optional.of(tourPackage));
+        when(tourPackageItineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId))
+                .thenReturn(List.of(packageNormal));
+        when(activityRepository.findById(packageActivityId)).thenReturn(Optional.of(packageActivity));
+        when(activityRepository.findById(inactiveActivityId)).thenReturn(Optional.of(inactive));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
+                BOOKING_ID, req, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("PKG_ACTIVITY_NOT_USABLE");
+        verify(bookingVersionRepository, never()).save(any());
+    }
+
+    @Test
+    void createProposal_whenUnknownPackageItineraryItemId_shouldReject() {
+        UUID packageId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setTourPackageId(packageId);
+
+        TourPackage tourPackage = new TourPackage();
+        tourPackage.setId(packageId);
+        TourPackageItineraryItem packageNormal = packageStop(ActivityKind.NORMAL,
+                activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE), "A", 0,
+                java.time.LocalTime.of(8, 0));
+        packageNormal.setId(UUID.randomUUID());
+
+        CreateProposalRequest req = validRequest();
+        CreateProposalRequest.ItineraryItem keepReq = new CreateProposalRequest.ItineraryItem();
+        keepReq.setKind(ActivityKind.NORMAL);
+        keepReq.setPackageItineraryItemId(UUID.randomUUID());
+        keepReq.setStartDatetime(java.time.Instant.parse("2026-07-30T01:00:00Z"));
+        req.setItineraryItems(List.of(keepReq));
+
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(tourPackageRepository.findById(packageId)).thenReturn(Optional.of(tourPackage));
+        when(tourPackageItineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId))
+                .thenReturn(List.of(packageNormal));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
+                BOOKING_ID, req, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_PROPOSAL_MANUAL_ITINERARY_NOT_ALLOWED");
+        verify(bookingVersionRepository, never()).save(any());
     }
 
     private TourPackageItineraryItem packageStop(ActivityKind kind, Activity activity, String title, int sortOrder,
