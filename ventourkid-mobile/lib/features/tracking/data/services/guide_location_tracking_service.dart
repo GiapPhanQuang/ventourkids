@@ -148,8 +148,14 @@ class GuideLocationTrackingService {
     }
   }
 
+  static const _freshness = Duration(seconds: 90);
+
   void _broadcast(Position position) {
-    _lastFixAt = position.timestamp;
+    final timestamp = position.timestamp;
+    if (DateTime.now().difference(timestamp) > _freshness) {
+      return;
+    }
+    _lastFixAt = timestamp;
     for (final planId in _planIds) {
       unawaited(
         _remote
@@ -159,6 +165,7 @@ class GuideLocationTrackingService {
               position.longitude,
               position.accuracy,
               100,
+              recordedAt: timestamp,
             )
             .then((_) {}, onError: (_) {}),
       );

@@ -147,8 +147,9 @@ class TrackingRemoteDataSource {
     double lat,
     double lng,
     double accuracyMeters,
-    double batteryLevel,
-  ) async {
+    double batteryLevel, {
+    DateTime? recordedAt,
+  }) async {
     await _dioClient.dio.post(
       '/v1/tracking/telemetry',
       data: {
@@ -158,7 +159,7 @@ class TrackingRemoteDataSource {
         'accuracyMeters': accuracyMeters,
         'batteryLevel': batteryLevel,
         'eventType': 'POSITION',
-        'recordedAt': DateTime.now().toUtc().toIso8601String(),
+        'recordedAt': (recordedAt ?? DateTime.now()).toUtc().toIso8601String(),
       },
     );
   }

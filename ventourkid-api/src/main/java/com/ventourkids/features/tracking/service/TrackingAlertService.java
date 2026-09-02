@@ -11,6 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,8 @@ public class TrackingAlertService {
     public static final String TYPE_LOW_BATTERY = "LOW_BATTERY";
     public static final String TYPE_GPS_SIGNAL_LOST = "GPS_SIGNAL_LOST";
     public static final String TYPE_GPS_GAP_OVERRIDE = "GPS_GAP_OVERRIDE";
+
+    static final Duration GPS_LOST_NOTIFY_COOLDOWN = Duration.ofMinutes(15);
 
     private static final List<String> ACTIVE_STATUSES = List.of("OPEN", "ACKNOWLEDGED");
 
@@ -86,6 +89,16 @@ public class TrackingAlertService {
             trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
             return saved;
         }
+        if (TYPE_GPS_SIGNAL_LOST.equals(type)) {
+            Optional<TrackingAlert> recent = trackingAlertRepository
+                    .findFirstByOperationPlanIdAndDedupeKeyOrderByLastOccurredAtDesc(operationPlanId, dedupeKey)
+                    .filter(alert -> recentlyResolved(alert, now));
+            if (recent.isPresent()) {
+                TrackingAlert saved = reopenQuietly(recent.get(), severity, title, message, now);
+                trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
+                return saved;
+            }
+        }
         try {
             TrackingAlert created = trackingAlertRepository.save(TrackingAlert.builder()
                     .operationPlanId(operationPlanId)
@@ -116,7 +129,7 @@ public class TrackingAlertService {
         if (operationPlanId == null || type == null) {
             return;
         }
-        findOpenAlert(operationPlanId, tourGuideId, type).ifPresent(alert -> {
+        findActiveAlert(operationPlanId, tourGuideId, type).ifPresent(alert -> {
             alert.setStatus("RESOLVED");
             alert.setResolvedAt(Instant.now());
             alert.setResolutionNote(note);
@@ -151,21 +164,23 @@ public class TrackingAlertService {
                 .filter(alert -> operationPlanId.equals(alert.getOperationPlanId()));
     }
 
-    private Optional<TrackingAlert> findOpenAlert(UUID operationPlanId, UUID tourGuideId, String type) {
-        String dedupeKey = dedupeKey(operationPlanId, tourGuideId, type);
-        Optional<TrackingAlert> byPlan = trackingAlertRepository
-                .findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, dedupeKey, "OPEN");
-        if (byPlan.isPresent()) {
-            return byPlan;
-        }
-        String legacyKey = legacyDedupeKey(tourGuideId, type);
-        Optional<TrackingAlert> legacyOnPlan = trackingAlertRepository
-                .findByOperationPlanIdAndDedupeKeyAndStatus(operationPlanId, legacyKey, "OPEN");
-        if (legacyOnPlan.isPresent()) {
-            return legacyOnPlan;
-        }
-        return trackingAlertRepository.findFirstByDedupeKeyAndStatusIn(legacyKey, List.of("OPEN"))
-                .filter(alert -> operationPlanId.equals(alert.getOperationPlanId()));
+    private static boolean recentlyResolved(TrackingAlert alert, Instant now) {
+        return "RESOLVED".equals(alert.getStatus())
+                && alert.getResolvedAt() != null
+                && !alert.getResolvedAt().isBefore(now.minus(GPS_LOST_NOTIFY_COOLDOWN));
+    }
+
+    private TrackingAlert reopenQuietly(
+            TrackingAlert existing, String severity, String title, String message, Instant now) {
+        existing.setStatus("OPEN");
+        existing.setSeverity(severity);
+        existing.setTitle(title);
+        existing.setMessage(message);
+        existing.setLastOccurredAt(now);
+        existing.setResolvedAt(null);
+        existing.setResolvedByAccountId(null);
+        existing.setResolutionNote(null);
+        return trackingAlertRepository.save(existing);
     }
 
     private TrackingAlert refreshAlert(

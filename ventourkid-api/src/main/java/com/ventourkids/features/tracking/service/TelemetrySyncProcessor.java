@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 
 @Slf4j
@@ -45,7 +46,7 @@ public class TelemetrySyncProcessor {
             lastLoc.put("freshness", "LIVE");
             lastLoc.put("lastSeenAgeSeconds", 0);
 
-            if (event.getLatitude() != null && event.getLongitude() != null) {
+            if (isFreshPosition(event)) {
                 trackingAlertService.resolveOpen(
                         event.getOperationPlanId(),
                         event.getTourGuideId(),
@@ -68,5 +69,16 @@ public class TelemetrySyncProcessor {
         } catch (Exception e) {
             log.error("Error processing telemetry for guide {}", event.getTourGuideId(), e);
         }
+    }
+
+    static boolean isFreshPosition(TelemetryEvent event) {
+        if (!"POSITION".equals(event.getEventType())
+                || event.getLatitude() == null
+                || event.getLongitude() == null
+                || event.getRecordedAt() == null) {
+            return false;
+        }
+        Duration age = Duration.between(event.getRecordedAt(), Instant.now());
+        return age.compareTo(GpsSignalWatchService.SIGNAL_WINDOW) <= 0;
     }
 }
