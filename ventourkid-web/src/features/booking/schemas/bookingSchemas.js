@@ -37,7 +37,7 @@ export const createProposalSchema = z.object({
 
 // UC-SCH-04 — ProposalReviewPage (reject branch, inline)
 export const rejectProposalSchema = z.object({
-  reason: z.string().min(1, 'Lý do từ chối là bắt buộc'), // khắc phục gap so với ui_prototype
+  reason: z.string().min(1, 'Vui lòng ghi lý do từ chối hoặc yêu cầu chỉnh sửa'), // khắc phục gap so với ui_prototype
 })
 
 // UC-TM-07 — ContractReviewPage (reject branch)

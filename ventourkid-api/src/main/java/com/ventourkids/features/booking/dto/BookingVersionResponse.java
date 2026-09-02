@@ -30,7 +30,9 @@ public record BookingVersionResponse(
         Instant updatedAt,
         ProposalDecisionSource decisionSource,
         String decisionNote,
-        Instant decidedAt) {
+        Instant decidedAt,
+        /** True when NORMAL stops were added or package NORMALs were omitted vs the booking's tour package. */
+        boolean modifiedFromPackage) {
 
     /** Một dòng xe của đề xuất — nhiều loại xe/chuyến (ADR-BOOKING-multiple-vehicle-types-in-proposal). */
     public record VehicleLine(String vehicleType, int quantity, String note) {
@@ -48,6 +50,9 @@ public record BookingVersionResponse(
             String description,
             /** Nội dung chung của Activity trong danh mục (Activity.detail) — tách khỏi description
              * riêng của bước lịch trình này; FE hiện cả hai, không cái nào thay cái nào. */
-            String activityDetail) {
+            String activityDetail,
+            UUID packageItineraryItemId,
+            /** PACKAGE | ADDED; null for school pickup/dropoff. */
+            String origin) {
     }
 }

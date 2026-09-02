@@ -202,8 +202,8 @@ class TrackingAlertServiceTest {
                 .firstOccurredAt(Instant.now())
                 .lastOccurredAt(Instant.now())
                 .build();
-        when(trackingAlertRepository.findByOperationPlanIdAndDedupeKeyAndStatus(
-                eq(planId), eq(dedupeKey), eq("OPEN")))
+        when(trackingAlertRepository.findFirstByOperationPlanIdAndDedupeKeyAndStatusIn(
+                eq(planId), eq(dedupeKey), eq(List.of("OPEN", "ACKNOWLEDGED"))))
                 .thenReturn(Optional.of(existing));
 
         service.resolveOpen(planId, guideId, TrackingAlertService.TYPE_GPS_SIGNAL_LOST, "GPS trở lại");
@@ -213,5 +213,49 @@ class TrackingAlertServiceTest {
         assertEquals("RESOLVED", captor.getValue().getStatus());
         assertEquals("GPS trở lại", captor.getValue().getResolutionNote());
         assertNotNull(captor.getValue().getResolvedAt());
+    }
+
+    @Test
+    void raiseOrRefresh_reopensRecentlyResolvedGpsLostWithoutNotify() {
+        UUID planId = UUID.randomUUID();
+        UUID guideId = UUID.randomUUID();
+        String dedupeKey = TrackingAlertService.dedupeKey(planId, guideId, TrackingAlertService.TYPE_GPS_SIGNAL_LOST);
+        TrackingAlert resolved = TrackingAlert.builder()
+                .id(UUID.randomUUID())
+                .operationPlanId(planId)
+                .tourGuideId(guideId)
+                .alertType(TrackingAlertService.TYPE_GPS_SIGNAL_LOST)
+                .severity("WARNING")
+                .status("RESOLVED")
+                .dedupeKey(dedupeKey)
+                .title("lost")
+                .message("old")
+                .firstOccurredAt(Instant.now().minusSeconds(120))
+                .lastOccurredAt(Instant.now().minusSeconds(60))
+                .resolvedAt(Instant.now().minusSeconds(30))
+                .build();
+        when(trackingAlertRepository.findFirstByOperationPlanIdAndDedupeKeyAndStatusIn(
+                eq(planId), eq(dedupeKey), eq(List.of("OPEN", "ACKNOWLEDGED"))))
+                .thenReturn(Optional.empty());
+        when(trackingAlertRepository.findFirstByOperationPlanIdAndDedupeKeyAndStatusIn(
+                eq(planId), eq(TrackingAlertService.legacyDedupeKey(guideId, TrackingAlertService.TYPE_GPS_SIGNAL_LOST)),
+                eq(List.of("OPEN", "ACKNOWLEDGED"))))
+                .thenReturn(Optional.empty());
+        when(trackingAlertRepository.findFirstByDedupeKeyAndStatusIn(
+                eq(TrackingAlertService.legacyDedupeKey(guideId, TrackingAlertService.TYPE_GPS_SIGNAL_LOST)),
+                eq(List.of("OPEN", "ACKNOWLEDGED"))))
+                .thenReturn(Optional.empty());
+        when(trackingAlertRepository.findFirstByOperationPlanIdAndDedupeKeyOrderByLastOccurredAtDesc(
+                planId, dedupeKey))
+                .thenReturn(Optional.of(resolved));
+
+        TrackingAlert saved = service.raiseOrRefresh(
+                planId, guideId, TrackingAlertService.TYPE_GPS_SIGNAL_LOST,
+                "WARNING", "Mất tín hiệu GPS điện thoại HDV", "Hơn 90 giây");
+
+        assertEquals("OPEN", saved.getStatus());
+        assertEquals("Hơn 90 giây", saved.getMessage());
+        verify(eventPublisher, never()).publishEvent(any());
+        verify(trackingSseService).publishEvent(eq(planId), eq("alert.updated"), any());
     }
 }

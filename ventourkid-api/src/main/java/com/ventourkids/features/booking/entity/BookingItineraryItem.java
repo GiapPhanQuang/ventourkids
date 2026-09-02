@@ -14,10 +14,18 @@ import java.util.UUID;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class BookingItineraryItem {
 
+    /** Lineage: kept package stop vs sales-added stop on a package-based proposal. */
+    public static final String ORIGIN_PACKAGE = "PACKAGE";
+    public static final String ORIGIN_ADDED = "ADDED";
+
     private UUID id;
     private Instant startDatetime;
     private ActivityKind kind = ActivityKind.NORMAL;
     private UUID activityId;
+    /** Source package itinerary row when {@link #origin} is {@link #ORIGIN_PACKAGE}; null for added stops. */
+    private UUID packageItineraryItemId;
+    /** {@link #ORIGIN_PACKAGE} or {@link #ORIGIN_ADDED}; null for school pickup/dropoff slots. */
+    private String origin;
     /** Tiêu đề bước lịch trình (đóng băng lúc gửi đề xuất). */
     private String title;
     private String description;
@@ -57,6 +65,22 @@ public class BookingItineraryItem {
 
     public void setActivityId(UUID activityId) {
         this.activityId = activityId;
+    }
+
+    public UUID getPackageItineraryItemId() {
+        return packageItineraryItemId;
+    }
+
+    public void setPackageItineraryItemId(UUID packageItineraryItemId) {
+        this.packageItineraryItemId = packageItineraryItemId;
+    }
+
+    public String getOrigin() {
+        return origin;
+    }
+
+    public void setOrigin(String origin) {
+        this.origin = origin;
     }
 
     public String getTitle() {

@@ -47,6 +47,11 @@ function VersionRow({ version, defaultOpen }) {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {version.modifiedFromPackage ? (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+              Đã chỉnh so với gói
+            </span>
+          ) : null}
           <StatusPill status={version.status} label={VERSION_STATUS_LABELS[version.status]} />
           <ChevronDown
             size={16}
@@ -128,7 +133,7 @@ function VersionRow({ version, defaultOpen }) {
 
           {version.status === 'VOID' && version.decisionNote ? (
             <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">Lý do từ chối</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">Lý do từ chối / yêu cầu chỉnh</p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-rose-950">{version.decisionNote}</p>
               {version.decidedAt ? (
                 <p className="mt-1 text-xs text-rose-600">

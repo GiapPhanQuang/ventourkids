@@ -18,6 +18,9 @@ public interface TrackingAlertRepository extends JpaRepository<TrackingAlert, UU
 
     Optional<TrackingAlert> findFirstByDedupeKeyAndStatusIn(String dedupeKey, Collection<String> statuses);
 
+    Optional<TrackingAlert> findFirstByOperationPlanIdAndDedupeKeyOrderByLastOccurredAtDesc(
+            UUID operationPlanId, String dedupeKey);
+
     List<TrackingAlert> findByOperationPlanId(UUID operationPlanId);
     List<TrackingAlert> findByOperationPlanIdAndStatus(UUID operationPlanId, String status);
 }

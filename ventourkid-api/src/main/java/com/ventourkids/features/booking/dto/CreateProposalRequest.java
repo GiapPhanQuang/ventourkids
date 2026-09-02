@@ -49,18 +49,25 @@ public class CreateProposalRequest {
 
     private String otherInfo;
 
-    /** Pickup/dropoff time overlays for the package-seeded proposal itinerary. */
+    /**
+     * Proposal itinerary. With a tour package: ordered NORMAL stops (keep via
+     * {@code packageItineraryItemId}, add via {@code activityId}), plus optional PICKUP/DROPOFF times.
+     * Package NORMAL stops omitted from this list are treated as removed.
+     */
     @Valid
     private List<ItineraryItem> itineraryItems;
 
-    /** One itinerary slot. NORMAL overlays may edit only a matching tour-package itinerary item. */
+    /**
+     * One itinerary slot. Package bookings: kept NORMAL stops reference {@code packageItineraryItemId};
+     * added NORMAL stops send {@code activityId} without a package item id.
+     */
     public static class ItineraryItem {
         private ActivityKind kind = ActivityKind.NORMAL;
 
-        /** Required for a NORMAL overlay and must identify an item in this booking's tour package. */
+        /** Kept package NORMAL stop — must identify an item in this booking's tour package. */
         private UUID packageItineraryItemId;
 
-        /** Not used to select activities; activities are seeded from the tour package. */
+        /** Required for an added NORMAL stop (no {@code packageItineraryItemId}). */
         private UUID activityId;
 
         /**
