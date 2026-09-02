@@ -5,6 +5,8 @@ import '../../../app/providers.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/app_back_leading.dart';
 import '../../../shared/widgets/parent_ui.dart';
+import '../domain/face_consent_notice.dart';
+import 'face_consent_legal_notice_card.dart';
 
 class PublicConsentPage extends ConsumerStatefulWidget {
   const PublicConsentPage({super.key, required this.token});
@@ -14,19 +16,19 @@ class PublicConsentPage extends ConsumerStatefulWidget {
 }
 
 class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
-  static const _defaultMandatoryTerms =
-      'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
-      '1) Định vị GPS từ điện thoại hướng dẫn viên đang cầm máy. Đây không phải vị trí xe hay từng học sinh; tín hiệu có thể mất khi hết pin, mất mạng, hoặc HDV rời xe.\n'
-      '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
-      'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.';
-
   Map<String, dynamic>? data;
   bool faceAuthorized = false;
   bool acceptedTerms = false;
+  bool attestedGuardian = false;
+  bool attestedRead = false;
+  bool attestedChild = false;
   bool loading = true;
   bool submitting = false;
   bool done = false;
   String? error;
+
+  bool get _faceAttested => attestedGuardian && attestedRead && attestedChild;
+  bool get _canSubmit => acceptedTerms && (!faceAuthorized || _faceAttested);
 
   @override
   void initState() {
@@ -52,9 +54,40 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
     }
   }
 
+  void _setFaceAuthorized(bool value) {
+    setState(() {
+      faceAuthorized = value;
+      if (!value) {
+        attestedGuardian = false;
+        attestedRead = false;
+        attestedChild = false;
+      }
+    });
+  }
+
+  void _setAttestation(String id, bool value) {
+    setState(() {
+      switch (id) {
+        case 'guardian':
+          attestedGuardian = value;
+        case 'read':
+          attestedRead = value;
+        case 'child':
+          attestedChild = value;
+      }
+    });
+  }
+
   Future<void> _submit() async {
     if (!acceptedTerms) {
       setState(() => error = 'Bạn cần chấp nhận điều khoản vận hành bắt buộc.');
+      return;
+    }
+    if (faceAuthorized && !_faceAttested) {
+      setState(
+        () => error =
+            'Khi đồng ý khuôn mặt, bạn cần xác nhận đủ các cam kết của phụ huynh.',
+      );
       return;
     }
     setState(() {
@@ -67,6 +100,9 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
         data: {
           'scopes': {'FACE_ATTENDANCE': faceAuthorized},
           'acceptedMandatoryTerms': true,
+          'attestedLegalGuardian': faceAuthorized && attestedGuardian,
+          'attestedReadFaceNotice': faceAuthorized && attestedRead,
+          'attestedChildAssentIfAge7Plus': faceAuthorized && attestedChild,
         },
       );
       if (mounted) setState(() => done = true);
@@ -149,7 +185,8 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
       data!['scopeDescriptions'] as Map? ?? {},
     );
     final mandatoryTerms =
-        data!['mandatoryTourTerms']?.toString() ?? _defaultMandatoryTerms;
+        data!['mandatoryTourTerms']?.toString() ??
+            FaceConsentNotice.mandatoryTourTerms;
     return ParentPageScaffold(
       title: 'Đồng thuận dữ liệu',
       leading: buildAppBackLeading(context),
@@ -219,31 +256,14 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
             ),
           ),
           const SizedBox(height: 12),
-          ParentCard(
-            padding: EdgeInsets.zero,
-            emphasized: faceAuthorized,
-            child: SwitchListTile(
-              value: faceAuthorized,
-              onChanged: (value) => setState(() => faceAuthorized = value),
-              activeThumbColor: Colors.white,
-              activeTrackColor: AppTheme.primary,
-              secondary: ParentIconWell(
-                icon: Icons.face_retouching_natural_rounded,
-                backgroundColor:
-                    faceAuthorized ? AppTheme.primarySoft : AppTheme.neutral100,
-                iconColor: faceAuthorized
-                    ? AppTheme.primary
-                    : AppTheme.onSurfaceVariant,
-              ),
-              title: const Text(
-                'Điểm danh khuôn mặt (tùy chọn)',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                descriptions['FACE_ATTENDANCE']?.toString() ??
-                    'Từ chối thì giáo viên điểm danh thủ công.',
-              ),
-            ),
+          FaceConsentLegalNoticeCard(
+            snapshotText: descriptions['FACE_ATTENDANCE']?.toString(),
+            faceAuthorized: faceAuthorized,
+            attestedGuardian: attestedGuardian,
+            attestedRead: attestedRead,
+            attestedChild: attestedChild,
+            onFaceAuthorizedChanged: _setFaceAuthorized,
+            onAttestationChanged: _setAttestation,
           ),
           if (error != null) ...[
             const SizedBox(height: 12),
@@ -255,7 +275,7 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
           ],
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: !acceptedTerms || submitting ? null : _submit,
+            onPressed: !_canSubmit || submitting ? null : _submit,
             child: Text(submitting ? 'Đang xác nhận…' : 'Xác nhận phản hồi'),
           ),
         ],

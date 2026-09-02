@@ -6,15 +6,13 @@ import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import { defaultConsentDeadlineLocal } from '../../consent/consentDeadlineUtils'
 import { dispatchConsentPackage, getConsentStatuses, getSchoolConsentStatuses } from '../../consent/api/consentApi'
+import FaceConsentLegalNotice from '../../consent/components/FaceConsentLegalNotice'
+import {
+  DEFAULT_CONSENT_NOTICE_TEXT,
+  DEFAULT_MANDATORY_TOUR_TERMS,
+  DEFAULT_SCOPE_DESCRIPTIONS,
+} from '../../consent/faceConsentNotice'
 
-const DEFAULT_DESCRIPTIONS = {
-  FACE_ATTENDANCE: 'Dùng dữ liệu khuôn mặt để hỗ trợ điểm danh trong chuyến đi. Từ chối thì giáo viên điểm danh thủ công.',
-}
-const DEFAULT_MANDATORY_TOUR_TERMS =
-  'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
-  + '1) Định vị GPS từ điện thoại hướng dẫn viên đang cầm máy. Đây không phải vị trí xe hay từng học sinh; tín hiệu có thể mất khi hết pin, mất mạng, hoặc HDV rời xe.\n'
-  + '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
-  + 'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.'
 const STATUS = {
   PENDING: ['Chưa phản hồi', Clock3, 'bg-amber-50 text-amber-800'],
   CONFIRMED: ['Đã xác nhận', CheckCircle2, 'bg-emerald-50 text-emerald-800'],
@@ -51,7 +49,7 @@ export default function ConsentStatusPanel({
   const [form, setForm] = useState(() => ({
     version: `trip-consent-${plan.plannedDate || 'v1'}`,
     title: 'Đồng thuận dữ liệu chuyến đi',
-    noticeText: 'Vui lòng xác nhận điều khoản vận hành bắt buộc của chuyến đi và lựa chọn đồng ý điểm danh khuôn mặt (tùy chọn).',
+    noticeText: DEFAULT_CONSENT_NOTICE_TEXT,
     deadlineAt: defaultConsentDeadlineLocal(plan.plannedDate),
     faceEnrollmentRemindersText: 'D-7 08:00, D-3 08:00',
   }))
@@ -111,7 +109,7 @@ export default function ConsentStatusPanel({
       const result = await dispatchConsentPackage(plan.id, {
         ...consentForm,
         deadlineAt: form.deadlineAt ? new Date(form.deadlineAt).toISOString() : null,
-        scopeDescriptions: DEFAULT_DESCRIPTIONS,
+        scopeDescriptions: DEFAULT_SCOPE_DESCRIPTIONS,
         mandatoryTourTerms: DEFAULT_MANDATORY_TOUR_TERMS,
         faceEnrollmentReminders,
         rosterStudentIds: [...selectedIds],
@@ -194,6 +192,13 @@ export default function ConsentStatusPanel({
           </label>
           <label className="text-xs font-medium text-slate-700 sm:col-span-2">Tiêu đề<input className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} /></label>
           <label className="text-xs font-medium text-slate-700 sm:col-span-2">Nội dung thông báo<textarea rows={3} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" value={form.noticeText} onChange={(e) => setForm((f) => ({ ...f, noticeText: e.target.value }))} /></label>
+          <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-white p-3">
+            <p className="text-xs font-semibold text-slate-800">Thông báo đồng thuận khuôn mặt gửi phụ huynh</p>
+            <p className="mt-1 text-[11px] text-slate-500">Nội dung pháp lý cố định theo Luật 91/2025/QH15 và Nghị định 356/2025/NĐ-CP. Phụ huynh phải đọc và cam kết khi chọn đồng ý.</p>
+            <div className="mt-2">
+              <FaceConsentLegalNotice />
+            </div>
+          </div>
           <fieldset className="sm:col-span-2 overflow-hidden rounded-xl border border-slate-200 bg-white">
             <legend className="sr-only">Chọn học sinh nhận gói consent</legend>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2.5">
