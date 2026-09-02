@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
-import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/app_back_leading.dart';
 import '../../../shared/widgets/parent_ui.dart';
+import '../domain/face_consent_notice.dart';
+import 'face_consent_legal_notice_card.dart';
 
 class TripConsentPage extends ConsumerStatefulWidget {
   const TripConsentPage({
@@ -23,16 +24,21 @@ class TripConsentPage extends ConsumerStatefulWidget {
 }
 
 class _TripConsentPageState extends ConsumerState<TripConsentPage> {
-  static const _mandatoryTerms =
-      'Tham gia chuyến đi bao gồm xử lý bắt buộc: GPS điện thoại HDV (vị trí người cầm máy, không phải xe/học sinh) và ảnh/video nội bộ (không quảng cáo).';
-
   final _otpController = TextEditingController();
   bool _faceAuthorized = false;
   bool _acceptedTerms = false;
+  bool _attestedGuardian = false;
+  bool _attestedRead = false;
+  bool _attestedChild = false;
   bool _sendingOtp = false;
   bool _submitting = false;
   String? _otpDestination;
   String? _error;
+
+  bool get _faceAttested =>
+      _attestedGuardian && _attestedRead && _attestedChild;
+  bool get _canSubmit =>
+      _acceptedTerms && (!_faceAuthorized || _faceAttested);
 
   @override
   void initState() {
@@ -60,6 +66,30 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
   void dispose() {
     _otpController.dispose();
     super.dispose();
+  }
+
+  void _setFaceAuthorized(bool value) {
+    setState(() {
+      _faceAuthorized = value;
+      if (!value) {
+        _attestedGuardian = false;
+        _attestedRead = false;
+        _attestedChild = false;
+      }
+    });
+  }
+
+  void _setAttestation(String id, bool value) {
+    setState(() {
+      switch (id) {
+        case 'guardian':
+          _attestedGuardian = value;
+        case 'read':
+          _attestedRead = value;
+        case 'child':
+          _attestedChild = value;
+      }
+    });
   }
 
   Future<void> _sendOtp() async {
@@ -93,6 +123,13 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
       setState(() => _error = 'Bạn cần chấp nhận điều khoản vận hành bắt buộc.');
       return;
     }
+    if (_faceAuthorized && !_faceAttested) {
+      setState(
+        () => _error =
+            'Khi đồng ý khuôn mặt, bạn cần xác nhận đủ các cam kết của phụ huynh.',
+      );
+      return;
+    }
     if (_otpController.text.length != 6) {
       setState(() => _error = 'Vui lòng nhập mã OTP gồm 6 chữ số.');
       return;
@@ -108,6 +145,9 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
             otpCode: _otpController.text,
             scopes: {'FACE_ATTENDANCE': _faceAuthorized},
             acceptedMandatoryTerms: true,
+            attestedLegalGuardian: _faceAuthorized && _attestedGuardian,
+            attestedReadFaceNotice: _faceAuthorized && _attestedRead,
+            attestedChildAssentIfAge7Plus: _faceAuthorized && _attestedChild,
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -143,7 +183,7 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
           ParentSectionHeader(
             title: 'Xác nhận cho ${widget.studentName}',
             subtitle:
-                'Chấp nhận điều khoản chuyến bắt buộc và lựa chọn điểm danh khuôn mặt.',
+                'Chấp nhận điều khoản chuyến bắt buộc và lựa chọn điểm danh khuôn mặt theo Luật 91/2025/QH15.',
           ),
           const SizedBox(height: 12),
           ParentCard(
@@ -157,7 +197,7 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
                       ),
                 ),
                 const SizedBox(height: 8),
-                const Text(_mandatoryTerms),
+                const Text(FaceConsentNotice.mandatoryTourTerms),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _acceptedTerms,
@@ -173,32 +213,13 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
             ),
           ),
           const SizedBox(height: 12),
-          ParentCard(
-            padding: EdgeInsets.zero,
-            emphasized: _faceAuthorized,
-            child: CheckboxListTile(
-              value: _faceAuthorized,
-              onChanged: (value) =>
-                  setState(() => _faceAuthorized = value ?? false),
-              secondary: ParentIconWell(
-                icon: Icons.face_retouching_natural_rounded,
-                backgroundColor: _faceAuthorized
-                    ? AppTheme.primarySoft
-                    : AppTheme.neutral100,
-                iconColor: _faceAuthorized
-                    ? AppTheme.primary
-                    : AppTheme.onSurfaceVariant,
-              ),
-              title: const Text(
-                'Điểm danh khuôn mặt (tùy chọn)',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: const Text(
-                'Nếu từ chối, giáo viên sẽ điểm danh thủ công.',
-              ),
-              activeColor: AppTheme.primary,
-              controlAffinity: ListTileControlAffinity.trailing,
-            ),
+          FaceConsentLegalNoticeCard(
+            faceAuthorized: _faceAuthorized,
+            attestedGuardian: _attestedGuardian,
+            attestedRead: _attestedRead,
+            attestedChild: _attestedChild,
+            onFaceAuthorizedChanged: _setFaceAuthorized,
+            onAttestationChanged: _setAttestation,
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
@@ -240,7 +261,7 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
           ],
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: !_acceptedTerms || _submitting ? null : _submit,
+            onPressed: !_canSubmit || _submitting ? null : _submit,
             child: Text(_submitting ? 'Đang lưu…' : 'Xác nhận phản hồi'),
           ),
         ],

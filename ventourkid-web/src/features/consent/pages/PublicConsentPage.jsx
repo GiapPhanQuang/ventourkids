@@ -3,18 +3,21 @@ import { useParams } from 'react-router-dom'
 import { CheckCircle2, LoaderCircle, ShieldCheck } from 'lucide-react'
 
 import { getPublicConsent, submitPublicConsent } from '../api/consentApi'
-
-const DEFAULT_MANDATORY_TERMS =
-  'Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n'
-  + '1) Định vị GPS từ điện thoại hướng dẫn viên đang cầm máy. Đây không phải vị trí xe hay từng học sinh; tín hiệu có thể mất khi hết pin, mất mạng, hoặc HDV rời xe.\n'
-  + '2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n'
-  + 'Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.'
+import FaceConsentLegalNotice from '../components/FaceConsentLegalNotice'
+import {
+  DEFAULT_MANDATORY_TOUR_TERMS,
+  FACE_CONSENT_NOTICE,
+  shouldRenderStructuredFaceNotice,
+} from '../faceConsentNotice'
 
 export default function PublicConsentPage() {
   const { token } = useParams()
   const [data, setData] = useState(null)
   const [faceAuthorized, setFaceAuthorized] = useState(false)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [attestedGuardian, setAttestedGuardian] = useState(false)
+  const [attestedRead, setAttestedRead] = useState(false)
+  const [attestedChild, setAttestedChild] = useState(false)
   const [busy, setBusy] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -24,9 +27,25 @@ export default function PublicConsentPage() {
     getPublicConsent(token).then(setData).catch((e) => setError(e?.message || 'Link không hợp lệ hoặc đã hết hạn.')).finally(() => setBusy(false))
   }, [token])
 
+  const faceAttested = attestedGuardian && attestedRead && attestedChild
+  const canSubmit = acceptedTerms && (!faceAuthorized || faceAttested)
+
+  const chooseFace = (value) => {
+    setFaceAuthorized(value)
+    if (!value) {
+      setAttestedGuardian(false)
+      setAttestedRead(false)
+      setAttestedChild(false)
+    }
+  }
+
   const submit = async () => {
     if (!acceptedTerms) {
       setError('Bạn cần chấp nhận điều khoản vận hành bắt buộc của chuyến đi.')
+      return
+    }
+    if (faceAuthorized && !faceAttested) {
+      setError('Khi đồng ý khuôn mặt, bạn cần xác nhận đủ các cam kết của phụ huynh.')
       return
     }
     setSubmitting(true); setError('')
@@ -34,6 +53,9 @@ export default function PublicConsentPage() {
       await submitPublicConsent(token, {
         scopes: { FACE_ATTENDANCE: faceAuthorized },
         acceptedMandatoryTerms: true,
+        attestedLegalGuardian: faceAuthorized ? attestedGuardian : false,
+        attestedReadFaceNotice: faceAuthorized ? attestedRead : false,
+        attestedChildAssentIfAge7Plus: faceAuthorized ? attestedChild : false,
       })
       setDone(true)
     } catch (e) { setError(e?.message || 'Không ghi nhận được phản hồi. Vui lòng thử lại.') } finally { setSubmitting(false) }
@@ -44,8 +66,7 @@ export default function PublicConsentPage() {
   if (!data) return <main className="grid min-h-screen place-items-center bg-slate-50 p-4"><p className="rounded-xl bg-white p-6 text-red-700 shadow">{error}</p></main>
 
   const faceDescription = data.scopeDescriptions?.FACE_ATTENDANCE
-    || 'Dùng dữ liệu khuôn mặt để hỗ trợ điểm danh trong chuyến đi. Từ chối thì giáo viên điểm danh thủ công.'
-  const mandatoryTerms = data.mandatoryTourTerms || DEFAULT_MANDATORY_TERMS
+  const mandatoryTerms = data.mandatoryTourTerms || DEFAULT_MANDATORY_TOUR_TERMS
 
   return <main className="min-h-screen bg-gradient-to-b from-teal-50 to-slate-50 px-4 py-8">
     <div className="mx-auto max-w-2xl">
@@ -68,8 +89,11 @@ export default function PublicConsentPage() {
       <section className="mt-5" aria-label="Đồng thuận khuôn mặt">
         <fieldset className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <legend className="px-1 font-semibold text-slate-900">Điểm danh khuôn mặt (tùy chọn)</legend>
-          <p className="mb-3 text-sm text-slate-600">{faceDescription}</p>
-          <div className="grid grid-cols-2 gap-2">
+          <FaceConsentLegalNotice
+            snapshotText={faceDescription}
+            useStructured={shouldRenderStructuredFaceNotice(faceDescription)}
+          />
+          <div className="mt-3 grid grid-cols-2 gap-2">
             {[true, false].map((value) => (
               <label
                 key={String(value)}
@@ -84,18 +108,33 @@ export default function PublicConsentPage() {
                   className="sr-only"
                   name="FACE_ATTENDANCE"
                   checked={faceAuthorized === value}
-                  onChange={() => setFaceAuthorized(value)}
+                  onChange={() => chooseFace(value)}
                 />
                 {value ? 'Đồng ý' : 'Không đồng ý'}
               </label>
             ))}
           </div>
+          {faceAuthorized ? (
+            <div className="mt-4 space-y-2 rounded-lg border border-teal-100 bg-teal-50/60 p-3">
+              <h3 className="text-sm font-semibold text-slate-900">6. Cam kết và xác nhận từ phụ huynh</h3>
+              {FACE_CONSENT_NOTICE.attestations.map((item) => {
+                const checked = item.id === 'guardian' ? attestedGuardian : item.id === 'read' ? attestedRead : attestedChild
+                const setter = item.id === 'guardian' ? setAttestedGuardian : item.id === 'read' ? setAttestedRead : setAttestedChild
+                return (
+                  <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-lg bg-white px-3 py-2 text-sm text-slate-800">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4 accent-teal-700" checked={checked} onChange={(e) => setter(e.target.checked)} />
+                    <span>{item.label}</span>
+                  </label>
+                )
+              })}
+            </div>
+          ) : null}
         </fieldset>
       </section>
 
       <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
-        <button type="button" onClick={submit} disabled={submitting || !acceptedTerms} className="w-full rounded-lg bg-teal-700 px-4 py-3 font-bold text-white disabled:opacity-50">{submitting ? 'Đang xác nhận…' : 'Xác nhận phản hồi'}</button>
+        <button type="button" onClick={submit} disabled={submitting || !canSubmit} className="w-full rounded-lg bg-teal-700 px-4 py-3 font-bold text-white disabled:opacity-50">{submitting ? 'Đang xác nhận…' : 'Xác nhận phản hồi'}</button>
       </section>
     </div>
   </main>

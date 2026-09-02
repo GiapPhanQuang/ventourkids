@@ -59,6 +59,9 @@ class ParentDashboardRemoteDataSourceImpl
     required String otpCode,
     required Map<String, bool> scopes,
     required bool acceptedMandatoryTerms,
+    bool attestedLegalGuardian = false,
+    bool attestedReadFaceNotice = false,
+    bool attestedChildAssentIfAge7Plus = false,
   }) async {
     await _dio.dio.post(
       '/v1/parents/children/$rosterStudentId/trip-consents',
@@ -68,6 +71,9 @@ class ParentDashboardRemoteDataSourceImpl
         'otpCode': otpCode,
         'scopes': scopes,
         'acceptedMandatoryTerms': acceptedMandatoryTerms,
+        'attestedLegalGuardian': attestedLegalGuardian,
+        'attestedReadFaceNotice': attestedReadFaceNotice,
+        'attestedChildAssentIfAge7Plus': attestedChildAssentIfAge7Plus,
       },
     );
   }

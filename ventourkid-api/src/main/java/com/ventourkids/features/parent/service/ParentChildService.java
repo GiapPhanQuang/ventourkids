@@ -6,6 +6,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.event.MedicalNoteChangedEvent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.features.authorization.FaceConsentAttestations;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.service.AuthorizationRecordService;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
@@ -451,9 +452,21 @@ public class ParentChildService {
             throw new AppException("CONSENT_SCOPES_INVALID",
                     "Only FACE_ATTENDANCE opt-in consent is required", HttpStatus.BAD_REQUEST);
         }
+        boolean faceAuthorized = Boolean.TRUE.equals(request.scopes().get("FACE_ATTENDANCE"));
+        FaceConsentAttestations.requireWhenGrantingFace(
+                faceAuthorized,
+                request.attestedLegalGuardian(),
+                request.attestedReadFaceNotice(),
+                request.attestedChildAssentIfAge7Plus());
         parentTripLinkService.verifyConsentOtp(parentId, request.operationPlanId(), access.rosterStudentId(), request.otpCode());
         Map<String, Object> proof = new java.util.LinkedHashMap<>();
         proof.put("acceptedMandatoryTerms", true);
+        FaceConsentAttestations.putProof(
+                proof,
+                faceAuthorized,
+                request.attestedLegalGuardian(),
+                request.attestedReadFaceNotice(),
+                request.attestedChildAssentIfAge7Plus());
         return authorizationRecordService.recordParentTripConsents(request.operationPlanId(), access.rosterStudentId(),
                 parentId, request.noticeVersion(), request.scopes(), proof);
     }

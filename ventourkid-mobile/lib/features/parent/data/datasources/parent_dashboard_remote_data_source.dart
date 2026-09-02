@@ -19,6 +19,9 @@ abstract interface class ParentDashboardRemoteDataSource {
     required String otpCode,
     required Map<String, bool> scopes,
     required bool acceptedMandatoryTerms,
+    bool attestedLegalGuardian = false,
+    bool attestedReadFaceNotice = false,
+    bool attestedChildAssentIfAge7Plus = false,
   });
 
   Future<Map<String, bool>> getTripConsents({

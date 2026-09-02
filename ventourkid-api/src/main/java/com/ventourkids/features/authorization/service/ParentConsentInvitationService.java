@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.util.HashUtils;
+import com.ventourkids.features.authorization.FaceConsentAttestations;
+import com.ventourkids.features.authorization.FaceConsentNoticeCopy;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.dto.ConsentPackageRequest;
 import com.ventourkids.features.authorization.dto.FaceEnrollmentReminderSchedule;
@@ -119,12 +121,16 @@ public class ParentConsentInvitationService {
         String mandatoryTerms = StringUtils.hasText(request.mandatoryTourTerms())
                 ? request.mandatoryTourTerms().trim()
                 : DEFAULT_MANDATORY_TOUR_TERMS;
+        Map<String, String> scopeDescriptions = new LinkedHashMap<>(request.scopeDescriptions());
+        if (!StringUtils.hasText(scopeDescriptions.get("FACE_ATTENDANCE"))) {
+            scopeDescriptions.put("FACE_ATTENDANCE", FaceConsentNoticeCopy.DEFAULT_FACE_ATTENDANCE_DESCRIPTION);
+        }
         Map<String, Object> consentPackage = new LinkedHashMap<>();
         consentPackage.put("version", request.version().trim());
         consentPackage.put("title", request.title().trim());
         consentPackage.put("noticeText", request.noticeText().trim());
         consentPackage.put("deadlineAt", deadlineAt);
-        consentPackage.put("scopeDescriptions", request.scopeDescriptions());
+        consentPackage.put("scopeDescriptions", scopeDescriptions);
         consentPackage.put("mandatoryTourTerms", mandatoryTerms);
         consentPackage.put("faceEnrollmentReminderDays", faceEnrollmentReminderDays);
         consentPackage.put("faceEnrollmentReminders", faceEnrollmentReminders);
@@ -224,6 +230,12 @@ public class ParentConsentInvitationService {
             throw new AppException("CONSENT_TERMS_REQUIRED",
                     "Mandatory tour terms (GPS, media) must be accepted", HttpStatus.BAD_REQUEST);
         }
+        boolean faceAuthorized = Boolean.TRUE.equals(request.scopes().get("FACE_ATTENDANCE"));
+        FaceConsentAttestations.requireWhenGrantingFace(
+                faceAuthorized,
+                request.attestedLegalGuardian(),
+                request.attestedReadFaceNotice(),
+                request.attestedChildAssentIfAge7Plus());
         String key = HashUtils.sha256(token);
         Map<String, Object> proof = new LinkedHashMap<>();
         proof.put("method", "PUBLIC_LINK_TOKEN");
@@ -232,10 +244,16 @@ public class ParentConsentInvitationService {
         proof.put("noticeSnapshot", link.snapshot());
         proof.put("acceptedMandatoryTerms", true);
         proof.put("verifiedAt", Instant.now().toString());
+        FaceConsentAttestations.putProof(
+                proof,
+                faceAuthorized,
+                request.attestedLegalGuardian(),
+                request.attestedReadFaceNotice(),
+                request.attestedChildAssentIfAge7Plus());
         List<AuthorizationRecordResponse> result = authorizationService.recordParentTripConsents(
                 link.planId(), link.studentId(), link.accountId(),
                 String.valueOf(link.snapshot().get("version")), request.scopes(), proof);
-        boolean faceDeclined = !Boolean.TRUE.equals(request.scopes().get("FACE_ATTENDANCE"));
+        boolean faceDeclined = !faceAuthorized;
         updateAttrs(link.linkId(), Map.of("consentStatus", faceDeclined ? "DECLINED" : "CONFIRMED",
                 "consentRespondedAt", Instant.now().toString()));
         redis.delete(OTP_PREFIX + key);
