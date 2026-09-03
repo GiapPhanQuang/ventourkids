@@ -1,15 +1,29 @@
 package com.ventourkids.management.tourcatalog.event;
 
 import com.ventourkids.features.search.service.ElasticsearchSyncService;
-import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * Plain {@code @EventListener} here used to race the publishing transaction: every event is
+ * published from inside a {@code @Transactional} TourPackageServiceImpl method, but {@code @Async}
+ * dispatches the listener on a separate thread/DB connection the instant publishEvent() is called
+ * — not after the surrounding transaction commits. syncTourPackage() re-reads the row from the DB
+ * (ElasticsearchSyncService#findTourPackageForIndex), so that connection could see the row missing
+ * entirely (CREATE) or still holding its pre-update values (UPDATE/PUBLISHED/STATUS_CHANGED) under
+ * READ COMMITTED, depending on which finished first. {@code @TransactionalEventListener(phase =
+ * AFTER_COMMIT)} defers dispatch until the transaction has actually committed, so the DB read below
+ * is guaranteed to see it; {@code @Async} is kept so ES being slow/down still can't block the
+ * request thread. Requires an active transaction around every publishEvent() call to fire at all
+ * (default fallbackExecution = false) — true for every call site today (see TourPackageServiceImpl).
+ */
 @Component
 public class TourPackageSearchSyncListener {
     private static final Logger log = LoggerFactory.getLogger(TourPackageSearchSyncListener.class);
@@ -21,25 +35,25 @@ public class TourPackageSearchSyncListener {
     }
 
     @Async
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onCreated(TourPackageCreatedEvent event) {
         sync("TOUR_PACKAGE_CREATED", payload(event.tourPackageId().toString()));
     }
 
     @Async
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onUpdated(TourPackageUpdatedEvent event) {
         sync("TOUR_PACKAGE_UPDATED", payload(event.tourPackageId().toString()));
     }
 
     @Async
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onPublished(TourPackagePublishedEvent event) {
         sync("TOUR_PACKAGE_PUBLISHED", payload(event.tourPackageId().toString()));
     }
 
     @Async
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onStatusChanged(TourPackageStatusChangedEvent event) {
         Map<String, Object> body = payload(event.tourPackageId().toString());
         body.put("fromStatus", event.fromStatus().name());
