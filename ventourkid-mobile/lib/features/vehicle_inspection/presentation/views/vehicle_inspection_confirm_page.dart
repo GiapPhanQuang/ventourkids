@@ -259,7 +259,7 @@ class _VehicleInspectionConfirmPageState
                 ),
                 const SizedBox(height: AppTheme.spaceLg),
                 Text(
-                  'Checklist an toàn',
+                  '1. Checklist an toàn',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: AppTheme.ink,
                         fontWeight: FontWeight.w700,
@@ -274,11 +274,13 @@ class _VehicleInspectionConfirmPageState
                       ),
                 ),
                 const SizedBox(height: AppTheme.spaceMd),
-                for (final item in kVehicleInspectionChecklist) ...[
+                for (var i = 0; i < kVehicleInspectionChecklist.length; i++) ...[
                   _ChecklistTile(
-                    item: item,
-                    checked: _checks[item.key] ?? false,
-                    onChanged: (value) => _toggleCheck(item.key, value),
+                    step: i + 1,
+                    item: kVehicleInspectionChecklist[i],
+                    checked: _checks[kVehicleInspectionChecklist[i].key] ?? false,
+                    onChanged: (value) =>
+                        _toggleCheck(kVehicleInspectionChecklist[i].key, value),
                   ),
                   const SizedBox(height: AppTheme.spaceSm),
                 ],
@@ -454,11 +456,13 @@ class _HeroHeader extends StatelessWidget {
 
 class _ChecklistTile extends StatelessWidget {
   const _ChecklistTile({
+    required this.step,
     required this.item,
     required this.checked,
     required this.onChanged,
   });
 
+  final int step;
   final VehicleInspectionCheckItem item;
   final bool checked;
   final ValueChanged<bool?> onChanged;
@@ -506,10 +510,21 @@ class _ChecklistTile extends StatelessWidget {
                         : AppTheme.primarySoft,
                     borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                   ),
-                  child: Icon(
-                    item.icon,
-                    color: checked ? AppTheme.accentGreen : AppTheme.primary,
-                    size: 22,
+                  child: Center(
+                    child: checked
+                        ? const Icon(
+                            Icons.check_rounded,
+                            color: AppTheme.accentGreen,
+                            size: 22,
+                          )
+                        : Text(
+                            '$step',
+                            style: const TextStyle(
+                              color: AppTheme.primary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                   ),
                 ),
                 Expanded(
@@ -523,7 +538,7 @@ class _ChecklistTile extends StatelessWidget {
                     controlAffinity: ListTileControlAffinity.trailing,
                     activeColor: AppTheme.accentGreen,
                     title: Text(
-                      item.title,
+                      '$step. ${item.title}',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: AppTheme.ink,
@@ -632,7 +647,7 @@ class _OtpSignatureSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Chữ ký xác nhận bằng OTP',
+                        '2. Chữ ký xác nhận bằng OTP',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: AppTheme.ink,

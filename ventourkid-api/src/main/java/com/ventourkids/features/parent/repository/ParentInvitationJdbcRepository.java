@@ -264,6 +264,8 @@ public class ParentInvitationJdbcRepository {
                         rs.getObject("accompanying_id", UUID.class),
                         rs.getString("full_name_masked"),
                         rs.getString("phone_masked"),
+                        null,
+                        null,
                         rs.getString("participant_role"),
                         rs.getObject("account_id", UUID.class),
                         rs.getObject("invitation_id", UUID.class),

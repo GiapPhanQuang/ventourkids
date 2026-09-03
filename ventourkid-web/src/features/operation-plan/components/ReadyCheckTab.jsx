@@ -117,7 +117,7 @@ function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTa
         </div>
 
         <ul className="mt-5 divide-y divide-slate-100">
-          {check.gates.map((gate) => {
+          {check.gates.map((gate, index) => {
             const canNavigate = !gate.passed && onNavigateTab && gate.fixTab
             const content = (
               <>
@@ -127,7 +127,9 @@ function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTa
                 <XCircle size={18} className="mt-0.5 shrink-0 text-red-500" aria-hidden />
               )}
               <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900">{READY_GATE_LABELS[gate.code] || gate.code}</p>
+                <p className="text-sm font-medium text-slate-900">
+                  {index + 1}. {READY_GATE_LABELS[gate.code] || gate.code}
+                </p>
                 {gate.message ? (
                   <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{gate.message}</p>
                 ) : null}

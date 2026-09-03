@@ -229,9 +229,14 @@ export function InviteFieldAdultDialog({
                   {result.results.map((r) => {
                     const selected = selectedAdults.find((a) => a.id === r.accompanyingId)
                     const displayName =
-                      r.fullNameMasked
-                      || selected?.fullName
-                      || selected?.fullNameMasked
+                      selected?.fullName
+                      || r.fullName
+                      || r.fullNameMasked
+                      || '—'
+                    const displayPhone =
+                      selected?.phone
+                      || r.phone
+                      || r.phoneMasked
                       || '—'
                     return (
                     <TableRow key={r.accompanyingId}>
@@ -241,7 +246,7 @@ export function InviteFieldAdultDialog({
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2">{r.phoneMasked ?? '—'}</Typography>
+                        <Typography variant="body2">{displayPhone}</Typography>
                       </TableCell>
                       <TableCell>
                         <OutcomeChip outcome={r.outcome} />

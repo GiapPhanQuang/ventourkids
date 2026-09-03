@@ -23,12 +23,37 @@ function availabilityBadge(status) {
   return { label: 'Rảnh', className: 'bg-emerald-100 text-emerald-800 border-emerald-200' }
 }
 
+function matchesGuideKeyword(guide, keyword) {
+  const term = keyword.trim().toLowerCase()
+  if (!term) return true
+  const hay = [guide.fullName, guide.guideCode, guide.phoneNumber, guide.email, guide.summary]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+  return hay.includes(term)
+}
+
+const AVAILABILITY_SORT_RANK = {
+  AVAILABLE: 0,
+  ASSIGNED: 1,
+  TIME_OVERLAP: 2,
+  IN_PROGRESS: 3,
+}
+
+function compareGuidesForPicker(a, b) {
+  const rankA = AVAILABILITY_SORT_RANK[a.availabilityStatus] ?? 9
+  const rankB = AVAILABILITY_SORT_RANK[b.availabilityStatus] ?? 9
+  if (rankA !== rankB) return rankA - rankB
+  return (a.fullName || '').localeCompare(b.fullName || '', 'vi')
+}
+
 function GuideAssignmentTab({ plan, canEdit, reload }) {
   const [board, setBoard] = useState(null)
   const [loadingBoard, setLoadingBoard] = useState(true)
   const [keyword, setKeyword] = useState('')
-  const [searchResults, setSearchResults] = useState([])
-  const [searching, setSearching] = useState(false)
+  const [availableOnly, setAvailableOnly] = useState(false)
+  const [catalog, setCatalog] = useState([])
+  const [loadingCatalog, setLoadingCatalog] = useState(false)
   const [showNewCard, setShowNewCard] = useState(false)
   const [newFullName, setNewFullName] = useState('')
   const [newPhone, setNewPhone] = useState('')
@@ -58,39 +83,50 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
     }
   }, [plan.id])
 
+  const loadCatalog = useCallback(async () => {
+    if (!plan?.id) return
+    setLoadingCatalog(true)
+    try {
+      const results = await searchTourGuideAvailability(plan.id, { intent: 'SEARCH' })
+      setCatalog(Array.isArray(results) ? results : [])
+    } catch (error) {
+      toast.error(error?.message || 'Không tải được danh sách HDV.')
+      setCatalog([])
+    } finally {
+      setLoadingCatalog(false)
+    }
+  }, [plan.id])
+
   useEffect(() => {
     void loadBoard()
   }, [loadBoard])
 
+  useEffect(() => {
+    void loadCatalog()
+  }, [loadCatalog])
+
   const refresh = async () => {
-    await loadBoard()
+    await Promise.all([loadBoard(), loadCatalog()])
     reload?.()
   }
 
-  useEffect(() => {
-    const term = keyword.trim()
-    const timer = setTimeout(() => {
-      if (term.length < 2) {
-        setSearchResults([])
-        setSearching(false)
-        return
-      }
-      setSearching(true)
-      searchTourGuideAvailability(plan.id, { keyword: term, intent: 'SEARCH' })
-        .then((results) => setSearchResults(results.filter((g) => !linkedProfileIds.has(g.id))))
-        .catch(() => setSearchResults([]))
-        .finally(() => setSearching(false))
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [keyword, plan.id, linkedProfileIds])
+  const selectableGuides = useMemo(
+    () => catalog.filter((g) => !linkedProfileIds.has(g.id)).slice().sort(compareGuidesForPicker),
+    [catalog, linkedProfileIds],
+  )
+
+  const filteredGuides = useMemo(() => {
+    return selectableGuides.filter((g) => {
+      if (availableOnly && g.availabilityStatus !== 'AVAILABLE') return false
+      return matchesGuideKeyword(g, keyword)
+    })
+  }, [selectableGuides, keyword, availableOnly])
 
   const handleSelectExisting = async (guide) => {
     setAddingGuideId(guide.id)
     try {
       await rosterApi.addPlanGuide(plan.bookingId, { registryGuideId: guide.id })
       toast.success(`Đã thêm ${guide.fullName} vào chuyến.`)
-      setKeyword('')
-      setSearchResults([])
       await refresh()
     } catch (error) {
       toast.error(error?.message || 'Thêm HDV không thành công.')
@@ -210,48 +246,64 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
       ) : null}
 
       {canEdit ? (
-        <div className="flex flex-wrap items-start gap-3">
-          <div className="relative w-64">
-            <div className="flex items-center gap-2 rounded-lg border border-neutral-300 px-2.5 py-1.5">
-              <Search size={14} className="shrink-0 text-neutral-400" />
-              <input
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="Tìm theo tên, SĐT, mã HDV..."
-                className="w-full text-sm outline-none"
-              />
-              {searching ? <InlineSpinner size={12} /> : null}
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-neutral-900">Chọn HDV từ danh sách</h3>
+            <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => setShowNewCard((v) => !v)}>
+              Thêm HDV mới
+            </Button>
+          </div>
+          <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
+            <div className="flex flex-wrap items-center gap-2 border-b border-neutral-100 px-2.5 py-2">
+              <label className="flex min-w-[12rem] flex-1 items-center gap-2">
+                <Search size={14} className="shrink-0 text-neutral-400" />
+                <input
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="Lọc theo tên, SĐT, mã HDV..."
+                  className="w-full text-sm outline-none"
+                  aria-label="Lọc danh sách hướng dẫn viên"
+                />
+              </label>
+              <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] text-neutral-600">
+                <input
+                  type="checkbox"
+                  className="rounded border-neutral-300"
+                  checked={availableOnly}
+                  onChange={(e) => setAvailableOnly(e.target.checked)}
+                />
+                Chỉ hiện rảnh
+              </label>
+              {loadingCatalog ? <InlineSpinner size={12} /> : null}
             </div>
-            {keyword.trim().length >= 2 ? (
-              <div className="absolute z-10 mt-1 w-[22rem] max-w-[90vw] rounded-lg border border-neutral-200 bg-white shadow-lg">
-                {searching ? (
-                  <p className="flex items-center gap-2 px-3 py-2 text-xs text-neutral-400">
-                    <InlineSpinner size={12} />
-                    Đang tìm...
-                  </p>
-                ) : searchResults.length > 0 ? (
-                  searchResults.map((g) => {
-                    const badge = availabilityBadge(g.availabilityStatus)
-                    const adding = addingGuideId === g.id
-                    return (
+            {loadingCatalog ? (
+              <p className="flex items-center gap-2 px-3 py-3 text-xs text-neutral-400">
+                <InlineSpinner size={12} />
+                Đang tải danh sách HDV…
+              </p>
+            ) : filteredGuides.length > 0 ? (
+              <ul className="max-h-52 divide-y divide-neutral-100 overflow-y-auto">
+                {filteredGuides.map((g) => {
+                  const badge = availabilityBadge(g.availabilityStatus)
+                  const adding = addingGuideId === g.id
+                  const busy = g.availabilityStatus && g.availabilityStatus !== 'AVAILABLE'
+                  return (
+                    <li key={g.id}>
                       <button
-                        key={g.id}
                         type="button"
                         disabled={Boolean(addingGuideId)}
                         onClick={() => handleSelectExisting(g)}
-                        className="block w-full border-b border-neutral-100 px-3 py-2.5 text-left last:border-b-0 hover:bg-neutral-50 disabled:opacity-60"
+                        className="block w-full px-3 py-2 text-left hover:bg-neutral-50 disabled:opacity-60"
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <span className="font-medium text-neutral-900">{g.fullName}</span>
-                            <span className="ml-1.5 text-xs text-neutral-500">
-                              {g.guideCode} · {g.phoneNumber}
-                            </span>
-                            {g.summary ? (
-                              <p className="mt-0.5 text-[11px] leading-snug text-neutral-500">{g.summary}</p>
-                            ) : null}
+                            <p className="truncate text-sm font-medium text-neutral-900">{g.fullName}</p>
+                            <p className="truncate text-[11px] text-neutral-500">
+                              {[g.guideCode, g.phoneNumber].filter(Boolean).join(' · ')}
+                              {busy && g.summary ? ` · ${g.summary}` : ''}
+                            </p>
                             {adding ? (
-                              <p className="mt-1 flex items-center gap-1.5 text-[11px] text-sky-700">
+                              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-sky-700">
                                 <InlineSpinner size={10} />
                                 Đang thêm…
                               </p>
@@ -264,18 +316,28 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                           </span>
                         </div>
                       </button>
-                    )
-                  })
-                ) : (
-                  <p className="px-3 py-2 text-xs text-neutral-400">Không tìm thấy HDV phù hợp.</p>
-                )}
-              </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p className="px-3 py-3 text-xs text-neutral-400">
+                {keyword.trim() || availableOnly
+                  ? 'Không có HDV nào khớp bộ lọc.'
+                  : selectableGuides.length === 0
+                    ? 'Tất cả HDV đã có trong chuyến, hoặc chưa có HDV nào trong hệ thống.'
+                    : 'Không có HDV phù hợp.'}
+              </p>
+            )}
+            {selectableGuides.length > 0 ? (
+              <p className="border-t border-neutral-100 px-3 py-1.5 text-[11px] text-neutral-400">
+                {filteredGuides.length}/{selectableGuides.length} HDV
+                {filteredGuides.length > 6 ? ' · cuộn để xem thêm' : ''}
+                {' · bấm một dòng để thêm vào chuyến'}
+              </p>
             ) : null}
           </div>
-          <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => setShowNewCard((v) => !v)}>
-            Thêm HDV
-          </Button>
-        </div>
+        </section>
       ) : null}
 
       {showNewCard ? (

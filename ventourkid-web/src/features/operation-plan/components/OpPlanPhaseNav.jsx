@@ -66,8 +66,12 @@ export default function OpPlanPhaseNav({ model, active, onChange }) {
               </span>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold leading-snug">
-                  <span className="sm:hidden">{phase.shortLabel || phase.label}</span>
-                  <span className="hidden sm:inline">{phase.label}</span>
+                  <span className="sm:hidden">
+                    {phase.step}. {phase.shortLabel || phase.label}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {phase.step}. {phase.label}
+                  </span>
                 </span>
                 <span className={`mt-0.5 hidden text-[11px] leading-snug sm:block ${isActive ? 'text-slate-500' : 'text-slate-400'}`}>
                   {phase.description}
@@ -86,9 +90,10 @@ export default function OpPlanPhaseNav({ model, active, onChange }) {
         className={`${OP_PLAN_UI.surface} p-1.5`}
       >
         <div className="flex flex-wrap gap-1" role="tablist" aria-label={`Mục trong ${activePhase?.label || 'giai đoạn'}`}>
-          {sections.map((section) => {
+          {sections.map((section, index) => {
             const Icon = section.icon
             const isActive = active === section.id
+            const sectionNumber = index + 1
             return (
               <button
                 key={section.id}
@@ -103,6 +108,14 @@ export default function OpPlanPhaseNav({ model, active, onChange }) {
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums ${
+                    isActive ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
+                  }`}
+                  aria-hidden
+                >
+                  {sectionNumber}
+                </span>
                 {Icon ? <Icon size={14} className={isActive ? 'text-blue-600' : 'text-slate-400'} aria-hidden /> : null}
                 {section.id}
                 {section.badge != null && section.badge !== 0 ? (

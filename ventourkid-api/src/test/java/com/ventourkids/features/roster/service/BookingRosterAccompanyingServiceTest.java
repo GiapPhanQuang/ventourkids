@@ -29,6 +29,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -226,5 +227,60 @@ class BookingRosterAccompanyingServiceTest {
         ArgumentCaptor<QuickAddTourGuideRequest> captor = ArgumentCaptor.forClass(QuickAddTourGuideRequest.class);
         verify(tourGuideService).quickAdd(captor.capture(), any());
         assertThat(captor.getValue().getGuideCode()).isEqualTo("HDV-QT-009");
+    }
+
+    @Test
+    void removeFromPlan_tourGuideWhenRosterLocked_succeeds() {
+        plan.setRosterLockedAt(Instant.parse("2026-09-01T00:00:00Z"));
+        TourGuideProfile guide = registryGuide("Nguyễn Văn A", "0900000001");
+        BookingRosterAccompanying row = new BookingRosterAccompanying(plan, schoolId, null, null,
+                AccompanyingParticipantRole.TOUR_GUIDE, "Nguyễn Văn A", "0900000001", "hash", "identity", null,
+                Instant.now());
+        row.linkAccount(guide.getAccount().getId(), guide.getId(), AccompanyingProvisionStatus.LINKED_EXISTING);
+        when(accompanyingRepository.findById(row.getId())).thenReturn(Optional.of(row));
+
+        service.removeFromPlan(plan, row.getId(), Instant.parse("2026-09-03T08:00:00Z"));
+
+        assertThat(row.getRosterStatus()).isEqualTo(AccompanyingRosterStatus.DELETED);
+        verify(accompanyingRepository).save(row);
+    }
+
+    @Test
+    void removeFromPlan_teacherWhenRosterLocked_throwsConflict() {
+        plan.setRosterLockedAt(Instant.parse("2026-09-01T00:00:00Z"));
+        BookingRosterAccompanying teacher = new BookingRosterAccompanying(plan, schoolId, null, null,
+                AccompanyingParticipantRole.TEACHER, "Nguyễn Thị Mai", "0908000002", "hash", "identity", "5A",
+                Instant.now());
+        when(accompanyingRepository.findById(teacher.getId())).thenReturn(Optional.of(teacher));
+
+        assertThatThrownBy(() -> service.removeFromPlan(plan, teacher.getId(), Instant.now()))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "ROSTER_LOCKED");
+        verify(accompanyingRepository, never()).save(any());
+    }
+
+    @Test
+    void removeFromPlan_tourGuideOnVehicle_clearsVehicleSlot() {
+        plan.setRosterLockedAt(Instant.parse("2026-09-01T00:00:00Z"));
+        TourGuideProfile guide = registryGuide("Nguyễn Văn A", "0900000001");
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(UUID.randomUUID());
+        vehicle.setOperationPlanId(plan.getId());
+        vehicle.setTourGuideProfileId(guide.getId());
+
+        BookingRosterAccompanying row = new BookingRosterAccompanying(plan, schoolId, null, null,
+                AccompanyingParticipantRole.TOUR_GUIDE, "Nguyễn Văn A", "0900000001", "hash", "identity", null,
+                Instant.now());
+        row.linkAccount(guide.getAccount().getId(), guide.getId(), AccompanyingProvisionStatus.LINKED_EXISTING);
+        row.setOperationVehicleId(vehicle.getId());
+        when(accompanyingRepository.findById(row.getId())).thenReturn(Optional.of(row));
+        when(operationVehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+
+        service.removeFromPlan(plan, row.getId(), Instant.now());
+
+        assertThat(row.getOperationVehicleId()).isNull();
+        assertThat(row.getRosterStatus()).isEqualTo(AccompanyingRosterStatus.DELETED);
+        assertThat(vehicle.getTourGuideProfileId()).isNull();
+        verify(operationVehicleRepository).save(vehicle);
     }
 }
