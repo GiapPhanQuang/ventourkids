@@ -1165,14 +1165,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       final face = await ref
           .read(mobileFaceEmbeddingServiceProvider)
           .createEmbedding(file.path);
-      // TEMP DIAGNOSTIC (2026-08-26): tracking down "OUT_OF_VEHICLE" reported online but not
-      // offline for a same-vehicle test scan — compares the vehicle the session was opened for
-      // against the vehicle this screen is currently scoped to. Safe to remove once resolved.
-      debugPrint(
-        '[AttendanceDebug] online capture -> tourId=$tourId checkpointId=$checkpointId '
-        'sessionId=${session.sessionId} sessionCheckpointId=${session.checkpointId} '
-        'sessionVehicleId=${session.operationVehicleId} selectedVehicleId=$_selectedVehicleId',
-      );
       final result = await ref
           .read(faceRemoteDataSourceProvider)
           .captureAttendance(
@@ -1185,11 +1177,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
             face: face,
             topK: 1,
           );
-      debugPrint(
-        '[AttendanceDebug] online capture result=${result.result} '
-        'confidence=${result.confidence} detectedStudentId=${result.detectedStudentId} '
-        'candidates=${result.candidates.map((c) => '${c.studentId}/${c.rosterStudentId}').toList()}',
-      );
       if (!mounted) return;
       final matchedStudent = _studentForFaceResult(result);
       final recognized = _isFaceAttendanceAccepted(result);
