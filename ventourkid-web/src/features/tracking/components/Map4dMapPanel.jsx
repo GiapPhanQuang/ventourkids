@@ -107,6 +107,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
   const overlayTimerRef = useRef(null)
   const onSelectLocationRef = useRef(onSelectLocation)
   const initialFitDoneRef = useRef(false)
+  const lastFocusedIdRef = useRef('')
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState('')
 
@@ -132,10 +133,20 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     return [...groups.values()].map((group) => {
       const kinds = new Set(group.checkpoints.map((checkpoint) => String(checkpoint.kind || '').toUpperCase()))
       if (kinds.has('PICKUP')) {
-        return { ...group, label: 'XP', title: 'Điểm xuất phát', color: '#2e7d32' }
+        return {
+          ...group,
+          label: 'XP',
+          title: 'Điểm xuất phát',
+          color: checkpointMarkerColor(group.checkpoints[0]),
+        }
       }
       if (kinds.has('DROPOFF')) {
-        return { ...group, label: 'KT', title: 'Điểm kết thúc', color: '#64748b' }
+        return {
+          ...group,
+          label: 'KT',
+          title: 'Điểm kết thúc',
+          color: checkpointMarkerColor(group.checkpoints[group.checkpoints.length - 1]),
+        }
       }
       destinationNumber += 1
       const checkpoint = group.checkpoints[group.checkpoints.length - 1]
@@ -185,10 +196,15 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
   }, [])
 
   useEffect(() => {
-    if (!mapReady || initialFitDoneRef.current || !allCoordinates.length) return
-    focusCamera(mapRef.current, centerOf(allCoordinates), allCoordinates.length > 1 ? 12 : 14)
-    initialFitDoneRef.current = true
-  }, [allCoordinates, mapReady])
+    if (!mapReady || !nodeRef.current) return undefined
+    const node = nodeRef.current
+    const observer = new ResizeObserver(() => {
+      mapRef.current?.resize?.()
+    })
+    observer.observe(node)
+    window.setTimeout(() => mapRef.current?.resize?.(), 0)
+    return () => observer.disconnect()
+  }, [mapReady])
 
   useEffect(() => {
     if (!mapReady || !mapRef.current || !map4dRef.current) return
@@ -264,6 +280,26 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     return coordinateOf(selected)
   }, [selectedId, validLocations])
 
+  useEffect(() => {
+    if (!mapReady || !mapRef.current) return
+    mapRef.current.resize?.()
+    if (selectedCoordinate && selectedId && lastFocusedIdRef.current !== selectedId) {
+      lastFocusedIdRef.current = selectedId
+      focusCamera(mapRef.current, selectedCoordinate)
+      initialFitDoneRef.current = true
+      return
+    }
+    if (!initialFitDoneRef.current && allCoordinates.length) {
+      focusCamera(
+        mapRef.current,
+        selectedCoordinate || centerOf(allCoordinates),
+        selectedCoordinate ? 15 : allCoordinates.length > 1 ? 12 : 14,
+      )
+      initialFitDoneRef.current = true
+      if (selectedId) lastFocusedIdRef.current = selectedId
+    }
+  }, [allCoordinates, mapReady, selectedCoordinate, selectedId])
+
   const focusSelectedGuide = useCallback(() => {
     if (!mapRef.current || !selectedCoordinate) return
     mapRef.current.resize?.()
@@ -301,7 +337,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
     <Box sx={{ position: 'relative', ...style }}>
       <Box ref={nodeRef} sx={{ width: '100%', height: '100%', minHeight: 'inherit' }} />
       {allCoordinates.length > 0 && (
-        <Stack spacing={1} sx={{ position: 'absolute', right: 12, bottom: 36 }}>
+        <Stack spacing={1} sx={{ position: 'absolute', right: 12, top: 12 }}>
           <Tooltip title={selectedCoordinate ? 'Về vị trí HDV đang chọn' : 'HDV đang chọn chưa có vị trí GPS'}>
             <span>
               <IconButton

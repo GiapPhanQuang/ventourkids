@@ -1,5 +1,6 @@
 package com.ventourkids.features.tracking.repository;
 
+import com.ventourkids.features.tracking.dto.TrackingContractDto.CheckpointVehicleArrivalView;
 import com.ventourkids.features.tracking.dto.TrackingContractDto.CheckpointView;
 import com.ventourkids.features.tracking.dto.TrackingContractDto.OperationSummaryView;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -9,14 +10,15 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.sql.Date;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Repository
 public class TrackingQueryJdbcRepository {
@@ -69,7 +71,7 @@ public class TrackingQueryJdbcRepository {
     }
 
     public List<CheckpointView> findCheckpointsWithProgress(UUID operationPlanId) {
-        return jdbcTemplate.query(
+        List<CheckpointView> checkpoints = jdbcTemplate.query(
                 """
                 SELECT
                     oc.id,
@@ -78,23 +80,9 @@ public class TrackingQueryJdbcRepository {
                     oc.name,
                     oc.latitude,
                     oc.longitude,
-                    oc.planned_start,
-                    CASE
-                        WHEN COUNT(*) FILTER (WHERE e.event_type = 'DEPARTURE') > 0 THEN 'COMPLETED'
-                        WHEN COUNT(*) FILTER (WHERE e.event_type = 'ARRIVAL') > 0 THEN 'ARRIVED'
-                        ELSE NULL
-                    END AS progress_status,
-                    MIN(e.occurred_at) FILTER (WHERE e.event_type = 'ARRIVAL') AS arrived_at,
-                    MIN(e.occurred_at) FILTER (WHERE e.event_type = 'DEPARTURE') AS completed_at
+                    oc.planned_start
                 FROM operation_checkpoints oc
-                LEFT JOIN vehicle_journeys vj
-                  ON vj.operation_plan_id = oc.operation_plan_id
-                 AND COALESCE(vj.status, '') <> 'CANCELLED'
-                LEFT JOIN operation_checkpoint_events e
-                  ON e.journey_id = vj.id
-                 AND e.checkpoint_id = oc.id
                 WHERE oc.operation_plan_id = ?
-                GROUP BY oc.id
                 ORDER BY oc.sort_order ASC NULLS LAST, oc.created_at ASC
                 """,
                 (rs, rowNum) -> CheckpointView.builder()
@@ -106,13 +94,90 @@ public class TrackingQueryJdbcRepository {
                         .longitude(rs.getObject("longitude") != null ? rs.getDouble("longitude") : null)
                         .plannedStart(rs.getTimestamp("planned_start") != null
                                 ? rs.getTimestamp("planned_start").toInstant() : null)
-                        .progressStatus(rs.getString("progress_status"))
-                        .arrivedAt(rs.getTimestamp("arrived_at") != null
-                                ? rs.getTimestamp("arrived_at").toInstant() : null)
-                        .completedAt(rs.getTimestamp("completed_at") != null
-                                ? rs.getTimestamp("completed_at").toInstant() : null)
                         .vehicleArrivals(List.of())
                         .build(),
+                operationPlanId);
+
+        Map<UUID, List<CheckpointVehicleArrivalView>> arrivalsByCheckpoint = new HashMap<>();
+        for (CheckpointVehicleProgressRow row : findVehicleCheckpointProgress(operationPlanId)) {
+            String status = row.completedAt() != null
+                    ? "COMPLETED"
+                    : row.arrivedAt() != null ? "ARRIVED" : null;
+            if (status == null) {
+                continue;
+            }
+            arrivalsByCheckpoint
+                    .computeIfAbsent(row.checkpointId(), key -> new ArrayList<>())
+                    .add(CheckpointVehicleArrivalView.builder()
+                            .operationVehicleId(row.operationVehicleId())
+                            .vehicleLabel(row.vehicleLabel())
+                            .arrivedAt(row.arrivedAt())
+                            .completedAt(row.completedAt())
+                            .source(row.arrivalSource())
+                            .progressStatus(status)
+                            .build());
+        }
+
+        for (CheckpointView checkpoint : checkpoints) {
+            List<CheckpointVehicleArrivalView> arrivals =
+                    arrivalsByCheckpoint.getOrDefault(checkpoint.getId(), List.of());
+            checkpoint.setVehicleArrivals(arrivals);
+            Instant earliestArrival = null;
+            Instant earliestCompleted = null;
+            boolean anyCompleted = false;
+            boolean anyArrived = false;
+            for (CheckpointVehicleArrivalView arrival : arrivals) {
+                if ("COMPLETED".equalsIgnoreCase(arrival.getProgressStatus())) {
+                    anyCompleted = true;
+                }
+                if (arrival.getArrivedAt() != null) {
+                    anyArrived = true;
+                    if (earliestArrival == null || arrival.getArrivedAt().isBefore(earliestArrival)) {
+                        earliestArrival = arrival.getArrivedAt();
+                    }
+                }
+                if (arrival.getCompletedAt() != null
+                        && (earliestCompleted == null || arrival.getCompletedAt().isBefore(earliestCompleted))) {
+                    earliestCompleted = arrival.getCompletedAt();
+                }
+            }
+            if (anyCompleted) {
+                checkpoint.setProgressStatus("COMPLETED");
+            } else if (anyArrived) {
+                checkpoint.setProgressStatus("ARRIVED");
+            }
+            checkpoint.setArrivedAt(earliestArrival);
+            checkpoint.setCompletedAt(earliestCompleted);
+        }
+        return checkpoints;
+    }
+
+    private List<CheckpointVehicleProgressRow> findVehicleCheckpointProgress(UUID operationPlanId) {
+        return jdbcTemplate.query(
+                """
+                SELECT
+                    e.checkpoint_id,
+                    vj.operation_vehicle_id,
+                    COALESCE(NULLIF(v.plate_number, ''), NULLIF(v.external_label, ''), NULLIF(v.vehicle_type, ''), 'Xe')
+                        AS vehicle_label,
+                    MIN(e.occurred_at) FILTER (WHERE e.event_type = 'ARRIVAL') AS arrived_at,
+                    MIN(e.occurred_at) FILTER (WHERE e.event_type = 'DEPARTURE') AS completed_at,
+                    MAX(e.source) FILTER (WHERE e.event_type = 'ARRIVAL') AS arrival_source
+                FROM operation_checkpoint_events e
+                JOIN vehicle_journeys vj ON vj.id = e.journey_id
+                JOIN operation_vehicles v ON v.id = vj.operation_vehicle_id
+                WHERE vj.operation_plan_id = ?
+                  AND COALESCE(vj.status, '') <> 'CANCELLED'
+                  AND e.event_type IN ('ARRIVAL', 'DEPARTURE')
+                GROUP BY e.checkpoint_id, vj.operation_vehicle_id, v.plate_number, v.external_label, v.vehicle_type
+                """,
+                (rs, rowNum) -> new CheckpointVehicleProgressRow(
+                        rs.getObject("checkpoint_id", UUID.class),
+                        rs.getObject("operation_vehicle_id", UUID.class),
+                        rs.getString("vehicle_label"),
+                        rs.getTimestamp("arrived_at") != null ? rs.getTimestamp("arrived_at").toInstant() : null,
+                        rs.getTimestamp("completed_at") != null ? rs.getTimestamp("completed_at").toInstant() : null,
+                        rs.getString("arrival_source")),
                 operationPlanId);
     }
 
@@ -454,5 +519,14 @@ public class TrackingQueryJdbcRepository {
     }
 
     public record CheckpointProgressRow(UUID id, int sortOrder, String kind, String name, UUID destinationId) {
+    }
+
+    public record CheckpointVehicleProgressRow(
+            UUID checkpointId,
+            UUID operationVehicleId,
+            String vehicleLabel,
+            Instant arrivedAt,
+            Instant completedAt,
+            String arrivalSource) {
     }
 }

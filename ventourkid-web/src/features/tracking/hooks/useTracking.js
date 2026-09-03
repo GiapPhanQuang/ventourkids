@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { env } from '../../../core/config/env'
 import { trackingApi } from '../api/trackingApi'
 import { locationKey } from '../utils/trackerState'
+import { mergeCheckpointEvent } from '../utils/checkpointProgress'
 
 const FALLBACK_POLL_MS = 15_000
 const MAX_RECONNECT_MS = 60_000
@@ -150,15 +151,7 @@ export function useTracking(operationPlanId) {
       } else if (eventType === 'checkpoint.updated') {
         setSnapshot((current) => ({
           ...current,
-          checkpoints: current.checkpoints.map((item) => item.id === value.checkpointId
-            ? {
-                ...item,
-                progressStatus: value.progressStatus ?? item.progressStatus,
-                arrivedAt: value.arrivedAt ?? value.recordedAt ?? item.arrivedAt,
-                candidate: value.candidate ?? item.candidate,
-                candidateAt: value.recordedAt ?? item.candidateAt,
-              }
-            : item),
+          checkpoints: mergeCheckpointEvent(current.checkpoints, value),
         }))
       } else if (eventType === 'alert.updated') {
         setSnapshot((current) => ({
