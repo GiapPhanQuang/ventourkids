@@ -190,6 +190,28 @@ public class BookingRosterAccompanyingService {
         return saved;
     }
 
+    /**
+     * Remove an accompanying row. Roster lock (chốt HS/GV/PH) does not apply to TOUR_GUIDE —
+     * guide assignment continues after lock-roster (SW1). Teachers/parents stay locked.
+     */
+    @Transactional
+    public void removeFromPlan(OperationPlan plan, UUID accompanyingId, Instant deletedAt) {
+        BookingRosterAccompanying adult = accompanyingRepository.findById(accompanyingId)
+                .filter(row -> plan.getId().equals(row.getOperationPlanId()))
+                .orElseThrow(() -> new AppException("ACCOMPANYING_NOT_FOUND",
+                        "Accompanying adult not found", HttpStatus.NOT_FOUND));
+        boolean tourGuide = adult.getParticipantRole() == AccompanyingParticipantRole.TOUR_GUIDE;
+        if (!tourGuide && plan.getRosterLockedAt() != null) {
+            throw new AppException("ROSTER_LOCKED",
+                    "Roster has been locked and can no longer be changed", HttpStatus.CONFLICT);
+        }
+        if (tourGuide) {
+            detachGuideFromVehicle(adult);
+        }
+        adult.markDeleted(deletedAt);
+        accompanyingRepository.save(adult);
+    }
+
     @Transactional
     public void softDelete(UUID operationPlanId, UUID accompanyingId, Instant deletedAt) {
         BookingRosterAccompanying adult = accompanyingRepository.findById(accompanyingId)
@@ -198,6 +220,25 @@ public class BookingRosterAccompanyingService {
                         "Accompanying adult not found", HttpStatus.NOT_FOUND));
         adult.markDeleted(deletedAt);
         accompanyingRepository.save(adult);
+    }
+
+    private void detachGuideFromVehicle(BookingRosterAccompanying adult) {
+        UUID vehicleId = adult.getOperationVehicleId();
+        UUID profileId = adult.getUserProfileId();
+        if (vehicleId == null && profileId == null) {
+            return;
+        }
+        adult.setOperationVehicleId(null);
+        if (vehicleId == null || profileId == null) {
+            return;
+        }
+        operationVehicleRepository.findById(vehicleId).ifPresent(vehicle -> {
+            if (adult.getOperationPlanId().equals(vehicle.getOperationPlanId())
+                    && profileId.equals(vehicle.getTourGuideProfileId())) {
+                vehicle.setTourGuideProfileId(null);
+                operationVehicleRepository.save(vehicle);
+            }
+        });
     }
 
     private void assertNoDuplicate(UUID operationPlanId, String identityHash, UUID excludeId) {

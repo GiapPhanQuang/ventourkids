@@ -20,6 +20,7 @@ import ProgressHubTab from '../components/ProgressHubTab'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
 import OpPlanPhaseNav from '../components/OpPlanPhaseNav'
+import OpPlanWorkflowStepper from '../components/OpPlanWorkflowStepper'
 import { buildWorkspacePhases } from '../components/opPlanUi'
 
 const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
@@ -150,6 +151,7 @@ function OperationPlanReviewPage() {
         actions={<StatusPill status={plan.status} label={STATUS_LABELS[plan.status]} />}
       />
       <BookingSummaryHeader booking={booking} />
+      <OpPlanWorkflowStepper status={plan.status} />
       {isInReview && (
         <div className="mb-6 space-y-2">
           {showReturnForm && (

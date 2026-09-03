@@ -151,13 +151,13 @@ export default function ProgressHubTab({
       <Card>
         <p className="text-sm font-semibold text-slate-900">Checklist theo giai đoạn</p>
         <div className="mt-4 space-y-5">
-          {stages.map(({ stage, gates: stageGates }) => (
+          {stages.map(({ stage, gates: stageGates }, stageIndex) => (
             <section key={stage}>
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                {STAGE_LABELS[stage] || stage}
+                {stageIndex + 1}. {STAGE_LABELS[stage] || stage}
               </p>
               <div className="space-y-1">
-                {stageGates.map((gate) => {
+                {stageGates.map((gate, gateIndex) => {
                   const clickable = !gate.passed && onNavigateTab && gate.fixTab
                   const content = (
                     <>
@@ -167,7 +167,9 @@ export default function ProgressHubTab({
                         <CircleAlert size={17} className="shrink-0 text-amber-600" />
                       )}
                       <span className="min-w-0 flex-1 text-left">
-                        <span className="block text-sm font-medium text-slate-800">{gateLabel(gate)}</span>
+                        <span className="block text-sm font-medium text-slate-800">
+                          {gateIndex + 1}. {gateLabel(gate)}
+                        </span>
                         {gate.message && gate.message !== gateLabel(gate) ? (
                           <span className="block text-xs text-slate-500">{gate.message}</span>
                         ) : null}

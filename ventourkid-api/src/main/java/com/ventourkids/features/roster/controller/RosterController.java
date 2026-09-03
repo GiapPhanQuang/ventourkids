@@ -507,8 +507,10 @@ public class RosterController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
                     false, "Booking roster is not available", null, Instant.now()));
         }
-        OperationPlan plan = editableRosterPlan(bookingId);
-        accompanyingService.softDelete(plan.getId(), accompanyingId, Instant.now());
+        OperationPlan plan = operationPlanRepository.findByBookingId(bookingId)
+                .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
+                        "Operation plan not found for booking", HttpStatus.NOT_FOUND));
+        accompanyingService.removeFromPlan(plan, accompanyingId, Instant.now());
         return ResponseEntity.ok(ApiResponse.success("Accompanying adult removed", null));
     }
 

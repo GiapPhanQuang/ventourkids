@@ -131,8 +131,18 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Hoạt động đã quá ngày dự kiến, đang chờ đơn vị vận hành cập nhật.'), findsOneWidget);
-    final linkButton = find.widgetWithText(FilledButton, 'Liên kết học sinh');
+    final linkLabel = find.text('Liên kết học sinh');
+    await tester.scrollUntilVisible(
+      linkLabel,
+      80,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(linkLabel, findsOneWidget);
+    final linkButton = find.ancestor(
+      of: linkLabel,
+      matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+    );
     expect(linkButton, findsOneWidget);
-    expect(tester.widget<FilledButton>(linkButton).onPressed, isNull);
+    expect(tester.widget<ButtonStyleButton>(linkButton).onPressed, isNull);
   });
 }

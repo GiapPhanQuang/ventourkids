@@ -190,13 +190,13 @@ public class AccompanyingFieldInvitationService {
 
     private String rowName(UUID accompanyingId) {
         return accompanyingRepository.findById(accompanyingId)
-                .map(BookingRosterAccompanying::getFullNameMasked)
+                .map(BookingRosterAccompanying::getFullName)
                 .orElse(null);
     }
 
     private String rowPhone(UUID accompanyingId) {
         return accompanyingRepository.findById(accompanyingId)
-                .map(BookingRosterAccompanying::getPhoneMasked)
+                .map(BookingRosterAccompanying::getPhone)
                 .orElse(null);
     }
 
@@ -216,10 +216,7 @@ public class AccompanyingFieldInvitationService {
 
         // Role filter: only TEACHER / HOMEROOM_TEACHER / ACCOMPANYING_PARENT
         if (!INVITABLE_ROLES.contains(row.getParticipantRole())) {
-            return new FieldInvitationItemResult(
-                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                    row.getParticipantRole().name(), null, null, null,
-                    "SKIPPED_ROLE", null,
+            return itemResult(row, null, null, null, "SKIPPED_ROLE", null,
                     "Role " + row.getParticipantRole() + " is not invited in this MVP");
         }
 
@@ -227,10 +224,7 @@ public class AccompanyingFieldInvitationService {
         String phone = row.getPhone();
         String email = normalizeEmail(row.getEmail());
         if (!StringUtils.hasText(phone) && !StringUtils.hasText(email)) {
-            return new FieldInvitationItemResult(
-                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                    row.getParticipantRole().name(), null, null, null,
-                    "SKIPPED_NO_CONTACT", null, null);
+            return itemResult(row, null, null, null, "SKIPPED_NO_CONTACT", null, null);
         }
 
         if (StringUtils.hasText(phone)) {
@@ -238,10 +232,8 @@ public class AccompanyingFieldInvitationService {
                 phone = phoneNumberValidator.requireE164(phone);
             } catch (AppException ex) {
                 if (!StringUtils.hasText(email)) {
-                    return new FieldInvitationItemResult(
-                            accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                            row.getParticipantRole().name(), null, null, null,
-                            "SKIPPED_NO_PHONE", null, "Phone normalization failed");
+                    return itemResult(row, null, null, null, "SKIPPED_NO_PHONE", null,
+                            "Phone normalization failed");
                 }
                 phone = null;
             }
@@ -320,10 +312,7 @@ public class AccompanyingFieldInvitationService {
                     operationPlanId));
         }
 
-        return new FieldInvitationItemResult(
-                accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                row.getParticipantRole().name(), account.getId(),
-                invitationId, grant.getId(), outcome, null, null);
+        return itemResult(row, account.getId(), invitationId, grant.getId(), outcome, null, null);
     }
 
     private ParentInvitation doSendFieldInvitation(
@@ -655,11 +644,34 @@ public class AccompanyingFieldInvitationService {
                         invited, resent, linked, skippedPhone, skippedRole, failed));
     }
 
-    private static FieldInvitationItemResult failedResult(UUID accompanyingId, String fullNameMasked,
-                                                           String phoneMasked, String role,
+    private static FieldInvitationItemResult itemResult(
+            BookingRosterAccompanying row,
+            UUID accountId,
+            UUID invitationId,
+            UUID grantId,
+            String outcome,
+            String errorCode,
+            String errorMessage) {
+        return new FieldInvitationItemResult(
+                row.getId(),
+                row.getFullNameMasked(),
+                row.getPhoneMasked(),
+                row.getFullName(),
+                row.getPhone(),
+                row.getParticipantRole() == null ? null : row.getParticipantRole().name(),
+                accountId,
+                invitationId,
+                grantId,
+                outcome,
+                errorCode,
+                errorMessage);
+    }
+
+    private static FieldInvitationItemResult failedResult(UUID accompanyingId, String fullName,
+                                                           String phone, String role,
                                                            String code, String message) {
         return new FieldInvitationItemResult(
-                accompanyingId, fullNameMasked, phoneMasked, role,
+                accompanyingId, null, null, fullName, phone, role,
                 null, null, null, "FAILED", code, message);
     }
 }

@@ -49,8 +49,19 @@ export default function OpPlanWorkflowStepper({ status }) {
                         : 'bg-slate-100 text-slate-500'
                 }`}
               >
-                {done ? <Check size={12} aria-hidden /> : null}
-                {step.label}
+                <span
+                  className={`flex h-4 min-w-4 items-center justify-center rounded-full text-[10px] font-bold tabular-nums ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : done
+                        ? 'bg-emerald-200 text-emerald-900'
+                        : 'bg-slate-200 text-slate-500'
+                  }`}
+                  aria-hidden
+                >
+                  {done ? <Check size={10} strokeWidth={3} /> : i + 1}
+                </span>
+                {i + 1}. {step.label}
               </span>
             </li>
           )
