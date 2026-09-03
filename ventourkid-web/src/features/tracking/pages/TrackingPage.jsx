@@ -26,6 +26,7 @@ import {
   Typography,
 } from '@mui/material'
 import BatteryAlertOutlinedIcon from '@mui/icons-material/BatteryAlertOutlined'
+import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
 import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
@@ -43,6 +44,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { trackingApi } from '../api/trackingApi'
 import Map4dMapPanel from '../components/Map4dMapPanel'
 import { useTracking } from '../hooks/useTracking'
+import { checkpointsForVehicle } from '../utils/checkpointProgress'
 import { formatSinceLastFix, getStateMeta, isTrackingEndedStatus, locationKey, normalizeFreshness } from '../utils/trackerState'
 
 const OPERATION_LIST_SIZE = 100
@@ -181,10 +183,24 @@ function LocationDetails({ location, operationStatus }) {
 function checkpointStatusLabel(checkpoint) {
   const status = String(checkpoint.progressStatus || '').toUpperCase()
   if (status === 'COMPLETED') return { label: 'Đã hoàn thành', color: 'success' }
-  if (status === 'ARRIVED') return { label: 'HDV đã đến (theo điện thoại)', color: 'warning' }
+  if (status === 'ARRIVED') return { label: 'HDV đã đến', color: 'warning' }
   if (status === 'CURRENT') return { label: 'Đang hướng tới', color: 'info' }
   if (checkpoint.candidate) return { label: `Chờ xác nhận ${checkpoint.candidate}`, color: 'warning' }
-  return null
+  return { label: 'Chưa đến', color: 'default' }
+}
+
+function checkpointKindCaption(checkpoint, index) {
+  const kind = String(checkpoint.kind || checkpoint.checkpointType || '').toUpperCase()
+  if (index === 0 || kind === 'PICKUP' || kind === 'SCHOOL') return 'Điểm xuất phát từ trường'
+  if (kind === 'DROPOFF') return 'Điểm kết thúc / trả học sinh'
+  return checkpoint.address || checkpoint.kind || ''
+}
+
+function checkpointTone(status) {
+  if (status === 'COMPLETED') return { bg: 'success.main', fg: 'common.white' }
+  if (status === 'ARRIVED') return { bg: 'warning.main', fg: 'common.white' }
+  if (status === 'CURRENT') return { bg: 'info.main', fg: 'common.white' }
+  return { bg: 'grey.200', fg: 'text.primary' }
 }
 
 function CheckpointList({ checkpoints }) {
@@ -193,18 +209,28 @@ function CheckpointList({ checkpoints }) {
     <Stack spacing={0} divider={<Divider flexItem />}>
       {checkpoints.map((checkpoint, index) => {
         const status = checkpointStatusLabel(checkpoint)
-        const vehicleArrivals = Array.isArray(checkpoint.vehicleArrivals)
-          ? checkpoint.vehicleArrivals
-          : []
+        const progress = String(checkpoint.progressStatus || '').toUpperCase()
+        const tone = checkpointTone(progress)
         return (
         <Stack key={checkpoint.id} direction="row" spacing={1.25} sx={{ py: 1 }}>
-          <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: checkpoint.progressStatus === 'COMPLETED' ? 'success.main' : checkpoint.progressStatus === 'ARRIVED' ? 'warning.main' : index === 0 ? 'success.main' : 'grey.200', color: (checkpoint.progressStatus === 'COMPLETED' || checkpoint.progressStatus === 'ARRIVED' || index === 0) ? 'common.white' : 'text.primary', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800, flex: '0 0 auto' }}>
-            {index + 1}
+          <Box sx={{
+            width: 24,
+            height: 24,
+            borderRadius: '50%',
+            bgcolor: tone.bg,
+            color: tone.fg,
+            display: 'grid',
+            placeItems: 'center',
+            fontSize: 12,
+            fontWeight: 800,
+            flex: '0 0 auto',
+          }}>
+            {progress === 'COMPLETED' ? <CheckOutlinedIcon sx={{ fontSize: 16 }} /> : index + 1}
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="body2" sx={{ fontWeight: 700 }}>{checkpoint.name}</Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-              {index === 0 || checkpoint.checkpointType === 'SCHOOL' ? 'Điểm xuất phát từ trường' : checkpoint.address || checkpoint.checkpointType}
+              {checkpointKindCaption(checkpoint, index)}
             </Typography>
             {status && (
               <Chip label={status.label} color={status.color} size="small" sx={{ mt: 0.5 }} />
@@ -214,24 +240,10 @@ function CheckpointList({ checkpoints }) {
                 GPS đến: {new Date(checkpoint.arrivedAt).toLocaleString('vi-VN')}
               </Typography>
             )}
-            {vehicleArrivals.length > 0 && (
-              <Box sx={{ mt: 0.75 }}>
-                <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: 'success.dark' }}>
-                  Xe đã đến ({vehicleArrivals.length})
-                </Typography>
-                <Stack spacing={0.5} alignItems="flex-start" sx={{ mt: 0.5, minWidth: 0 }}>
-                  {vehicleArrivals.map((arrival) => (
-                    <Chip
-                      key={`${arrival.operationVehicleId}-${arrival.arrivedAt}`}
-                      size="small"
-                      color="success"
-                      variant="outlined"
-                      sx={{ maxWidth: '100%' }}
-                      label={`${arrival.vehicleLabel || 'Xe'} · ${formatTime(arrival.arrivedAt)}`}
-                    />
-                  ))}
-                </Stack>
-              </Box>
+            {checkpoint.completedAt && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                Rời điểm: {new Date(checkpoint.completedAt).toLocaleString('vi-VN')}
+              </Typography>
             )}
           </Box>
         </Stack>
@@ -353,6 +365,10 @@ export default function TrackingPage() {
   const selectedLocation = tracking.locations.find((item) => locationKey(item) === selectedLocationId)
     || filteredLocations[0]
     || null
+  const selectedCheckpoints = useMemo(
+    () => checkpointsForVehicle(tracking.checkpoints, selectedLocation?.operationVehicleId),
+    [selectedLocation?.operationVehicleId, tracking.checkpoints],
+  )
   const connection = connectionMeta(tracking.connectionState)
   const operationStatus = selectedOperation?.status || tracking.operationStatus
   const tourEnded = isTrackingEndedStatus(operationStatus)
@@ -416,10 +432,17 @@ export default function TrackingPage() {
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100vh - 112px)' }}>
+    <Box sx={{
+      display: 'flex',
+      flexDirection: 'column',
+      height: { xs: 'auto', lg: 'calc(100dvh - 120px)' },
+      minHeight: { xs: 'calc(100vh - 112px)', lg: 0 },
+      overflow: { lg: 'hidden' },
+    }}>
       <AppPageHeader
         title="Theo dõi an toàn chuyến đi"
         description="Chấm trên bản đồ là điện thoại HDV đang cầm máy — không phải vị trí xe hay học sinh. Tín hiệu mất khi hết pin, mất mạng, hoặc HDV rời xe."
+        sx={{ mb: 1.25, flex: '0 0 auto' }}
         action={operationPlanId && !requiresManagerClaim && (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Chip icon={connection.icon} label={connection.label} color={connection.color} variant="outlined" size="small" />
@@ -432,7 +455,7 @@ export default function TrackingPage() {
         )}
       />
 
-      <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 1.5, bgcolor: 'background.paper' }}>
+      <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 1.5, bgcolor: 'background.paper', flex: '0 0 auto' }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} sx={{ alignItems: { md: 'center' } }}>
           <TextField
             size="small"
@@ -495,8 +518,8 @@ export default function TrackingPage() {
           </Stack>
         </Box>
       ) : (
-        <>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, borderBlock: '1px solid', borderColor: 'divider', mb: 1.5 }}>
+        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', lg: 'repeat(4, 1fr)' }, borderBlock: '1px solid', borderColor: 'divider', mb: 1.5, flex: '0 0 auto' }}>
             {[
               [<DirectionsBusOutlinedIcon />, 'Điện thoại HDV đang theo dõi', stats.vehicles, false],
               tourEnded
@@ -515,7 +538,7 @@ export default function TrackingPage() {
           </Box>
 
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '270px minmax(0, 1fr) 310px' }, gap: 1.5, flex: 1, minHeight: 0 }}>
-            <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
               <TextField
                 size="small"
                 value={locationFilter}
@@ -523,7 +546,7 @@ export default function TrackingPage() {
                 placeholder="Lọc HDV hoặc xe"
                 InputProps={{ startAdornment: <InputAdornment position="start"><SearchOutlinedIcon fontSize="small" /></InputAdornment> }}
               />
-              <List disablePadding sx={{ mt: 1, maxHeight: 360, overflow: 'auto' }}>
+              <List disablePadding sx={{ mt: 1, flex: '1 1 42%', minHeight: 120, overflow: 'auto' }}>
                 {filteredLocations.map((location) => {
                   const key = locationKey(location)
                   return (
@@ -541,45 +564,55 @@ export default function TrackingPage() {
               {tracking.loading && <CircularProgress size={24} sx={{ alignSelf: 'center', my: 3 }} />}
               <Divider sx={{ my: 1 }} />
               <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.5 }}>Vị trí gần nhất</Typography>
-              <LocationDetails location={selectedLocation} operationStatus={operationStatus} />
+              <Box sx={{ flex: '1 1 58%', minHeight: 0, overflow: 'auto' }}>
+                <LocationDetails location={selectedLocation} operationStatus={operationStatus} />
+              </Box>
             </Paper>
 
-            <Paper variant="outlined" sx={{ borderRadius: 1, overflow: 'hidden', minHeight: { xs: 420, lg: 620 } }}>
+            <Paper variant="outlined" sx={{ borderRadius: 1, overflow: 'hidden', minHeight: { xs: 360, lg: 0 }, height: { lg: '100%' } }}>
               <Map4dMapPanel
                 key={operationPlanId}
                 locations={filteredLocations}
-                checkpoints={tracking.checkpoints}
+                checkpoints={selectedCheckpoints}
                 trail={[...(selectedLocation?.recentPositions || [])].slice().reverse()}
                 selectedId={locationKey(selectedLocation)}
                 operationStatus={operationStatus}
                 onSelectLocation={(location) => setSelectedLocationId(locationKey(location))}
-                style={{ width: '100%', height: '100%', minHeight: 420 }}
+                style={{ width: '100%', height: '100%', minHeight: 360 }}
               />
             </Paper>
 
-            <Stack spacing={1.5} sx={{ minWidth: 0 }}>
-              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1 }}>
+            <Stack spacing={1.5} sx={{ minWidth: 0, minHeight: 0, overflow: { lg: 'hidden' } }}>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Các điểm dừng</Typography>
-                <Typography variant="caption" color="text.secondary">Điểm đầu tiên luôn là trường xuất phát.</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {selectedLocation
+                    ? `Tiến độ của ${selectedLocation.guideName || 'HDV'}${selectedLocation.vehicleLabel ? ` · ${selectedLocation.vehicleLabel}` : ''}`
+                    : 'Chọn một HDV để xem hành trình từng xe.'}
+                </Typography>
                 <Divider sx={{ my: 1 }} />
-                <CheckpointList checkpoints={tracking.checkpoints} />
+                <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                  <CheckpointList checkpoints={selectedCheckpoints} />
+                </Box>
               </Paper>
-              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1, flex: 1 }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1, flex: '0 1 38%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1, flex: '0 0 auto' }}>
                   <BatteryAlertOutlinedIcon color={tracking.activeAlerts.length ? 'warning' : 'disabled'} fontSize="small" />
                   <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Cảnh báo & sự kiện hành trình</Typography>
                 </Stack>
-                <AlertList
-                  alerts={tracking.activeAlerts}
-                  canAcknowledge={canAcknowledge && !alertBusy}
-                  canResolve={canResolve && !alertBusy}
-                  onAcknowledge={handleAcknowledge}
-                  onResolve={setResolveAlert}
-                />
+                <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                  <AlertList
+                    alerts={tracking.activeAlerts}
+                    canAcknowledge={canAcknowledge && !alertBusy}
+                    canResolve={canResolve && !alertBusy}
+                    onAcknowledge={handleAcknowledge}
+                    onResolve={setResolveAlert}
+                  />
+                </Box>
               </Paper>
             </Stack>
           </Box>
-        </>
+        </Box>
       )}
 
       <Dialog open={Boolean(resolveAlert)} onClose={() => !alertBusy && setResolveAlert(null)} fullWidth maxWidth="sm">

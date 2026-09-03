@@ -219,6 +219,14 @@ public class CheckpointProgressService {
         }
 
         CheckpointProgressResponse after = buildProgress(tourId, operationVehicleId, journey);
+        publishCheckpointUpdated(
+                tourId,
+                operationVehicleId,
+                checkpointId,
+                "COMPLETED",
+                "GUIDE",
+                null,
+                now);
         return toCompleteResponse(
                 tourId, operationVehicleId, journey.getId(), target, now, after, dropoff);
     }
@@ -262,11 +270,14 @@ public class CheckpointProgressService {
             vehicleJourneyRepository.save(journey);
         }
         CheckpointProgressResponse progress = buildProgress(tourId, operationVehicleId, journey);
-        ObjectNode payload = objectMapper.createObjectNode();
-        payload.put("checkpointId", checkpointId.toString());
-        payload.put("progressStatus", "ARRIVED");
-        payload.put("source", "GUIDE_MANUAL");
-        trackingSseService.publishEvent(tourId, "checkpoint.updated", payload);
+        publishCheckpointUpdated(
+                tourId,
+                operationVehicleId,
+                checkpointId,
+                "ARRIVED",
+                "GUIDE_MANUAL",
+                Instant.now(),
+                null);
         return progress;
     }
 
@@ -402,6 +413,28 @@ public class CheckpointProgressService {
                 progress.nextCheckpointId(),
                 progress.nextCheckpointName(),
                 promptTourClosing);
+    }
+
+    private void publishCheckpointUpdated(
+            UUID tourId,
+            UUID operationVehicleId,
+            UUID checkpointId,
+            String progressStatus,
+            String source,
+            Instant arrivedAt,
+            Instant completedAt) {
+        ObjectNode payload = objectMapper.createObjectNode();
+        payload.put("checkpointId", checkpointId.toString());
+        payload.put("operationVehicleId", operationVehicleId.toString());
+        payload.put("progressStatus", progressStatus);
+        payload.put("source", source);
+        if (arrivedAt != null) {
+            payload.put("arrivedAt", arrivedAt.toString());
+        }
+        if (completedAt != null) {
+            payload.put("completedAt", completedAt.toString());
+        }
+        trackingSseService.publishEvent(tourId, "checkpoint.updated", payload);
     }
 
     private java.util.Optional<VehicleJourney> findActiveJourney(UUID tourId, UUID operationVehicleId) {

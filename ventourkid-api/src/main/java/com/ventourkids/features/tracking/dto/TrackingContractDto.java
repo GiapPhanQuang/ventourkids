@@ -100,7 +100,10 @@ public class TrackingContractDto {
         private UUID operationVehicleId;
         private String vehicleLabel;
         private Instant arrivedAt;
+        private Instant completedAt;
         private String source;
+        /** ARRIVED or COMPLETED for this vehicle only — not the tour-wide rollup. */
+        private String progressStatus;
     }
 
     @Data

@@ -1,6 +1,6 @@
 import { Box, Typography } from '@mui/material'
 
-function AppPageHeader({ title, description, action }) {
+function AppPageHeader({ title, description, action, sx }) {
   return (
     <Box
       sx={{
@@ -10,6 +10,7 @@ function AppPageHeader({ title, description, action }) {
         flexDirection: { xs: 'column', sm: 'row' },
         gap: 2,
         mb: 3,
+        ...sx,
       }}
     >
       <Box>

@@ -53,6 +53,9 @@ public class RetentionJdbcRepository {
     }
 
     public int deleteEnrollmentCaptures(UUID rosterStudentId) {
+        if (!tableExists("face_enrollment_capture")) {
+            return 0;
+        }
         return jdbcTemplate.update("DELETE FROM face_enrollment_capture WHERE roster_student_id = ?", rosterStudentId);
     }
 
@@ -63,6 +66,9 @@ public class RetentionJdbcRepository {
     }
 
     public List<UUID> findCaptureDocumentIds(UUID rosterStudentId) {
+        if (!tableExists("face_enrollment_capture")) {
+            return List.of();
+        }
         return jdbcTemplate.query(
                 "SELECT document_metadata_id FROM face_enrollment_capture WHERE roster_student_id = ?",
                 (rs, n) -> rs.getObject("document_metadata_id", UUID.class),
