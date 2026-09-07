@@ -23,11 +23,16 @@ import com.ventourkids.features.roster.repository.BookingRosterStudentRepository
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import java.security.SecureRandom;
@@ -40,9 +45,12 @@ import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 @Service
 public class ParentConsentInvitationService {
+    private static final Logger log = LoggerFactory.getLogger(ParentConsentInvitationService.class);
     private static final String PARENT_EMAIL_REGEX = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$";
     private static final String OTP_PREFIX = "public-consent:otp:";
     private static final String ATTEMPT_PREFIX = "public-consent:attempt:";
@@ -67,6 +75,8 @@ public class ParentConsentInvitationService {
     private final FaceConsentDeadlinePolicy consentDeadlinePolicy;
     private final ConsentGateService consentGateService;
     private final AuthorizationRecordRepository authorizationRecordRepository;
+    private final Executor consentDispatchExecutor;
+    private final TransactionTemplate transactionTemplate;
 
     public ParentConsentInvitationService(OperationPlanRepository planRepository,
             BookingRosterStudentRepository studentRepository, AuthorizationRecordService authorizationService,
@@ -75,7 +85,9 @@ public class ParentConsentInvitationService {
             ConsentConfigurationService consentConfigurationService,
             FaceConsentDeadlinePolicy consentDeadlinePolicy,
             ConsentGateService consentGateService,
-            AuthorizationRecordRepository authorizationRecordRepository) {
+            AuthorizationRecordRepository authorizationRecordRepository,
+            @Qualifier("consentDispatchExecutor") Executor consentDispatchExecutor,
+            PlatformTransactionManager transactionManager) {
         this.planRepository = planRepository; this.studentRepository = studentRepository;
         this.authorizationService = authorizationService; this.consentRepository = consentRepository; this.objectMapper = objectMapper;
         this.redis = redis; this.authProperties = authProperties;
@@ -84,10 +96,27 @@ public class ParentConsentInvitationService {
         this.consentDeadlinePolicy = consentDeadlinePolicy;
         this.consentGateService = consentGateService;
         this.authorizationRecordRepository = authorizationRecordRepository;
+        this.consentDispatchExecutor = consentDispatchExecutor;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
     public Map<String, Object> createAndDispatch(UUID planId, ConsentPackageRequest request) {
+        PreparedDispatch work = transactionTemplate.execute(status -> prepareDispatch(planId, request));
+        if (work == null) {
+            throw new IllegalStateException("Consent dispatch preparation returned no work");
+        }
+        try {
+            consentDispatchExecutor.execute(() -> dispatchPrepared(work));
+        } catch (RejectedExecutionException exception) {
+            throw new AppException(
+                    "CONSENT_DISPATCH_BUSY",
+                    "Hệ thống đang bận gửi gói đồng thuận. Vui lòng thử lại.",
+                    HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        return work.result();
+    }
+
+    private PreparedDispatch prepareDispatch(UUID planId, ConsentPackageRequest request) {
         OperationPlan plan = requirePlan(planId);
         if (plan.getRosterLockedAt() == null) throw new AppException("CONSENT_ROSTER_NOT_LOCKED", "Roster must be locked before sending consent", HttpStatus.CONFLICT);
         validateOptInScopes(request.scopeDescriptions().keySet());
@@ -138,43 +167,83 @@ public class ParentConsentInvitationService {
         plan.setParentConsentPackage(consentPackage);
         planRepository.save(plan);
 
-        String publicBaseUrl = consentConfigurationService.publicBaseUrl();
-        int linksCreated = 0;
-        int queued = 0;
-        int skippedAlreadyConfirmed = 0;
-        String tourName = consentRepository.findTourName(planId);
-        for (BookingRosterStudent student : students) {
-            ResolvedLink resolved = findOrCreateLink(planId, student);
-            InternalLinkRow link = resolved.link();
-            if (resolved.created()) linksCreated++;
-            if (isAlreadyConfirmed(planId, student.getId(), link.attrs())) {
-                skippedAlreadyConfirmed++;
-                continue;
-            }
-            authorizationRecordRepository.supersedeActive(
-                    planId, student.getId(), AuthorizationScope.FACE_ATTENDANCE, Instant.now());
-            String rawToken = token();
-            String url = publicBaseUrl + "/consent/" + rawToken;
-            Map<String, Object> patch = new LinkedHashMap<>();
-            patch.put("consentTokenHash", HashUtils.sha256(rawToken)); patch.put("consentPackageSnapshot", consentPackage);
-            patch.put("consentDeliveryStatus", "QUEUED"); patch.put("consentDeliveryChannels", List.of());
-            patch.put("consentQueuedAt", Instant.now().toString()); patch.put("consentSentAt", Instant.now().toString());
-            patch.put("consentStatus", "PENDING"); patch.put("consentRespondedAt", null);
-            patch.put("consentDeclineReason", null);
-            updateAttrs(link.id(), patch);
-            eventPublisher.publishEvent(new ConsentDeliveryRequestedEvent(link.id(), link.accountId(), student.getId(),
-                    planId, normalizeParentEmail(student.getParentEmail()), student.getParentPhone(), student.getFullName(), tourName, url));
-            queued++;
-        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("version", request.version());
         result.put("totalStudents", students.size());
-        result.put("queued", queued);
+        result.put("queued", students.size());
         result.put("sent", 0);
-        result.put("linksCreated", linksCreated);
+        result.put("linksCreated", 0);
         result.put("skippedWithoutParentLink", 0);
-        result.put("skippedAlreadyConfirmed", skippedAlreadyConfirmed);
-        return result;
+        result.put("skippedAlreadyConfirmed", 0);
+        result.put("status", "STARTED");
+        List<PreparedRecipient> recipients = students.stream()
+                .map(student -> new PreparedRecipient(
+                        student.getId(),
+                        student.getSchoolId(),
+                        student.getFullName(),
+                        normalizeParentEmail(student.getParentEmail()),
+                        student.getParentPhone()))
+                .toList();
+        return new PreparedDispatch(
+                planId,
+                consentPackage,
+                consentConfigurationService.publicBaseUrl(),
+                consentRepository.findTourName(planId),
+                recipients,
+                result);
+    }
+
+    private void dispatchPrepared(PreparedDispatch work) {
+        try {
+            transactionTemplate.executeWithoutResult(status -> queueRecipients(work));
+        } catch (RuntimeException exception) {
+            log.error("Background consent dispatch failed for plan {}: {}",
+                    work.planId(), exception.getMessage(), exception);
+        }
+    }
+
+    private void queueRecipients(PreparedDispatch work) {
+        for (PreparedRecipient student : work.recipients()) {
+            try {
+                queueRecipient(work, student);
+            } catch (RuntimeException exception) {
+                log.error("Consent dispatch failed for roster student {} on plan {}: {}",
+                        student.studentId(), work.planId(), exception.getMessage(), exception);
+            }
+        }
+    }
+
+    private void queueRecipient(PreparedDispatch work, PreparedRecipient student) {
+        ResolvedLink resolved = findOrCreateLink(
+                work.planId(), student.studentId(), student.schoolId(), student.fullName());
+        InternalLinkRow link = resolved.link();
+        if (isAlreadyConfirmed(work.planId(), student.studentId(), link.attrs())) {
+            return;
+        }
+        authorizationRecordRepository.supersedeActive(
+                work.planId(), student.studentId(), AuthorizationScope.FACE_ATTENDANCE, Instant.now());
+        String rawToken = token();
+        String url = work.publicBaseUrl() + "/consent/" + rawToken;
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("consentTokenHash", HashUtils.sha256(rawToken));
+        patch.put("consentPackageSnapshot", work.consentPackage());
+        patch.put("consentDeliveryStatus", "QUEUED");
+        patch.put("consentDeliveryChannels", List.of());
+        patch.put("consentQueuedAt", Instant.now().toString());
+        patch.put("consentStatus", "PENDING");
+        patch.put("consentRespondedAt", null);
+        patch.put("consentDeclineReason", null);
+        updateAttrs(link.id(), patch);
+        eventPublisher.publishEvent(new ConsentDeliveryRequestedEvent(
+                link.id(),
+                link.accountId(),
+                student.studentId(),
+                work.planId(),
+                student.parentEmail(),
+                student.parentPhone(),
+                student.fullName(),
+                work.tourName(),
+                url));
     }
 
     @Transactional(readOnly = true)
@@ -268,8 +337,8 @@ public class ParentConsentInvitationService {
         return consentGateService.isAuthorized(planId, rosterStudentId, AuthorizationScope.FACE_ATTENDANCE);
     }
 
-    private ResolvedLink findOrCreateLink(UUID planId, BookingRosterStudent student) {
-        List<ConsentLinkRow> links = consentRepository.findActiveLink(planId, student.getId());
+    private ResolvedLink findOrCreateLink(UUID planId, UUID studentId, UUID schoolId, String fullName) {
+        List<ConsentLinkRow> links = consentRepository.findActiveLink(planId, studentId);
         if (!links.isEmpty()) {
             ConsentLinkRow row = links.get(0);
             return new ResolvedLink(
@@ -277,7 +346,7 @@ public class ParentConsentInvitationService {
                     false);
         }
         UUID linkId = UUID.randomUUID();
-        consentRepository.insertTripLink(linkId, student.getId(), planId, student.getSchoolId(), student.getFullName());
+        consentRepository.insertTripLink(linkId, studentId, planId, schoolId, fullName);
         return new ResolvedLink(new InternalLinkRow(linkId, null, Map.of()), true);
     }
 
@@ -331,6 +400,15 @@ public class ParentConsentInvitationService {
     private Object value(String s) { return s == null ? "" : s; }
     private record InternalLinkRow(UUID id, UUID accountId, Map<String, Object> attrs) {}
     private record ResolvedLink(InternalLinkRow link, boolean created) {}
+    private record PreparedRecipient(
+            UUID studentId, UUID schoolId, String fullName, String parentEmail, String parentPhone) {}
+    private record PreparedDispatch(
+            UUID planId,
+            Map<String, Object> consentPackage,
+            String publicBaseUrl,
+            String tourName,
+            List<PreparedRecipient> recipients,
+            Map<String, Object> result) {}
     private String maskEmail(String email) { if (!StringUtils.hasText(email) || !email.contains("@")) return "***"; String[] p = email.split("@", 2); return p[0].length() <= 2 ? "***@" + p[1] : p[0].substring(0, 2) + "***@" + p[1]; }
     private record PublicLink(UUID linkId, UUID planId, UUID studentId, UUID accountId, String studentName, String email, String tourName, String status, Map<String, Object> snapshot) {}
 }

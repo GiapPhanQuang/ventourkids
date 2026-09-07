@@ -4,11 +4,13 @@ import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.admin.dto.CompletedPlanOptionResponse;
 import com.ventourkids.management.admin.dto.DeveloperModeResponse;
 import com.ventourkids.management.admin.dto.ManualJobCatalogResponse;
-import com.ventourkids.management.admin.dto.ManualJobRunResponse;
+import com.ventourkids.management.admin.dto.ManualJobRunHandleResponse;
 import com.ventourkids.management.admin.dto.UpdateDeveloperModeRequest;
 import com.ventourkids.management.admin.service.DevManualJobService;
 import com.ventourkids.management.admin.service.DeveloperModeService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,22 +67,27 @@ public class DevToolsController {
     }
 
     @PostMapping("/manual-jobs/run-all")
-    public ApiResponse<List<ManualJobRunResponse>> runAll(
+    public ResponseEntity<ApiResponse<ManualJobRunHandleResponse>> runAll(
             Authentication authentication,
             @RequestParam(required = false) UUID operationPlanId) {
-        return ApiResponse.success(
-                "All manual jobs finished",
-                devManualJobService.runAllJobs(actorId(authentication), operationPlanId));
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.success(
+                "All manual jobs queued",
+                devManualJobService.startAll(actorId(authentication), operationPlanId)));
+    }
+
+    @GetMapping("/manual-jobs/runs/{runId}")
+    public ApiResponse<ManualJobRunHandleResponse> getRun(@PathVariable UUID runId) {
+        return ApiResponse.success("Manual job run retrieved", devManualJobService.getRun(runId));
     }
 
     @PostMapping("/manual-jobs/{jobKey}")
-    public ApiResponse<ManualJobRunResponse> runJob(
+    public ResponseEntity<ApiResponse<ManualJobRunHandleResponse>> runJob(
             Authentication authentication,
             @PathVariable String jobKey,
             @RequestParam(required = false) UUID operationPlanId) {
-        return ApiResponse.success(
-                "Manual job finished",
-                devManualJobService.run(actorId(authentication), jobKey, operationPlanId));
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.success(
+                "Manual job queued",
+                devManualJobService.start(actorId(authentication), jobKey, operationPlanId)));
     }
 
     private UUID actorId(Authentication authentication) {

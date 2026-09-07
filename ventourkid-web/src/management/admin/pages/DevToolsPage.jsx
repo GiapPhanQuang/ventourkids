@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 import {
   getCompletedPlansForDev,
   getDeveloperMode,
+  getManualJobRun,
   getManualJobs,
   runAllManualJobs,
   runManualJob,
@@ -83,6 +84,24 @@ function formatElapsed(ms) {
 
 function jobMeta(key) {
   return JOB_META[key] || DEFAULT_JOB_META
+}
+
+function delay(ms) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
+async function pollManualJobRun(runId) {
+  if (!runId) {
+    throw new Error('Hệ thống không trả về mã lần chạy tác vụ.')
+  }
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    const current = await getManualJobRun(runId)
+    if (current?.status === 'SUCCEEDED' || current?.status === 'FAILED') {
+      return current
+    }
+    await delay(2000)
+  }
+  throw new Error('Tác vụ vẫn đang chạy nền. Hãy làm mới trang sau vài phút.')
 }
 
 function MetricCard({ icon: Icon, label, value, hint }) {
@@ -169,14 +188,16 @@ function DevToolsPage() {
     setBusyKey(jobKey)
     const planId = selectedPlanId || undefined
     try {
-      if (jobKey === 'RUN_ALL') {
-        const results = await runAllManualJobs(planId)
-        setLastResults(results || [])
-        toast.success(planId ? 'Đã chạy tất cả tác vụ cho tour đã chọn' : 'Đã chạy tất cả tác vụ')
+      const started = jobKey === 'RUN_ALL'
+        ? await runAllManualJobs(planId)
+        : await runManualJob(jobKey, planId)
+      toast.message(started?.message || 'Đã xếp hàng tác vụ, đang chạy nền…')
+      const finished = await pollManualJobRun(started?.runId)
+      setLastResults(finished?.jobs || [])
+      if (finished?.status === 'FAILED') {
+        toast.error(finished?.message || 'Tác vụ thất bại')
       } else {
-        const result = await runManualJob(jobKey, planId)
-        setLastResults(result ? [result] : [])
-        toast.success(result?.message || 'Đã chạy tác vụ')
+        toast.success(finished?.message || 'Đã chạy tác vụ')
       }
     } catch (error) {
       toast.error(error.message || 'Không chạy được tác vụ')
@@ -209,7 +230,7 @@ function DevToolsPage() {
           { label: 'Công cụ nhà phát triển' },
         ]}
         title="Công cụ nhà phát triển"
-        description="Bật chế độ nhà phát triển, chọn tour đã hoàn thành (tuỳ chọn), rồi chạy tác vụ sau tour. Mọi lần chạy đều có thể xóa hoặc ẩn danh dữ liệu thật."
+        description="Bật chế độ nhà phát triển, chọn tour đã hoàn thành (tuỳ chọn), rồi xếp hàng tác vụ sau tour. Việc xóa/ẩn danh chạy nền nên không bị hết thời gian chờ trình duyệt."
         onRefresh={refresh}
         refreshing={refreshing}
       />
@@ -366,7 +387,7 @@ function DevToolsPage() {
                       aria-label={`Chạy ${job.label}`}
                       className="shrink-0"
                     >
-                      {running ? 'Đang chạy…' : 'Chạy'}
+                      {running ? 'Đang chạy nền…' : 'Chạy'}
                     </Button>
                   </div>
                 </div>
@@ -377,7 +398,7 @@ function DevToolsPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
           <p className="text-xs text-neutral-500">
-            Chạy tất cả sẽ lần lượt thực thi khuôn mặt, media, roster và hết hạn liên kết.
+            Tác vụ chạy nền nên không bị hết thời gian chờ 15 giây. Chạy tất cả lần lượt khuôn mặt, media, roster và hết hạn liên kết.
           </p>
           <Button
             type="button"
@@ -387,7 +408,7 @@ function DevToolsPage() {
             disabled={!enabled || Boolean(busyKey)}
             onClick={() => requestRun('RUN_ALL', 'Chạy tất cả')}
           >
-            {busyKey === 'RUN_ALL' ? 'Đang chạy tất cả…' : 'Chạy tất cả'}
+            {busyKey === 'RUN_ALL' ? 'Đang chạy nền…' : 'Chạy tất cả'}
           </Button>
         </div>
       </Card>

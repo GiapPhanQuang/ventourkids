@@ -44,6 +44,7 @@ export default function ConsentStatusPanel({
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [sending, setSending] = useState(false)
+  const [pollUntil, setPollUntil] = useState(0)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [recipientQuery, setRecipientQuery] = useState('')
   const [form, setForm] = useState(() => ({
@@ -73,10 +74,11 @@ export default function ConsentStatusPanel({
   }, [plan.id, schoolView])
   useEffect(load, [load])
   useEffect(() => {
-    if (!rows.some((row) => row.deliveryStatus === 'QUEUED')) return undefined
+    const queued = rows.some((row) => row.deliveryStatus === 'QUEUED')
+    if (!queued && Date.now() > pollUntil) return undefined
     const timer = window.setTimeout(() => load(true), 2000)
     return () => window.clearTimeout(timer)
-  }, [rows, load])
+  }, [rows, load, pollUntil])
   useEffect(() => {
     if (!rows.some((row) => row.status === 'PENDING')) return undefined
     const timer = window.setInterval(() => load(true), 30_000)
@@ -117,7 +119,7 @@ export default function ConsentStatusPanel({
       const skipped = result.skippedAlreadyConfirmed || 0
       const skippedNote = skipped > 0 ? ` (bỏ qua ${skipped} học sinh đã xác nhận)` : ''
       toast.success(`Đã xếp hàng gửi ${result.queued || 0}/${result.totalStudents || 0} link đồng thuận${skippedNote}. Email/SMS đang được xử lý nền.`)
-      setShowForm(false); setSelectedIds(new Set()); setRecipientQuery(''); load()
+      setShowForm(false); setSelectedIds(new Set()); setRecipientQuery(''); setPollUntil(Date.now() + 60_000); load()
       onDispatched?.()
     } catch (error) { toast.error(error?.message || 'Không thể gửi gói đồng thuận.') }
     finally { setSending(false) }

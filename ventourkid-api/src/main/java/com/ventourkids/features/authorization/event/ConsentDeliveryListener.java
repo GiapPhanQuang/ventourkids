@@ -1,6 +1,7 @@
 package com.ventourkids.features.authorization.event;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.features.authorization.repository.ConsentJdbcRepository;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
@@ -8,7 +9,6 @@ import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.integration.email.EmailClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -28,14 +28,14 @@ public class ConsentDeliveryListener {
 
     private final EmailClient emailClient;
     private final NotificationService notificationService;
-    private final JdbcTemplate jdbc;
+    private final ConsentJdbcRepository consentRepository;
     private final ObjectMapper objectMapper;
 
     public ConsentDeliveryListener(EmailClient emailClient,
-            NotificationService notificationService, JdbcTemplate jdbc, ObjectMapper objectMapper) {
+            NotificationService notificationService, ConsentJdbcRepository consentRepository, ObjectMapper objectMapper) {
         this.emailClient = emailClient;
         this.notificationService = notificationService;
-        this.jdbc = jdbc;
+        this.consentRepository = consentRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -46,9 +46,13 @@ public class ConsentDeliveryListener {
         List<String> errors = new ArrayList<>();
 
         if (StringUtils.hasText(event.parentEmail())) {
-            emailClient.sendConsentInvitation(
-                    event.parentEmail(), event.studentName(), event.tourName(), event.consentUrl());
-            channels.add("EMAIL");
+            try {
+                emailClient.sendConsentInvitation(
+                        event.parentEmail(), event.studentName(), event.tourName(), event.consentUrl());
+                channels.add("EMAIL");
+            } catch (RuntimeException exception) {
+                errors.add("EMAIL: " + safeMessage(exception));
+            }
         } else {
             errors.add("EMAIL: parent email is missing");
         }
@@ -72,14 +76,16 @@ public class ConsentDeliveryListener {
         patch.put("consentDeliveryChannels", channels);
         patch.put("consentDeliveryErrors", errors);
         patch.put("consentDeliveryCompletedAt", Instant.now().toString());
+        if ("SENT".equals(status)) {
+            patch.put("consentSentAt", Instant.now().toString());
+        }
         updateAttrs(event.linkId(), patch);
         log.info("Consent delivery {} for roster student {} through {}", status, event.rosterStudentId(), channels);
     }
 
     private void updateAttrs(java.util.UUID linkId, Map<String, Object> patch) {
         try {
-            jdbc.update("UPDATE parent_links SET attrs=attrs || CAST(? AS jsonb),updated_at=now() WHERE id=?",
-                    objectMapper.writeValueAsString(patch), linkId);
+            consentRepository.updateLinkAttrs(linkId, objectMapper.writeValueAsString(patch));
         } catch (Exception exception) {
             log.error("Cannot persist consent delivery result for link {}: {}", linkId, safeMessage(exception), exception);
         }
