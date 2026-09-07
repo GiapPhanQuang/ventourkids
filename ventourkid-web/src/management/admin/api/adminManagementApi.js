@@ -57,6 +57,9 @@ export const runAllManualJobs = async (operationPlanId) =>
     params: operationPlanId ? { operationPlanId } : undefined,
   }))
 
+export const getManualJobRun = async (runId) =>
+  unwrap(await axiosClient.get(`${BASE_URL}/dev/manual-jobs/runs/${runId}`))
+
 export const getSessions = async (params) =>
   unwrap(await axiosClient.get(`${BASE_URL}/sessions`, { params }))
 

@@ -9,12 +9,26 @@ import java.util.concurrent.ThreadPoolExecutor;
 
 @Configuration
 public class ConsentDeliveryAsyncConfig {
-    @Bean(name = "consentDeliveryExecutor")
-    public Executor consentDeliveryExecutor() {
+    @Bean(name = "consentDispatchExecutor")
+    public Executor consentDispatchExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(1);
         executor.setMaxPoolSize(1);
-        executor.setQueueCapacity(200);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("consent-dispatch-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(60);
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
+
+    @Bean(name = "consentDeliveryExecutor")
+    public Executor consentDeliveryExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(1000);
         executor.setThreadNamePrefix("consent-delivery-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.initialize();

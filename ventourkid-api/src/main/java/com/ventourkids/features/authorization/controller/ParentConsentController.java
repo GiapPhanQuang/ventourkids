@@ -7,6 +7,7 @@ import com.ventourkids.features.authorization.dto.PublicConsentSubmitRequest;
 import com.ventourkids.features.authorization.service.ParentConsentInvitationService;
 import com.ventourkids.features.booking.controller.BookingActorResolver;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -28,7 +29,8 @@ public class ParentConsentController {
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE','OPERATIONPLAN_APPROVE')")
     public ResponseEntity<ApiResponse<Map<String,Object>>> dispatch(@PathVariable UUID planId,
             @Valid @RequestBody ConsentPackageRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("Consent package created and dispatched", service.createAndDispatch(planId, request)));
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(
+                ApiResponse.success("Consent package queued for dispatch", service.createAndDispatch(planId, request)));
     }
 
     @GetMapping("/api/v1/operation-plans/{planId}/consent-statuses")
