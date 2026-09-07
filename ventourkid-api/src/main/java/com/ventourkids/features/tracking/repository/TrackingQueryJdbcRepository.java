@@ -182,18 +182,74 @@ public class TrackingQueryJdbcRepository {
     }
 
     public Set<UUID> findParentVisibleVehicleIds(UUID operationPlanId, UUID accountId) {
+        return findViewerVisibleVehicleIds(operationPlanId, accountId);
+    }
+
+    /**
+     * Vehicles a parent or teacher may watch: child's assigned bus, accompanying
+     * adult assignment, or an active field grant with a vehicle.
+     */
+    public Set<UUID> findViewerVisibleVehicleIds(UUID operationPlanId, UUID accountId) {
         List<UUID> ids = jdbcTemplate.query(
                 """
-                SELECT DISTINCT ovr.operation_vehicle_id
-                FROM operation_vehicle_rosters ovr
-                JOIN booking_roster_students brs ON brs.id = ovr.roster_student_id
-                JOIN parent_links pl ON pl.roster_student_id = brs.id
-                JOIN user_profiles pp ON pp.id = pl.parent_profile_id AND pp.role_type = 'PARENT'
-                WHERE ovr.operation_plan_id = ?
-                  AND ovr.active = true
-                  AND pp.account_id = ?
+                SELECT DISTINCT vehicle_id
+                FROM (
+                    SELECT ovr.operation_vehicle_id AS vehicle_id
+                    FROM operation_vehicle_rosters ovr
+                    JOIN booking_roster_students brs ON brs.id = ovr.roster_student_id
+                    JOIN parent_links pl ON (
+                        (
+                            pl.link_type = 'TRIP'
+                            AND pl.roster_student_id = brs.id
+                            AND pl.operation_plan_id = ovr.operation_plan_id
+                        )
+                        OR (
+                            pl.link_type = 'CHILD'
+                            AND (
+                                pl.roster_student_id = brs.id
+                                OR (pl.student_id IS NOT NULL AND pl.student_id = brs.student_id)
+                            )
+                        )
+                    )
+                    LEFT JOIN user_profiles pp ON pp.id = pl.parent_profile_id
+                    WHERE ovr.operation_plan_id = ?
+                      AND ovr.active = true
+                      AND (pp.account_id = ? OR pl.parent_user_id = ?)
+                      AND COALESCE(pl.status, 'ACTIVE') IN ('ACTIVE', 'VERIFIED')
+                      AND COALESCE(pl.link_status, 'ACTIVE') = 'ACTIVE'
+                      AND pl.revoked_at IS NULL
+                      AND (pl.expires_at IS NULL OR pl.expires_at > now())
+
+                    UNION
+
+                    SELECT accompanying.operation_vehicle_id AS vehicle_id
+                    FROM booking_roster_accompanying accompanying
+                    WHERE accompanying.operation_plan_id = ?
+                      AND accompanying.account_id = ?
+                      AND accompanying.operation_vehicle_id IS NOT NULL
+                      AND accompanying.roster_status = 'ACTIVE'
+                      AND accompanying.participant_role IN (
+                          'TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT')
+
+                    UNION
+
+                    SELECT tfg.operation_vehicle_id AS vehicle_id
+                    FROM trip_field_grants tfg
+                    WHERE tfg.operation_plan_id = ?
+                      AND tfg.account_id = ?
+                      AND tfg.operation_vehicle_id IS NOT NULL
+                      AND tfg.status = 'ACTIVE'
+                      AND tfg.participant_role IN (
+                          'TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT')
+                      AND (tfg.expires_at IS NULL OR tfg.expires_at > now())
+                ) scoped
                 """,
                 (rs, rowNum) -> rs.getObject(1, UUID.class),
+                operationPlanId,
+                accountId,
+                accountId,
+                operationPlanId,
+                accountId,
                 operationPlanId,
                 accountId);
         return new HashSet<>(ids);
@@ -225,6 +281,22 @@ public class TrackingQueryJdbcRepository {
                         rs.getString("name"),
                         rs.getObject("destination_id", UUID.class)),
                 tourId);
+    }
+
+    public Optional<CheckpointGeoRow> findCheckpointGeo(UUID planId, UUID checkpointId) {
+        List<CheckpointGeoRow> rows = jdbcTemplate.query("""
+                SELECT id, name, latitude, longitude
+                FROM operation_checkpoints
+                WHERE operation_plan_id = ? AND id = ?
+                """,
+                (rs, rowNum) -> new CheckpointGeoRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("name"),
+                        rs.getObject("latitude") != null ? rs.getDouble("latitude") : null,
+                        rs.getObject("longitude") != null ? rs.getDouble("longitude") : null),
+                planId,
+                checkpointId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
     }
 
     public Optional<CheckpointProgressRow> findCheckpointByIdAndPlan(UUID checkpointId, UUID tourId) {
@@ -519,6 +591,9 @@ public class TrackingQueryJdbcRepository {
     }
 
     public record CheckpointProgressRow(UUID id, int sortOrder, String kind, String name, UUID destinationId) {
+    }
+
+    public record CheckpointGeoRow(UUID id, String name, Double latitude, Double longitude) {
     }
 
     public record CheckpointVehicleProgressRow(

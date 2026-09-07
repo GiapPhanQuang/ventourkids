@@ -40,6 +40,7 @@ class CheckpointProgressServiceTest {
     @Mock private ObjectProvider<com.ventourkids.features.tourclosing.service.TourClosingService> tourClosingService;
     @Mock private GeofenceCheckpointProperties geofenceCheckpointProperties;
     @Mock private TrackingSseService trackingSseService;
+    @Mock private TrackingAlertService trackingAlertService;
 
     private CheckpointProgressService service;
 
@@ -59,6 +60,7 @@ class CheckpointProgressServiceTest {
                 tourClosingService,
                 geofenceCheckpointProperties,
                 trackingSseService,
+                trackingAlertService,
                 new ObjectMapper());
     }
 

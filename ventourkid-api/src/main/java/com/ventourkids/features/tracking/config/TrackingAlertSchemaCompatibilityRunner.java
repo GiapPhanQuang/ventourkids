@@ -25,18 +25,21 @@ public class TrackingAlertSchemaCompatibilityRunner implements ApplicationRunner
         try {
             jdbcTemplate.execute("""
                     DELETE FROM tracking_alerts
-                    WHERE alert_type NOT IN ('LOW_BATTERY', 'GPS_SIGNAL_LOST', 'GPS_GAP_OVERRIDE')
+                    WHERE alert_type NOT IN (
+                        'LOW_BATTERY', 'GPS_SIGNAL_LOST', 'GPS_GAP_OVERRIDE',
+                        'GEOFENCE_ENTER', 'GEOFENCE_EXIT')
                     """);
             jdbcTemplate.execute("ALTER TABLE tracking_alerts DROP CONSTRAINT IF EXISTS ck_tracking_alert_type");
             jdbcTemplate.execute("""
                     ALTER TABLE tracking_alerts
                     ADD CONSTRAINT ck_tracking_alert_type
                     CHECK (alert_type IN (
-                        'LOW_BATTERY', 'GPS_SIGNAL_LOST', 'GPS_GAP_OVERRIDE'
+                        'LOW_BATTERY', 'GPS_SIGNAL_LOST', 'GPS_GAP_OVERRIDE',
+                        'GEOFENCE_ENTER', 'GEOFENCE_EXIT'
                     ))
                     """);
         } catch (RuntimeException exception) {
-            log.warn("Unable to narrow tracking_alerts.alert_type check; GPS alerts may fail until V112 is applied",
+            log.warn("Unable to update tracking_alerts.alert_type check; GPS/geofence alerts may fail until V116 is applied",
                     exception);
         }
     }

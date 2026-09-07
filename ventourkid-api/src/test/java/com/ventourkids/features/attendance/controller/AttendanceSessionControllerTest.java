@@ -229,14 +229,14 @@ class AttendanceSessionControllerTest {
                         null,
                         null,
                         null);
-        when(attendanceSessionService.getActiveTourItinerary(actorId, tourId)).thenReturn(itinerary);
+        when(attendanceSessionService.getActiveTourItinerary(actorId, tourId, null)).thenReturn(itinerary);
 
         ApiResponse<ActiveAttendanceItineraryResponse> response =
-                controller.getActiveTourItinerary(tourId, authentication(actorId));
+                controller.getActiveTourItinerary(tourId, null, authentication(actorId));
 
         assertThat(response.message()).isEqualTo("Active tour itinerary retrieved");
         assertThat(response.data()).isSameAs(itinerary);
-        verify(attendanceSessionService).getActiveTourItinerary(actorId, tourId);
+        verify(attendanceSessionService).getActiveTourItinerary(actorId, tourId, null);
     }
 
     @Test

@@ -62,6 +62,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   final Map<String, GlobalKey> _checkpointKeys = {};
   final Set<String> _expandedOverride = {};
   bool _currentCheckpointVisible = true;
+  String? _selectedVehicleId;
 
   static const _prepLockedMessage = 'Tour chưa tới ngày đi, chỉ xem kế hoạch.';
 
@@ -254,7 +255,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
 
     try {
       final results = await Future.wait<Object?>([
-        repo.getTourItinerary(widget.tourId),
+        repo.getTourItinerary(
+          widget.tourId,
+          operationVehicleId: _selectedVehicleId,
+        ),
         _resolveTourMeta(),
       ]);
       if (!mounted) return;
@@ -262,6 +266,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       final meta = results[1] as AttendanceTour?;
       setState(() {
         _itinerary = itinerary;
+        _selectedVehicleId = itinerary.operationVehicleId ??
+            (itinerary.myVehicleIds.isNotEmpty
+                ? itinerary.myVehicleIds.first
+                : _selectedVehicleId);
         _operationsLocked = _computeOperationsLocked(
           meta: meta,
           itinerary: itinerary,
@@ -963,12 +971,26 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                                   runSpacing: 8,
                                   children: [
                                     for (final vehicle in itinerary.vehicles)
-                                      Chip(
+                                      ChoiceChip(
                                         avatar: const Icon(
                                           Icons.directions_bus_outlined,
                                           size: 18,
                                         ),
                                         label: Text(vehicle.label),
+                                        selected:
+                                            vehicle.id == _selectedVehicleId,
+                                        onSelected: (selected) {
+                                          if (!selected ||
+                                              vehicle.id ==
+                                                  _selectedVehicleId) {
+                                            return;
+                                          }
+                                          setState(
+                                            () => _selectedVehicleId =
+                                                vehicle.id,
+                                          );
+                                          _loadItinerary();
+                                        },
                                       ),
                                   ],
                                 ),

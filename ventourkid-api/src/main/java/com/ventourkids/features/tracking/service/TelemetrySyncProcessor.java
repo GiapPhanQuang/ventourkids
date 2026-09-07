@@ -18,6 +18,7 @@ public class TelemetrySyncProcessor {
 
     private final TrackingAlertService trackingAlertService;
     private final TrackingSseService trackingSseService;
+    private final GeofenceCheckpointService geofenceCheckpointService;
     private final ObjectMapper objectMapper;
 
     @Transactional
@@ -52,6 +53,7 @@ public class TelemetrySyncProcessor {
                         event.getTourGuideId(),
                         TrackingAlertService.TYPE_GPS_SIGNAL_LOST,
                         "Tín hiệu GPS điện thoại HDV đã trở lại");
+                geofenceCheckpointService.process(event);
             }
 
             if (event.getBatteryLevel() != null && event.getBatteryLevel() < 15) {

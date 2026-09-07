@@ -133,10 +133,12 @@ public class AttendanceSessionController {
     @GetMapping("/attendance/active-tours/{tourId}/itinerary")
     public ApiResponse<ActiveAttendanceItineraryResponse> getActiveTourItinerary(
             @PathVariable UUID tourId,
+            @RequestParam(required = false) UUID operationVehicleId,
             Authentication authentication) {
         return ApiResponse.success(
                 "Active tour itinerary retrieved",
-                attendanceSessionService.getActiveTourItinerary(actorId(authentication), tourId));
+                attendanceSessionService.getActiveTourItinerary(
+                        actorId(authentication), tourId, operationVehicleId));
     }
 
     @Operation(summary = "Mark a checkpoint complete for the guide's vehicle and advance to the next stop")

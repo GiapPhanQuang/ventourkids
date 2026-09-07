@@ -43,13 +43,22 @@ public class GuideLocationSnapshotService {
     @Transactional(readOnly = true)
     public TrackingSnapshotResponse snapshot(UUID operationPlanId, Authentication authentication) {
         String operationStatus = resolveOperationStatus(operationPlanId);
-        List<TrackerLocationView> locations = locationsForPlan(operationPlanId, authentication);
+        Set<UUID> allowedVehicles = allowedVehiclesForViewer(operationPlanId, authentication);
+        List<TrackerLocationView> locations =
+                locationsForPlan(operationPlanId, allowedVehicles);
+        Set<UUID> allowedGuideIds = locations.stream()
+                .map(TrackerLocationView::getTourGuideId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
         List<AlertView> alerts = trackingAlertRepository
                 .findByOperationPlanIdAndStatus(operationPlanId, "OPEN")
                 .stream()
+                .filter(alert -> allowedVehicles == null
+                        || alert.getTourGuideId() == null
+                        || allowedGuideIds.contains(alert.getTourGuideId()))
                 .map(this::toAlertView)
                 .toList();
-        List<CheckpointView> checkpoints = loadCheckpoints(operationPlanId);
+        List<CheckpointView> checkpoints = loadCheckpoints(operationPlanId, allowedVehicles);
 
         return TrackingSnapshotResponse.builder()
                 .operationPlanId(operationPlanId)
@@ -63,15 +72,21 @@ public class GuideLocationSnapshotService {
 
     @Transactional(readOnly = true)
     public List<TrackerLocationView> locationsForPlan(UUID operationPlanId, Authentication authentication) {
+        return locationsForPlan(
+                operationPlanId,
+                allowedVehiclesForViewer(operationPlanId, authentication));
+    }
+
+    private List<TrackerLocationView> locationsForPlan(
+            UUID operationPlanId,
+            Set<UUID> allowedVehicles) {
         boolean trackingEnded = isTrackingEnded(resolveOperationStatus(operationPlanId));
         List<OperationVehicle> vehicles =
                 operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId);
 
-        if (isParentOnly(authentication)) {
-            Set<UUID> allowed = trackingQueryRepository.findParentVisibleVehicleIds(
-                    operationPlanId, UUID.fromString(authentication.getName()));
+        if (allowedVehicles != null) {
             vehicles = vehicles.stream()
-                    .filter(v -> allowed.contains(v.getId()))
+                    .filter(v -> allowedVehicles.contains(v.getId()))
                     .toList();
         }
 
@@ -174,26 +189,74 @@ public class GuideLocationSnapshotService {
         }
     }
 
-    private List<CheckpointView> loadCheckpoints(UUID operationPlanId) {
+    private List<CheckpointView> loadCheckpoints(UUID operationPlanId, Set<UUID> allowedVehicles) {
         List<CheckpointView> checkpoints = new ArrayList<>(
                 trackingQueryRepository.findCheckpointsWithProgress(operationPlanId));
-        boolean markedCurrent = false;
+        if (allowedVehicles != null) {
+            for (CheckpointView checkpoint : checkpoints) {
+                List<TrackingContractDto.CheckpointVehicleArrivalView> scoped =
+                        checkpoint.getVehicleArrivals() == null
+                                ? List.of()
+                                : checkpoint.getVehicleArrivals().stream()
+                                        .filter(arrival -> arrival.getOperationVehicleId() != null
+                                                && allowedVehicles.contains(arrival.getOperationVehicleId()))
+                                        .toList();
+                checkpoint.setVehicleArrivals(scoped);
+            }
+        }
+        applyVehicleScopedProgress(checkpoints);
+        return checkpoints;
+    }
+
+    /**
+     * CURRENT / ARRIVED / COMPLETED / PENDING from remaining {@code vehicleArrivals}.
+     * Parent/teacher snapshots therefore follow their bus, not the first bus on the tour.
+     */
+    static void applyVehicleScopedProgress(List<CheckpointView> checkpoints) {
+        boolean foundActive = false;
         for (CheckpointView checkpoint : checkpoints) {
-            String status = checkpoint.getProgressStatus();
-            if ("COMPLETED".equalsIgnoreCase(status) || "ARRIVED".equalsIgnoreCase(status)) {
-                if ("ARRIVED".equalsIgnoreCase(status)) {
-                    markedCurrent = true;
+            List<TrackingContractDto.CheckpointVehicleArrivalView> arrivals =
+                    checkpoint.getVehicleArrivals() == null ? List.of() : checkpoint.getVehicleArrivals();
+            Instant earliestArrival = null;
+            Instant earliestCompleted = null;
+            boolean anyCompleted = false;
+            boolean anyArrived = false;
+            for (TrackingContractDto.CheckpointVehicleArrivalView arrival : arrivals) {
+                if ("COMPLETED".equalsIgnoreCase(arrival.getProgressStatus())
+                        || arrival.getCompletedAt() != null) {
+                    anyCompleted = true;
                 }
+                if ("ARRIVED".equalsIgnoreCase(arrival.getProgressStatus())
+                        || arrival.getArrivedAt() != null) {
+                    anyArrived = true;
+                }
+                if (arrival.getArrivedAt() != null
+                        && (earliestArrival == null || arrival.getArrivedAt().isBefore(earliestArrival))) {
+                    earliestArrival = arrival.getArrivedAt();
+                }
+                if (arrival.getCompletedAt() != null
+                        && (earliestCompleted == null || arrival.getCompletedAt().isBefore(earliestCompleted))) {
+                    earliestCompleted = arrival.getCompletedAt();
+                }
+            }
+            checkpoint.setArrivedAt(earliestArrival);
+            checkpoint.setCompletedAt(earliestCompleted);
+            if (anyCompleted) {
+                checkpoint.setProgressStatus("COMPLETED");
                 continue;
             }
-            if (!markedCurrent) {
+            if (anyArrived || earliestArrival != null) {
+                checkpoint.setProgressStatus("ARRIVED");
+                foundActive = true;
+                continue;
+            }
+            if (!foundActive) {
                 checkpoint.setProgressStatus("CURRENT");
-                markedCurrent = true;
+                foundActive = true;
             } else {
                 checkpoint.setProgressStatus("PENDING");
             }
         }
-        return checkpoints;
     }
 
     private AlertView toAlertView(TrackingAlert alert) {
@@ -211,19 +274,30 @@ public class GuideLocationSnapshotService {
                 .build();
     }
 
-    private boolean isParentOnly(Authentication authentication) {
+    /**
+     * null = staff/guide (all vehicles). Empty set = parent/teacher with no assigned bus.
+     */
+    private Set<UUID> allowedVehiclesForViewer(UUID operationPlanId, Authentication authentication) {
+        if (!isVehicleScopedViewer(authentication)) {
+            return null;
+        }
+        return trackingQueryRepository.findViewerVisibleVehicleIds(
+                operationPlanId, UUID.fromString(authentication.getName()));
+    }
+
+    private boolean isVehicleScopedViewer(Authentication authentication) {
         if (authentication == null) {
             return false;
         }
         Set<String> roles = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
+                .map(code -> code.startsWith("ROLE_") ? code.substring(5) : code)
                 .collect(Collectors.toSet());
-        boolean isParent = roles.contains("PARENT") || roles.contains("ROLE_PARENT");
-        if (!isParent) {
+        if (roles.stream().anyMatch(r ->
+                r.contains("TOUR_MANAGER") || r.contains("OPERATOR") || r.contains("ADMIN")
+                        || r.contains("TOUR_GUIDE"))) {
             return false;
         }
-        return roles.stream().noneMatch(r ->
-                r.contains("TOUR_MANAGER") || r.contains("OPERATOR") || r.contains("ADMIN")
-                        || r.contains("TOUR_GUIDE") || r.contains("TRACKING"));
+        return roles.contains("PARENT") || roles.contains("TEACHER") || roles.contains("HOMEROOM_TEACHER");
     }
 }

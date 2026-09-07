@@ -17,7 +17,10 @@ abstract interface class AttendanceRemoteDataSource {
 
   Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId);
 
-  Future<GuideTourItinerary> getTourItinerary(String tourId);
+  Future<GuideTourItinerary> getTourItinerary(
+    String tourId, {
+    String? operationVehicleId,
+  });
 
   Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
     required String tourId,
@@ -151,9 +154,16 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   }
 
   @override
-  Future<GuideTourItinerary> getTourItinerary(String tourId) async {
+  Future<GuideTourItinerary> getTourItinerary(
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/attendance/active-tours/$tourId/itinerary',
+      queryParameters: {
+        if (operationVehicleId != null && operationVehicleId.isNotEmpty)
+          'operationVehicleId': operationVehicleId,
+      },
     );
     final raw = response.data?['data'];
     if (raw is! Map) {
@@ -1108,8 +1118,14 @@ class OfflineAttendanceRepository {
     return _local.getCachedItinerary(tourId);
   }
 
-  Future<GuideTourItinerary> getTourItinerary(String tourId) async {
-    final itinerary = await _remote.getTourItinerary(tourId);
+  Future<GuideTourItinerary> getTourItinerary(
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
+    final itinerary = await _remote.getTourItinerary(
+      tourId,
+      operationVehicleId: operationVehicleId,
+    );
     await _local.saveItinerary(tourId, itinerary);
     return itinerary;
   }

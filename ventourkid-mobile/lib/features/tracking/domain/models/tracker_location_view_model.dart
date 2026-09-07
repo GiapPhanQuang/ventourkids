@@ -239,6 +239,39 @@ class TrackerLocationViewModel {
   }
 }
 
+class TrackingCheckpointVehicleArrival {
+  const TrackingCheckpointVehicleArrival({
+    required this.operationVehicleId,
+    this.progressStatus,
+    this.arrivedAt,
+    this.completedAt,
+  });
+
+  final String operationVehicleId;
+  final String? progressStatus;
+  final DateTime? arrivedAt;
+  final DateTime? completedAt;
+
+  factory TrackingCheckpointVehicleArrival.fromJson(Map<String, dynamic> json) {
+    return TrackingCheckpointVehicleArrival(
+      operationVehicleId: json['operationVehicleId']?.toString() ?? '',
+      progressStatus: json['progressStatus']?.toString(),
+      arrivedAt: DateTime.tryParse(json['arrivedAt']?.toString() ?? ''),
+      completedAt: DateTime.tryParse(json['completedAt']?.toString() ?? ''),
+    );
+  }
+
+  bool get isCompleted {
+    final status = progressStatus?.toUpperCase();
+    return status == 'COMPLETED' || completedAt != null;
+  }
+
+  bool get isArrived {
+    final status = progressStatus?.toUpperCase();
+    return status == 'ARRIVED' || arrivedAt != null;
+  }
+}
+
 class TrackingCheckpointViewModel {
   const TrackingCheckpointViewModel({
     required this.id,
@@ -250,6 +283,7 @@ class TrackingCheckpointViewModel {
     this.longitude,
     this.locationStatus,
     this.plannedStart,
+    this.vehicleArrivals = const [],
   });
 
   final String id;
@@ -261,6 +295,22 @@ class TrackingCheckpointViewModel {
   final double? longitude;
   final String? locationStatus;
   final DateTime? plannedStart;
+  final List<TrackingCheckpointVehicleArrival> vehicleArrivals;
+
+  TrackingCheckpointViewModel copyWith({String? locationStatus}) {
+    return TrackingCheckpointViewModel(
+      id: id,
+      name: name,
+      checkpointType: checkpointType,
+      sequenceNo: sequenceNo,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+      locationStatus: locationStatus ?? this.locationStatus,
+      plannedStart: plannedStart,
+      vehicleArrivals: vehicleArrivals,
+    );
+  }
 
   factory TrackingCheckpointViewModel.fromJson(Map<String, dynamic> json) {
     var latitude = (json['latitude'] as num?)?.toDouble();
@@ -291,8 +341,50 @@ class TrackingCheckpointViewModel {
       longitude: longitude,
       locationStatus: json['progressStatus']?.toString() ?? json['locationStatus']?.toString(),
       plannedStart: DateTime.tryParse(json['plannedStart']?.toString() ?? ''),
+      vehicleArrivals: (json['vehicleArrivals'] as List? ?? const [])
+          .whereType<Map>()
+          .map(
+            (item) => TrackingCheckpointVehicleArrival.fromJson(
+              Map<String, dynamic>.from(item),
+            ),
+          )
+          .where((item) => item.operationVehicleId.isNotEmpty)
+          .toList(growable: false),
     );
   }
+}
+
+/// Rebuild CURRENT/ARRIVED/COMPLETED/PENDING for one vehicle's arrivals.
+List<TrackingCheckpointViewModel> checkpointsForVehicle(
+  List<TrackingCheckpointViewModel> checkpoints,
+  String? operationVehicleId,
+) {
+  if (operationVehicleId == null || operationVehicleId.isEmpty) {
+    return checkpoints;
+  }
+  final sorted = [...checkpoints]
+    ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
+  var foundActive = false;
+  final result = <TrackingCheckpointViewModel>[];
+  for (final checkpoint in sorted) {
+    final mine = checkpoint.vehicleArrivals.where(
+      (arrival) => arrival.operationVehicleId == operationVehicleId,
+    );
+    String status;
+    if (mine.any((arrival) => arrival.isCompleted)) {
+      status = 'COMPLETED';
+    } else if (mine.any((arrival) => arrival.isArrived)) {
+      foundActive = true;
+      status = 'ARRIVED';
+    } else if (!foundActive) {
+      foundActive = true;
+      status = 'CURRENT';
+    } else {
+      status = 'PENDING';
+    }
+    result.add(checkpoint.copyWith(locationStatus: status));
+  }
+  return result;
 }
 
 class TrackingAlertViewModel {

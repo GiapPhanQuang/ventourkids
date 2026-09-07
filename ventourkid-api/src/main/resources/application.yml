@@ -291,11 +291,12 @@ ventourkids:
       ingestion-log-retention-days: ${TRACKING_INGESTION_LOG_RETENTION_DAYS:14}
       batch-size: ${TRACKING_RETENTION_BATCH_SIZE:1000}
     geofence-checkpoint-events:
-      # Rollout: deploy with false, enable in staging via TRACKING_GEOFENCE_CHECKPOINT_EVENTS=true, then prod pilot.
-      enabled: ${TRACKING_GEOFENCE_CHECKPOINT_EVENTS:false}
+      enabled: ${TRACKING_GEOFENCE_CHECKPOINT_EVENTS:true}
       require-current-checkpoint: true
       auto-start-journey: true
       require-arrival-before-complete: false
+      radius-meters: ${TRACKING_GEOFENCE_RADIUS_METERS:150}
+      exit-radius-meters: ${TRACKING_GEOFENCE_EXIT_RADIUS_METERS:200}
 
 ai:
   knowledge-base:

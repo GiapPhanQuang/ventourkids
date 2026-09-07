@@ -23,12 +23,15 @@ class TelemetrySyncProcessorTest {
     private TrackingAlertService trackingAlertService;
     @Mock
     private TrackingSseService trackingSseService;
+    @Mock
+    private GeofenceCheckpointService geofenceCheckpointService;
 
     private TelemetrySyncProcessor processor;
 
     @BeforeEach
     void setUp() {
-        processor = new TelemetrySyncProcessor(trackingAlertService, trackingSseService, new ObjectMapper());
+        processor = new TelemetrySyncProcessor(
+                trackingAlertService, trackingSseService, geofenceCheckpointService, new ObjectMapper());
     }
 
     @Test
@@ -42,6 +45,7 @@ class TelemetrySyncProcessorTest {
                 event.getTourGuideId(),
                 TrackingAlertService.TYPE_GPS_SIGNAL_LOST,
                 "Tín hiệu GPS điện thoại HDV đã trở lại");
+        verify(geofenceCheckpointService).process(event);
     }
 
     @Test
@@ -51,6 +55,7 @@ class TelemetrySyncProcessorTest {
         processor.processTelemetry(event);
 
         verify(trackingAlertService, never()).resolveOpen(any(), any(), any(), any());
+        verify(geofenceCheckpointService, never()).process(any());
     }
 
     @Test
@@ -60,6 +65,7 @@ class TelemetrySyncProcessorTest {
         processor.processTelemetry(event);
 
         verify(trackingAlertService, never()).resolveOpen(any(), any(), any(), any());
+        verify(geofenceCheckpointService, never()).process(any());
     }
 
     private static TelemetryEvent position(String eventType, Instant recordedAt) {
