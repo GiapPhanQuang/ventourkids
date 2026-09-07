@@ -24,8 +24,6 @@ public class TelemetryIngestRequest {
     private BigDecimal longitude;
     @JsonAlias("accuracy")
     private BigDecimal accuracyMeters;
-    private BigDecimal headingDegrees;
-    private BigDecimal altitudeMeters;
     private Integer batteryLevel;
     private Instant recordedAt;
 }
