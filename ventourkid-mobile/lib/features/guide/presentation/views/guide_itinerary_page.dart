@@ -318,7 +318,10 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     );
   }
 
-  Future<void> _completeCurrentCheckpoint(GuideTourItinerary itinerary) async {
+  Future<void> _completeCurrentCheckpoint(
+    GuideTourItinerary itinerary, {
+    bool requireConfirm = true,
+  }) async {
     if (_operationsLocked) {
       _showPrepLockedSnack();
       return;
@@ -333,15 +336,17 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       checkpointId: checkpointId,
     );
     if (!gpsOk || !mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: !_completingCheckpoint,
-      builder: (context) => _CompleteCheckpointDialog(
-        currentName: itinerary.currentCheckpointName ?? 'Mốc hiện tại',
-        nextName: itinerary.nextCheckpointName,
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (requireConfirm) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: !_completingCheckpoint,
+        builder: (context) => _CompleteCheckpointDialog(
+          currentName: itinerary.currentCheckpointName ?? 'Mốc hiện tại',
+          nextName: itinerary.nextCheckpointName,
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
 
     setState(() {
       _completingCheckpoint = true;
@@ -421,6 +426,70 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       if (mounted) {
         setState(() => _completingCheckpoint = false);
       }
+    }
+  }
+
+  Future<void> _maybeAutoCompleteAfterWork() async {
+    if (!mounted || _operationsLocked || _completingCheckpoint) return;
+    final itinerary = _itinerary;
+    if (itinerary == null) return;
+    final action = resolveNowBarAction(
+      itinerary: itinerary,
+      operationsLocked: _operationsLocked,
+    );
+    if (action.kind != NowBarActionKind.completeCheckpoint) return;
+    await _completeCurrentCheckpoint(itinerary, requireConfirm: false);
+  }
+
+  Future<void> _markActivityDone(GuideTourItinerary itinerary, String checkpointId) async {
+    if (_operationsLocked) {
+      _showPrepLockedSnack();
+      return;
+    }
+    final vehicleId = _resolveGuideVehicle(itinerary);
+    if (vehicleId.isEmpty || checkpointId.isEmpty) return;
+    if (!itinerary.isCheckpointOperable(checkpointId)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            itinerary.currentCheckpointName == null ||
+                    itinerary.currentCheckpointName!.isEmpty
+                ? 'Chỉ thao tác mốc hiện tại'
+                : 'Chỉ thao tác mốc hiện tại: ${itinerary.currentCheckpointName}',
+          ),
+        ),
+      );
+      return;
+    }
+    final gpsOk = await _ensureGuideGps(
+      'đánh dấu xong hoạt động',
+      checkpointId: checkpointId,
+    );
+    if (!gpsOk || !mounted) return;
+    setState(() => _openingPlanItemId = 'activity:$checkpointId');
+    try {
+      await ref.read(offlineAttendanceRepositoryProvider).markCheckpointActivityDone(
+            tourId: widget.tourId,
+            operationVehicleId: vehicleId,
+            checkpointId: checkpointId,
+          );
+      if (!mounted) return;
+      await _loadItinerary();
+      if (!mounted) return;
+      await _maybeAutoCompleteAfterWork();
+    } on Object catch (error) {
+      if (!mounted) return;
+      final apiError = ApiException.maybeFrom(error);
+      _showFeedback(
+        title: 'Chưa đánh dấu được hoạt động',
+        message:
+            apiError?.message ??
+            error.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _openingPlanItemId = null);
     }
   }
 
@@ -596,6 +665,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         );
         if (submitted == true && mounted) {
           await _loadItinerary();
+          if (mounted) await _maybeAutoCompleteAfterWork();
         }
         return;
       }
@@ -638,6 +708,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         );
         if (confirmed == true && mounted) {
           await _loadItinerary();
+          if (mounted) await _maybeAutoCompleteAfterWork();
         }
         return;
       }
@@ -659,6 +730,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       );
       if (mounted) {
         await _loadItinerary();
+        if (mounted) await _maybeAutoCompleteAfterWork();
       }
     } finally {
       if (mounted) {
@@ -706,6 +778,11 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     switch (action.kind) {
       case NowBarActionKind.confirmArrival:
         await _confirmManualArrival(itinerary);
+      case NowBarActionKind.markActivityDone:
+        final checkpointId = itinerary.currentCheckpointId;
+        if (checkpointId != null && checkpointId.isNotEmpty) {
+          await _markActivityDone(itinerary, checkpointId);
+        }
       case NowBarActionKind.completeCheckpoint:
         await _completeCurrentCheckpoint(itinerary);
       case NowBarActionKind.startRemainingWork:
@@ -742,6 +819,8 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
             openingPlanItemId: _openingPlanItemId,
             prepOpsLocked: _operationsLocked,
             onStartItem: (item) => _startItineraryItem(itinerary, item),
+            onMarkActivity: () =>
+                _markActivityDone(itinerary, node.checkpoint.id),
             sectionLabel: node.checkpoint.kind.toUpperCase() == 'PICKUP'
                 ? 'Đưa đón'
                 : 'Trả học sinh',
@@ -839,6 +918,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                 openingPlanItemId: _openingPlanItemId,
                 prepOpsLocked: _operationsLocked,
                 onStartItem: (item) => _startItineraryItem(itinerary, item),
+                onMarkActivity: () => _markActivityDone(itinerary, checkpoint.id),
               ),
             );
             widgets.add(const SizedBox(height: 8));
@@ -901,6 +981,8 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                   operationsLocked: _operationsLocked,
                   completing: _completingCheckpoint,
                   confirmingArrival: _confirmingManualArrival,
+                  markingActivity:
+                      _openingPlanItemId?.startsWith('activity:') == true,
                   showJumpToCurrent: !_currentCheckpointVisible,
                   onPrimary: () => _handleNowAction(itinerary, nowAction),
                   onConfirmArrival: () => _confirmManualArrival(itinerary),
@@ -1154,6 +1236,7 @@ class _NowBar extends StatelessWidget {
     required this.operationsLocked,
     required this.completing,
     required this.confirmingArrival,
+    required this.markingActivity,
     required this.showJumpToCurrent,
     required this.onPrimary,
     required this.onConfirmArrival,
@@ -1165,6 +1248,7 @@ class _NowBar extends StatelessWidget {
   final bool operationsLocked;
   final bool completing;
   final bool confirmingArrival;
+  final bool markingActivity;
   final bool showJumpToCurrent;
   final VoidCallback onPrimary;
   final VoidCallback onConfirmArrival;
@@ -1194,6 +1278,10 @@ class _NowBar extends StatelessWidget {
       case NowBarActionKind.startRemainingWork:
         primaryLabel = 'Điểm danh (còn ${action.remainingCount})';
         primaryIcon = Icons.fact_check_outlined;
+      case NowBarActionKind.markActivityDone:
+        primaryLabel = markingActivity ? 'Đang lưu…' : 'Đã xong hoạt động';
+        primaryIcon = Icons.task_alt_outlined;
+        primaryBusy = markingActivity;
       case NowBarActionKind.completeCheckpoint:
         primaryLabel = completing ? 'Đang lưu…' : 'Hoàn thành mốc này';
         primaryIcon = Icons.check_circle_outline;
@@ -1210,6 +1298,7 @@ class _NowBar extends StatelessWidget {
         current != null &&
         !current.isArrived &&
         (action.kind == NowBarActionKind.startRemainingWork ||
+            action.kind == NowBarActionKind.markActivityDone ||
             action.kind == NowBarActionKind.completeCheckpoint);
 
     return Material(
@@ -1380,6 +1469,7 @@ class _TimelineCheckpointSection extends StatelessWidget {
     required this.onToggle,
     required this.formatWindow,
     required this.onStartItem,
+    this.onMarkActivity,
     this.openingPlanItemId,
     this.prepOpsLocked = false,
     this.sectionLabel,
@@ -1392,12 +1482,17 @@ class _TimelineCheckpointSection extends StatelessWidget {
   final VoidCallback onToggle;
   final String Function(GuideTourItineraryItem item) formatWindow;
   final Future<void> Function(GuideTourItineraryItem item) onStartItem;
+  final Future<void> Function()? onMarkActivity;
   final String? openingPlanItemId;
   final bool prepOpsLocked;
   final String? sectionLabel;
 
   @override
   Widget build(BuildContext context) {
+    final showActivity = checkpoint.needsActivityAck;
+    final workCount = items.length + (showActivity ? 1 : 0);
+    final hasBody = items.isNotEmpty || showActivity;
+    final markingActivity = openingPlanItemId == 'activity:${checkpoint.id}';
     final isActive = _checkpointIsActive(checkpoint);
     final isCompleted = checkpoint.isCompleted;
     final statusLabel = _checkpointStatusLabel(checkpoint);
@@ -1428,7 +1523,7 @@ class _TimelineCheckpointSection extends StatelessWidget {
               Icon(railIcon, size: isActive ? 22 : 18, color: railColor),
               Container(
                 width: 2,
-                height: expanded && items.isNotEmpty ? 12.0 : 8.0,
+                height: expanded && hasBody ? 12.0 : 8.0,
                 color: railColor.withValues(alpha: 0.35),
               ),
             ],
@@ -1499,7 +1594,7 @@ class _TimelineCheckpointSection extends StatelessWidget {
                                 [
                                   ?time,
                                   _checkpointKindLabel(checkpoint.kind),
-                                  if (items.isNotEmpty) '${items.length} việc',
+                                  if (workCount > 0) '$workCount việc',
                                 ].whereType<String>().join(' · '),
                                 style: const TextStyle(
                                   color: AppTheme.onSurfaceVariant,
@@ -1546,27 +1641,194 @@ class _TimelineCheckpointSection extends StatelessWidget {
                   ),
                 ),
               ),
-              if (expanded && items.isNotEmpty) ...[
+              if (expanded && hasBody) ...[
                 const SizedBox(height: 8),
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 6),
-                  _PlanItemRow(
-                    item: items[i],
-                    timeLabel: formatWindow(items[i]),
-                    itinerary: itinerary,
-                    opening: openingPlanItemId == items[i].planItemId,
-                    busy: openingPlanItemId != null,
-                    prepOpsLocked: prepOpsLocked,
-                    onStart: openingPlanItemId != null
-                        ? null
-                        : () => onStartItem(items[i]),
-                  ),
-                ],
+                ..._buildBodyRows(
+                  markingActivity: markingActivity,
+                ),
               ],
             ],
           ),
         ),
       ],
+    );
+  }
+
+  List<Widget> _buildBodyRows({required bool markingActivity}) {
+    final alighting = items.where((item) => item.isAlighting).toList();
+    final rest = items.where((item) => !item.isAlighting).toList();
+    final rows = <Widget>[];
+
+    void addGap() {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 6));
+    }
+
+    void addItem(GuideTourItineraryItem item) {
+      addGap();
+      rows.add(
+        _PlanItemRow(
+          item: item,
+          timeLabel: formatWindow(item),
+          itinerary: itinerary,
+          opening: openingPlanItemId == item.planItemId,
+          busy: openingPlanItemId != null,
+          prepOpsLocked: prepOpsLocked,
+          onStart: openingPlanItemId != null ? null : () => onStartItem(item),
+        ),
+      );
+    }
+
+    for (final item in alighting) {
+      addItem(item);
+    }
+    if (checkpoint.needsActivityAck) {
+      addGap();
+      rows.add(
+        _ActivityDoneRow(
+          checkpoint: checkpoint,
+          itinerary: itinerary,
+          opening: markingActivity,
+          busy: openingPlanItemId != null,
+          prepOpsLocked: prepOpsLocked,
+          onMark: openingPlanItemId != null || onMarkActivity == null
+              ? null
+              : () => onMarkActivity!(),
+        ),
+      );
+    }
+    for (final item in rest) {
+      addItem(item);
+    }
+    return rows;
+  }
+}
+
+class _ActivityDoneRow extends StatelessWidget {
+  const _ActivityDoneRow({
+    required this.checkpoint,
+    required this.itinerary,
+    required this.onMark,
+    this.opening = false,
+    this.busy = false,
+    this.prepOpsLocked = false,
+  });
+
+  final GuideTourItineraryCheckpoint checkpoint;
+  final GuideTourItinerary itinerary;
+  final VoidCallback? onMark;
+  final bool opening;
+  final bool busy;
+  final bool prepOpsLocked;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = checkpoint.activityDone || checkpoint.isCompleted;
+    final operable = itinerary.isCheckpointOperable(checkpoint.id);
+    final notCurrent = !operable && !itinerary.isCheckpointCompleted(checkpoint.id);
+    final canTap =
+        !prepOpsLocked && !busy && !done && operable && onMark != null;
+    final accent = done
+        ? AppTheme.accentGreen
+        : prepOpsLocked || notCurrent
+        ? AppTheme.onSurfaceVariant
+        : AppTheme.primary;
+    final title = (checkpoint.activityName ?? '').trim().isNotEmpty
+        ? checkpoint.activityName!.trim()
+        : 'Hoạt động tại điểm';
+    String chipLabel() {
+      if (opening) return 'Đang lưu…';
+      if (prepOpsLocked && operable) return 'Chưa tới ngày đi';
+      if (notCurrent) return 'Chỉ mốc hiện tại';
+      if (done) return 'Đã xong';
+      return 'Tick khi xong';
+    }
+
+    String? helper;
+    if (prepOpsLocked && operable) {
+      helper = 'Chỉ xem đến ngày đi';
+    } else if (notCurrent) {
+      helper = 'Chỉ thao tác mốc hiện tại';
+    }
+
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: canTap ? onMark : null,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: done
+                  ? AppTheme.accentGreen.withValues(alpha: 0.35)
+                  : AppTheme.neutral200,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                done ? Icons.check_circle : Icons.flag_outlined,
+                size: 20,
+                color: accent,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Hoạt động catalog · Tick khi xong',
+                      style: TextStyle(
+                        color: AppTheme.onSurfaceVariant,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (helper != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        helper,
+                        style: TextStyle(
+                          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Container(
+                margin: const EdgeInsets.only(left: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  chipLabel(),
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

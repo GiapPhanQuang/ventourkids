@@ -168,6 +168,19 @@ public class AttendanceSessionController {
                         actorId(authentication), tourId, operationVehicleId, checkpointId, request));
     }
 
+    @Operation(summary = "Mark the catalog activity at a destination checkpoint as done")
+    @PostMapping("/attendance/active-tours/{tourId}/vehicles/{operationVehicleId}/checkpoints/{checkpointId}/activity-done")
+    public ApiResponse<CheckpointProgressResponse> markCheckpointActivityDone(
+            @PathVariable UUID tourId,
+            @PathVariable UUID operationVehicleId,
+            @PathVariable UUID checkpointId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Checkpoint activity marked done",
+                attendanceSessionService.markCheckpointActivityDone(
+                        actorId(authentication), tourId, operationVehicleId, checkpointId));
+    }
+
     @Operation(summary = "Send OTP for teacher vehicle inspection confirmation")
     @PostMapping("/attendance/active-tours/{tourId}/vehicle-inspection/otp")
     public ApiResponse<VehicleInspectionOtpResponse> sendVehicleInspectionOtp(

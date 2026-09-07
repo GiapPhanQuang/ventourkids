@@ -16,6 +16,31 @@ void main() {
     expect(checkpoint.isCurrent, isFalse);
     expect(checkpoint.canComplete, isTrue);
     expect(checkpoint.arrivedAt, isNotNull);
+    expect(checkpoint.needsActivityAck, isTrue);
+    expect(checkpoint.activityDone, isFalse);
+  });
+
+  test('GuideTourItineraryCheckpoint parses activityDone and skips pickup ack', () {
+    final destination = GuideTourItineraryCheckpoint.fromJson({
+      'id': 'cp-2',
+      'sortOrder': 2,
+      'kind': 'NORMAL',
+      'name': 'Tham quan',
+      'progressStatus': 'ARRIVED',
+      'activityDone': true,
+    });
+    final pickup = GuideTourItineraryCheckpoint.fromJson({
+      'id': 'cp-1',
+      'sortOrder': 1,
+      'kind': 'PICKUP',
+      'name': 'Trường',
+      'progressStatus': 'ARRIVED',
+    });
+
+    expect(destination.needsActivityAck, isTrue);
+    expect(destination.activityDone, isTrue);
+    expect(pickup.needsActivityAck, isFalse);
+    expect(pickup.activityDone, isFalse);
   });
 
   test('isCheckpointOperable allows later stop at the same destination', () {

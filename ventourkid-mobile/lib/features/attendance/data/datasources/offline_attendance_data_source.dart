@@ -59,6 +59,12 @@ abstract interface class AttendanceRemoteDataSource {
     required String checkpointId,
   });
 
+  Future<void> markCheckpointActivityDone({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+  });
+
   Future<Map<String, dynamic>> confirmManualArrival({
     required String tourId,
     required String operationVehicleId,
@@ -288,6 +294,17 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
     if (data is Map<String, dynamic>) return data;
     if (data is Map) return Map<String, dynamic>.from(data);
     return const {};
+  }
+
+  @override
+  Future<void> markCheckpointActivityDone({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+  }) async {
+    await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/vehicles/$operationVehicleId/checkpoints/$checkpointId/activity-done',
+    );
   }
 
   @override
@@ -1198,6 +1215,18 @@ class OfflineAttendanceRepository {
     required String checkpointId,
   }) {
     return _remote.completeCheckpoint(
+      tourId: tourId,
+      operationVehicleId: operationVehicleId,
+      checkpointId: checkpointId,
+    );
+  }
+
+  Future<void> markCheckpointActivityDone({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+  }) {
+    return _remote.markCheckpointActivityDone(
       tourId: tourId,
       operationVehicleId: operationVehicleId,
       checkpointId: checkpointId,

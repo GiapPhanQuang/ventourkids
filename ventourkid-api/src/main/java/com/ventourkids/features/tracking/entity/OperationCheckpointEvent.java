@@ -32,7 +32,7 @@ public class OperationCheckpointEvent {
     private UUID actorAccountId;
 
     @Column(name = "event_type", nullable = false, length = 40)
-    private String eventType; // ARRIVAL, DEPARTURE
+    private String eventType; // ARRIVAL, DEPARTURE, ACTIVITY_DONE
 
     @Column(name = "source", nullable = false, length = 20)
     private String source; // GUIDE, GUIDE_MANUAL, GEOFENCE, SYSTEM

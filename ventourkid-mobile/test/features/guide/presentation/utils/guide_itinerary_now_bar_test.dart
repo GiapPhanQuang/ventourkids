@@ -8,6 +8,7 @@ GuideTourItineraryCheckpoint _cp({
   required String status,
   String kind = 'NORMAL',
   String? destinationId,
+  bool activityDone = false,
 }) {
   return GuideTourItineraryCheckpoint(
     id: id,
@@ -16,6 +17,7 @@ GuideTourItineraryCheckpoint _cp({
     name: id,
     destinationId: destinationId,
     progressStatus: status,
+    activityDone: activityDone,
   );
 }
 
@@ -128,12 +130,66 @@ void main() {
       expect(action.firstRemainingItem?.planItemId, 'att-1');
     });
 
-    test('returns completeCheckpoint when arrived and work done', () {
+    test('returns markActivityDone when arrived, ops done, catalog activity open', () {
       final itinerary = GuideTourItinerary(
         tourId: 't1',
         myVehicleIds: const ['v1'],
         vehicles: const [],
         checkpoints: [_cp(id: 'a', sortOrder: 1, status: 'ARRIVED')],
+        items: [
+          _item(
+            planItemId: 'att-1',
+            checkpointId: 'a',
+            kind: 'ATTENDANCE',
+            completed: true,
+            legType: 'BOARDING',
+          ),
+        ],
+        currentCheckpointId: 'a',
+        currentCheckpointName: 'a',
+      );
+      final action = resolveNowBarAction(
+        itinerary: itinerary,
+        operationsLocked: false,
+      );
+      expect(action.kind, NowBarActionKind.markActivityDone);
+    });
+
+    test('returns completeCheckpoint when arrived and all work including activity done', () {
+      final itinerary = GuideTourItinerary(
+        tourId: 't1',
+        myVehicleIds: const ['v1'],
+        vehicles: const [],
+        checkpoints: [
+          _cp(id: 'a', sortOrder: 1, status: 'ARRIVED', activityDone: true),
+        ],
+        items: [
+          _item(
+            planItemId: 'att-1',
+            checkpointId: 'a',
+            kind: 'ATTENDANCE',
+            completed: true,
+            legType: 'BOARDING',
+          ),
+        ],
+        currentCheckpointId: 'a',
+        currentCheckpointName: 'a',
+      );
+      final action = resolveNowBarAction(
+        itinerary: itinerary,
+        operationsLocked: false,
+      );
+      expect(action.kind, NowBarActionKind.completeCheckpoint);
+    });
+
+    test('returns completeCheckpoint on pickup when attendance is done', () {
+      final itinerary = GuideTourItinerary(
+        tourId: 't1',
+        myVehicleIds: const ['v1'],
+        vehicles: const [],
+        checkpoints: [
+          _cp(id: 'a', sortOrder: 1, status: 'ARRIVED', kind: 'PICKUP'),
+        ],
         items: [
           _item(
             planItemId: 'att-1',
@@ -185,7 +241,7 @@ void main() {
       );
 
       expect(countCompletedCheckpoints(itinerary), 1);
-      expect(countRemainingWorkAtCurrent(itinerary), 1);
+      expect(countRemainingWorkAtCurrent(itinerary), 2);
     });
   });
 }

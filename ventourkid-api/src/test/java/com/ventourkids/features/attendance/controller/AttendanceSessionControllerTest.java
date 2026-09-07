@@ -18,6 +18,7 @@ import com.ventourkids.features.attendance.service.ActualHeadcountService;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.attendance.service.FieldAllergyAlertService;
 import com.ventourkids.features.attendance.service.VehicleInspectionService;
+import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -377,6 +378,25 @@ class AttendanceSessionControllerTest {
         assertThat(response.data().summary()).containsEntry("PRESENT", 20);
         assertThat(response.data().summary()).containsEntry("ABSENT", 2);
         verify(attendanceSessionService).closeSession(actorId, sessionId);
+    }
+
+    @Test
+    void markCheckpointActivityDoneDelegatesAuthenticatedActor() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID vehicleId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
+        CheckpointProgressResponse progress = new CheckpointProgressResponse(
+                tourId, vehicleId, null, checkpointId, "Visit", null, null, List.of());
+        when(attendanceSessionService.markCheckpointActivityDone(actorId, tourId, vehicleId, checkpointId))
+                .thenReturn(progress);
+
+        ApiResponse<CheckpointProgressResponse> response = controller.markCheckpointActivityDone(
+                tourId, vehicleId, checkpointId, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Checkpoint activity marked done");
+        assertThat(response.data()).isSameAs(progress);
+        verify(attendanceSessionService).markCheckpointActivityDone(actorId, tourId, vehicleId, checkpointId);
     }
 
     private Authentication authentication(UUID actorId) {

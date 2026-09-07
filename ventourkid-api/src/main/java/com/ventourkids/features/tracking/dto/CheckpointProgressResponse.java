@@ -26,6 +26,7 @@ public record CheckpointProgressResponse(
             UUID destinationId,
             String status,
             Instant arrivedAt,
-            Instant completedAt) {
+            Instant completedAt,
+            boolean activityDone) {
     }
 }

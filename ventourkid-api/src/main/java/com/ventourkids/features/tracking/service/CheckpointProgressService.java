@@ -28,8 +28,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -39,6 +41,8 @@ import java.util.UUID;
  */
 @Service
 public class CheckpointProgressService {
+
+    public static final String EVENT_ACTIVITY_DONE = "ACTIVITY_DONE";
 
     private static final Logger log = LoggerFactory.getLogger(CheckpointProgressService.class);
 
@@ -289,6 +293,42 @@ public class CheckpointProgressService {
         return progress;
     }
 
+    /**
+     * Guide ticks the catalog activity at a destination stop. Does not leave the stop;
+     * {@link #completeCheckpoint} still writes DEPARTURE when remaining work is done.
+     */
+    @Transactional
+    public CheckpointProgressResponse markActivityDone(
+            UUID actorId,
+            UUID tourId,
+            UUID operationVehicleId,
+            UUID checkpointId) {
+        ensureVehicleOnPlan(tourId, operationVehicleId);
+        CheckpointProgressRow target = loadCheckpoint(tourId, checkpointId);
+        if (isTerminalKind(target.kind())) {
+            throw new AppException(
+                    "CP_ACTIVITY_NOT_APPLICABLE",
+                    "Mốc đưa đón / trả HS không có hoạt động catalog để tick",
+                    HttpStatus.CONFLICT);
+        }
+        assertCheckpointActionsOpen(tourId, operationVehicleId, checkpointId);
+        VehicleJourney journey = ensureActiveJourney(tourId, operationVehicleId, actorId);
+        String idempotencyKey = journey.getId() + ":" + checkpointId + ":ACTIVITY_DONE:GUIDE";
+        if (checkpointEventRepository.findByIdempotencyKey(idempotencyKey).isEmpty()) {
+            Instant now = Instant.now();
+            checkpointEventRepository.save(OperationCheckpointEvent.builder()
+                    .journeyId(journey.getId())
+                    .checkpointId(checkpointId)
+                    .actorAccountId(actorId)
+                    .eventType(EVENT_ACTIVITY_DONE)
+                    .source("GUIDE")
+                    .idempotencyKey(idempotencyKey)
+                    .occurredAt(now)
+                    .build());
+        }
+        return buildProgress(tourId, operationVehicleId, journey);
+    }
+
     private void syncClosingHandoverAfterDropoff(
             UUID tourId, UUID operationVehicleId, UUID actorId, UUID dropoffCheckpointId) {
         TourClosingService closing = tourClosingService.getIfAvailable();
@@ -337,12 +377,15 @@ public class CheckpointProgressService {
 
         Map<UUID, Instant> arrivedAtByCheckpoint = new HashMap<>();
         Map<UUID, Instant> completedAtByCheckpoint = new HashMap<>();
+        Set<UUID> activityDoneByCheckpoint = new HashSet<>();
         if (journey != null) {
             for (OperationCheckpointEvent event : checkpointEventRepository.findByJourneyId(journey.getId())) {
                 if ("ARRIVAL".equalsIgnoreCase(event.getEventType())) {
                     arrivedAtByCheckpoint.putIfAbsent(event.getCheckpointId(), event.getOccurredAt());
                 } else if ("DEPARTURE".equalsIgnoreCase(event.getEventType())) {
                     completedAtByCheckpoint.putIfAbsent(event.getCheckpointId(), event.getOccurredAt());
+                } else if (EVENT_ACTIVITY_DONE.equalsIgnoreCase(event.getEventType())) {
+                    activityDoneByCheckpoint.add(event.getCheckpointId());
                 }
             }
         }
@@ -386,7 +429,8 @@ public class CheckpointProgressService {
                     stop.destinationId(),
                     status,
                     arrivedAt,
-                    completedAt));
+                    completedAt,
+                    completedAt != null || activityDoneByCheckpoint.contains(stop.id())));
         }
 
         return new CheckpointProgressResponse(
