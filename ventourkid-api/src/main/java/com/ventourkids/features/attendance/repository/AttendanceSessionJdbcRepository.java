@@ -503,8 +503,20 @@ public class AttendanceSessionJdbcRepository {
                           WHERE accompanying.operation_plan_id = ov.operation_plan_id
                             AND accompanying.operation_vehicle_id = ov.id
                             AND accompanying.account_id = ?
-                            AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                            AND accompanying.participant_role IN (
+                                'TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT')
                             AND accompanying.roster_status = 'ACTIVE'
+                      )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM trip_field_grants tfg
+                          WHERE tfg.operation_plan_id = ov.operation_plan_id
+                            AND tfg.operation_vehicle_id = ov.id
+                            AND tfg.account_id = ?
+                            AND tfg.status = 'ACTIVE'
+                            AND tfg.participant_role IN (
+                                'TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT')
+                            AND (tfg.expires_at IS NULL OR tfg.expires_at > now())
                       )
                   )
                 ORDER BY ov.created_at ASC
@@ -513,6 +525,7 @@ public class AttendanceSessionJdbcRepository {
                         rs.getObject("id", UUID.class),
                         rs.getString("label")),
                 tourId,
+                actorId,
                 actorId,
                 actorId,
                 actorId,
@@ -554,7 +567,7 @@ public class AttendanceSessionJdbcRepository {
 
     public List<ItineraryItemRow> findItineraryItems(UUID tourId, List<UUID> myVehicleIds) {
         String vehicleFilter = myVehicleIds.isEmpty()
-                ? ""
+                ? "AND i.operation_vehicle_id IS NULL"
                 : """
                   AND (
                       i.operation_vehicle_id IS NULL
@@ -1532,14 +1545,27 @@ public class AttendanceSessionJdbcRepository {
                           WHERE accompanying.operation_plan_id = ov.operation_plan_id
                             AND accompanying.operation_vehicle_id = ov.id
                             AND accompanying.account_id = ?
-                            AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                            AND accompanying.participant_role IN (
+                                'TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT')
                             AND accompanying.roster_status = 'ACTIVE'
+                      )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM trip_field_grants tfg
+                          WHERE tfg.operation_plan_id = ov.operation_plan_id
+                            AND tfg.operation_vehicle_id = ov.id
+                            AND tfg.account_id = ?
+                            AND tfg.status = 'ACTIVE'
+                            AND tfg.participant_role IN (
+                                'TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT')
+                            AND (tfg.expires_at IS NULL OR tfg.expires_at > now())
                       )
                   )
                 ORDER BY ov.created_at ASC
                 """,
                 (rs, rowNum) -> rs.getObject("id", UUID.class),
                 tourId,
+                actorId,
                 actorId,
                 actorId,
                 actorId,

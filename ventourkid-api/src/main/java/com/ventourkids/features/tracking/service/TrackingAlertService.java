@@ -24,6 +24,8 @@ public class TrackingAlertService {
     public static final String TYPE_LOW_BATTERY = "LOW_BATTERY";
     public static final String TYPE_GPS_SIGNAL_LOST = "GPS_SIGNAL_LOST";
     public static final String TYPE_GPS_GAP_OVERRIDE = "GPS_GAP_OVERRIDE";
+    public static final String TYPE_GEOFENCE_ENTER = "GEOFENCE_ENTER";
+    public static final String TYPE_GEOFENCE_EXIT = "GEOFENCE_EXIT";
 
     static final Duration GPS_LOST_NOTIFY_COOLDOWN = Duration.ofMinutes(15);
 
@@ -121,6 +123,30 @@ public class TrackingAlertService {
                     .orElseThrow(() -> conflict);
             trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
             return saved;
+        }
+    }
+
+    public boolean hasActive(UUID operationPlanId, UUID tourGuideId, String type) {
+        if (operationPlanId == null || type == null) {
+            return false;
+        }
+        return findActiveAlert(operationPlanId, tourGuideId, type).isPresent();
+    }
+
+    @Transactional
+    public void resolveOpenByPlan(UUID operationPlanId, String type, String note) {
+        if (operationPlanId == null || type == null) {
+            return;
+        }
+        for (TrackingAlert alert : trackingAlertRepository.findByOperationPlanId(operationPlanId)) {
+            if (!type.equals(alert.getAlertType()) || !ACTIVE_STATUSES.contains(alert.getStatus())) {
+                continue;
+            }
+            alert.setStatus("RESOLVED");
+            alert.setResolvedAt(Instant.now());
+            alert.setResolutionNote(note);
+            TrackingAlert saved = trackingAlertRepository.save(alert);
+            trackingSseService.publishEvent(operationPlanId, "alert.updated", saved);
         }
     }
 

@@ -554,7 +554,10 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   GuideTourItinerary? itineraryToReturn;
 
   @override
-  Future<GuideTourItinerary> getTourItinerary(String tourId) async {
+  Future<GuideTourItinerary> getTourItinerary(
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
     final itinerary = itineraryToReturn;
     if (itinerary == null) throw UnimplementedError();
     return itinerary;

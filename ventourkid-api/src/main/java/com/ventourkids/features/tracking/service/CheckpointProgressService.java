@@ -50,6 +50,7 @@ public class CheckpointProgressService {
     private final ObjectProvider<TourClosingService> tourClosingService;
     private final GeofenceCheckpointProperties geofenceCheckpointProperties;
     private final TrackingSseService trackingSseService;
+    private final TrackingAlertService trackingAlertService;
     private final ObjectMapper objectMapper;
 
     public CheckpointProgressService(
@@ -61,6 +62,7 @@ public class CheckpointProgressService {
             ObjectProvider<TourClosingService> tourClosingService,
             GeofenceCheckpointProperties geofenceCheckpointProperties,
             TrackingSseService trackingSseService,
+            TrackingAlertService trackingAlertService,
             ObjectMapper objectMapper) {
         this.trackingQueryJdbcRepository = trackingQueryJdbcRepository;
         this.vehicleJourneyRepository = vehicleJourneyRepository;
@@ -70,6 +72,7 @@ public class CheckpointProgressService {
         this.tourClosingService = tourClosingService;
         this.geofenceCheckpointProperties = geofenceCheckpointProperties;
         this.trackingSseService = trackingSseService;
+        this.trackingAlertService = trackingAlertService;
         this.objectMapper = objectMapper;
     }
 
@@ -217,6 +220,11 @@ public class CheckpointProgressService {
         if (dropoff) {
             syncClosingHandoverAfterDropoff(tourId, operationVehicleId, actorId, checkpointId);
         }
+
+        trackingAlertService.resolveOpenByPlan(
+                tourId, TrackingAlertService.TYPE_GEOFENCE_ENTER, "Đã hoàn thành mốc");
+        trackingAlertService.resolveOpenByPlan(
+                tourId, TrackingAlertService.TYPE_GEOFENCE_EXIT, "Đã hoàn thành mốc");
 
         CheckpointProgressResponse after = buildProgress(tourId, operationVehicleId, journey);
         publishCheckpointUpdated(

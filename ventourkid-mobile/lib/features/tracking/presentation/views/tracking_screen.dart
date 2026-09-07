@@ -33,6 +33,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   bool _loading = true;
   bool _isGuide = false;
   bool _isParent = false;
+  bool _isTeacher = false;
   String? _error;
   String _connection = 'CONNECTING';
   String? _lastEventId;
@@ -45,8 +46,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_loadRole());
-    unawaited(_loadSnapshot().then((_) => _connectRealtime()));
+    unawaited(_bootstrap());
     _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (_connection != 'LIVE') unawaited(_loadSnapshot(background: true));
     });
@@ -61,12 +61,23 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     super.dispose();
   }
 
+  bool get _isVehicleScoped => _isParent || _isTeacher;
+
+  Future<void> _bootstrap() async {
+    await _loadRole();
+    if (!mounted) return;
+    await _loadSnapshot();
+    if (!mounted) return;
+    _connectRealtime();
+  }
+
   Future<void> _loadRole() async {
     final role = await ref.read(routeGuardsProvider).userRole;
     if (!mounted) return;
     setState(() {
       _isGuide = role == 'TOUR_GUIDE';
       _isParent = role == 'PARENT';
+      _isTeacher = role == 'TEACHER';
     });
   }
 
@@ -150,8 +161,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       try {
         if (index >= 0) {
           locations[index] = locations[index].mergeRealtime(message.data);
-        } else if (_isParent) {
-          // Parent snapshot is already scoped — ignore other trackers from SSE.
+        } else if (_isVehicleScoped) {
+          // Parent/teacher snapshot is already scoped — ignore other trackers from SSE.
           return;
         } else {
           final parsed = TrackerLocationViewModel.tryParse(message.data);
@@ -193,7 +204,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     }
     if (message.type == 'alert.updated') {
       final next = TrackingAlertViewModel.fromJson(message.data);
-      if (_isParent &&
+      if (_isVehicleScoped &&
           next.tourGuideId != null &&
           !_snapshot.locations.any(
             (item) => item.matchesKey(next.tourGuideId),
@@ -278,6 +289,10 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     final guides = _snapshot.locations
         .where((item) => item.isGuide || item.isVehicle)
         .toList();
+    final checkpoints = checkpointsForVehicle(
+      _snapshot.checkpoints.toList(),
+      selected?.operationVehicleId,
+    );
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -378,6 +393,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                   Text(
                     _isParent
                         ? 'Điện thoại HDV nhóm của con'
+                        : _isTeacher
+                        ? 'Điện thoại HDV xe bạn phụ trách'
                         : 'Hướng dẫn viên (GPS điện thoại đang cầm)',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -390,6 +407,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                       child: Text(
                         _isParent
                             ? 'Chưa có tín hiệu điện thoại HDV của nhóm con được phân.'
+                            : _isTeacher
+                            ? 'Chưa có tín hiệu điện thoại HDV của xe bạn được phân.'
                             : 'Chưa có vị trí điện thoại HDV.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: AppTheme.onSurfaceVariant,
@@ -414,7 +433,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                   ),
                   const SizedBox(height: 8),
                   _CheckpointTimeline(
-                    checkpoints: _snapshot.checkpoints.toList()
+                    checkpoints: [...checkpoints]
                       ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo)),
                   ),
                   Text(

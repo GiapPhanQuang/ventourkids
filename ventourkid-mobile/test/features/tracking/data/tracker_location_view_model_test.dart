@@ -188,4 +188,42 @@ void main() {
       expect(merged.guideName, 'Guide');
     });
   });
+
+  group('checkpointsForVehicle', () {
+    test('uses the selected vehicle arrival, not the other bus', () {
+      final checkpoints = [
+        TrackingCheckpointViewModel.fromJson({
+          'id': 'pickup',
+          'name': 'Đón',
+          'kind': 'PICKUP',
+          'sortOrder': 0,
+          'progressStatus': 'COMPLETED',
+          'vehicleArrivals': [
+            {
+              'operationVehicleId': 'bus-a',
+              'progressStatus': 'COMPLETED',
+              'completedAt': '2026-09-07T01:00:00Z',
+            },
+            {
+              'operationVehicleId': 'bus-b',
+              'progressStatus': 'ARRIVED',
+              'arrivedAt': '2026-09-07T01:10:00Z',
+            },
+          ],
+        }),
+        TrackingCheckpointViewModel.fromJson({
+          'id': 'museum',
+          'name': 'Bảo tàng',
+          'kind': 'NORMAL',
+          'sortOrder': 1,
+          'progressStatus': 'CURRENT',
+          'vehicleArrivals': [],
+        }),
+      ];
+
+      final forB = checkpointsForVehicle(checkpoints, 'bus-b');
+      expect(forB[0].locationStatus, 'ARRIVED');
+      expect(forB[1].locationStatus, 'PENDING');
+    });
+  });
 }
