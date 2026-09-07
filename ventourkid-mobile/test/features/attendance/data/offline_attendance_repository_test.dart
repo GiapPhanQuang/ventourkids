@@ -489,6 +489,15 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<void> markCheckpointActivityDone({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<Map<String, dynamic>> confirmManualArrival({
     required String tourId,
     required String operationVehicleId,

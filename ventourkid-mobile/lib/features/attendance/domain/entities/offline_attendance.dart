@@ -904,6 +904,7 @@ class GuideTourItineraryCheckpoint {
     this.progressStatus = 'PENDING',
     this.arrivedAt,
     this.completedAt,
+    this.activityDone = false,
   });
 
   final String id;
@@ -918,11 +919,18 @@ class GuideTourItineraryCheckpoint {
   final String progressStatus;
   final DateTime? arrivedAt;
   final DateTime? completedAt;
+  final bool activityDone;
 
   bool get isCurrent => progressStatus.toUpperCase() == 'CURRENT';
   bool get isArrived => progressStatus.toUpperCase() == 'ARRIVED';
   bool get isCompleted => progressStatus.toUpperCase() == 'COMPLETED';
   bool get canComplete => isCurrent || isArrived;
+  bool get isTerminalKind {
+    final kind = this.kind.toUpperCase();
+    return kind == 'PICKUP' || kind == 'DROPOFF';
+  }
+
+  bool get needsActivityAck => !isTerminalKind;
 
   factory GuideTourItineraryCheckpoint.fromJson(Map<String, dynamic> json) {
     return GuideTourItineraryCheckpoint(
@@ -938,6 +946,9 @@ class GuideTourItineraryCheckpoint {
       progressStatus: json['progressStatus']?.toString() ?? 'PENDING',
       arrivedAt: _parseDate(json['arrivedAt'] ?? json['arrived_at']),
       completedAt: _parseDate(json['completedAt']),
+      activityDone:
+          json['activityDone'] == true ||
+          (json['progressStatus']?.toString().toUpperCase() == 'COMPLETED'),
     );
   }
 
@@ -954,6 +965,7 @@ class GuideTourItineraryCheckpoint {
     'progressStatus': progressStatus,
     'arrivedAt': arrivedAt?.toIso8601String(),
     'completedAt': completedAt?.toIso8601String(),
+    'activityDone': activityDone,
   };
 }
 

@@ -196,6 +196,43 @@ class CheckpointProgressServiceTest {
         verify(trackingSseService).publishEvent(eq(tourId), eq("checkpoint.updated"), any());
     }
 
+    @Test
+    void markActivityDonePersistsGuideEvent() {
+        UUID dest = UUID.randomUUID();
+        stubVehicleOnPlan();
+        stubTwoNormalCheckpointRows(checkpointId, UUID.randomUUID(), dest);
+        when(trackingQueryJdbcRepository.findCheckpointByIdAndPlan(checkpointId, tourId))
+                .thenReturn(Optional.of(new CheckpointProgressRow(checkpointId, 2, "NORMAL", "Visit FPT", dest)));
+        VehicleJourney journey = activeJourney();
+        when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of(journey));
+        when(checkpointEventRepository.findByJourneyId(journeyId)).thenReturn(List.of(
+                OperationCheckpointEvent.builder()
+                        .checkpointId(checkpointId)
+                        .eventType("ARRIVAL")
+                        .occurredAt(Instant.parse("2026-08-06T09:00:00Z"))
+                        .build()));
+        when(checkpointEventRepository.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
+
+        CheckpointProgressResponse progress = service.markActivityDone(
+                UUID.randomUUID(), tourId, vehicleId, checkpointId);
+
+        var eventCaptor = org.mockito.ArgumentCaptor.forClass(OperationCheckpointEvent.class);
+        verify(checkpointEventRepository).save(eventCaptor.capture());
+        assertEquals(CheckpointProgressService.EVENT_ACTIVITY_DONE, eventCaptor.getValue().getEventType());
+        assertEquals("GUIDE", eventCaptor.getValue().getSource());
+        assertEquals("ARRIVED", progress.checkpoints().get(0).status());
+    }
+
+    @Test
+    void markActivityDoneRejectsPickup() {
+        stubVehicleOnPlan();
+        stubCheckpointLookup();
+
+        AppException ex = assertThrows(AppException.class, () ->
+                service.markActivityDone(UUID.randomUUID(), tourId, vehicleId, checkpointId));
+        assertEquals("CP_ACTIVITY_NOT_APPLICABLE", ex.getCode());
+    }
+
     private void stubVehicleOnPlan() {
         when(trackingQueryJdbcRepository.countVehicleOnPlan(vehicleId, tourId)).thenReturn(1);
     }

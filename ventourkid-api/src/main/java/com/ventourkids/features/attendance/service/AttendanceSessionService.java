@@ -250,7 +250,8 @@ public class AttendanceSessionService {
                                     row.destinationId(),
                                     stop == null ? "PENDING" : stop.status(),
                                     stop == null ? null : stop.arrivedAt(),
-                                    stop == null ? null : stop.completedAt());
+                                    stop == null ? null : stop.completedAt(),
+                                    stop != null && stop.activityDone());
                         })
                         .toList();
 
@@ -333,6 +334,24 @@ public class AttendanceSessionService {
         }
         return checkpointProgressService.recordManualArrival(
                 actorId, tourId, operationVehicleId, checkpointId, request);
+    }
+
+    @Transactional
+    public CheckpointProgressResponse markCheckpointActivityDone(
+            UUID actorId,
+            UUID tourId,
+            UUID operationVehicleId,
+            UUID checkpointId) {
+        ensureManagedActiveTour(actorId, tourId);
+        List<UUID> actorVehicleIds = sessionRepository.findActorVehicleIds(actorId, tourId);
+        if (!actorVehicleIds.isEmpty() && !actorVehicleIds.contains(operationVehicleId)) {
+            throw new AppException(
+                    "ATT_VEHICLE_FORBIDDEN",
+                    "Bạn không được phân công cho xe này",
+                    HttpStatus.FORBIDDEN);
+        }
+        return checkpointProgressService.markActivityDone(
+                actorId, tourId, operationVehicleId, checkpointId);
     }
 
     @Transactional(readOnly = true)

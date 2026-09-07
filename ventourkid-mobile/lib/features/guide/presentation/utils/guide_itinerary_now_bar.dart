@@ -5,6 +5,7 @@ enum NowBarActionKind {
   viewOnly,
   confirmArrival,
   startRemainingWork,
+  markActivityDone,
   completeCheckpoint,
   none,
 }
@@ -41,10 +42,13 @@ int countCompletedCheckpoints(GuideTourItinerary itinerary) {
 }
 
 int countRemainingWorkAtCurrent(GuideTourItinerary itinerary) {
-  return remainingWorkItemsAtCheckpoint(
-    itinerary,
-    itinerary.currentCheckpointId,
-  ).length;
+  final currentId = itinerary.currentCheckpointId;
+  var remaining = remainingWorkItemsAtCheckpoint(itinerary, currentId).length;
+  final current = itinerary.checkpointById(currentId);
+  if (current != null && current.needsActivityAck && !current.activityDone) {
+    remaining++;
+  }
+  return remaining;
 }
 
 NowBarAction resolveNowBarAction({
@@ -75,6 +79,10 @@ NowBarAction resolveNowBarAction({
       remainingCount: remaining.length,
       firstRemainingItem: remaining.first,
     );
+  }
+
+  if (current.needsActivityAck && !current.activityDone) {
+    return const NowBarAction(kind: NowBarActionKind.markActivityDone);
   }
 
   return const NowBarAction(kind: NowBarActionKind.completeCheckpoint);

@@ -15,5 +15,6 @@ public record ActiveAttendanceItineraryCheckpointResponse(
         UUID destinationId,
         String progressStatus,
         Instant arrivedAt,
-        Instant completedAt) {
+        Instant completedAt,
+        boolean activityDone) {
 }

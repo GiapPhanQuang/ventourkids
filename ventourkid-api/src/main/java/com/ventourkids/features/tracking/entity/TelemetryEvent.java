@@ -2,8 +2,6 @@ package com.ventourkids.features.tracking.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -60,23 +58,12 @@ public class TelemetryEvent {
     @Column(name = "accuracy_meters", precision = 38, scale = 2)
     private BigDecimal accuracyMeters;
 
-    @Column(name = "heading_degrees", precision = 6, scale = 2)
-    private BigDecimal headingDegrees;
-
-    @Column(name = "altitude_meters", precision = 10, scale = 2)
-    private BigDecimal altitudeMeters;
-
     @Column(name = "battery_level")
     private Integer batteryLevel;
 
     @Column(name = "quality_status", nullable = false, length = 30)
     @Builder.Default
     private String qualityStatus = "UNPROCESSED";
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "quality_flags", columnDefinition = "jsonb", nullable = false)
-    @Builder.Default
-    private String qualityFlags = "[]";
 
     @Column(name = "recorded_at", nullable = false)
     private Instant recordedAt;
