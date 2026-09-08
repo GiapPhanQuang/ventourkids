@@ -8,6 +8,7 @@ import com.ventourkids.features.booking.pricing.ProposalMoney;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
+import com.ventourkids.features.incident.service.IncidentDisplayContextService;
 import com.ventourkids.features.attendance.service.ActualHeadcountService;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.tourclosing.dto.ClosingReadyCheckResponse;
@@ -79,6 +80,7 @@ public class TourClosingService {
     private final ActualHeadcountService actualHeadcountService;
     private final ClosingReportExportService closingReportExportService;
     private final TourClosingJdbcRepository tourClosingJdbcRepository;
+    private final IncidentDisplayContextService incidentDisplayContextService;
     private final ObjectProvider<TourClosingService> self;
 
     public TourClosingService(
@@ -93,6 +95,7 @@ public class TourClosingService {
             ActualHeadcountService actualHeadcountService,
             ClosingReportExportService closingReportExportService,
             TourClosingJdbcRepository tourClosingJdbcRepository,
+            IncidentDisplayContextService incidentDisplayContextService,
             ObjectProvider<TourClosingService> self) {
         this.checklistRepository = checklistRepository;
         this.operationPlanRepository = operationPlanRepository;
@@ -105,6 +108,7 @@ public class TourClosingService {
         this.actualHeadcountService = actualHeadcountService;
         this.closingReportExportService = closingReportExportService;
         this.tourClosingJdbcRepository = tourClosingJdbcRepository;
+        this.incidentDisplayContextService = incidentDisplayContextService;
         this.self = self;
     }
 
@@ -155,6 +159,7 @@ public class TourClosingService {
         }
         Map<String, Object> next = new LinkedHashMap<>(snapshot);
         next.put("checkpoints", loadCheckpointsForReport(checklist.getOperationPlanId()));
+        next.put("incidentsDetail", loadIncidentsForReport(checklist.getOperationPlanId()));
         Object tourRaw = next.get("tour");
         if (tourRaw instanceof Map<?, ?> tourMap) {
             Map<String, Object> tour = new LinkedHashMap<>();
@@ -886,9 +891,46 @@ public class TourClosingService {
                     : (report.getCreatedAt() != null ? report.getCreatedAt().toString() : null));
             row.put("locationText", report.getLocationText());
             row.put("description", report.getDescription());
+            List<UUID> studentIds = deserializeAffectedStudentIds(report.getAffectedStudentIds());
+            List<String> studentNames = incidentDisplayContextService
+                    .resolveAffectedStudents(studentIds, null)
+                    .stream()
+                    .map(ref -> ref.displayName() == null ? null : ref.displayName().trim())
+                    .filter(StringUtils::hasText)
+                    .toList();
+            row.put("affectedStudentIds", studentIds.stream().map(UUID::toString).toList());
+            row.put("affectedStudentNames", studentNames);
+            row.put("affectedStudentsLabel", studentNames.isEmpty() ? null : String.join(", ", studentNames));
             rows.add(row);
         }
         return rows;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<UUID> deserializeAffectedStudentIds(String json) {
+        if (!StringUtils.hasText(json)) {
+            return List.of();
+        }
+        try {
+            List<String> raw = JSON.readValue(json, List.class);
+            if (raw == null || raw.isEmpty()) {
+                return List.of();
+            }
+            List<UUID> ids = new ArrayList<>(raw.size());
+            for (String value : raw) {
+                if (!StringUtils.hasText(value)) {
+                    continue;
+                }
+                try {
+                    ids.add(UUID.fromString(value.trim()));
+                } catch (IllegalArgumentException ignored) {
+                    // skip malformed id
+                }
+            }
+            return ids;
+        } catch (Exception ex) {
+            return List.of();
+        }
     }
 
     /** Phase C — Operator/TM approve generated report snapshot. */

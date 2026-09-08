@@ -39,6 +39,8 @@ class ClosingReportExportServiceTest {
                         "status", "CLOSED",
                         "locationText", "Sân trường",
                         "description", "Học sinh bị ngã khi tham quan.",
+                        "affectedStudentNames", List.of("Nguyễn Văn A"),
+                        "affectedStudentsLabel", "Nguyễn Văn A",
                         "occurredAt", "2026-08-30T03:28:00Z"))));
 
         assertThat(html)
@@ -47,6 +49,7 @@ class ClosingReportExportServiceTest {
                 .contains("Chấn thương")
                 .contains("Khẩn cấp")
                 .contains("Đã đóng")
+                .contains("Nguyễn Văn A")
                 .contains("Sân trường")
                 .contains("Học sinh bị ngã khi tham quan.")
                 .doesNotContain(">INJURY<")
