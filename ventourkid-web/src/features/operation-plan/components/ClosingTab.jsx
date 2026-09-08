@@ -120,6 +120,14 @@ function headcountVehicleLabel(row) {
   )
 }
 
+function incidentStudentsLabel(inc) {
+  if (Array.isArray(inc?.affectedStudentNames) && inc.affectedStudentNames.length > 0) {
+    return inc.affectedStudentNames.filter(Boolean).join(', ')
+  }
+  if (inc?.affectedStudentsLabel) return String(inc.affectedStudentsLabel)
+  return '—'
+}
+
 function formatMoney(value) {
   if (value == null || value === '') return '—'
   const n = Number(value)
@@ -327,13 +335,14 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
           <p className="text-sm text-slate-600">Không có sự cố ghi nhận trên tour này.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-sm">
+            <table className="w-full min-w-[860px] border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50 text-left text-slate-700">
                   <th className="border border-slate-200 px-2 py-2">Tiêu đề</th>
                   <th className="border border-slate-200 px-2 py-2">Loại</th>
                   <th className="border border-slate-200 px-2 py-2">Mức độ</th>
                   <th className="border border-slate-200 px-2 py-2">Trạng thái</th>
+                  <th className="border border-slate-200 px-2 py-2">HS liên quan</th>
                   <th className="border border-slate-200 px-2 py-2">Vị trí</th>
                   <th className="border border-slate-200 px-2 py-2">Chi tiết</th>
                   <th className="border border-slate-200 px-2 py-2">Thời điểm</th>
@@ -351,6 +360,9 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
                     </td>
                     <td className="border border-slate-200 px-2 py-2">
                       {incidentStatusLabel(inc.status || inc.statusLabel)}
+                    </td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {dash(incidentStudentsLabel(inc))}
                     </td>
                     <td className="border border-slate-200 px-2 py-2">
                       {dash(inc.locationText || inc.location)}

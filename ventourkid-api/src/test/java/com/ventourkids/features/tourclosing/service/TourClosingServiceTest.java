@@ -7,6 +7,7 @@ import com.ventourkids.features.attendance.service.ActualHeadcountService;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
+import com.ventourkids.features.incident.service.IncidentDisplayContextService;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.tourclosing.dto.ClosingReadyCheckResponse;
 import com.ventourkids.features.tourclosing.dto.CompleteTourRequest;
@@ -78,6 +79,8 @@ class TourClosingServiceTest {
     @Mock
     private TourClosingJdbcRepository tourClosingJdbcRepository;
     @Mock
+    private IncidentDisplayContextService incidentDisplayContextService;
+    @Mock
     private ObjectProvider<TourClosingService> tourClosingSelf;
 
     private TourClosingService service;
@@ -100,6 +103,7 @@ class TourClosingServiceTest {
                 actualHeadcountService,
                 closingReportExportService,
                 tourClosingJdbcRepository,
+                incidentDisplayContextService,
                 tourClosingSelf);
 
         planId = UUID.randomUUID();
@@ -110,6 +114,8 @@ class TourClosingServiceTest {
 
         lenient().when(tourClosingSelf.getObject()).thenAnswer(inv -> service);
         lenient().when(actualHeadcountService.listSubmittedForPlan(any())).thenReturn(List.of());
+        lenient().when(incidentDisplayContextService.resolveAffectedStudents(any(), any()))
+                .thenReturn(List.of());
     }
 
     @Test

@@ -108,12 +108,13 @@ public class ClosingReportExportService {
             sb.append("<p>Không có sự cố ghi nhận trên tour này.</p>");
         } else {
             sb.append("<table><tr><th>Tiêu đề</th><th>Loại</th><th>Mức độ</th><th>Trạng thái</th>")
-                    .append("<th>Vị trí</th><th>Chi tiết</th><th>Thời điểm</th></tr>");
+                    .append("<th>HS liên quan</th><th>Vị trí</th><th>Chi tiết</th><th>Thời điểm</th></tr>");
             for (Map<String, Object> inc : incidents) {
                 sb.append("<tr><td>").append(esc(str(inc.get("title")))).append("</td>")
                         .append("<td>").append(esc(incidentTypeLabel(str(inc.get("type"))))).append("</td>")
                         .append("<td>").append(esc(incidentSeverityLabel(str(inc.get("severity"))))).append("</td>")
                         .append("<td>").append(esc(incidentStatusLabel(str(inc.get("status"))))).append("</td>")
+                        .append("<td>").append(esc(affectedStudentsLabel(inc))).append("</td>")
                         .append("<td>").append(esc(str(firstNonBlank(inc.get("locationText"), inc.get("location"))))).append("</td>")
                         .append("<td>").append(esc(str(inc.get("description")))).append("</td>")
                         .append("<td>").append(esc(formatDateTime(inc.get("occurredAt")))).append("</td></tr>");
@@ -214,6 +215,24 @@ public class ClosingReportExportService {
                 row.get("vehicleType"),
                 row.get("operationVehicleId"));
         return str(label);
+    }
+
+    private static String affectedStudentsLabel(Map<String, Object> incident) {
+        Object label = incident.get("affectedStudentsLabel");
+        if (label != null && StringUtils.hasText(String.valueOf(label))) {
+            return str(label);
+        }
+        Object names = incident.get("affectedStudentNames");
+        if (names instanceof List<?> list && !list.isEmpty()) {
+            String joined = list.stream()
+                    .filter(item -> item != null && StringUtils.hasText(String.valueOf(item)))
+                    .map(item -> String.valueOf(item).trim())
+                    .collect(java.util.stream.Collectors.joining(", "));
+            if (StringUtils.hasText(joined)) {
+                return joined;
+            }
+        }
+        return "—";
     }
 
     private static String firstNonBlank(Object... values) {
