@@ -495,7 +495,6 @@ class _TrackerTile extends StatelessWidget {
     final statusParts = <String>[
       location.freshnessLabel,
       if (vehicle != null && vehicle.isNotEmpty && location.isGuide) vehicle,
-      if (location.showsBattery) 'Pin ${location.batteryLevel}%',
     ];
 
     return ListTile(
