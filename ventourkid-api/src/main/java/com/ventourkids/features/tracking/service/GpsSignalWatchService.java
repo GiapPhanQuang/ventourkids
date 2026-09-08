@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -39,10 +40,19 @@ public class GpsSignalWatchService {
                     """
                     SELECT ov.operation_plan_id,
                            ov.tour_guide_profile_id,
+                           MAX(a.full_name) AS guide_name,
+                           MAX(COALESCE(
+                               NULLIF(btrim(ov.plate_number), ''),
+                               NULLIF(btrim(ov.external_label), ''),
+                               NULLIF(btrim(ov.vehicle_type), ''),
+                               'Xe'
+                           )) AS vehicle_label,
                            MAX(te.recorded_at) AS last_fix_at,
                            op.updated_at AS plan_updated_at
                     FROM operation_vehicles ov
                     JOIN operation_plans op ON op.id = ov.operation_plan_id
+                    LEFT JOIN user_profiles up ON up.id = ov.tour_guide_profile_id
+                    LEFT JOIN accounts a ON a.id = up.account_id
                     LEFT JOIN telemetry_events te
                       ON te.operation_plan_id = ov.operation_plan_id
                      AND te.tour_guide_id = ov.tour_guide_profile_id
@@ -55,6 +65,8 @@ public class GpsSignalWatchService {
                     (rs, rowNum) -> new GuideFixRow(
                             rs.getObject("operation_plan_id", UUID.class),
                             rs.getObject("tour_guide_profile_id", UUID.class),
+                            rs.getString("guide_name"),
+                            rs.getString("vehicle_label"),
                             toInstant(rs.getTimestamp("last_fix_at")),
                             toInstant(rs.getTimestamp("plan_updated_at"))));
             Instant now = Instant.now();
@@ -67,6 +79,8 @@ public class GpsSignalWatchService {
     }
 
     void apply(GuideFixRow row, Instant now) {
+        String guideName = displayGuideName(row.guideName());
+        String vehicleLabel = displayVehicleLabel(row.vehicleLabel());
         boolean live = row.lastFixAt() != null
                 && Duration.between(row.lastFixAt(), now).compareTo(SIGNAL_WINDOW) <= 0;
         if (live) {
@@ -74,7 +88,7 @@ public class GpsSignalWatchService {
                     row.planId(),
                     row.guideId(),
                     TrackingAlertService.TYPE_GPS_SIGNAL_LOST,
-                    "Tín hiệu GPS điện thoại HDV đã trở lại");
+                    resolveNote(guideName, vehicleLabel));
             return;
         }
         if (row.lastFixAt() == null
@@ -87,16 +101,71 @@ public class GpsSignalWatchService {
                 row.guideId(),
                 TrackingAlertService.TYPE_GPS_SIGNAL_LOST,
                 "WARNING",
-                "Mất tín hiệu GPS điện thoại HDV",
+                lostTitle(guideName, vehicleLabel),
                 row.lastFixAt() == null
-                        ? "Chuyến đang chạy nhưng điện thoại HDV chưa gửi vị trí."
-                        : "Không nhận vị trí mới từ điện thoại HDV trong hơn 90 giây.");
+                        ? neverFixedMessage(guideName, vehicleLabel)
+                        : staleMessage(guideName, vehicleLabel));
+    }
+
+    static String displayGuideName(String guideName) {
+        return StringUtils.hasText(guideName) ? guideName.trim() : "HDV";
+    }
+
+    static String displayVehicleLabel(String vehicleLabel) {
+        return StringUtils.hasText(vehicleLabel) ? vehicleLabel.trim() : "Xe";
+    }
+
+    static String displayVehicleLabel(String plateNumber, String externalLabel, String vehicleType) {
+        if (StringUtils.hasText(plateNumber)) {
+            return plateNumber.trim();
+        }
+        if (StringUtils.hasText(externalLabel)) {
+            return externalLabel.trim();
+        }
+        if (StringUtils.hasText(vehicleType)) {
+            return vehicleType.trim();
+        }
+        return "Xe";
+    }
+
+    static String lostTitle(String guideName, String vehicleLabel) {
+        if ("HDV".equals(guideName)) {
+            return "Mất tín hiệu GPS — HDV · " + vehicleLabel;
+        }
+        return "Mất tín hiệu GPS — HDV " + guideName + " · " + vehicleLabel;
+    }
+
+    static String neverFixedMessage(String guideName, String vehicleLabel) {
+        return "Chuyến đang chạy nhưng điện thoại HDV " + guideName + " (" + vehicleLabel + ") chưa gửi vị trí.";
+    }
+
+    static String staleMessage(String guideName, String vehicleLabel) {
+        return "Không nhận vị trí mới từ điện thoại HDV " + guideName + " (" + vehicleLabel + ") trong hơn 90 giây.";
+    }
+
+    static String resolveNote(String guideName, String vehicleLabel) {
+        return "Tín hiệu GPS điện thoại HDV " + guideName + " (" + vehicleLabel + ") đã trở lại";
+    }
+
+    static String gapOverrideTitle(String guideName, String vehicleLabel) {
+        return "HDV " + guideName + " (" + vehicleLabel + ") thao tác khi chưa có vị trí GPS";
+    }
+
+    static String gapOverrideMessage(String guideName, String vehicleLabel, String action, String reason) {
+        return "HDV " + guideName + " (" + vehicleLabel + ") đang " + action
+                + " khi GPS bật nhưng chưa lock được vị trí. Lý do: " + reason;
     }
 
     private static Instant toInstant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
     }
 
-    record GuideFixRow(UUID planId, UUID guideId, Instant lastFixAt, Instant planUpdatedAt) {
+    record GuideFixRow(
+            UUID planId,
+            UUID guideId,
+            String guideName,
+            String vehicleLabel,
+            Instant lastFixAt,
+            Instant planUpdatedAt) {
     }
 }
