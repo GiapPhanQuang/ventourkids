@@ -28,6 +28,14 @@ enum ParentAuthorizationStatus {
 
 enum ParentScheduleStatus { completed, current, upcoming }
 
+/// Face ID enrollment state for a linked child (mirrors web parent chips).
+enum ParentFaceEnrollmentKind {
+  enrolled,
+  pending,
+  needsRecapture,
+  notEnrolled,
+}
+
 class ParentDashboardData {
   const ParentDashboardData({
     required this.updatedLabel,
@@ -152,6 +160,9 @@ class ParentChildSummary {
     required this.medicalNote,
     required this.linkedAtLabel,
     required this.linkExpiresAtLabel,
+    this.faceEnrollmentKind = ParentFaceEnrollmentKind.notEnrolled,
+    this.faceEnrollmentStatusLabel = 'Chưa đăng ký Face ID',
+    this.faceEnrolledAtLabel,
   });
 
   final String? rosterStudentId;
@@ -166,6 +177,21 @@ class ParentChildSummary {
   final String medicalNote;
   final String linkedAtLabel;
   final String linkExpiresAtLabel;
+  final ParentFaceEnrollmentKind faceEnrollmentKind;
+  final String faceEnrollmentStatusLabel;
+  final String? faceEnrolledAtLabel;
+
+  bool get isFaceEnrolled =>
+      faceEnrollmentKind == ParentFaceEnrollmentKind.enrolled;
+
+  bool get isFacePending =>
+      faceEnrollmentKind == ParentFaceEnrollmentKind.pending;
+
+  bool get needsFaceRecapture =>
+      faceEnrollmentKind == ParentFaceEnrollmentKind.needsRecapture;
+
+  /// Open re-capture (`isUpdate: true`) instead of first-time enroll.
+  bool get shouldUpdateFace => isFaceEnrolled || needsFaceRecapture;
 }
 
 class ParentDocumentStatus {

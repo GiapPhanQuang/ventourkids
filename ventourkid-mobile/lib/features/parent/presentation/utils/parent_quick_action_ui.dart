@@ -40,7 +40,10 @@ Color parentQuickActionAccent(ParentQuickActionKind kind) {
   };
 }
 
-String parentQuickActionSubtitle(ParentQuickActionKind kind) {
+String parentQuickActionSubtitle(
+  ParentQuickActionKind kind, {
+  ParentFaceEnrollmentKind? faceEnrollmentKind,
+}) {
   return switch (kind) {
     ParentQuickActionKind.linkChild => 'Liên kết học sinh với tài khoản',
     ParentQuickActionKind.childProfile => 'Xem thông tin học sinh đã liên kết',
@@ -54,7 +57,8 @@ String parentQuickActionSubtitle(ParentQuickActionKind kind) {
     ParentQuickActionKind.trackingMap =>
       'Điện thoại HDV trên bản đồ — không phải vị trí con',
     ParentQuickActionKind.aiAssistant => 'Hỏi đáp với trợ lý VentourKid',
-    ParentQuickActionKind.faceEnroll => 'Đăng ký khuôn mặt điểm danh',
+    ParentQuickActionKind.faceEnroll =>
+      parentFaceEnrollActionSubtitle(faceEnrollmentKind),
   };
 }
 
@@ -73,6 +77,45 @@ String parentQuickActionDefaultLabel(ParentQuickActionKind kind) {
     ParentQuickActionKind.aiAssistant => 'Trợ lý AI',
     ParentQuickActionKind.faceEnroll => 'Khuôn mặt',
   };
+}
+
+String parentFaceEnrollActionLabel(ParentFaceEnrollmentKind? kind) {
+  return switch (kind) {
+    ParentFaceEnrollmentKind.enrolled ||
+    ParentFaceEnrollmentKind.needsRecapture =>
+      'Cập nhật khuôn mặt',
+    ParentFaceEnrollmentKind.pending => 'Đang xử lý Face ID',
+    ParentFaceEnrollmentKind.notEnrolled || null => 'Đăng ký khuôn mặt',
+  };
+}
+
+String parentFaceEnrollActionSubtitle(ParentFaceEnrollmentKind? kind) {
+  return switch (kind) {
+    ParentFaceEnrollmentKind.enrolled =>
+      'Đã đăng ký — có thể lấy lại dữ liệu khuôn mặt',
+    ParentFaceEnrollmentKind.needsRecapture =>
+      'Cần chụp lại khuôn mặt để điểm danh',
+    ParentFaceEnrollmentKind.pending =>
+      'Hệ thống đang xử lý Face ID, vui lòng đợi',
+    ParentFaceEnrollmentKind.notEnrolled || null =>
+      'Đăng ký khuôn mặt điểm danh',
+  };
+}
+
+List<ParentQuickAction> parentActionsWithFaceLabels(
+  List<ParentQuickAction> actions,
+  ParentFaceEnrollmentKind? faceEnrollmentKind,
+) {
+  return [
+    for (final action in actions)
+      if (action.kind == ParentQuickActionKind.faceEnroll)
+        ParentQuickAction(
+          kind: action.kind,
+          label: parentFaceEnrollActionLabel(faceEnrollmentKind),
+        )
+      else
+        action,
+  ];
 }
 
 /// Primary tiles shown on the dashboard (progressive disclosure).

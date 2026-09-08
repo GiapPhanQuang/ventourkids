@@ -183,7 +183,11 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     context.push(uri.toString());
   }
 
-  void _openFaceEnroll(BuildContext context, ParentDashboardData data) {
+  Future<void> _openFaceEnroll(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) async {
     final child = data.child;
     if (child == null) {
       _showMessage(
@@ -208,7 +212,52 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       );
       return;
     }
-    Navigator.of(context).push<bool>(
+
+    if (child.isFacePending) {
+      _showMessage(
+        context,
+        'Face ID của ${child.name} đang được xử lý. Vui lòng thử lại sau.',
+      );
+      return;
+    }
+
+    var isUpdate = false;
+    if (child.shouldUpdateFace) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(
+            child.needsFaceRecapture
+                ? 'Cần chụp lại khuôn mặt'
+                : 'Đã đăng ký khuôn mặt',
+          ),
+          content: Text(
+            [
+              child.needsFaceRecapture
+                  ? '${child.name} cần chụp lại dữ liệu khuôn mặt để điểm danh.'
+                  : '${child.name} đã đăng ký Face ID.',
+              if (child.faceEnrolledAtLabel != null)
+                'Thời điểm đăng ký: ${child.faceEnrolledAtLabel}.',
+              'Bạn có thể lấy lại dữ liệu khuôn mặt để cập nhật.',
+            ].join('\n\n'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Đóng'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Lấy lại khuôn mặt'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !context.mounted) return;
+      isUpdate = true;
+    }
+
+    final success = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ParentFaceEnrollPage(
           studentId: studentId,
@@ -216,9 +265,16 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
           schoolId: '',
           operationPlanId: operationPlanId,
           studentName: child.name,
+          isUpdate: isUpdate,
         ),
       ),
     );
+    if (!context.mounted) return;
+    if (success == true) {
+      await ref
+          .read(parentDashboardViewModelProvider.notifier)
+          .load(selectedRosterStudentId: studentId);
+    }
   }
 
   void _selectNavigation(
@@ -262,11 +318,16 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     WidgetRef ref,
     ParentDashboardData data,
   ) {
-    final actions = parentMoreQuickActions(data.quickActions);
+    final faceKind = data.child?.faceEnrollmentKind;
+    final actions = parentActionsWithFaceLabels(
+      parentMoreQuickActions(data.quickActions),
+      faceKind,
+    );
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (pageContext) => ParentMoreActionsPage(
           actions: actions,
+          faceEnrollmentKind: faceKind,
           onPressed: (action) {
             Navigator.of(pageContext).pop();
             _openQuickAction(context, ref, data, action);
@@ -307,7 +368,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       case ParentQuickActionKind.aiAssistant:
         context.push('/ai-assistant');
       case ParentQuickActionKind.faceEnroll:
-        _openFaceEnroll(context, data);
+        unawaited(_openFaceEnroll(context, ref, data));
     }
   }
 
@@ -382,6 +443,15 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                     _InfoRow(label: 'Mã học sinh', value: child.studentCode),
                     _InfoRow(label: 'Ngày sinh', value: child.dateOfBirth),
                     _InfoRow(label: 'Trạng thái', value: child.statusLabel),
+                    _InfoRow(
+                      label: 'Face ID',
+                      value: child.faceEnrollmentStatusLabel,
+                    ),
+                    if (child.faceEnrolledAtLabel != null)
+                      _InfoRow(
+                        label: 'Đăng ký Face ID',
+                        value: child.faceEnrolledAtLabel!,
+                      ),
                     _InfoRow(label: 'Liên kết', value: child.linkedAtLabel),
                     _InfoRow(
                       label: 'Hết hạn liên kết',
@@ -772,6 +842,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       drawer: _ParentDrawer(
+        faceEnrollmentKind: data.child?.faceEnrollmentKind,
         onHome: () => Navigator.of(context).pop(),
         onOpen: (kind) {
           Navigator.of(context).pop();
@@ -1677,10 +1748,13 @@ class _ChildProfileSummary extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          item.tripLabel,
+                          item.faceEnrollmentStatusLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: _faceEnrollmentColor(item.faceEnrollmentKind),
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ],
                     ),
@@ -1759,6 +1833,29 @@ class _ChildProfileSummary extends StatelessWidget {
                             color: AppTheme.neutral500,
                             size: 18,
                           ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            _StatusChip(
+                              label: child!.statusLabel,
+                              color: AppTheme.accentGreen,
+                              icon: Iconsax.tick_circle,
+                            ),
+                            _StatusChip(
+                              label: child!.faceEnrollmentStatusLabel,
+                              color: _faceEnrollmentColor(
+                                child!.faceEnrollmentKind,
+                              ),
+                              icon: _faceEnrollmentIcon(
+                                child!.faceEnrollmentKind,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       Padding(
@@ -1851,6 +1948,8 @@ class _StudentHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final faceColor = _faceEnrollmentColor(child.faceEnrollmentKind);
+    final faceIcon = _faceEnrollmentIcon(child.faceEnrollmentKind);
     return _DashboardCard(
       primaryBorder: true,
       child: Padding(
@@ -1871,10 +1970,21 @@ class _StudentHeader extends StatelessWidget {
                   ),
                   Text('${child.className} - ${child.schoolName}'),
                   const SizedBox(height: 6),
-                  _StatusChip(
-                    label: child.statusLabel,
-                    color: AppTheme.accentGreen,
-                    icon: Iconsax.tick_circle,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      _StatusChip(
+                        label: child.statusLabel,
+                        color: AppTheme.accentGreen,
+                        icon: Iconsax.tick_circle,
+                      ),
+                      _StatusChip(
+                        label: child.faceEnrollmentStatusLabel,
+                        color: faceColor,
+                        icon: faceIcon,
+                      ),
+                    ],
                   ),
                   if (child.linkExpiresAtLabel != '—') ...[
                     const SizedBox(height: 4),
@@ -1893,6 +2003,24 @@ class _StudentHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+Color _faceEnrollmentColor(ParentFaceEnrollmentKind kind) {
+  return switch (kind) {
+    ParentFaceEnrollmentKind.enrolled => AppTheme.accentGreen,
+    ParentFaceEnrollmentKind.pending => AppTheme.accentOrange,
+    ParentFaceEnrollmentKind.needsRecapture => AppTheme.accentRed,
+    ParentFaceEnrollmentKind.notEnrolled => AppTheme.accentOrange,
+  };
+}
+
+IconData _faceEnrollmentIcon(ParentFaceEnrollmentKind kind) {
+  return switch (kind) {
+    ParentFaceEnrollmentKind.enrolled => Iconsax.tick_circle,
+    ParentFaceEnrollmentKind.pending => Iconsax.clock,
+    ParentFaceEnrollmentKind.needsRecapture => Iconsax.warning_2,
+    ParentFaceEnrollmentKind.notEnrolled => Iconsax.scan,
+  };
 }
 
 class _DocumentTile extends StatelessWidget {
@@ -2462,11 +2590,13 @@ class _ParentDrawer extends StatelessWidget {
     required this.onHome,
     required this.onOpen,
     required this.onLogout,
+    this.faceEnrollmentKind,
   });
 
   final VoidCallback onHome;
   final ValueChanged<ParentQuickActionKind> onOpen;
   final VoidCallback onLogout;
+  final ParentFaceEnrollmentKind? faceEnrollmentKind;
 
   @override
   Widget build(BuildContext context) {
@@ -2528,7 +2658,7 @@ class _ParentDrawer extends StatelessWidget {
 
                   _DrawerNavTile(
                     icon: Iconsax.scan,
-                    label: 'Đăng ký khuôn mặt',
+                    label: parentFaceEnrollActionLabel(faceEnrollmentKind),
                     onTap: () => onOpen(ParentQuickActionKind.faceEnroll),
                   ),
                   const SizedBox(height: 8),
