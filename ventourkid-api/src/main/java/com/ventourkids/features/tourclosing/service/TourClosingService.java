@@ -5,6 +5,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.booking.pricing.ProposalMoney;
+import com.ventourkids.features.incident.entity.IncidentEvidenceItem;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
@@ -132,8 +133,13 @@ public class TourClosingService {
             // Response may still be pre-complete; client refreshes after COMPLETED.
         } else if (checklist.getReportSnapshot() != null && !checklist.getReportSnapshot().isEmpty()) {
             // One local query: snapshot may have been taken before DROPOFF DEPARTURE committed.
-            refreshSnapshotCheckpoints(checklist);
-            checklist = checklistRepository.save(checklist);
+            try {
+                refreshSnapshotCheckpoints(checklist);
+                checklist = checklistRepository.save(checklist);
+            } catch (RuntimeException ex) {
+                // Keep serving the frozen snapshot if live enrichment fails (incidents/headcount).
+                log.warn("refreshSnapshotCheckpoints failed for {}: {}", operationPlanId, ex.getMessage());
+            }
         }
         return TourClosingChecklistResponse.from(checklist);
     }
@@ -713,7 +719,12 @@ public class TourClosingService {
         if (snapshot == null || snapshot.isEmpty()) {
             throw new AppException("CLS-013", "Report snapshot not generated yet", HttpStatus.CONFLICT);
         }
-        enrichReportSnapshot(checklist);
+        try {
+            enrichReportSnapshot(checklist);
+        } catch (RuntimeException ex) {
+            // Still export the frozen snapshot rather than failing the download.
+            log.warn("Word export enrich skipped for {}: {}", operationPlanId, ex.getMessage());
+        }
         Map<String, Object> enriched = checklist.getReportSnapshot();
         byte[] doc = closingReportExportService.renderDoc(enriched);
         try {
@@ -893,7 +904,7 @@ public class TourClosingService {
             row.put("description", report.getDescription());
             List<UUID> studentIds = deserializeAffectedStudentIds(report.getAffectedStudentIds());
             List<String> studentNames = incidentDisplayContextService
-                    .resolveAffectedStudents(studentIds, null)
+                    .resolveAffectedStudents(studentIds, report.getOperationalContextSnapshot())
                     .stream()
                     .map(ref -> ref.displayName() == null ? null : ref.displayName().trim())
                     .filter(StringUtils::hasText)
@@ -901,9 +912,58 @@ public class TourClosingService {
             row.put("affectedStudentIds", studentIds.stream().map(UUID::toString).toList());
             row.put("affectedStudentNames", studentNames);
             row.put("affectedStudentsLabel", studentNames.isEmpty() ? null : String.join(", ", studentNames));
+
+            UUID reporterId = report.getReporterId();
+            row.put("reporterId", reporterId != null ? reporterId.toString() : null);
+            row.put("reporterRole", report.getReporterRole() != null ? report.getReporterRole().name() : null);
+            row.put("reporterName", incidentDisplayContextService.resolveReporterName(reporterId));
+
+            UUID acknowledgedBy = report.getAcknowledgedBy();
+            row.put("acknowledgedBy", acknowledgedBy != null ? acknowledgedBy.toString() : null);
+            row.put("acknowledgedByName", acknowledgedBy != null
+                    ? incidentDisplayContextService.resolveReporterName(acknowledgedBy)
+                    : null);
+            row.put("acknowledgedAt", report.getAcknowledgedAt() != null
+                    ? report.getAcknowledgedAt().toString()
+                    : null);
+
+            UUID resolvedBy = report.getResolvedBy();
+            row.put("resolvedBy", resolvedBy != null ? resolvedBy.toString() : null);
+            row.put("resolvedByName", resolvedBy != null
+                    ? incidentDisplayContextService.resolveReporterName(resolvedBy)
+                    : null);
+            row.put("resolvedAt", report.getResolvedAt() != null
+                    ? report.getResolvedAt().toString()
+                    : null);
+            row.put("resolutionNote", report.getResolutionNote());
+
+            List<IncidentEvidenceItem> evidences = report.getEvidences() != null
+                    ? report.getEvidences()
+                    : List.of();
+            row.put("evidenceCount", evidences.size());
+            row.put("evidencesSummary", evidences.stream().map(this::toEvidenceSummary).toList());
+            row.put("latitude", report.getLatitude());
+            row.put("longitude", report.getLongitude());
+            row.put("offlineCreated", report.isOfflineCreated());
             rows.add(row);
         }
         return rows;
+    }
+
+    private Map<String, Object> toEvidenceSummary(IncidentEvidenceItem item) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        String caption = null;
+        if (StringUtils.hasText(item.getDescription())) {
+            caption = item.getDescription().trim();
+        } else if (StringUtils.hasText(item.getNoteContent())) {
+            caption = item.getNoteContent().trim();
+        } else if (item.getEvidenceType() != null) {
+            caption = item.getEvidenceType().name();
+        }
+        summary.put("caption", caption);
+        summary.put("fileName", caption);
+        summary.put("contentType", item.getEvidenceType() != null ? item.getEvidenceType().name() : null);
+        return summary;
     }
 
     @SuppressWarnings("unchecked")

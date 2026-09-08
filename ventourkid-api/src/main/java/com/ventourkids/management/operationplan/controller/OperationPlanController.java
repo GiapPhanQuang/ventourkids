@@ -70,7 +70,7 @@ public class OperationPlanController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
     public ResponseEntity<ApiResponse<List<OperationPlanSummaryResponse>>> findQueue(
             @RequestParam(required = false) OperationPlanStatus status,
             @RequestParam(required = false, defaultValue = "false") boolean unassigned,
@@ -89,7 +89,7 @@ public class OperationPlanController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
     public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Operation plan detail",
                 operationPlanService.getDetail(id)));

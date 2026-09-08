@@ -48,6 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -116,6 +117,11 @@ class TourClosingServiceTest {
         lenient().when(actualHeadcountService.listSubmittedForPlan(any())).thenReturn(List.of());
         lenient().when(incidentDisplayContextService.resolveAffectedStudents(any(), any()))
                 .thenReturn(List.of());
+        lenient().when(incidentDisplayContextService.resolveReporterName(nullable(UUID.class)))
+                .thenAnswer(inv -> {
+                    UUID id = inv.getArgument(0);
+                    return id == null ? "Không rõ" : "Reporter " + id;
+                });
     }
 
     @Test

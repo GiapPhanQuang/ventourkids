@@ -20,9 +20,33 @@ export const axiosClient = axios.create({
   },
 })
 
-const apiBaseUrls = [env.apiBaseUrl, ...env.apiFallbackBaseUrls]
+const primaryApiBaseUrl = String(env.apiBaseUrl || '/api').replace(/\/$/, '')
+
+function isAbsoluteHttpUrl(url) {
+  return /^https?:\/\//i.test(String(url || ''))
+}
+
+function resolveUrlOrigin(url) {
+  try {
+    if (isAbsoluteHttpUrl(url)) return new URL(url).origin
+    if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin
+  } catch {
+    // ignore invalid URL
+  }
+  return null
+}
+
+// Credentialed cookie auth (SameSite=Strict) must not fall back across origins —
+// a 401 from a cookieless fallback would force logout.
+const apiBaseUrls = [primaryApiBaseUrl, ...env.apiFallbackBaseUrls]
   .map((url) => String(url || '').replace(/\/$/, ''))
   .filter((url, index, urls) => url && urls.indexOf(url) === index)
+  .filter((url) => {
+    if (!isAbsoluteHttpUrl(url)) return true
+    const primaryOrigin = resolveUrlOrigin(primaryApiBaseUrl)
+    const fallbackOrigin = resolveUrlOrigin(url)
+    return Boolean(primaryOrigin && fallbackOrigin && primaryOrigin === fallbackOrigin)
+  })
 
 const refreshClient = axios.create({
   baseURL: env.apiBaseUrl,
@@ -52,6 +76,13 @@ async function retryWithNextBaseUrl(error, client = axiosClient) {
   request._baseUrlFallbackIndex = nextIndex
   request.baseURL = apiBaseUrls[nextIndex]
   return client(request)
+}
+
+function shouldExpireSessionOn401(request) {
+  if (!request || request.skipAuthRefresh) return false
+  // Never treat cookieless cross-origin fallback 401 as "session expired".
+  if (Number(request._baseUrlFallbackIndex) > 0) return false
+  return true
 }
 
 function refreshSession() {
@@ -136,17 +167,23 @@ axiosClient.interceptors.response.use(
     const status = error.response?.status
     const request = error.config
 
-    if (status === 401 && request && !request._authRetry && !request.skipAuthRefresh) {
+    if (status === 401 && request && !request._authRetry && shouldExpireSessionOn401(request)) {
       request._authRetry = true
       try {
         await refreshSession()
-        return await axiosClient(request)
       } catch {
+        // Only clear session when token refresh itself fails — not when the
+        // retried business request fails (timeout/5xx on Word export, etc.).
         expireLocalSession()
+        return Promise.reject(toClientError(error))
       }
+      // Retry against the primary API base — not a cookieless fallback host.
+      request.baseURL = primaryApiBaseUrl
+      request._baseUrlFallbackIndex = 0
+      return axiosClient(request)
     }
 
-    if (status === 401 && !request?.skipAuthRefresh) expireLocalSession()
+    if (status === 401 && shouldExpireSessionOn401(request)) expireLocalSession()
     return Promise.reject(toClientError(error))
   },
 )
