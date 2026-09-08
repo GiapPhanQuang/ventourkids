@@ -60,6 +60,20 @@ public class ClosingReportExportService {
         row(sb, "Thời điểm sinh báo cáo", formatDateTime(snapshot.get("generatedAt")));
         sb.append("</table>");
 
+        List<Map<String, Object>> headcounts = asMapList(tour.get("actualHeadcounts"));
+        if (!headcounts.isEmpty()) {
+            sb.append("<h2>Sĩ số thực tế theo xe</h2>");
+            sb.append("<table><tr><th>Xe</th><th>HS</th><th>GV</th><th>PH</th><th>Tổng</th></tr>");
+            for (Map<String, Object> hc : headcounts) {
+                sb.append("<tr><td>").append(esc(vehicleLabel(hc))).append("</td>")
+                        .append("<td>").append(esc(str(hc.get("studentCount")))).append("</td>")
+                        .append("<td>").append(esc(str(hc.get("teacherCount")))).append("</td>")
+                        .append("<td>").append(esc(str(hc.get("parentCount")))).append("</td>")
+                        .append("<td>").append(esc(str(hc.get("totalCount")))).append("</td></tr>");
+            }
+            sb.append("</table>");
+        }
+
         sb.append("<h2>2. Checkpoint & thời gian xác nhận</h2>");
         sb.append("<table><tr><th>#</th><th>Tên mốc</th><th>Loại</th><th>Giờ kế hoạch</th>")
                 .append("<th>Xác nhận</th><th>Số xe đã xác nhận</th></tr>");
@@ -89,16 +103,19 @@ public class ClosingReportExportService {
                 + " · mở: " + str(incidentsGate.get("openCount")));
         sb.append("</table>");
 
-        sb.append("<h2>4. Sự cố (incident)</h2>");
+        sb.append("<h2>4. Sự cố</h2>");
         if (incidents.isEmpty()) {
             sb.append("<p>Không có sự cố ghi nhận trên tour này.</p>");
         } else {
-            sb.append("<table><tr><th>Tiêu đề</th><th>Loại</th><th>Mức độ</th><th>Trạng thái</th><th>Thời điểm</th></tr>");
+            sb.append("<table><tr><th>Tiêu đề</th><th>Loại</th><th>Mức độ</th><th>Trạng thái</th>")
+                    .append("<th>Vị trí</th><th>Chi tiết</th><th>Thời điểm</th></tr>");
             for (Map<String, Object> inc : incidents) {
                 sb.append("<tr><td>").append(esc(str(inc.get("title")))).append("</td>")
-                        .append("<td>").append(esc(str(inc.get("type")))).append("</td>")
-                        .append("<td>").append(esc(str(inc.get("severity")))).append("</td>")
-                        .append("<td>").append(esc(str(inc.get("status")))).append("</td>")
+                        .append("<td>").append(esc(incidentTypeLabel(str(inc.get("type"))))).append("</td>")
+                        .append("<td>").append(esc(incidentSeverityLabel(str(inc.get("severity"))))).append("</td>")
+                        .append("<td>").append(esc(incidentStatusLabel(str(inc.get("status"))))).append("</td>")
+                        .append("<td>").append(esc(str(firstNonBlank(inc.get("locationText"), inc.get("location"))))).append("</td>")
+                        .append("<td>").append(esc(str(inc.get("description")))).append("</td>")
                         .append("<td>").append(esc(formatDateTime(inc.get("occurredAt")))).append("</td></tr>");
             }
             sb.append("</table>");
@@ -144,6 +161,75 @@ public class ClosingReportExportService {
             case "MEAL" -> "Ăn uống";
             default -> kind;
         };
+    }
+
+    private static String incidentTypeLabel(String type) {
+        if (type == null || type.isBlank() || "—".equals(type)) {
+            return "—";
+        }
+        return switch (type.trim().toUpperCase()) {
+            case "MEDICAL" -> "Y tế";
+            case "BEHAVIORAL" -> "Hành vi";
+            case "INJURY" -> "Chấn thương";
+            case "LOST_STUDENT" -> "Mất học sinh";
+            case "DELAY" -> "Trễ lịch trình";
+            case "PROPERTY_DAMAGE" -> "Hư hỏng tài sản";
+            case "OTHER" -> "Khác";
+            default -> type;
+        };
+    }
+
+    private static String incidentSeverityLabel(String severity) {
+        if (severity == null || severity.isBlank() || "—".equals(severity)) {
+            return "—";
+        }
+        return switch (severity.trim().toUpperCase()) {
+            case "LOW" -> "Thấp";
+            case "MEDIUM" -> "Trung bình";
+            case "HIGH" -> "Cao";
+            case "CRITICAL" -> "Khẩn cấp";
+            default -> severity;
+        };
+    }
+
+    private static String incidentStatusLabel(String status) {
+        if (status == null || status.isBlank() || "—".equals(status)) {
+            return "—";
+        }
+        return switch (status.trim().toUpperCase()) {
+            case "OPEN" -> "Mới";
+            case "ACKNOWLEDGED" -> "Đã tiếp nhận";
+            case "ESCALATED" -> "Đã leo thang";
+            case "RESOLVED" -> "Đã giải quyết";
+            case "CLOSED" -> "Đã đóng";
+            default -> status;
+        };
+    }
+
+    private static String vehicleLabel(Map<String, Object> row) {
+        String label = firstNonBlank(
+                row.get("vehicleLabel"),
+                row.get("externalLabel"),
+                row.get("plateNumber"),
+                row.get("vehicleType"),
+                row.get("operationVehicleId"));
+        return str(label);
+    }
+
+    private static String firstNonBlank(Object... values) {
+        if (values == null) {
+            return null;
+        }
+        for (Object value : values) {
+            if (value == null) {
+                continue;
+            }
+            String s = String.valueOf(value).trim();
+            if (!s.isEmpty() && !"null".equalsIgnoreCase(s)) {
+                return s;
+            }
+        }
+        return null;
     }
 
     private static String formatMoney(Object value) {

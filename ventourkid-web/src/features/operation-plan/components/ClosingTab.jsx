@@ -25,6 +25,11 @@ import { CHECKPOINT_KIND_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 import { OP_PLAN_UI } from './opPlanUi'
 import ConfirmDialog from '../../../shared/components/ConfirmDialog'
+import {
+  INCIDENT_SEVERITY_LABELS,
+  INCIDENT_STATUS_LABELS,
+  INCIDENT_TYPE_LABELS,
+} from '../../incident/types/incident.types'
 
 const GATE_LABELS = {
   finalAttendance: 'Điểm danh cuối',
@@ -87,6 +92,32 @@ function gateLabel(gate) {
 function checkpointKindLabel(kind) {
   if (!kind) return '—'
   return CHECKPOINT_KIND_LABELS[kind] || String(kind)
+}
+
+function incidentTypeLabel(value) {
+  if (!value) return '—'
+  return INCIDENT_TYPE_LABELS[value] || String(value)
+}
+
+function incidentSeverityLabel(value) {
+  if (!value) return '—'
+  return INCIDENT_SEVERITY_LABELS[value] || String(value)
+}
+
+function incidentStatusLabel(value) {
+  if (!value) return '—'
+  return INCIDENT_STATUS_LABELS[value] || String(value)
+}
+
+function headcountVehicleLabel(row) {
+  return (
+    row?.vehicleLabel ||
+    row?.externalLabel ||
+    row?.plateNumber ||
+    row?.vehicleType ||
+    row?.operationVehicleId ||
+    '—'
+  )
 }
 
 function formatMoney(value) {
@@ -196,7 +227,9 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
               <tbody>
                 {tour.actualHeadcounts.map((row) => (
                   <tr key={row.operationVehicleId || `${row.submittedAt}-${row.studentCount}`}>
-                    <td className="border border-slate-200 px-2 py-2">{dash(row.operationVehicleId)}</td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {dash(headcountVehicleLabel(row))}
+                    </td>
                     <td className="border border-slate-200 px-2 py-2">{dash(row.studentCount)}</td>
                     <td className="border border-slate-200 px-2 py-2">{dash(row.teacherCount)}</td>
                     <td className="border border-slate-200 px-2 py-2">{dash(row.parentCount)}</td>
@@ -289,18 +322,20 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
       </section>
 
       <section>
-        <h4 className="mb-2 text-sm font-semibold text-slate-900">4. Sự cố (incident)</h4>
+        <h4 className="mb-2 text-sm font-semibold text-slate-900">4. Sự cố</h4>
         {incidents.length === 0 ? (
           <p className="text-sm text-slate-600">Không có sự cố ghi nhận trên tour này.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-sm">
+            <table className="w-full min-w-[760px] border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50 text-left text-slate-700">
                   <th className="border border-slate-200 px-2 py-2">Tiêu đề</th>
                   <th className="border border-slate-200 px-2 py-2">Loại</th>
                   <th className="border border-slate-200 px-2 py-2">Mức độ</th>
                   <th className="border border-slate-200 px-2 py-2">Trạng thái</th>
+                  <th className="border border-slate-200 px-2 py-2">Vị trí</th>
+                  <th className="border border-slate-200 px-2 py-2">Chi tiết</th>
                   <th className="border border-slate-200 px-2 py-2">Thời điểm</th>
                 </tr>
               </thead>
@@ -308,9 +343,21 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
                 {incidents.map((inc, idx) => (
                   <tr key={inc.id || idx}>
                     <td className="border border-slate-200 px-2 py-2">{dash(inc.title)}</td>
-                    <td className="border border-slate-200 px-2 py-2">{dash(inc.type)}</td>
-                    <td className="border border-slate-200 px-2 py-2">{dash(inc.severity)}</td>
-                    <td className="border border-slate-200 px-2 py-2">{dash(inc.status)}</td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {incidentTypeLabel(inc.type || inc.typeLabel)}
+                    </td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {incidentSeverityLabel(inc.severity || inc.severityLabel)}
+                    </td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {incidentStatusLabel(inc.status || inc.statusLabel)}
+                    </td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {dash(inc.locationText || inc.location)}
+                    </td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {dash(inc.description)}
+                    </td>
                     <td className="border border-slate-200 px-2 py-2">
                       {formatDateTime(inc.occurredAt)}
                     </td>

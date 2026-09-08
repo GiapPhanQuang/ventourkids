@@ -884,6 +884,7 @@ public class TourClosingService {
             row.put("occurredAt", report.getIncidentTime() != null
                     ? report.getIncidentTime().toString()
                     : (report.getCreatedAt() != null ? report.getCreatedAt().toString() : null));
+            row.put("locationText", report.getLocationText());
             row.put("description", report.getDescription());
             rows.add(row);
         }
