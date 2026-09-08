@@ -449,11 +449,19 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/tour-manager/post-tour-reports',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<CompletedTourReportsPage />)}</AccessRoute>,
+                element: (
+                  <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW, PERMISSIONS.OPERATIONPLAN_APPROVE]}>
+                    {operationPlanRoute(<CompletedTourReportsPage />)}
+                  </AccessRoute>
+                ),
               },
               {
                 path: '/tour-manager/operation-plans/:id/post-tour-report',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<CompletedTourReportDetailPage />)}</AccessRoute>,
+                element: (
+                  <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW, PERMISSIONS.OPERATIONPLAN_APPROVE]}>
+                    {operationPlanRoute(<CompletedTourReportDetailPage />)}
+                  </AccessRoute>
+                ),
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },

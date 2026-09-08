@@ -107,19 +107,34 @@ public class ClosingReportExportService {
         if (incidents.isEmpty()) {
             sb.append("<p>Không có sự cố ghi nhận trên tour này.</p>");
         } else {
-            sb.append("<table><tr><th>Tiêu đề</th><th>Loại</th><th>Mức độ</th><th>Trạng thái</th>")
-                    .append("<th>HS liên quan</th><th>Vị trí</th><th>Chi tiết</th><th>Thời điểm</th></tr>");
+            sb.append("<p><b>").append(esc(incidentSummaryLine(incidents))).append("</b></p>");
+            int n = 1;
             for (Map<String, Object> inc : incidents) {
-                sb.append("<tr><td>").append(esc(str(inc.get("title")))).append("</td>")
-                        .append("<td>").append(esc(incidentTypeLabel(str(inc.get("type"))))).append("</td>")
-                        .append("<td>").append(esc(incidentSeverityLabel(str(inc.get("severity"))))).append("</td>")
-                        .append("<td>").append(esc(incidentStatusLabel(str(inc.get("status"))))).append("</td>")
-                        .append("<td>").append(esc(affectedStudentsLabel(inc))).append("</td>")
-                        .append("<td>").append(esc(str(firstNonBlank(inc.get("locationText"), inc.get("location"))))).append("</td>")
-                        .append("<td>").append(esc(str(inc.get("description")))).append("</td>")
-                        .append("<td>").append(esc(formatDateTime(inc.get("occurredAt")))).append("</td></tr>");
+                sb.append("<h3 style=\"font-size:12pt;margin:12pt 0 4pt\">")
+                        .append(n++).append(". ").append(esc(str(inc.get("title")))).append("</h3>");
+                sb.append("<table>");
+                row(sb, "Loại", incidentTypeLabel(str(inc.get("type"))));
+                row(sb, "Mức độ", incidentSeverityLabel(str(inc.get("severity"))));
+                row(sb, "Trạng thái", incidentStatusLabel(str(inc.get("status"))));
+                row(sb, "Thời điểm xảy ra", formatDateTime(inc.get("occurredAt")));
+                row(sb, "HS liên quan", affectedStudentsLabel(inc));
+                row(sb, "Vị trí", str(firstNonBlank(inc.get("locationText"), inc.get("location"))));
+                row(sb, "Chi tiết", str(inc.get("description")));
+                row(sb, "Người báo cáo", formatReporter(inc));
+                row(sb, "Timeline xử lý", formatIncidentTimeline(inc));
+                if (hasText(inc.get("resolutionNote"))) {
+                    row(sb, "Ghi chú xử lý", str(inc.get("resolutionNote")));
+                }
+                row(sb, "Bằng chứng", formatEvidenceSummary(inc));
+                if (inc.get("latitude") != null && inc.get("longitude") != null) {
+                    row(sb, "GPS", str(inc.get("latitude")) + ", " + str(inc.get("longitude")));
+                }
+                if (Boolean.TRUE.equals(inc.get("offlineCreated"))
+                        || "true".equalsIgnoreCase(String.valueOf(inc.get("offlineCreated")))) {
+                    row(sb, "Nguồn", "Báo cáo offline (đã đồng bộ)");
+                }
+                sb.append("</table>");
             }
-            sb.append("</table>");
         }
 
         sb.append("<p style=\"margin-top:24pt\"><i>Báo cáo được sinh tự động sau khi checklist đóng tour đạt đủ điều kiện.</i></p>");
@@ -205,6 +220,107 @@ public class ClosingReportExportService {
             case "CLOSED" -> "Đã đóng";
             default -> status;
         };
+    }
+
+    private static String incidentSummaryLine(List<Map<String, Object>> incidents) {
+        int total = incidents.size();
+        int closed = 0;
+        int open = 0;
+        int high = 0;
+        for (Map<String, Object> inc : incidents) {
+            String status = String.valueOf(inc.get("status") == null ? "" : inc.get("status")).trim().toUpperCase();
+            if ("CLOSED".equals(status) || "RESOLVED".equals(status)) {
+                closed++;
+            } else if ("OPEN".equals(status) || "ACKNOWLEDGED".equals(status) || "ESCALATED".equals(status)) {
+                open++;
+            }
+            String severity = String.valueOf(inc.get("severity") == null ? "" : inc.get("severity")).trim().toUpperCase();
+            if ("HIGH".equals(severity) || "CRITICAL".equals(severity)) {
+                high++;
+            }
+        }
+        return "Tổng " + total + " · Đã đóng/giải quyết " + closed
+                + " · Còn mở " + open + " · Cao/Khẩn cấp " + high;
+    }
+
+    private static String formatReporter(Map<String, Object> inc) {
+        String name = firstNonBlank(inc.get("reporterName"));
+        String role = firstNonBlank(inc.get("reporterRole"));
+        if (name == null && role == null) {
+            return "—";
+        }
+        if (name != null && role != null) {
+            return name + " (" + reporterRoleLabel(role) + ")";
+        }
+        return name != null ? name : reporterRoleLabel(role);
+    }
+
+    private static String reporterRoleLabel(String role) {
+        if (role == null || role.isBlank()) {
+            return "—";
+        }
+        return switch (role.trim().toUpperCase()) {
+            case "TOUR_GUIDE" -> "HDV";
+            case "TEACHER" -> "Giáo viên";
+            case "TOUR_MANAGER" -> "Tour Manager";
+            case "TOUR_OPERATOR_STAFF" -> "Operator";
+            case "SCHOOL_REPRESENTATIVE" -> "Đại diện trường";
+            default -> role;
+        };
+    }
+
+    private static String formatIncidentTimeline(Map<String, Object> inc) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Báo cáo: ").append(formatDateTime(inc.get("occurredAt")));
+        if (hasText(inc.get("acknowledgedAt"))) {
+            sb.append(" → Tiếp nhận: ").append(formatDateTime(inc.get("acknowledgedAt")));
+            String by = firstNonBlank(inc.get("acknowledgedByName"));
+            if (by != null) {
+                sb.append(" (").append(by).append(")");
+            }
+        }
+        if (hasText(inc.get("resolvedAt"))) {
+            sb.append(" → Giải quyết: ").append(formatDateTime(inc.get("resolvedAt")));
+            String by = firstNonBlank(inc.get("resolvedByName"));
+            if (by != null) {
+                sb.append(" (").append(by).append(")");
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String formatEvidenceSummary(Map<String, Object> inc) {
+        Object countObj = inc.get("evidenceCount");
+        int count = 0;
+        if (countObj instanceof Number number) {
+            count = number.intValue();
+        } else if (countObj != null) {
+            try {
+                count = Integer.parseInt(String.valueOf(countObj));
+            } catch (NumberFormatException ignored) {
+                count = 0;
+            }
+        }
+        List<Map<String, Object>> summaries = asMapList(inc.get("evidencesSummary"));
+        if (count <= 0 && summaries.isEmpty()) {
+            return "Không có";
+        }
+        StringBuilder sb = new StringBuilder(String.valueOf(Math.max(count, summaries.size()))).append(" mục");
+        List<String> captions = summaries.stream()
+                .map(item -> firstNonBlank(item.get("caption"), item.get("fileName"), item.get("contentType")))
+                .filter(StringUtils::hasText)
+                .limit(5)
+                .toList();
+        if (!captions.isEmpty()) {
+            sb.append(": ").append(String.join("; ", captions));
+        }
+        return sb.toString();
+    }
+
+    private static boolean hasText(Object value) {
+        return value != null && StringUtils.hasText(String.valueOf(value))
+                && !"null".equalsIgnoreCase(String.valueOf(value).trim())
+                && !"—".equals(String.valueOf(value).trim());
     }
 
     private static String vehicleLabel(Map<String, Object> row) {

@@ -250,7 +250,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], trail 
         const marker = new map4d.Marker({
           map,
           position: coordinateOf(location),
-          title: `${title} | ${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
+          title: `${title} | ${state.label} | ${timeLabel(location.recordedAt)}`,
           iconView,
           zIndex: (selected ? 200 : 100) + index,
         })

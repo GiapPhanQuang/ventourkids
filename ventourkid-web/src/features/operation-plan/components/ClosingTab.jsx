@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   CheckCircle2,
   Download,
   RefreshCw,
   XCircle,
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -126,6 +130,154 @@ function incidentStudentsLabel(inc) {
   }
   if (inc?.affectedStudentsLabel) return String(inc.affectedStudentsLabel)
   return '—'
+}
+
+function incidentSummaryCounts(incidents) {
+  let closed = 0
+  let open = 0
+  let high = 0
+  for (const inc of incidents) {
+    const status = String(inc?.status || '').toUpperCase()
+    if (status === 'CLOSED' || status === 'RESOLVED') closed += 1
+    else if (status === 'OPEN' || status === 'ACKNOWLEDGED' || status === 'ESCALATED') open += 1
+    const severity = String(inc?.severity || '').toUpperCase()
+    if (severity === 'HIGH' || severity === 'CRITICAL') high += 1
+  }
+  return { total: incidents.length, closed, open, high }
+}
+
+function isHighSeverity(severity) {
+  const value = String(severity || '').toUpperCase()
+  return value === 'HIGH' || value === 'CRITICAL'
+}
+
+function reporterLabel(inc) {
+  const name = inc?.reporterName
+  const role = inc?.reporterRole
+  if (!name && !role) return null
+  if (name && role) return `${name} (${role})`
+  return name || role
+}
+
+function IncidentReportCard({ inc }) {
+  const [open, setOpen] = useState(isHighSeverity(inc?.severity))
+  const severity = String(inc?.severity || '').toUpperCase()
+  const high = isHighSeverity(severity)
+  const evidenceCount = Number(inc?.evidenceCount ?? 0)
+  const evidences = Array.isArray(inc?.evidencesSummary) ? inc.evidencesSummary : []
+  const detailHref = inc?.id ? `/tour-manager/incidents?incidentId=${inc.id}` : null
+
+  return (
+    <div
+      className={`rounded-lg border ${
+        high ? 'border-red-300 bg-red-50/40' : 'border-slate-200 bg-white'
+      }`}
+    >
+      <button
+        type="button"
+        className="flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <div className="min-w-0 flex-1 space-y-1">
+          <p className="text-sm font-semibold text-slate-900">{dash(inc.title)}</p>
+          <div className="flex flex-wrap gap-1.5 text-[11px]">
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+              {incidentTypeLabel(inc.type || inc.typeLabel)}
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 font-medium ${
+                high ? 'bg-red-100 text-red-700' : 'bg-amber-50 text-amber-800'
+              }`}
+            >
+              {incidentSeverityLabel(inc.severity || inc.severityLabel)}
+            </span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+              {incidentStatusLabel(inc.status || inc.statusLabel)}
+            </span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">
+              {formatDateTime(inc.occurredAt)}
+            </span>
+          </div>
+        </div>
+        {open ? <ChevronUp size={16} className="mt-1 shrink-0 text-slate-400" /> : <ChevronDown size={16} className="mt-1 shrink-0 text-slate-400" />}
+      </button>
+
+      {open ? (
+        <div className="space-y-2 border-t border-slate-200 px-3 py-3 text-sm text-slate-700">
+          {inc.description ? (
+            <p className="whitespace-pre-wrap text-slate-800">{inc.description}</p>
+          ) : null}
+          <p><span className="font-medium text-slate-500">HS liên quan:</span> {dash(incidentStudentsLabel(inc))}</p>
+          <p><span className="font-medium text-slate-500">Vị trí:</span> {dash(inc.locationText || inc.location)}</p>
+          {reporterLabel(inc) ? (
+            <p><span className="font-medium text-slate-500">Người báo cáo:</span> {reporterLabel(inc)}</p>
+          ) : null}
+
+          <div className="rounded-md bg-slate-50 px-2.5 py-2 text-xs text-slate-600">
+            <p className="font-medium text-slate-700">Timeline xử lý</p>
+            <p>Báo cáo: {formatDateTime(inc.occurredAt)}</p>
+            {inc.acknowledgedAt ? (
+              <p>
+                Tiếp nhận: {formatDateTime(inc.acknowledgedAt)}
+                {inc.acknowledgedByName ? ` · ${inc.acknowledgedByName}` : ''}
+              </p>
+            ) : null}
+            {inc.resolvedAt ? (
+              <p>
+                Giải quyết: {formatDateTime(inc.resolvedAt)}
+                {inc.resolvedByName ? ` · ${inc.resolvedByName}` : ''}
+              </p>
+            ) : null}
+          </div>
+
+          {inc.resolutionNote ? (
+            <p>
+              <span className="font-medium text-slate-500">Ghi chú xử lý:</span>{' '}
+              <span className="whitespace-pre-wrap">{inc.resolutionNote}</span>
+            </p>
+          ) : null}
+
+          {(evidenceCount > 0 || evidences.length > 0) ? (
+            <div>
+              <p>
+                <span className="font-medium text-slate-500">Bằng chứng:</span>{' '}
+                {Math.max(evidenceCount, evidences.length)} mục
+              </p>
+              {evidences.length > 0 ? (
+                <ul className="mt-1 list-disc pl-5 text-xs text-slate-600">
+                  {evidences.map((item, idx) => (
+                    <li key={`${item.caption || item.fileName || 'ev'}-${idx}`}>
+                      {item.caption || item.fileName || item.contentType || `Evidence ${idx + 1}`}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {inc.latitude != null && inc.longitude != null ? (
+            <p>
+              <span className="font-medium text-slate-500">GPS:</span>{' '}
+              {inc.latitude}, {inc.longitude}
+            </p>
+          ) : null}
+
+          {inc.offlineCreated ? (
+            <p className="text-xs text-amber-700">Báo cáo tạo offline (đã đồng bộ).</p>
+          ) : null}
+
+          {detailHref ? (
+            <Link
+              to={detailHref}
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
+            >
+              Xem chi tiết <ExternalLink size={12} />
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 function formatMoney(value) {
@@ -334,49 +486,23 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
         {incidents.length === 0 ? (
           <p className="text-sm text-slate-600">Không có sự cố ghi nhận trên tour này.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] border-collapse text-sm">
-              <thead>
-                <tr className="bg-slate-50 text-left text-slate-700">
-                  <th className="border border-slate-200 px-2 py-2">Tiêu đề</th>
-                  <th className="border border-slate-200 px-2 py-2">Loại</th>
-                  <th className="border border-slate-200 px-2 py-2">Mức độ</th>
-                  <th className="border border-slate-200 px-2 py-2">Trạng thái</th>
-                  <th className="border border-slate-200 px-2 py-2">HS liên quan</th>
-                  <th className="border border-slate-200 px-2 py-2">Vị trí</th>
-                  <th className="border border-slate-200 px-2 py-2">Chi tiết</th>
-                  <th className="border border-slate-200 px-2 py-2">Thời điểm</th>
-                </tr>
-              </thead>
-              <tbody>
-                {incidents.map((inc, idx) => (
-                  <tr key={inc.id || idx}>
-                    <td className="border border-slate-200 px-2 py-2">{dash(inc.title)}</td>
-                    <td className="border border-slate-200 px-2 py-2">
-                      {incidentTypeLabel(inc.type || inc.typeLabel)}
-                    </td>
-                    <td className="border border-slate-200 px-2 py-2">
-                      {incidentSeverityLabel(inc.severity || inc.severityLabel)}
-                    </td>
-                    <td className="border border-slate-200 px-2 py-2">
-                      {incidentStatusLabel(inc.status || inc.statusLabel)}
-                    </td>
-                    <td className="border border-slate-200 px-2 py-2">
-                      {dash(incidentStudentsLabel(inc))}
-                    </td>
-                    <td className="border border-slate-200 px-2 py-2">
-                      {dash(inc.locationText || inc.location)}
-                    </td>
-                    <td className="border border-slate-200 px-2 py-2">
-                      {dash(inc.description)}
-                    </td>
-                    <td className="border border-slate-200 px-2 py-2">
-                      {formatDateTime(inc.occurredAt)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="space-y-3">
+            {(() => {
+              const counts = incidentSummaryCounts(incidents)
+              return (
+                <p className="text-sm text-slate-700">
+                  Tổng <strong>{counts.total}</strong>
+                  {' · '}Đã đóng/giải quyết <strong>{counts.closed}</strong>
+                  {' · '}Còn mở <strong>{counts.open}</strong>
+                  {' · '}Cao/Khẩn cấp <strong>{counts.high}</strong>
+                </p>
+              )
+            })()}
+            <div className="space-y-2">
+              {incidents.map((inc, idx) => (
+                <IncidentReportCard key={inc.id || idx} inc={inc} />
+              ))}
+            </div>
           </div>
         )}
       </section>

@@ -86,6 +86,7 @@ class ParentDashboardMapper {
   }
 
   static ParentChildSummary mapChild(LinkedChildModel child) {
+    final faceKind = _faceEnrollmentKind(child.faceEnrollment?.status);
     return ParentChildSummary(
       rosterStudentId: child.rosterStudentId,
       operationPlanId: child.operationPlanId,
@@ -103,7 +104,41 @@ class ParentDashboardMapper {
       linkedAtLabel:
           'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
       linkExpiresAtLabel: _formatDateTime(child.expiresAt),
+      faceEnrollmentKind: faceKind,
+      faceEnrollmentStatusLabel: _faceEnrollmentStatusLabel(faceKind),
+      faceEnrolledAtLabel: _nullableFormatDateTime(child.faceEnrollment?.enrolledAt),
     );
+  }
+
+  static ParentFaceEnrollmentKind _faceEnrollmentKind(String? status) {
+    switch (status?.toUpperCase()) {
+      case 'ENROLLED':
+      case 'ACTIVE':
+        return ParentFaceEnrollmentKind.enrolled;
+      case 'ENROLLING':
+        return ParentFaceEnrollmentKind.pending;
+      case 'NEEDS_RECAPTURE':
+      case 'FAILED':
+        return ParentFaceEnrollmentKind.needsRecapture;
+      case 'NOT_ENROLLED':
+      default:
+        return ParentFaceEnrollmentKind.notEnrolled;
+    }
+  }
+
+  static String _faceEnrollmentStatusLabel(ParentFaceEnrollmentKind kind) {
+    return switch (kind) {
+      ParentFaceEnrollmentKind.enrolled => 'Face ID sẵn sàng',
+      ParentFaceEnrollmentKind.pending => 'Đang xử lý Face ID',
+      ParentFaceEnrollmentKind.needsRecapture => 'Cần chụp lại Face ID',
+      ParentFaceEnrollmentKind.notEnrolled => 'Chưa đăng ký Face ID',
+    };
+  }
+
+  static String? _nullableFormatDateTime(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final formatted = _formatDateTime(raw);
+    return formatted == '—' ? null : formatted;
   }
 
   static ParentJourneySummary mapJourney(

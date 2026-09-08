@@ -11,11 +11,13 @@ class ParentMoreActionsPage extends StatelessWidget {
   const ParentMoreActionsPage({
     required this.actions,
     required this.onPressed,
+    this.faceEnrollmentKind,
     super.key,
   });
 
   final List<ParentQuickAction> actions;
   final ValueChanged<ParentQuickAction> onPressed;
+  final ParentFaceEnrollmentKind? faceEnrollmentKind;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +39,10 @@ class ParentMoreActionsPage extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: ParentListTileCard(
                   title: action.label,
-                  subtitle: parentQuickActionSubtitle(action.kind),
+                  subtitle: parentQuickActionSubtitle(
+                    action.kind,
+                    faceEnrollmentKind: faceEnrollmentKind,
+                  ),
                   leading: ParentIconWell(
                     icon: parentQuickActionIcon(action.kind),
                     backgroundColor: accent.withValues(alpha: 0.12),

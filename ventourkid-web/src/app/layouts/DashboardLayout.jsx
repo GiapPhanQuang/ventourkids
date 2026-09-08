@@ -132,7 +132,7 @@ const adminNavSections = [
       { label: 'Trạng thái kinh doanh', path: '/tour-manager/sales-workload', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER] },
       { label: 'Yêu cầu hủy chuyến', path: '/tour-manager/tour-cancellations', icon: EventBusyOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER] },
       { label: 'Soạn mẫu hợp đồng', path: '/tour-manager/contract-templates', icon: ArticleOutlinedIcon, permission: PERMISSIONS.CONTRACT_APPROVE },
-      { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
+      { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permissions: [PERMISSIONS.OPERATIONPLAN_VIEW, PERMISSIONS.OPERATIONPLAN_APPROVE] },
       { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, permission: PERMISSIONS.INCIDENT_VIEW },
@@ -179,7 +179,7 @@ const staffNavSections = [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Soạn mẫu hợp đồng', path: '/tour-manager/contract-templates', icon: ArticleOutlinedIcon, permission: PERMISSIONS.CONTRACT_APPROVE, roles: [USER_ROLES.TOUR_MANAGER] },
-      { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
+      { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permissions: [PERMISSIONS.OPERATIONPLAN_VIEW, PERMISSIONS.OPERATIONPLAN_APPROVE] },
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
       { label: 'Lịch sử điểm danh', path: '/attendance/history', icon: HowToRegOutlinedIcon, permission: PERMISSIONS.ATTENDANCE_OPERATE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
@@ -286,7 +286,9 @@ function getVisibleSections(user) {
       ...section,
       items: section.items.filter((item) => {
         const roleAllowed = !item.roles || item.roles.includes(role)
-        return roleAllowed && hasAnyPermission(user, item.permission ? [item.permission] : [])
+        const required = item.permissions
+          || (item.permission ? [item.permission] : [])
+        return roleAllowed && hasAnyPermission(user, required)
       }),
     }))
     .filter((section) => section.items.length)
