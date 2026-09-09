@@ -57,7 +57,6 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
           location.vehicleLabel!.trim().isNotEmpty &&
           location.isGuide)
         location.vehicleLabel!.trim(),
-      if (location.showsBattery) 'Pin ${location.batteryLevel}%',
     ];
     return parts.join(' · ');
   }
@@ -380,7 +379,6 @@ class _LocationPanel extends StatelessWidget {
     final statusParts = <String>[
       location.freshnessLabel,
       if (vehicle != null && vehicle.isNotEmpty && location.isGuide) vehicle,
-      if (location.showsBattery) 'Pin ${location.batteryLevel}%',
     ];
 
     return Material(

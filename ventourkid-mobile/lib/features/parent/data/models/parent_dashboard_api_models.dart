@@ -1,3 +1,18 @@
+class FaceEnrollmentModel {
+  const FaceEnrollmentModel({this.status, this.enrolledAt});
+
+  factory FaceEnrollmentModel.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const FaceEnrollmentModel();
+    return FaceEnrollmentModel(
+      status: json['status']?.toString(),
+      enrolledAt: json['enrolledAt']?.toString(),
+    );
+  }
+
+  final String? status;
+  final String? enrolledAt;
+}
+
 class LinkedChildModel {
   const LinkedChildModel({
     required this.rosterStudentId,
@@ -13,9 +28,11 @@ class LinkedChildModel {
     this.operationPlanId,
     this.tourName,
     this.plannedDate,
+    this.faceEnrollment,
   });
 
   factory LinkedChildModel.fromJson(Map<String, dynamic> json) {
+    final faceRaw = json['faceEnrollment'];
     return LinkedChildModel(
       rosterStudentId: json['rosterStudentId']?.toString() ?? '',
       fullName: json['fullName'] as String? ?? '',
@@ -30,6 +47,9 @@ class LinkedChildModel {
       operationPlanId: json['operationPlanId']?.toString(),
       tourName: json['tourName'] as String?,
       plannedDate: json['plannedDate']?.toString(),
+      faceEnrollment: FaceEnrollmentModel.fromJson(
+        faceRaw is Map ? Map<String, dynamic>.from(faceRaw) : null,
+      ),
     );
   }
 
@@ -46,6 +66,7 @@ class LinkedChildModel {
   final String? operationPlanId;
   final String? tourName;
   final String? plannedDate;
+  final FaceEnrollmentModel? faceEnrollment;
 
   String get displayLabel =>
       displayName?.trim().isNotEmpty == true ? displayName!.trim() : fullName;
