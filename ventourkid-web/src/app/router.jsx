@@ -285,6 +285,11 @@ export const router = createBrowserRouter([
               },
 
               {
+                // ⚠️ DEV/TEST LEFTOVER (not a business use case): early web prototype of face
+                // attendance before it moved to mobile. Attendance/enrollment are field tasks
+                // (Tour Guide/Teacher/Parent), never Tour Operator Staff. Not in the nav; reuses
+                // the field ATTENDANCE_OPERATE permission; duplicates AttendanceHistoryPage /
+                // StaffTourMediaPage. Formerly UC-059 (removed from the use-case catalogue). TODO: remove.
                 path: '/face-ops',
                 element: requirePerm(<FaceOpsConsolePage />, PERMISSIONS.ATTENDANCE_OPERATE),
               },

@@ -1,3 +1,16 @@
+/*
+ * ⚠️ DEV/TEST LEFTOVER — NOT a production business feature; NOT modeled as a use case.
+ * This web "Face-Ops console" was an early prototype for testing face-assisted attendance
+ * on the web BEFORE that flow moved to the mobile app. In the real business, running
+ * attendance during a trip (and face enrollment) is done by the Tour Guide / Teacher
+ * (mobile) and Parent (enrollment) — it was never a Tour Operator Staff task.
+ * Evidence it is a leftover: it is not linked anywhere in the web navigation (reachable only
+ * by typing /face-ops), it reuses the FIELD permission ATTENDANCE_OPERATE ("Run face-assisted
+ * attendance sessions in the field"), and it largely duplicates existing screens
+ * (attendance history = AttendanceHistoryPage, media gallery = StaffTourMediaPage).
+ * The corresponding use case (formerly UC-059) has been removed from the use-case catalogue.
+ * TODO: delete this console (page + /face-ops route) once confirmed unused.
+ */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import {
