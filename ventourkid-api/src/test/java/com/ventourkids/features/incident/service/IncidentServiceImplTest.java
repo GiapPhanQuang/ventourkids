@@ -207,6 +207,38 @@ class IncidentServiceImplTest {
 
     @Test
 
+    void createIncident_rejectsLostStudentType() {
+
+        CreateIncidentRequest request = new CreateIncidentRequest();
+
+        request.setTourId(TOUR_ID);
+
+        request.setReporterRole(ReporterRole.TOUR_GUIDE);
+
+        request.setIncidentType(IncidentType.LOST_STUDENT);
+
+        request.setSeverity(IncidentSeverity.CRITICAL);
+
+        request.setTitle("Mat hoc sinh");
+
+        request.setIncidentTime(Instant.parse("2026-07-16T09:30:00Z"));
+
+
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createIncident(request, ACTOR_ID))
+
+                .isInstanceOf(com.ventourkids.common.exception.AppException.class)
+
+                .extracting(ex -> ((com.ventourkids.common.exception.AppException) ex).getCode())
+
+                .isEqualTo("INC_USE_MISSING_STUDENT_FLOW");
+
+    }
+
+
+
+    @Test
+
     void createIncident_persistsEvidencesOnReportRow() {
 
         CreateIncidentRequest request = new CreateIncidentRequest();
