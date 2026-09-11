@@ -1,5 +1,6 @@
 package com.ventourkids.features.attendance.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryResponse;
@@ -41,12 +42,14 @@ class AttendanceSessionControllerTest {
     private final FieldAllergyAlertService fieldAllergyAlertService = mock(FieldAllergyAlertService.class);
     private final VehicleInspectionService vehicleInspectionService = mock(VehicleInspectionService.class);
     private final ActualHeadcountService actualHeadcountService = mock(ActualHeadcountService.class);
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private final AttendanceSessionController controller =
             new AttendanceSessionController(
                     attendanceSessionService,
                     fieldAllergyAlertService,
                     vehicleInspectionService,
-                    actualHeadcountService);
+                    actualHeadcountService,
+                    objectMapper);
 
     @Test
     void listActiveToursDelegatesAuthenticatedActor() {

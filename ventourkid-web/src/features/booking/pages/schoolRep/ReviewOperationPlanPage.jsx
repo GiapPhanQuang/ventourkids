@@ -19,6 +19,7 @@ import {
   confirmOperationPlanRoster,
   getOperationPlanByBooking,
 } from '../../../operation-plan/api/operationPlanApi'
+import { VehicleInspectionFailEvidence } from '../../../operation-plan/components/VehicleInspectionFailEvidence'
 import { accompanyingRoleLabel } from '../../../roster/constants'
 import { rosterApi } from '../../../roster/api/rosterApi'
 import { getBooking } from '../../api/bookingApi'
@@ -525,6 +526,15 @@ function ReviewOperationPlanPage() {
                       </p>
                     </div>
                     {execution ? <p className="mt-1.5 text-xs text-neutral-500">{execution}</p> : null}
+                    {item.itemKind === 'VEHICLE_INSPECTION' ? (
+                      <div className="mt-2">
+                        <VehicleInspectionFailEvidence
+                          config={item.vehicleInspectionConfig || item.config}
+                          vehicles={plan.vehicles}
+                          hideWhenEmpty
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 )
               })}

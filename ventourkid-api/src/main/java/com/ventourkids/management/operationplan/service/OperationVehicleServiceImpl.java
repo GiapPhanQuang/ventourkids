@@ -2,6 +2,8 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.validation.PhoneNumberValidator;
+import com.ventourkids.features.attendance.event.VehicleReplacedAfterInspectionFailEvent;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
@@ -31,6 +33,7 @@ import com.ventourkids.management.operationplan.repository.OperationPlanReposito
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -63,6 +66,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final BookingRepository bookingRepository;
     private final PhoneNumberValidator phoneNumberValidator;
     private final GuideTourAssignmentNotifier guideTourAssignmentNotifier;
+    private final VehicleInspectionService vehicleInspectionService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public OperationVehicleServiceImpl(OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
@@ -74,7 +79,9 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             BookingRosterAccompanyingService accompanyingService,
             BookingRepository bookingRepository,
             PhoneNumberValidator phoneNumberValidator,
-            GuideTourAssignmentNotifier guideTourAssignmentNotifier) {
+            GuideTourAssignmentNotifier guideTourAssignmentNotifier,
+            VehicleInspectionService vehicleInspectionService,
+            ApplicationEventPublisher eventPublisher) {
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.planRepository = planRepository;
@@ -86,6 +93,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.bookingRepository = bookingRepository;
         this.phoneNumberValidator = phoneNumberValidator;
         this.guideTourAssignmentNotifier = guideTourAssignmentNotifier;
+        this.vehicleInspectionService = vehicleInspectionService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -111,9 +120,13 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     @Override
     @Transactional
     public OperationVehicleResponse update(UUID planId, UUID vehicleRowId, UpdateOperationVehicleRequest req,
-            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
+            UUID actorAccountId, boolean actorIsManagerOrAdmin, UUID actorOperatorProfileId) {
+        OperationPlan plan = getPlanOrThrow(planId);
+        requireNotLocked(plan, actorIsManagerOrAdmin, actorOperatorProfileId);
         OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
+        String previousPlate = vehicle.getPlateNumber();
+        String previousDriver = vehicle.getDriverName();
+        String previousPhone = vehicle.getDriverPhone();
         if (req.getSeatCapacity() != null) {
             vehicle.setSeatCapacity(req.getSeatCapacity());
         }
@@ -130,7 +143,22 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
                     ? phoneNumberValidator.requireE164(req.getDriverPhone())
                     : null);
         }
-        return toResponse(vehicleRepository.save(vehicle));
+        OperationVehicle saved = vehicleRepository.save(vehicle);
+
+        boolean identityChanged = !Objects.equals(normalize(previousPlate), normalize(saved.getPlateNumber()))
+                || !Objects.equals(normalize(previousDriver), normalize(saved.getDriverName()))
+                || !Objects.equals(normalize(previousPhone), normalize(saved.getDriverPhone()));
+        if (identityChanged && vehicleInspectionService.hasFailureForVehicle(planId, saved.getId())) {
+            vehicleInspectionService.clearPassConfirmationForVehicle(planId, saved.getId());
+            eventPublisher.publishEvent(new VehicleReplacedAfterInspectionFailEvent(
+                    planId,
+                    saved.getId(),
+                    actorAccountId,
+                    saved.getPlateNumber(),
+                    saved.getDriverName(),
+                    saved.getDriverPhone()));
+        }
+        return toResponse(saved);
     }
 
     @Override
@@ -441,11 +469,35 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     }
 
     private void requireNotLocked(OperationPlan plan, boolean actorIsManagerOrAdmin) {
-        if (LOCKED_STATUSES.contains(plan.getStatus()) && !actorIsManagerOrAdmin) {
-            throw new AppException("OPPLAN_LOCKED_CHANGE_FORBIDDEN",
-                    "Operation plan is locked — only a Tour Manager/Admin may change it now (BR-36)",
-                    HttpStatus.CONFLICT);
+        requireNotLocked(plan, actorIsManagerOrAdmin, null);
+    }
+
+    private void requireNotLocked(
+            OperationPlan plan, boolean actorIsManagerOrAdmin, UUID actorOperatorProfileId) {
+        if (!LOCKED_STATUSES.contains(plan.getStatus())) {
+            return;
         }
+        if (actorIsManagerOrAdmin) {
+            return;
+        }
+        boolean fieldReplaceWindow = plan.getStatus() == OperationPlanStatus.READY
+                || plan.getStatus() == OperationPlanStatus.IN_PROGRESS;
+        boolean isLead = actorOperatorProfileId != null
+                && actorOperatorProfileId.equals(plan.getLeadOperatorStaffProfileId());
+        if (fieldReplaceWindow && isLead) {
+            return;
+        }
+        throw new AppException("OPPLAN_LOCKED_CHANGE_FORBIDDEN",
+                "Operation plan is locked — only a Tour Manager/Admin or the lead operator may change it now (BR-36)",
+                HttpStatus.CONFLICT);
+    }
+
+    private static String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private OperationVehicle getVehicleOrThrow(UUID planId, UUID vehicleRowId) {

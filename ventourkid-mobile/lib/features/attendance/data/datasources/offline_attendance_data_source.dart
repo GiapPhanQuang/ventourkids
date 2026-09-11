@@ -36,6 +36,17 @@ abstract interface class AttendanceRemoteDataSource {
     String? operationVehicleId,
   });
 
+  Future<VehicleInspectionFailResult> failVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    required String reason,
+    required List<String> photoPaths,
+    required List<String> photoCheckKeys,
+    String? operationVehicleId,
+  });
+
   Future<ActualHeadcountView> getActualHeadcount({
     required String tourId,
     required String planItemId,
@@ -224,6 +235,60 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       );
     }
     return VehicleInspectionConfirmResult.fromJson(
+      Map<String, dynamic>.from(raw),
+    );
+  }
+
+  @override
+  Future<VehicleInspectionFailResult> failVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    required String reason,
+    required List<String> photoPaths,
+    required List<String> photoCheckKeys,
+    String? operationVehicleId,
+  }) async {
+    if (photoPaths.isEmpty) {
+      throw ArgumentError('At least one evidence photo is required');
+    }
+    if (photoPaths.length != photoCheckKeys.length) {
+      throw ArgumentError('photoPaths and photoCheckKeys length mismatch');
+    }
+    final form = FormData();
+    form.fields.add(MapEntry('planItemId', planItemId));
+    form.fields.add(MapEntry('otpCode', otpCode));
+    form.fields.add(MapEntry('checks', jsonEncode(checks)));
+    form.fields.add(MapEntry('reason', reason));
+    if (operationVehicleId != null && operationVehicleId.isNotEmpty) {
+      form.fields.add(MapEntry('operationVehicleId', operationVehicleId));
+    }
+    for (final key in photoCheckKeys) {
+      form.fields.add(MapEntry('photoCheckKeys', key));
+    }
+    for (var i = 0; i < photoPaths.length; i++) {
+      form.files.add(
+        MapEntry(
+          'photos',
+          await MultipartFile.fromFile(
+            photoPaths[i],
+            filename: 'vehicle-fail-${photoCheckKeys[i]}.jpg',
+          ),
+        ),
+      );
+    }
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/vehicle-inspection/fail',
+      data: form,
+    );
+    final raw = response.data?['data'];
+    if (raw is! Map) {
+      throw const FormatException(
+        'Invalid vehicle inspection fail response',
+      );
+    }
+    return VehicleInspectionFailResult.fromJson(
       Map<String, dynamic>.from(raw),
     );
   }
@@ -1171,6 +1236,28 @@ class OfflineAttendanceRepository {
       planItemId: planItemId,
       otpCode: otpCode,
       checks: checks,
+      operationVehicleId: operationVehicleId,
+    );
+  }
+
+  Future<VehicleInspectionFailResult> failVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    required String reason,
+    required List<String> photoPaths,
+    required List<String> photoCheckKeys,
+    String? operationVehicleId,
+  }) {
+    return _remote.failVehicleInspection(
+      tourId: tourId,
+      planItemId: planItemId,
+      otpCode: otpCode,
+      checks: checks,
+      reason: reason,
+      photoPaths: photoPaths,
+      photoCheckKeys: photoCheckKeys,
       operationVehicleId: operationVehicleId,
     );
   }

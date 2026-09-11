@@ -17,6 +17,7 @@ import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
 import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
+import com.ventourkids.management.operationplan.dto.UpdateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
@@ -75,6 +76,10 @@ class OperationVehicleServiceImplTest {
     private PhoneNumberValidator phoneNumberValidator;
     @Mock
     private com.ventourkids.features.notification.service.GuideTourAssignmentNotifier guideTourAssignmentNotifier;
+    @Mock
+    private com.ventourkids.features.attendance.service.VehicleInspectionService vehicleInspectionService;
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     private OperationVehicleService service;
 
@@ -83,7 +88,7 @@ class OperationVehicleServiceImplTest {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
                 rosterStudentRepository, accompanyingRepository,
                 tourGuideProfileRepository, resourceAvailabilityService, accompanyingService, bookingRepository,
-                phoneNumberValidator, guideTourAssignmentNotifier);
+                phoneNumberValidator, guideTourAssignmentNotifier, vehicleInspectionService, eventPublisher);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -111,6 +116,50 @@ class OperationVehicleServiceImplTest {
         req.setVehicleType("Xe 30 chỗ");
 
         assertThatThrownBy(() -> service.create(plan.getId(), req, UUID.randomUUID(), false))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_LOCKED_CHANGE_FORBIDDEN");
+        verify(vehicleRepository, never()).save(any());
+    }
+
+    @Test
+    void update_whenPlanReadyAndActorIsLeadOperator_allowsPlateChange() {
+        UUID leadProfileId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.READY);
+        plan.setLeadOperatorStaffProfileId(leadProfileId);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        vehicle.setPlateNumber("OLD-1");
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        when(vehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId())).thenReturn(0L);
+        when(vehicleInspectionService.hasFailureForVehicle(plan.getId(), vehicle.getId())).thenReturn(true);
+
+        UpdateOperationVehicleRequest req = new UpdateOperationVehicleRequest();
+        req.setPlateNumber("51B-999.99");
+        req.setDriverName("Tai Xe Moi");
+
+        OperationVehicleResponse response = service.update(
+                plan.getId(), vehicle.getId(), req, UUID.randomUUID(), false, leadProfileId);
+
+        assertThat(response.plateNumber()).isEqualTo("51B-999.99");
+        verify(vehicleInspectionService).clearPassConfirmationForVehicle(plan.getId(), vehicle.getId());
+        verify(eventPublisher).publishEvent(org.mockito.ArgumentMatchers.any(
+                com.ventourkids.features.attendance.event.VehicleReplacedAfterInspectionFailEvent.class));
+    }
+
+    @Test
+    void update_whenPlanReadyAndActorIsNonLeadOperator_throwsLocked() {
+        UUID leadProfileId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.READY);
+        plan.setLeadOperatorStaffProfileId(leadProfileId);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        UpdateOperationVehicleRequest req = new UpdateOperationVehicleRequest();
+        req.setPlateNumber("51B-999.99");
+
+        assertThatThrownBy(() -> service.update(
+                plan.getId(), vehicle.getId(), req, UUID.randomUUID(), false, UUID.randomUUID()))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("code", "OPPLAN_LOCKED_CHANGE_FORBIDDEN");
         verify(vehicleRepository, never()).save(any());

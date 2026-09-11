@@ -55,6 +55,7 @@ import com.ventourkids.management.operationplan.repository.OperationVehicleRepos
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.attendance.service.ActualHeadcountService;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import com.ventourkids.features.incident.service.IncidentService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -119,6 +120,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final ApplicationEventPublisher eventPublisher;
     private final IncidentService incidentService;
     private final ActualHeadcountService actualHeadcountService;
+    private final VehicleInspectionService vehicleInspectionService;
     private final RosterAuthorizationService rosterAuthorizationService;
 
     public OperationPlanServiceImpl(OperationPlanRepository operationPlanRepository,
@@ -143,6 +145,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             ApplicationEventPublisher eventPublisher,
             IncidentService incidentService,
             ActualHeadcountService actualHeadcountService,
+            VehicleInspectionService vehicleInspectionService,
             RosterAuthorizationService rosterAuthorizationService) {
         this.operationPlanRepository = operationPlanRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
@@ -166,6 +169,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.eventPublisher = eventPublisher;
         this.incidentService = incidentService;
         this.actualHeadcountService = actualHeadcountService;
+        this.vehicleInspectionService = vehicleInspectionService;
         this.rosterAuthorizationService = rosterAuthorizationService;
     }
 
@@ -1655,7 +1659,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private OperationPlanItemResponse toPlanItemResponse(OperationPlanItem item) {
         Map<String, Object> attendance = readConfig(item.getAttendanceConfig());
         Map<String, Object> livestream = readConfig(item.getLivestreamConfig());
-        Map<String, Object> vehicleInspection = readConfig(item.getVehicleInspectionConfig());
+        Map<String, Object> vehicleInspection = vehicleInspectionService.enrichConfig(
+                readConfig(item.getVehicleInspectionConfig()));
         Map<String, Object> actualHeadcount = actualHeadcountService.enrichConfig(
                 readConfig(item.getActualHeadcountConfig()));
         Map<String, Object> active = KIND_ACTUAL_HEADCOUNT.equals(item.getItemKind())

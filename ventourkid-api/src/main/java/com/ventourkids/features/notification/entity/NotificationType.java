@@ -12,5 +12,7 @@ public enum NotificationType {
     /** Operation plan locked to READY - assigned tour guides notified. */
     TOUR_READY,
     TOUR_STATUS_UPDATE,
+    /** Teacher signed vehicle inspection as unsafe — lead operator must replace vehicle. */
+    VEHICLE_INSPECTION_FAILED,
     SYSTEM
 }

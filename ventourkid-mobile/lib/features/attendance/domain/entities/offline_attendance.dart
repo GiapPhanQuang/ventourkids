@@ -270,6 +270,28 @@ class VehicleInspectionConfirmResult {
   }
 }
 
+class VehicleInspectionFailResult {
+  const VehicleInspectionFailResult({
+    required this.failed,
+    this.failedAt,
+    this.reason,
+  });
+
+  final bool failed;
+  final DateTime? failedAt;
+  final String? reason;
+
+  factory VehicleInspectionFailResult.fromJson(Map<String, dynamic> json) {
+    return VehicleInspectionFailResult(
+      failed:
+          json['failed'] == true ||
+          json['failed']?.toString().toLowerCase() == 'true',
+      failedAt: _parseDate(json['failedAt']),
+      reason: json['reason']?.toString(),
+    );
+  }
+}
+
 class ActualHeadcountView {
   const ActualHeadcountView({
     required this.planItemId,
@@ -1072,7 +1094,7 @@ class GuideTourItineraryItem {
     'COMPLETED' => 'Hoàn thành',
     'IN_PROGRESS' => 'Đang thực hiện',
     'PARTIAL' => 'Một phần',
-    'FAILED' => 'Chưa đạt',
+    'FAILED' => 'Không đạt — chờ đổi xe',
     'WAITING_TEACHER' => 'Chờ giáo viên xác nhận',
     _ => 'Chưa bắt đầu',
   };

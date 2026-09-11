@@ -17,6 +17,7 @@ import {
 import { CHECKPOINT_KIND_LABELS, PLAN_ITEM_KIND_LABELS } from '../constants'
 import Map4dCoordinatePicker from './Map4dCoordinatePicker'
 import { ActualHeadcountEvidence } from './ActualHeadcountEvidence'
+import { VehicleInspectionFailEvidence } from './VehicleInspectionFailEvidence'
 
 const VN_TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
@@ -453,6 +454,16 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
               người quản lý và sĩ số không vượt sức chứa.
             </p>
           )}
+          {isVehicleInspection &&
+            (item.executionSummary?.status === 'FAILED' ||
+              (itemConfig?.failures &&
+                Object.keys(itemConfig.failures).length > 0 &&
+                !(itemConfig?.confirmations && Object.keys(itemConfig.confirmations).length > 0))) && (
+              <p className="mt-1 rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-medium text-red-800">
+                Xe không đạt kiểm tra — cập nhật biển số/tài xế ở tab Xe, rồi giáo viên ký Pass lại.
+                Trường dùng kênh hủy chuyến hiện có nếu cần dời/hủy.
+              </p>
+            )}
           {isActualHeadcount && (
             <p className="mt-1 text-xs leading-relaxed text-amber-800">
               Hướng dẫn viên từng xe ghi sĩ số thực tế (học sinh + giáo viên + phụ huynh) và chụp ảnh
@@ -511,6 +522,13 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
               <p className="font-semibold">Bắt buộc trước khi điểm danh lên xe</p>
               <p className="mt-1">Giáo viên xác nhận tình trạng xe cho từng xe chở học sinh trước khi mở phiên điểm danh.</p>
             </div>
+          )}
+          {isVehicleInspection && (
+            <VehicleInspectionFailEvidence
+              config={itemConfig}
+              vehicles={plan.vehicles}
+              hideWhenEmpty
+            />
           )}
           {isActualHeadcount && (
             <ActualHeadcountEvidence config={itemConfig} vehicles={plan.vehicles} />

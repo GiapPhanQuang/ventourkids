@@ -524,6 +524,18 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }) => throw UnimplementedError();
 
   @override
+  Future<VehicleInspectionFailResult> failVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    required String reason,
+    required List<String> photoPaths,
+    required List<String> photoCheckKeys,
+    String? operationVehicleId,
+  }) => throw UnimplementedError();
+
+  @override
   Future<ActualHeadcountView> getActualHeadcount({
     required String tourId,
     required String planItemId,

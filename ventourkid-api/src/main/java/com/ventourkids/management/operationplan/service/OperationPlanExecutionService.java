@@ -35,6 +35,10 @@ public class OperationPlanExecutionService {
                 return new PlanItemExecutionSummary(
                         "COMPLETED", 1, 1, null, null, null, null);
             }
+            if (isVehicleInspectionFailed(item.getVehicleInspectionConfig(), item.getOperationVehicleId())) {
+                return new PlanItemExecutionSummary(
+                        "FAILED", 0, 1, null, null, null, null);
+            }
             return PlanItemExecutionSummary.notStarted(0);
         }
         if ("ACTUAL_HEADCOUNT".equals(item.getItemKind())) {
@@ -122,11 +126,20 @@ public class OperationPlanExecutionService {
         }
         List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
         if (scope.isEmpty()) {
-            return isVehicleInspectionConfirmed(configJson, itemVehicleId) ? "COMPLETED" : "WAITING_TEACHER";
+            if (isVehicleInspectionConfirmed(configJson, itemVehicleId)) {
+                return "COMPLETED";
+            }
+            return isVehicleInspectionFailed(configJson, itemVehicleId) ? "FAILED" : "WAITING_TEACHER";
         }
         boolean allConfirmed = scope.stream()
                 .allMatch(vehicleId -> isVehicleInspectionConfirmed(configJson, vehicleId));
-        return allConfirmed ? "COMPLETED" : "WAITING_TEACHER";
+        if (allConfirmed) {
+            return "COMPLETED";
+        }
+        boolean anyFailed = scope.stream()
+                .anyMatch(vehicleId -> isVehicleInspectionFailed(configJson, vehicleId)
+                        && !isVehicleInspectionConfirmed(configJson, vehicleId));
+        return anyFailed ? "FAILED" : "WAITING_TEACHER";
     }
 
     private String guideActualHeadcountStatus(
@@ -210,6 +223,43 @@ public class OperationPlanExecutionService {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private boolean isVehicleInspectionFailed(String configJson, UUID operationVehicleId) {
+        if (!StringUtils.hasText(configJson)) {
+            return false;
+        }
+        try {
+            Map<String, Object> config = objectMapper.readValue(configJson, new TypeReference<>() {});
+            Object raw = config.get("failures");
+            if (!(raw instanceof Map<?, ?> failures) || failures.isEmpty()) {
+                return false;
+            }
+            if (isAwaitingReplacementEntry(failures.get("ALL"))) {
+                return true;
+            }
+            if (operationVehicleId != null
+                    && isAwaitingReplacementEntry(failures.get(operationVehicleId.toString()))) {
+                return true;
+            }
+            if (operationVehicleId == null) {
+                return failures.values().stream().anyMatch(this::isAwaitingReplacementEntry);
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isAwaitingReplacementEntry(Object entry) {
+        if (!(entry instanceof Map<?, ?> map)) {
+            return false;
+        }
+        // Legacy failures without the flag still block until ops replace clears them.
+        if (!map.containsKey("awaitingReplacement")) {
+            return true;
+        }
+        return Boolean.TRUE.equals(map.get("awaitingReplacement"));
     }
 
     private static List<UUID> resolveGuideVehicleScope(UUID itemVehicleId, List<UUID> myVehicleIds) {

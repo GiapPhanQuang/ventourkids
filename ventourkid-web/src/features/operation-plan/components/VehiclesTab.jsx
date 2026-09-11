@@ -22,6 +22,7 @@ import {
 } from '../api/operationVehicleApi'
 import FaceEnrollmentBadge, { isFaceEnrollmentComplete } from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
+import { VehicleInspectionFailEvidence } from './VehicleInspectionFailEvidence'
 import RosterStudentFormDialog from '../../roster/components/RosterStudentFormDialog'
 import {
   formatImportedVsContracted,
@@ -689,6 +690,14 @@ function VehiclesTab({
   const showRoster = stage === 'roster' || stage === 'all'
   const showSeating = stage === 'seating' || stage === 'all'
   const showResources = stage === 'resources' || stage === 'all'
+  const hasInspectionFail = (plan.planItems || plan.items || []).some((item) => {
+    if (item.itemKind !== 'VEHICLE_INSPECTION') return false
+    if (item.executionSummary?.status === 'FAILED') return true
+    const cfg = item.vehicleInspectionConfig || item.config || {}
+    const failures = cfg.failures || {}
+    const confirmations = cfg.confirmations || {}
+    return Object.keys(failures).length > 0 && Object.keys(confirmations).length === 0
+  })
   const showVehicleGrid = showSeating || showResources
 
   const handleCreate = async () => {
@@ -741,6 +750,15 @@ function VehiclesTab({
 
   return (
     <div className="space-y-4">
+      {showResources && hasInspectionFail ? (
+        <div className="space-y-2">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+            Giáo viên đã ký <strong>xe không đạt</strong>. Cập nhật biển số/tài xế thay thế bên dưới —
+            hệ thống sẽ gửi email cho nhà trường và yêu cầu giáo viên kiểm tra lại.
+          </div>
+          <VehicleInspectionFailEvidence plan={plan} vehicles={plan.vehicles} hideWhenEmpty />
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className={`text-xs ${countDiffers ? 'font-medium text-amber-800' : 'text-neutral-500'}`}>
           {(plan.vehicles || []).length} xe · {rosterRatio} học sinh
