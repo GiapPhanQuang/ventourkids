@@ -1,11 +1,30 @@
 import 'package:flutter/material.dart';
 
+import 'incident_type.dart';
+
 /// Severity level of an incident (UC-INC-01, BR-101, BR-102).
 enum IncidentSeverity {
   low,
   medium,
   high,
   critical;
+
+  /// Severities selectable on the normal create form (CRITICAL reserved for missing-student).
+  static List<IncidentSeverity> get selectableOnCreate => const [
+        IncidentSeverity.low,
+        IncidentSeverity.medium,
+        IncidentSeverity.high,
+      ];
+
+  /// Default severity suggested when the guide picks an incident type.
+  static IncidentSeverity defaultForType(IncidentType type) => switch (type) {
+        IncidentType.medical || IncidentType.injury => IncidentSeverity.high,
+        IncidentType.behavioral ||
+        IncidentType.propertyDamage => IncidentSeverity.medium,
+        IncidentType.delay ||
+        IncidentType.other ||
+        IncidentType.lostStudent => IncidentSeverity.low,
+      };
 
   /// Human-readable Vietnamese label.
   String get label => switch (this) {

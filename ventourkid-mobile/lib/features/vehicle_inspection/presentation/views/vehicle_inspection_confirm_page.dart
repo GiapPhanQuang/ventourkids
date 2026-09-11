@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
@@ -42,8 +44,11 @@ class _VehicleInspectionConfirmPageState
   final Map<String, bool> _checks = {
     for (final item in kVehicleInspectionChecklist) item.key: false,
   };
+  final Map<String, XFile> _evidencePhotos = {};
   final _otpController = TextEditingController();
   final _otpFocusNode = FocusNode();
+  final _reasonController = TextEditingController();
+  final _picker = ImagePicker();
 
   Timer? _timer;
   int _secondsLeft = 0;
@@ -59,6 +64,7 @@ class _VehicleInspectionConfirmPageState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _reasonController.addListener(() => setState(() => _error = null));
   }
 
   @override
@@ -67,6 +73,7 @@ class _VehicleInspectionConfirmPageState
     _timer?.cancel();
     _otpController.dispose();
     _otpFocusNode.dispose();
+    _reasonController.dispose();
     super.dispose();
   }
 
@@ -80,15 +87,51 @@ class _VehicleInspectionConfirmPageState
   }
 
   bool get _allChecked => _checks.values.every((v) => v);
+  bool get _hasUnchecked => _checks.values.any((v) => !v);
+  List<String> get _failedKeys => _checks.entries
+      .where((e) => !e.value)
+      .map((e) => e.key)
+      .toList(growable: false);
+  bool get _hasEvidenceForFailed =>
+      _failedKeys.every((key) => _evidencePhotos.containsKey(key));
   int get _checkedCount => _checks.values.where((v) => v).length;
   String get _otp => _otpController.text;
   bool get _isOtpComplete => RegExp(r'^\d{6}$').hasMatch(_otp);
   String get _timerText => '00:${_secondsLeft.toString().padLeft(2, '0')}';
-  bool get _canSubmit => _allChecked && _otpSent && _isOtpComplete && !_submitting;
+  String get _reason => _reasonController.text.trim();
+  bool get _canSendOtp =>
+      (_allChecked ||
+          (_hasUnchecked && _reason.isNotEmpty && _hasEvidenceForFailed)) &&
+      !_sendingOtp;
+  bool get _canSubmitPass =>
+      _allChecked && _otpSent && _isOtpComplete && !_submitting;
+  bool get _canSubmitFail =>
+      _hasUnchecked &&
+      _reason.isNotEmpty &&
+      _hasEvidenceForFailed &&
+      _otpSent &&
+      _isOtpComplete &&
+      !_submitting;
 
   void _toggleCheck(String key, bool? value) {
     setState(() {
       _checks[key] = value ?? false;
+      if (_checks[key] == true) {
+        _evidencePhotos.remove(key);
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _pickEvidence(String checkKey, {required bool camera}) async {
+    final file = await _picker.pickImage(
+      source: camera ? ImageSource.camera : ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1600,
+    );
+    if (file == null) return;
+    setState(() {
+      _evidencePhotos[checkKey] = file;
       _error = null;
     });
   }
@@ -123,9 +166,11 @@ class _VehicleInspectionConfirmPageState
   }
 
   Future<void> _sendOtp() async {
-    if (!_allChecked) {
+    if (!_allChecked && !(_hasUnchecked && _reason.isNotEmpty)) {
       setState(() {
-        _error = 'Vui lòng xác nhận đủ các mục an toàn trước khi gửi OTP.';
+        _error = _hasUnchecked
+            ? 'Ghi lý do không đạt trước khi gửi OTP.'
+            : 'Đánh dấu đủ hạng mục để ký đạt, hoặc bỏ tick + ghi lý do để ký không đạt.';
       });
       return;
     }
@@ -172,7 +217,7 @@ class _VehicleInspectionConfirmPageState
     });
     if (!_allChecked) {
       setState(() {
-        _error = 'Cần đánh dấu đủ checklist an toàn xe.';
+        _error = 'Cần đánh dấu đủ checklist an toàn xe để ký đạt.';
       });
       return;
     }
@@ -206,6 +251,81 @@ class _VehicleInspectionConfirmPageState
         ),
       );
       context.pop(true);
+    } on Object catch (error) {
+      if (!mounted) return;
+      final api = ApiException.maybeFrom(error);
+      setState(() {
+        _submitting = false;
+        _error =
+            api?.message ??
+            error.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _fail() async {
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
+    if (!_hasUnchecked) {
+      setState(() {
+        _error =
+            'Xe không đạt cần ít nhất một hạng mục chưa đạt. Nếu đủ hạng mục, hãy ký đạt.';
+      });
+      return;
+    }
+    if (_reason.isEmpty) {
+      setState(() {
+        _error = 'Vui lòng ghi rõ lý do xe không đảm bảo an toàn.';
+      });
+      return;
+    }
+    if (!_hasEvidenceForFailed) {
+      setState(() {
+        _error =
+            'Chụp ảnh bằng chứng cho từng hạng mục không đạt (nhà trường và vận hành sẽ xem được).';
+      });
+      return;
+    }
+    if (!_otpSent) {
+      setState(() {
+        _error = 'Vui lòng gửi mã OTP để ký biên bản không đạt.';
+      });
+      return;
+    }
+    if (!_isOtpComplete) {
+      setState(() {
+        _error = 'Vui lòng nhập đủ 6 chữ số OTP.';
+      });
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      final keys = _failedKeys;
+      await ref.read(offlineAttendanceRepositoryProvider).failVehicleInspection(
+            tourId: widget.tourId,
+            planItemId: widget.planItemId,
+            operationVehicleId: widget.operationVehicleId,
+            otpCode: _otp,
+            checks: Map<String, bool>.from(_checks),
+            reason: _reason,
+            photoCheckKeys: keys,
+            photoPaths: [
+              for (final key in keys) _evidencePhotos[key]!.path,
+            ],
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Đã ký xe không đạt kèm ảnh bằng chứng. Vận hành sẽ đổi xe — không xuất phát trên xe này.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      context.pop({'failed': true});
     } on Object catch (error) {
       if (!mounted) return;
       final api = ApiException.maybeFrom(error);
@@ -282,11 +402,62 @@ class _VehicleInspectionConfirmPageState
                     onChanged: (value) =>
                         _toggleCheck(kVehicleInspectionChecklist[i].key, value),
                   ),
+                  if (!(_checks[kVehicleInspectionChecklist[i].key] ?? false)) ...[
+                    const SizedBox(height: AppTheme.spaceXs),
+                    _EvidencePhotoRow(
+                      item: kVehicleInspectionChecklist[i],
+                      photo: _evidencePhotos[kVehicleInspectionChecklist[i].key],
+                      onCamera: () => _pickEvidence(
+                        kVehicleInspectionChecklist[i].key,
+                        camera: true,
+                      ),
+                      onGallery: () => _pickEvidence(
+                        kVehicleInspectionChecklist[i].key,
+                        camera: false,
+                      ),
+                      onClear: () => setState(() {
+                        _evidencePhotos.remove(kVehicleInspectionChecklist[i].key);
+                      }),
+                    ),
+                  ],
                   const SizedBox(height: AppTheme.spaceSm),
                 ],
                 const SizedBox(height: AppTheme.spaceMd),
+                Text(
+                  'Lý do không đạt (bắt buộc nếu ký không đạt)',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.ink,
+                      ),
+                ),
+                const SizedBox(height: AppTheme.spaceSm),
+                TextField(
+                  controller: _reasonController,
+                  maxLines: 3,
+                  maxLength: 2000,
+                  decoration: InputDecoration(
+                    hintText:
+                        'Ví dụ: thiếu cảnh báo chống bỏ quên, dây đai hỏng…',
+                    filled: true,
+                    fillColor: AppTheme.surface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    ),
+                  ),
+                ),
+                if (_hasUnchecked) ...[
+                  const SizedBox(height: AppTheme.spaceSm),
+                  Text(
+                    'Mỗi hạng mục không đạt cần 1 ảnh bằng chứng — nhà trường và công ty vận hành sẽ xem được trên kế hoạch.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                  ),
+                ],
+                const SizedBox(height: AppTheme.spaceMd),
                 _OtpSignatureSection(
-                  unlocked: _allChecked,
+                  unlocked: _canSendOtp || _otpSent,
                   otpSent: _otpSent,
                   sendingOtp: _sendingOtp,
                   secondsLeft: _secondsLeft,
@@ -300,6 +471,9 @@ class _VehicleInspectionConfirmPageState
                   isOtpComplete: _isOtpComplete,
                   onSendOtp: _sendOtp,
                   onOtpChanged: _onOtpChanged,
+                  unlockHint: _allChecked
+                      ? 'Hoàn tất checklist để mở bước ký OTP đạt.'
+                      : 'Bỏ tick hạng mục lỗi + ghi lý do + chụp ảnh bằng chứng để mở OTP ký không đạt.',
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: AppTheme.spaceMd),
@@ -343,11 +517,16 @@ class _VehicleInspectionConfirmPageState
             ),
           ),
           _BottomConfirmBar(
-            enabled: _canSubmit,
+            canPass: _canSubmitPass,
+            canFail: _canSubmitFail,
             isLoading: _submitting,
             allChecked: _allChecked,
+            hasUnchecked: _hasUnchecked,
+            reasonReady: _reason.isNotEmpty,
+            evidenceReady: _hasEvidenceForFailed,
             otpReady: _otpSent && _isOtpComplete,
             onConfirm: _confirm,
+            onFail: _fail,
           ),
         ],
       ),
@@ -448,6 +627,85 @@ class _HeroHeader extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EvidencePhotoRow extends StatelessWidget {
+  const _EvidencePhotoRow({
+    required this.item,
+    required this.photo,
+    required this.onCamera,
+    required this.onGallery,
+    required this.onClear,
+  });
+
+  final VehicleInspectionCheckItem item;
+  final XFile? photo;
+  final VoidCallback onCamera;
+  final VoidCallback onGallery;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppTheme.spaceSm),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF1F2),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        border: Border.all(color: AppTheme.accentRed.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Ảnh bằng chứng · ${item.title}',
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: AppTheme.accentRed,
+            ),
+          ),
+          const SizedBox(height: AppTheme.spaceXs),
+          if (photo != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              child: Image.file(
+                File(photo!.path),
+                height: 120,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spaceXs),
+            TextButton.icon(
+              onPressed: onClear,
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: const Text('Xóa ảnh'),
+            ),
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onCamera,
+                    icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                    label: const Text('Chụp'),
+                  ),
+                ),
+                const SizedBox(width: AppTheme.spaceSm),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onGallery,
+                    icon: const Icon(Icons.photo_library_outlined, size: 18),
+                    label: const Text('Thư viện'),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -586,6 +844,7 @@ class _OtpSignatureSection extends StatelessWidget {
     required this.onOtpChanged,
     required this.deliveryChannel,
     this.maskedDestination,
+    this.unlockHint = 'Hoàn tất checklist để mở bước ký OTP.',
   });
 
   final bool unlocked;
@@ -602,6 +861,7 @@ class _OtpSignatureSection extends StatelessWidget {
   final bool isOtpComplete;
   final VoidCallback onSendOtp;
   final ValueChanged<String> onOtpChanged;
+  final String unlockHint;
 
   bool get _viaEmail => deliveryChannel.toUpperCase() == 'EMAIL';
 
@@ -657,7 +917,7 @@ class _OtpSignatureSection extends StatelessWidget {
                       Text(
                         unlocked
                             ? 'Mã OTP được gửi qua email.'
-                            : 'Hoàn tất checklist để mở bước ký OTP.',
+                            : unlockHint,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: AppTheme.onSurfaceVariant,
                               height: 1.35,
@@ -900,26 +1160,42 @@ class _OtpCodeInputState extends State<_OtpCodeInput> {
 
 class _BottomConfirmBar extends StatelessWidget {
   const _BottomConfirmBar({
-    required this.enabled,
+    required this.canPass,
+    required this.canFail,
     required this.isLoading,
     required this.allChecked,
+    required this.hasUnchecked,
+    required this.reasonReady,
+    required this.evidenceReady,
     required this.otpReady,
     required this.onConfirm,
+    required this.onFail,
   });
 
-  final bool enabled;
+  final bool canPass;
+  final bool canFail;
   final bool isLoading;
   final bool allChecked;
+  final bool hasUnchecked;
+  final bool reasonReady;
+  final bool evidenceReady;
   final bool otpReady;
   final VoidCallback onConfirm;
+  final VoidCallback onFail;
 
   @override
   Widget build(BuildContext context) {
-    final hint = !allChecked
-        ? 'Đánh dấu đủ checklist để tiếp tục'
-        : !otpReady
-            ? 'Nhập OTP để hoàn tất chữ ký xác nhận'
-            : 'Sẵn sàng gửi xác nhận kiểm tra xe';
+    final hint = allChecked
+        ? (!otpReady
+            ? 'Nhập OTP để ký đạt'
+            : 'Sẵn sàng ký xác nhận xe đạt')
+        : (!reasonReady
+            ? 'Bỏ tick hạng mục lỗi và ghi lý do để ký không đạt'
+            : (!evidenceReady
+                ? 'Chụp ảnh bằng chứng cho từng hạng mục không đạt'
+                : (!otpReady
+                    ? 'Nhập OTP để ký biên bản không đạt'
+                    : 'Sẵn sàng ký xe không đảm bảo an toàn')));
 
     return Material(
       elevation: 8,
@@ -947,17 +1223,17 @@ class _BottomConfirmBar extends StatelessWidget {
               ),
               const SizedBox(height: AppTheme.spaceSm),
               FilledButton.icon(
-                onPressed: enabled ? onConfirm : null,
+                onPressed: canPass && !isLoading ? onConfirm : null,
                 style: FilledButton.styleFrom(
                   backgroundColor: AppTheme.cta,
                   foregroundColor: Colors.white,
                   disabledBackgroundColor: AppTheme.neutral200,
-                  minimumSize: const Size.fromHeight(52),
+                  minimumSize: const Size.fromHeight(48),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                   ),
                 ),
-                icon: isLoading
+                icon: isLoading && canPass
                     ? const SizedBox.square(
                         dimension: 18,
                         child: CircularProgressIndicator(
@@ -967,10 +1243,42 @@ class _BottomConfirmBar extends StatelessWidget {
                       )
                     : const Icon(Icons.verified_user_outlined),
                 label: Text(
-                  isLoading ? 'Đang xác nhận…' : 'Xác nhận kiểm tra xe',
+                  isLoading && canPass ? 'Đang xác nhận…' : 'Ký đạt (Pass)',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
+              const SizedBox(height: AppTheme.spaceSm),
+              OutlinedButton.icon(
+                onPressed: canFail && !isLoading ? onFail : null,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.accentRed,
+                  side: BorderSide(
+                    color: canFail ? AppTheme.accentRed : AppTheme.neutral200,
+                  ),
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  ),
+                ),
+                icon: const Icon(Icons.report_gmailerrorred_outlined),
+                label: Text(
+                  isLoading && canFail
+                      ? 'Đang gửi…'
+                      : 'Ký không đạt (Fail)',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (hasUnchecked) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Không có nút đổi xe / hủy chuyến — vận hành sẽ nhận thông báo và điều phối.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        height: 1.3,
+                      ),
+                ),
+              ],
             ],
           ),
         ),

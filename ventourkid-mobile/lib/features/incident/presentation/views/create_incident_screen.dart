@@ -53,7 +53,8 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
   final _picker = ImagePicker();
 
   IncidentType _selectedType = IncidentType.medical;
-  IncidentSeverity _selectedSeverity = IncidentSeverity.medium;
+  IncidentSeverity _selectedSeverity =
+      IncidentSeverity.defaultForType(IncidentType.medical);
   DateTime _incidentTime = DateTime.now();
   bool _isSubmitting = false;
 
@@ -338,15 +339,22 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
               const SizedBox(height: 8),
               _buildDropdown<IncidentType>(
                 value: _selectedType,
-                items: IncidentType.values,
+                items: IncidentType.creatableTypes,
                 label: (t) => t.label,
-                onChanged: (t) => setState(() => _selectedType = t!),
+                onChanged: (t) {
+                  if (t == null) return;
+                  setState(() {
+                    _selectedType = t;
+                    _selectedSeverity = IncidentSeverity.defaultForType(t);
+                  });
+                },
               ),
               const SizedBox(height: 16),
               _buildLabel('Mức độ nghiêm trọng *'),
               const SizedBox(height: 8),
               _SeveritySelector(
                 selected: _selectedSeverity,
+                options: IncidentSeverity.selectableOnCreate,
                 onChanged: (s) => setState(() => _selectedSeverity = s),
               ),
               const SizedBox(height: 16),
@@ -1015,14 +1023,19 @@ class _EmergencyBanner extends StatelessWidget {
 }
 
 class _SeveritySelector extends StatelessWidget {
-  const _SeveritySelector({required this.selected, required this.onChanged});
+  _SeveritySelector({
+    required this.selected,
+    required this.onChanged,
+    List<IncidentSeverity>? options,
+  }) : options = options ?? IncidentSeverity.selectableOnCreate;
   final IncidentSeverity selected;
   final void Function(IncidentSeverity) onChanged;
+  final List<IncidentSeverity> options;
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      children: IncidentSeverity.values.map((s) {
+      children: options.map((s) {
         final isSelected = s == selected;
         return Expanded(
           child: Padding(

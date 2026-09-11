@@ -211,6 +211,8 @@ function OperationPlanWorkspacePage() {
   }
 
   const canEdit = plan.status === 'PLANNING'
+  const canEditVehicles =
+    canEdit || ['READY', 'IN_PROGRESS'].includes(plan.status)
   const canStart = plan.status === 'READY'
   const showClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
   const closingTab = plan.status === 'COMPLETED' ? 'Báo cáo sau tour' : 'Đóng tour'
@@ -388,7 +390,13 @@ function OperationPlanWorkspacePage() {
                     </button>
                   ))}
                 </div>
-                {resourceTab === 'vehicles' && <VehiclesTab {...tabProps} stage="resources" />}
+                {resourceTab === 'vehicles' && (
+                  <VehiclesTab
+                    {...tabProps}
+                    stage="resources"
+                    canEdit={canEditVehicles}
+                  />
+                )}
                 {resourceTab === 'guides' && <GuideAssignmentTab {...tabProps} />}
               </div>
             )}

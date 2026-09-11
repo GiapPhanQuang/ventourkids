@@ -1,6 +1,9 @@
 package com.ventourkids.features.attendance.controller;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceSessionResponse;
@@ -16,6 +19,8 @@ import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.TourAttendanceHistoryResponse;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
+import com.ventourkids.features.attendance.dto.VehicleInspectionFailRequest;
+import com.ventourkids.features.attendance.dto.VehicleInspectionFailResponse;
 import com.ventourkids.features.attendance.dto.VehicleInspectionOtpRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionOtpResponse;
 import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
@@ -31,6 +36,8 @@ import com.ventourkids.features.tracking.dto.ManualCheckpointArrivalRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,10 +50,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.http.MediaType;
 
-import java.util.UUID;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @Tag(name = "Attendance", description = "Face-assisted attendance session workflow")
 @RestController
@@ -57,16 +64,19 @@ public class AttendanceSessionController {
     private final FieldAllergyAlertService fieldAllergyAlertService;
     private final VehicleInspectionService vehicleInspectionService;
     private final ActualHeadcountService actualHeadcountService;
+    private final ObjectMapper objectMapper;
 
     public AttendanceSessionController(
             AttendanceSessionService attendanceSessionService,
             FieldAllergyAlertService fieldAllergyAlertService,
             VehicleInspectionService vehicleInspectionService,
-            ActualHeadcountService actualHeadcountService) {
+            ActualHeadcountService actualHeadcountService,
+            ObjectMapper objectMapper) {
         this.attendanceSessionService = attendanceSessionService;
         this.fieldAllergyAlertService = fieldAllergyAlertService;
         this.vehicleInspectionService = vehicleInspectionService;
         this.actualHeadcountService = actualHeadcountService;
+        this.objectMapper = objectMapper;
     }
 
     @Operation(summary = "List active tours available for attendance")
@@ -207,6 +217,29 @@ public class AttendanceSessionController {
                 vehicleInspectionService.confirm(actorId(authentication), tourId, request));
     }
 
+    @Operation(summary = "Sign vehicle inspection as failed (unsafe) with OTP and evidence photos")
+    @PostMapping(
+            value = "/attendance/active-tours/{tourId}/vehicle-inspection/fail",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<VehicleInspectionFailResponse> failVehicleInspection(
+            @PathVariable UUID tourId,
+            @RequestParam UUID planItemId,
+            @RequestParam(required = false) UUID operationVehicleId,
+            @RequestParam String otpCode,
+            @RequestParam String reason,
+            @RequestParam String checks,
+            @RequestParam("photoCheckKeys") List<String> photoCheckKeys,
+            @RequestParam("photos") List<MultipartFile> photos,
+            Authentication authentication) {
+        Map<String, Boolean> checkMap = parseChecksJson(checks);
+        VehicleInspectionFailRequest request = new VehicleInspectionFailRequest(
+                planItemId, operationVehicleId, otpCode, checkMap, reason);
+        return ApiResponse.success(
+                "Vehicle inspection marked failed",
+                vehicleInspectionService.fail(
+                        actorId(authentication), tourId, request, photos, photoCheckKeys));
+    }
+
     @Operation(summary = "View planned vs submitted actual headcount for a vehicle")
     @GetMapping("/attendance/active-tours/{tourId}/actual-headcount")
     public ApiResponse<ActualHeadcountViewResponse> getActualHeadcount(
@@ -308,5 +341,16 @@ public class AttendanceSessionController {
 
     private UUID actorId(Authentication authentication) {
         return UUID.fromString(authentication.getName());
+    }
+
+    private Map<String, Boolean> parseChecksJson(String checks) {
+        try {
+            return objectMapper.readValue(checks, new TypeReference<>() {});
+        } catch (Exception ex) {
+            throw new AppException(
+                    "VEHICLE_INSPECTION_CHECKS_INVALID",
+                    "Checklist không hợp lệ.",
+                    HttpStatus.BAD_REQUEST);
+        }
     }
 }

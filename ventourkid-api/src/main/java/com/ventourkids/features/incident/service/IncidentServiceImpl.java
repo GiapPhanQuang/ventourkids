@@ -89,6 +89,12 @@ public class IncidentServiceImpl implements IncidentService {
     @Override
     @Transactional
     public IncidentReportResponse createIncident(CreateIncidentRequest req, UUID actorId) {
+        if (req.getIncidentType() == IncidentType.LOST_STUDENT) {
+            throw new AppException(
+                    "INC_USE_MISSING_STUDENT_FLOW",
+                    "Mất học sinh phải báo qua luồng khẩn cấp /incidents/missing-student, không tạo ở form sự cố thường",
+                    HttpStatus.BAD_REQUEST);
+        }
         TourContext tour = tourContextResolver.resolve(req.getTourId(), req.getTourInstanceId());
         accessPolicy.assertCanCreateReportOnTour(actorId, tour);
 

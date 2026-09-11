@@ -21,6 +21,11 @@ enum IncidentType {
   /// Any incident not covered by the above types.
   other;
 
+  /// Types allowed on the normal create form (excludes lostStudent → missing-student flow).
+  static List<IncidentType> get creatableTypes => values
+      .where((type) => type != IncidentType.lostStudent)
+      .toList(growable: false);
+
   /// Human-readable Vietnamese label for UI display.
   String get label => switch (this) {
         IncidentType.medical => 'Y tế',

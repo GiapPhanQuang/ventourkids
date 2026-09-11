@@ -22,7 +22,7 @@ public interface OperationVehicleService {
             boolean actorIsManagerOrAdmin);
 
     OperationVehicleResponse update(UUID planId, UUID vehicleRowId, UpdateOperationVehicleRequest req,
-            UUID actorAccountId, boolean actorIsManagerOrAdmin);
+            UUID actorAccountId, boolean actorIsManagerOrAdmin, UUID actorOperatorProfileId);
 
     void delete(UUID planId, UUID vehicleRowId, UUID actorAccountId, boolean actorIsManagerOrAdmin);
 

@@ -60,7 +60,8 @@ public class OperationVehicleController {
             Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         return ResponseEntity.ok(ApiResponse.success("Operation vehicle updated",
-                vehicleService.update(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin())));
+                vehicleService.update(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin(),
+                        actor.operatorProfileId())));
     }
 
     @DeleteMapping("/{vehicleRowId}")

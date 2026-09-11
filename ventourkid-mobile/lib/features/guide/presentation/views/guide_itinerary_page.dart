@@ -1875,6 +1875,10 @@ class _PlanItemRow extends StatelessWidget {
     String chipLabel() {
       if (prepOpsLocked && !actionsLocked) return 'Chưa tới ngày đi';
       if (isVehicleInspection && isCompleted) return 'Đã xác nhận';
+      if (isVehicleInspection &&
+          item.executionStatus.toUpperCase() == 'FAILED') {
+        return 'Không đạt — chờ đổi xe';
+      }
       if (isVehicleInspection && lockReason == 'not_current') {
         return 'Chỉ mốc hiện tại';
       }
@@ -1892,6 +1896,10 @@ class _PlanItemRow extends StatelessWidget {
 
     Color chipColor() {
       if (isCompleted || lockReason == 'completed') return AppTheme.accentGreen;
+      if (isVehicleInspection &&
+          item.executionStatus.toUpperCase() == 'FAILED') {
+        return AppTheme.accentRed;
+      }
       if (isVehicleInspection && !isCompleted) return AppTheme.cta;
       if (lockReason == 'not_current' || prepOpsLocked) {
         return AppTheme.onSurfaceVariant;
@@ -1918,6 +1926,11 @@ class _PlanItemRow extends StatelessWidget {
       helper = 'Chỉ thao tác mốc hiện tại';
     } else if (lockReason == 'completed' && item.isAttendance) {
       helper = 'Mốc đã hoàn thành';
+    } else if (isVehicleInspection &&
+        item.executionStatus.toUpperCase() == 'FAILED') {
+      helper = isTeacher
+          ? 'Đã ký không đạt — chờ vận hành đổi xe'
+          : 'Xe không đạt — chờ vận hành đổi xe';
     } else if (isVehicleInspection && !isTeacher && !isCompleted) {
       helper = 'Giáo viên xác nhận xe';
     }
