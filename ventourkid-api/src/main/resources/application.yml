@@ -134,6 +134,9 @@ app:
     reminder-email-enabled: ${FACE_ENROLLMENT_REMINDER_EMAIL_ENABLED:true}
     # Show CONFIRMED tours on GV/HDV dashboard when desired_tour_date is within today..today+N (pre-trip face enroll).
     prep-lead-days: ${FACE_ENROLLMENT_PREP_LEAD_DAYS:7}
+  attendance:
+    # Mobile "Sắp tới" list + itinerary/prep API access window (must stay aligned).
+    upcoming-window-days: ${ATTENDANCE_UPCOMING_WINDOW_DAYS:30}
   face-consent:
     # Materialize FACE_ATTENDANCE declines when parent_consent_package.deadlineAt has passed with no response.
     # Check each minute so a passed deadline is materialized promptly.

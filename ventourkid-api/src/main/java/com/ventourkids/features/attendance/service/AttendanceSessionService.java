@@ -89,8 +89,13 @@ public class AttendanceSessionService {
     private final SchoolTourAccessService schoolTourAccessService;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
     private final AuditLogRepository auditLogRepository;
-    /** CONFIRMED tours with desired_tour_date in [today, today+N] appear on GV/HDV dashboards for pre-trip prep (face enroll). */
+    /**
+     * Face-enrollment prep window (legacy). Kept for config compatibility; itinerary/prep access
+     * uses {@link #upcomingAccessDays} so it matches the mobile "Sắp tới" list.
+     */
     private final int prepLeadDays;
+    /** Same window as {@link #listUpcomingTours(UUID, int)} default — dashboard must open what it lists. */
+    private final int upcomingAccessDays;
 
     public AttendanceSessionService(
             AttendanceSessionJdbcRepository sessionRepository,
@@ -106,7 +111,8 @@ public class AttendanceSessionService {
             SchoolTourAccessService schoolTourAccessService,
             com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
             AuditLogRepository auditLogRepository,
-            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
+            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays,
+            @Value("${app.attendance.upcoming-window-days:30}") int upcomingWindowDays) {
         this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.sessionRepository = sessionRepository;
         this.objectMapper = objectMapper;
@@ -121,6 +127,7 @@ public class AttendanceSessionService {
         this.schoolTourAccessService = schoolTourAccessService;
         this.auditLogRepository = auditLogRepository;
         this.prepLeadDays = Math.max(0, prepLeadDays);
+        this.upcomingAccessDays = Math.max(this.prepLeadDays, Math.max(1, Math.min(upcomingWindowDays, 90)));
     }
 
     @Transactional(readOnly = true)
@@ -1319,12 +1326,13 @@ public class AttendanceSessionService {
     }
 
     /**
-     * Nới tới cửa sổ chuẩn bị ({@code prepLeadDays}) cho các màn đọc/chuẩn bị trước chuyến. Phải
-     * khớp cửa sổ của {@link #listActiveTours(UUID)}: dashboard đã hiện tour thì mọi màn chuẩn bị
-     * của tour đó phải mở được, nếu không HDV bấm vào đâu cũng nhận "Không tìm thấy tour đang hoạt động".
+     * Nới tới cửa sổ "Sắp tới" ({@code upcomingAccessDays}, mặc định 30) cho màn đọc/chuẩn bị.
+     * Phải khớp {@link #listUpcomingTours(UUID, int)}: dashboard đã hiện tour thì mở lịch trình /
+     * danh sách HS / checkpoint được — nếu chỉ dùng prep-lead 7 ngày, tour D+12 hiện trên tab
+     * nhưng bấm vào sẽ nhận "Không tìm thấy tour đang hoạt động".
      */
     private void ensureManagedTourInPrepWindow(UUID actorId, UUID tourId) {
-        ensureManagedTour(actorId, tourId, prepLeadDays);
+        ensureManagedTour(actorId, tourId, upcomingAccessDays);
     }
 
     private void rejectSchoolRepOperate(UUID actorId) {

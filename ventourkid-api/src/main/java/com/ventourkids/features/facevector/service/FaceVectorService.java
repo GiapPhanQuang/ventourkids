@@ -100,8 +100,11 @@ public class FaceVectorService {
             com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
             com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
             AuditLogRepository auditLogRepository,
-            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
-        this.prepLeadDays = Math.max(0, prepLeadDays);
+            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays,
+            @Value("${app.attendance.upcoming-window-days:30}") int upcomingWindowDays) {
+        this.prepLeadDays = Math.max(
+                Math.max(0, prepLeadDays),
+                Math.max(1, Math.min(upcomingWindowDays, 90)));
         this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;

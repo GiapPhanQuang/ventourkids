@@ -51,7 +51,7 @@ class FaceVectorServiceAuditTest {
         service = new FaceVectorService(
                 documentMetadataRepository, insightFaceClient, faceVectorJdbcRepository, objectMapper, s3Client,
                 "test-bucket", kafkaEventPublisher, "InsightFace", "buffalo_l", 512,
-                consentGateService, rosterStudentNameResolver, auditLogRepository, 7);
+                consentGateService, rosterStudentNameResolver, auditLogRepository, 7, 30);
     }
 
     @Test

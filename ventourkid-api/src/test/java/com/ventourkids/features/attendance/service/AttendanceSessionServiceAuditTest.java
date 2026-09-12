@@ -62,7 +62,7 @@ class AttendanceSessionServiceAuditTest {
                 operationPlanStateMachine, tripFieldGrantService, operationPlanExecutionService,
                 eventPublisher, checkpointProgressService, trackingIncidentService,
                 schoolTourAccessService, rosterStudentNameResolver,
-                auditLogRepository, 7);
+                auditLogRepository, 7, 30);
     }
 
     @Test
