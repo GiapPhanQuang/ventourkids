@@ -69,12 +69,13 @@ function buildActionItems(bookings) {
       })
     }
 
-    if (booking.status === 'CONFIRMED') {
+    // Booking CONFIRMED = đã xác nhận chuyến; việc còn lại là xác nhận sĩ số trên kế hoạch vận hành.
+    if (booking.status === 'CONFIRMED' && !booking.schoolRosterConfirmedAt) {
       items.push({
         key: `${booking.id}-roster`,
         title: `Xác nhận sĩ số: ${booking.displayName || booking.id.slice(0, 8)}`,
         meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH`,
-        status: 'Chờ xác nhận',
+        status: 'Chờ xác nhận sĩ số',
         tone: 'info',
         actionLabel: 'Mở booking',
         to: `/school-rep/bookings/${booking.id}`,

@@ -8,6 +8,7 @@ import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
 import com.ventourkids.features.attendance.dto.VehicleInspectionFailRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionFailResponse;
+import com.ventourkids.features.attendance.dto.VehicleInspectionOpenFailureResponse;
 import com.ventourkids.features.attendance.dto.VehicleInspectionOtpResponse;
 import com.ventourkids.features.attendance.event.VehicleInspectionFailedEvent;
 import com.ventourkids.features.attendance.repository.VehicleInspectionJdbcRepository;
@@ -205,6 +206,22 @@ public class VehicleInspectionService {
         entry.put("status", "FAILED");
         entry.put("awaitingReplacement", true);
         entry.put("evidencePhotos", evidencePhotos);
+
+        UUID vehicleId = "ALL".equals(vehicleKey) ? null : UUID.fromString(vehicleKey);
+        VehicleInspectionJdbcRepository.VehicleIdentityRow identity =
+                inspectionRepo.findVehicleIdentity(vehicleId);
+        if (identity != null) {
+            if (StringUtils.hasText(identity.plateNumber())) {
+                entry.put("failedPlate", identity.plateNumber());
+            }
+            if (StringUtils.hasText(identity.driverName())) {
+                entry.put("failedDriverName", identity.driverName());
+            }
+            if (StringUtils.hasText(identity.driverPhone())) {
+                entry.put("failedDriverPhone", identity.driverPhone());
+            }
+        }
+
         failures.put(vehicleKey, entry);
         config.put("failures", failures);
         // Fail must never unlock attendance — ensure no confirmation key for this vehicle.
@@ -224,9 +241,6 @@ public class VehicleInspectionService {
         redis.delete(OTP_PREFIX + scopeKey);
         redis.delete(ATTEMPT_PREFIX + scopeKey);
 
-        UUID vehicleId = "ALL".equals(vehicleKey) ? null : UUID.fromString(vehicleKey);
-        VehicleInspectionJdbcRepository.VehicleIdentityRow identity =
-                inspectionRepo.findVehicleIdentity(vehicleId);
         eventPublisher.publishEvent(new VehicleInspectionFailedEvent(
                 tourId,
                 item.getId(),
@@ -301,16 +315,23 @@ public class VehicleInspectionService {
 
     /**
      * After ops replaces plate/driver on a failed vehicle, drop any PASS confirmation so the
-     * teacher must inspect again. Failures history is kept; awaitingReplacement is cleared so Pass
-     * is allowed on the replacement vehicle identity.
+     * teacher must inspect again. Failures history is kept; awaitingReplacement is cleared and
+     * replacement identity is recorded for post-tour reporting.
      */
     @Transactional
-    public boolean clearPassConfirmationForVehicle(UUID operationPlanId, UUID operationVehicleId) {
+    public boolean recordVehicleReplacementAfterFail(
+            UUID operationPlanId,
+            UUID operationVehicleId,
+            UUID actorAccountId,
+            String replacementPlate,
+            String replacementDriverName,
+            String replacementDriverPhone) {
         if (operationPlanId == null || operationVehicleId == null) {
             return false;
         }
         String vehicleKey = operationVehicleId.toString();
         boolean changed = false;
+        Instant now = Instant.now();
         List<OperationPlanItem> items = planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(operationPlanId);
         for (OperationPlanItem item : items) {
             if (!"VEHICLE_INSPECTION".equalsIgnoreCase(item.getItemKind())) {
@@ -331,8 +352,10 @@ public class VehicleInspectionService {
                     localChange = true;
                 }
             }
-            if (clearAwaitingReplacementFlag(config, vehicleKey)
-                    || clearAwaitingReplacementFlag(config, "ALL")) {
+            if (recordReplacementOnFailure(config, vehicleKey, actorAccountId, now,
+                    replacementPlate, replacementDriverName, replacementDriverPhone)
+                    || recordReplacementOnFailure(config, "ALL", actorAccountId, now,
+                    replacementPlate, replacementDriverName, replacementDriverPhone)) {
                 localChange = true;
             }
             if (!localChange) {
@@ -343,6 +366,13 @@ public class VehicleInspectionService {
             changed = true;
         }
         return changed;
+    }
+
+    /** @deprecated Prefer {@link #recordVehicleReplacementAfterFail} which also snapshots replacement identity. */
+    @Transactional
+    public boolean clearPassConfirmationForVehicle(UUID operationPlanId, UUID operationVehicleId) {
+        return recordVehicleReplacementAfterFail(
+                operationPlanId, operationVehicleId, null, null, null, null);
     }
 
     public boolean hasFailureForVehicle(UUID operationPlanId, UUID operationVehicleId) {
@@ -363,6 +393,115 @@ public class VehicleInspectionService {
             }
         }
         return false;
+    }
+
+    /**
+     * Open failures for the ops dashboard.
+     * @param leadOperatorProfileId when non-null, only that lead's plans; null = all (TM/Admin)
+     */
+    @Transactional(readOnly = true)
+    public List<VehicleInspectionOpenFailureResponse> listOpenFailures(UUID leadOperatorProfileId) {
+        List<VehicleInspectionJdbcRepository.OpenFailureRow> rows =
+                inspectionRepo.findOpenFailures(leadOperatorProfileId);
+        List<VehicleInspectionOpenFailureResponse> result = new ArrayList<>();
+        for (VehicleInspectionJdbcRepository.OpenFailureRow row : rows) {
+            result.add(new VehicleInspectionOpenFailureResponse(
+                    row.operationPlanId(),
+                    row.planItemId(),
+                    row.operationVehicleId(),
+                    row.bookingId(),
+                    row.schoolName(),
+                    row.tourLabel(),
+                    row.plannedDate(),
+                    row.failedPlate(),
+                    row.failedDriverName(),
+                    row.reason(),
+                    row.failedAt(),
+                    row.awaitingReplacement(),
+                    extractFailedCheckKeys(row.checksJson())));
+        }
+        return result;
+    }
+
+    /** All inspection failure entries for a plan (for post-tour report snapshot). */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listFailureHistoryForReport(UUID operationPlanId) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (operationPlanId == null) {
+            return result;
+        }
+        List<OperationPlanItem> items =
+                planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(operationPlanId);
+        for (OperationPlanItem item : items) {
+            if (!"VEHICLE_INSPECTION".equalsIgnoreCase(item.getItemKind())) {
+                continue;
+            }
+            Map<String, Object> config = readConfig(item.getVehicleInspectionConfig());
+            Object raw = config.get("failures");
+            if (!(raw instanceof Map<?, ?> failures) || failures.isEmpty()) {
+                continue;
+            }
+            for (Map.Entry<?, ?> entry : failures.entrySet()) {
+                if (!(entry.getValue() instanceof Map<?, ?> failureMap)) {
+                    continue;
+                }
+                Map<String, Object> row = new LinkedHashMap<>();
+                String vehicleKey = String.valueOf(entry.getKey());
+                row.put("planItemId", item.getId().toString());
+                row.put("operationVehicleId", "ALL".equals(vehicleKey) ? null : vehicleKey);
+                failureMap.forEach((k, v) -> row.put(String.valueOf(k), v));
+                if (!row.containsKey("failedPlate") || !StringUtils.hasText(String.valueOf(row.get("failedPlate")))) {
+                    UUID vehicleId = null;
+                    try {
+                        if (!"ALL".equals(vehicleKey)) {
+                            vehicleId = UUID.fromString(vehicleKey);
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                        vehicleId = null;
+                    }
+                    VehicleInspectionJdbcRepository.VehicleIdentityRow identity =
+                            inspectionRepo.findVehicleIdentity(vehicleId);
+                    if (identity != null) {
+                        if (!row.containsKey("failedPlate") && StringUtils.hasText(identity.plateNumber())) {
+                            row.put("failedPlate", identity.plateNumber());
+                        }
+                        if (!row.containsKey("failedDriverName") && StringUtils.hasText(identity.driverName())) {
+                            row.put("failedDriverName", identity.driverName());
+                        }
+                    }
+                }
+                List<String> failedKeys = new ArrayList<>();
+                Object checks = row.get("checks");
+                if (checks instanceof Map<?, ?> checkMap) {
+                    for (Map.Entry<?, ?> check : checkMap.entrySet()) {
+                        if (!Boolean.TRUE.equals(check.getValue())) {
+                            failedKeys.add(String.valueOf(check.getKey()));
+                        }
+                    }
+                }
+                row.put("failedCheckKeys", failedKeys);
+                result.add(row);
+            }
+        }
+        return result;
+    }
+
+    private List<String> extractFailedCheckKeys(String checksJson) {
+        if (!StringUtils.hasText(checksJson)) {
+            return List.of();
+        }
+        try {
+            Map<String, Object> checks = objectMapper.readValue(checksJson, new TypeReference<>() {});
+            List<String> failed = new ArrayList<>();
+            for (Map.Entry<String, Object> e : checks.entrySet()) {
+                if (!Boolean.TRUE.equals(e.getValue())) {
+                    failed.add(e.getKey());
+                }
+            }
+            return failed;
+        } catch (Exception ex) {
+            return List.of();
+        }
     }
 
     private DeliveryResult deliverOtp(VehicleInspectionJdbcRepository.TeacherContactRow teacher, String otp) {
@@ -547,7 +686,14 @@ public class VehicleInspectionService {
         }
     }
 
-    private boolean clearAwaitingReplacementFlag(Map<String, Object> config, String vehicleKey) {
+    private boolean recordReplacementOnFailure(
+            Map<String, Object> config,
+            String vehicleKey,
+            UUID actorAccountId,
+            Instant replacedAt,
+            String replacementPlate,
+            String replacementDriverName,
+            String replacementDriverPhone) {
         Object raw = config.get("failures");
         if (!(raw instanceof Map<?, ?>)) {
             return false;
@@ -560,13 +706,41 @@ public class VehicleInspectionService {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> failureEntry = new LinkedHashMap<>((Map<String, Object>) entry);
-        if (!Boolean.TRUE.equals(failureEntry.get("awaitingReplacement"))) {
+        boolean changed = false;
+        if (Boolean.TRUE.equals(failureEntry.get("awaitingReplacement"))) {
+            failureEntry.put("awaitingReplacement", false);
+            changed = true;
+        }
+        if (StringUtils.hasText(replacementPlate)) {
+            failureEntry.put("replacementPlate", replacementPlate.trim());
+            changed = true;
+        }
+        if (replacementDriverName != null) {
+            failureEntry.put("replacementDriverName", replacementDriverName.trim());
+            changed = true;
+        }
+        if (replacementDriverPhone != null) {
+            failureEntry.put("replacementDriverPhone", replacementDriverPhone.trim());
+            changed = true;
+        }
+        if (replacedAt != null && (changed || failureEntry.get("replacedAt") == null)) {
+            failureEntry.put("replacedAt", replacedAt.toString());
+            changed = true;
+        }
+        if (actorAccountId != null) {
+            failureEntry.put("replacedBy", actorAccountId.toString());
+            changed = true;
+        }
+        if (!changed) {
             return false;
         }
-        failureEntry.put("awaitingReplacement", false);
         failures.put(vehicleKey, failureEntry);
         config.put("failures", failures);
         return true;
+    }
+
+    private boolean clearAwaitingReplacementFlag(Map<String, Object> config, String vehicleKey) {
+        return recordReplacementOnFailure(config, vehicleKey, null, Instant.now(), null, null, null);
     }
 
     private OperationPlanItem requireInspectionItem(UUID tourId, UUID planItemId) {

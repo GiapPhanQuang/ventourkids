@@ -7,6 +7,9 @@ public record VehicleReplacedAfterInspectionFailEvent(
         UUID operationPlanId,
         UUID operationVehicleId,
         UUID actorAccountId,
+        String previousPlateNumber,
+        String previousDriverName,
+        String previousDriverPhone,
         String plateNumber,
         String driverName,
         String driverPhone

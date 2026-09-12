@@ -149,11 +149,20 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
                 || !Objects.equals(normalize(previousDriver), normalize(saved.getDriverName()))
                 || !Objects.equals(normalize(previousPhone), normalize(saved.getDriverPhone()));
         if (identityChanged && vehicleInspectionService.hasFailureForVehicle(planId, saved.getId())) {
-            vehicleInspectionService.clearPassConfirmationForVehicle(planId, saved.getId());
+            vehicleInspectionService.recordVehicleReplacementAfterFail(
+                    planId,
+                    saved.getId(),
+                    actorAccountId,
+                    saved.getPlateNumber(),
+                    saved.getDriverName(),
+                    saved.getDriverPhone());
             eventPublisher.publishEvent(new VehicleReplacedAfterInspectionFailEvent(
                     planId,
                     saved.getId(),
                     actorAccountId,
+                    previousPlate,
+                    previousDriver,
+                    previousPhone,
                     saved.getPlateNumber(),
                     saved.getDriverName(),
                     saved.getDriverPhone()));

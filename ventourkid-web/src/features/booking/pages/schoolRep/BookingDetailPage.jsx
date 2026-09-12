@@ -410,7 +410,7 @@ function BookingDetailPage() {
               <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
                 <Users size={13} /> Số lượng
               </p>
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 transition-colors hover:border-neutral-300">
                   <p className="text-xs font-medium text-neutral-500">Học sinh</p>
                   <p className="mt-1 text-lg font-semibold text-neutral-900">{booking.expectedStudentCount}</p>
@@ -422,9 +422,6 @@ function BookingDetailPage() {
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 transition-colors hover:border-neutral-300">
                   <p className="text-xs font-medium text-neutral-500">Phụ huynh</p>
                   <p className="mt-1 text-lg font-semibold text-neutral-900">{booking.expectedParentCount}</p>
-                </div>
-                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 transition-colors hover:border-neutral-300">
-                  <p className="text-xs font-medium text-neutral-500">Hướng dẫn viên</p>
                 </div>
               </div>
               <div className="mt-4 space-y-2 text-sm text-neutral-700">

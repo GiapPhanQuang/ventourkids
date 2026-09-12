@@ -1,6 +1,8 @@
 package com.ventourkids.management.operationplan.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.attendance.dto.VehicleInspectionOpenFailureResponse;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import com.ventourkids.features.booking.controller.BookingActor;
 import com.ventourkids.features.booking.controller.BookingActorResolver;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
@@ -56,17 +58,20 @@ public class OperationPlanController {
     private final GuideAssignmentBoardService guideAssignmentBoardService;
     private final OperationPlanActorResolver actorResolver;
     private final BookingActorResolver bookingActorResolver;
+    private final VehicleInspectionService vehicleInspectionService;
 
     public OperationPlanController(OperationPlanService operationPlanService,
             OperationVehicleService operationVehicleService,
             GuideAssignmentBoardService guideAssignmentBoardService,
             OperationPlanActorResolver actorResolver,
-            BookingActorResolver bookingActorResolver) {
+            BookingActorResolver bookingActorResolver,
+            VehicleInspectionService vehicleInspectionService) {
         this.operationPlanService = operationPlanService;
         this.operationVehicleService = operationVehicleService;
         this.guideAssignmentBoardService = guideAssignmentBoardService;
         this.actorResolver = actorResolver;
         this.bookingActorResolver = bookingActorResolver;
+        this.vehicleInspectionService = vehicleInspectionService;
     }
 
     @GetMapping
@@ -86,6 +91,21 @@ public class OperationPlanController {
         }
         return ResponseEntity.ok(ApiResponse.success("Operation plans",
                 operationPlanService.findQueue(status, unassigned, mineProfileId)));
+    }
+
+    @GetMapping("/vehicle-inspection-failures")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<List<VehicleInspectionOpenFailureResponse>>>
+            listVehicleInspectionFailures(Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        // Lead operators only see their own plans; TM/Admin see all open failures.
+        UUID leadFilter = actor.isManagerOrAdmin() ? null : actor.operatorProfileId();
+        if (!actor.isManagerOrAdmin() && leadFilter == null) {
+            return ResponseEntity.ok(ApiResponse.success("Vehicle inspection failures", List.of()));
+        }
+        return ResponseEntity.ok(ApiResponse.success(
+                "Vehicle inspection failures",
+                vehicleInspectionService.listOpenFailures(leadFilter)));
     }
 
     @GetMapping("/{id}")

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import com.ventourkids.features.booking.pricing.ProposalMoney;
 import com.ventourkids.features.incident.entity.IncidentEvidenceItem;
 import com.ventourkids.features.incident.entity.IncidentReport;
@@ -82,6 +83,7 @@ public class TourClosingService {
     private final ClosingReportExportService closingReportExportService;
     private final TourClosingJdbcRepository tourClosingJdbcRepository;
     private final IncidentDisplayContextService incidentDisplayContextService;
+    private final VehicleInspectionService vehicleInspectionService;
     private final ObjectProvider<TourClosingService> self;
 
     public TourClosingService(
@@ -97,6 +99,7 @@ public class TourClosingService {
             ClosingReportExportService closingReportExportService,
             TourClosingJdbcRepository tourClosingJdbcRepository,
             IncidentDisplayContextService incidentDisplayContextService,
+            VehicleInspectionService vehicleInspectionService,
             ObjectProvider<TourClosingService> self) {
         this.checklistRepository = checklistRepository;
         this.operationPlanRepository = operationPlanRepository;
@@ -110,6 +113,7 @@ public class TourClosingService {
         this.closingReportExportService = closingReportExportService;
         this.tourClosingJdbcRepository = tourClosingJdbcRepository;
         this.incidentDisplayContextService = incidentDisplayContextService;
+        this.vehicleInspectionService = vehicleInspectionService;
         this.self = self;
     }
 
@@ -166,6 +170,8 @@ public class TourClosingService {
         Map<String, Object> next = new LinkedHashMap<>(snapshot);
         next.put("checkpoints", loadCheckpointsForReport(checklist.getOperationPlanId()));
         next.put("incidentsDetail", loadIncidentsForReport(checklist.getOperationPlanId()));
+        next.put("vehicleInspections",
+                vehicleInspectionService.listFailureHistoryForReport(checklist.getOperationPlanId()));
         Object tourRaw = next.get("tour");
         if (tourRaw instanceof Map<?, ?> tourMap) {
             Map<String, Object> tour = new LinkedHashMap<>();
@@ -771,6 +777,7 @@ public class TourClosingService {
         snapshot.put("tour", loadTourInfoForReport(operationPlanId));
         snapshot.put("checkpoints", loadCheckpointsForReport(operationPlanId));
         snapshot.put("incidentsDetail", loadIncidentsForReport(operationPlanId));
+        snapshot.put("vehicleInspections", vehicleInspectionService.listFailureHistoryForReport(operationPlanId));
         // Always publish tour-wide attendance (all roster students), not a single vehicle session.
         ClosingGates.FinalAttendanceGate finalGate = checklist.getGates().getFinalAttendance();
         applyTourWideFinalAttendanceCounts(finalGate, operationPlanId);
@@ -1150,7 +1157,7 @@ public class TourClosingService {
         if (plan.getStatus() != OperationPlanStatus.IN_PROGRESS
                 && plan.getStatus() != OperationPlanStatus.COMPLETED) {
             throw new AppException("CLS-007",
-                    "Closing checklist is only available when plan is IN_PROGRESS or COMPLETED",
+                    "Checklist đóng tour chỉ khả dụng khi kế hoạch đang thực hiện (IN_PROGRESS) hoặc đã hoàn tất (COMPLETED)",
                     HttpStatus.CONFLICT);
         }
 
