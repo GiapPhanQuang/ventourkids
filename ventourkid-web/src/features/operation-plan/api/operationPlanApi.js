@@ -6,6 +6,11 @@ export async function findOperationPlanQueue({ status, unassigned, mine } = {}) 
   return unwrap(response, [])
 }
 
+export async function findVehicleInspectionFailures() {
+  const response = await axiosClient.get('/v1/operation-plans/vehicle-inspection-failures')
+  return unwrap(response, [])
+}
+
 export async function getOperationPlan(id) {
   const response = await axiosClient.get(`/v1/operation-plans/${id}`)
   return unwrap(response)

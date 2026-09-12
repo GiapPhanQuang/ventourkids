@@ -111,19 +111,33 @@ public class VehicleInspectionNotificationListener {
                 truncate(event.reason(), 200),
                 photoNote);
 
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("operationPlanId", event.operationPlanId().toString());
-        payload.put("planItemId", event.planItemId().toString());
+        Map<String, Object> basePayload = new HashMap<>();
+        basePayload.put("operationPlanId", event.operationPlanId().toString());
+        basePayload.put("planItemId", event.planItemId().toString());
         if (event.operationVehicleId() != null) {
-            payload.put("operationVehicleId", event.operationVehicleId().toString());
+            basePayload.put("operationVehicleId", event.operationVehicleId().toString());
         }
-        payload.put("plateNumber", plate);
-        payload.put("reason", event.reason());
-        payload.put("failedCheckKeys", event.failedCheckKeys());
-        payload.put("evidencePhotoCount", event.evidencePhotoCount());
-        payload.put("deepLink", "/operation-plans/" + event.operationPlanId() + "?tab=resources&resource=vehicles");
+        basePayload.put("plateNumber", plate);
+        basePayload.put("reason", event.reason());
+        basePayload.put("failedCheckKeys", event.failedCheckKeys());
+        basePayload.put("evidencePhotoCount", event.evidencePhotoCount());
+
+        UUID bookingId = inspectionRepo.findBookingId(event.operationPlanId());
+        if (bookingId != null) {
+            basePayload.put("bookingId", bookingId.toString());
+        }
+
+        String opsActionPath = "/operator/operation-plans/" + event.operationPlanId()
+                + "?tab=resources&resource=vehicles";
+        String schoolActionPath = bookingId != null
+                ? "/school-rep/bookings/" + bookingId + "/plan"
+                : null;
 
         if (!opsRecipients.isEmpty()) {
+            Map<String, Object> opsPayload = new HashMap<>(basePayload);
+            opsPayload.put("actionPath", opsActionPath);
+            opsPayload.put("deepLink", opsActionPath);
+
             notificationService.createInApp(
                     NotificationType.VEHICLE_INSPECTION_FAILED,
                     NotificationPriority.HIGH,
@@ -132,7 +146,7 @@ public class VehicleInspectionNotificationListener {
                     bodyOps,
                     event.operationPlanId(),
                     "OPERATION_PLAN",
-                    payload,
+                    opsPayload,
                     "VehicleInspectionFailedEvent",
                     opsRecipients);
 
@@ -145,6 +159,13 @@ public class VehicleInspectionNotificationListener {
         }
 
         if (!schoolReps.isEmpty()) {
+            Map<String, Object> schoolPayload = new HashMap<>(basePayload);
+            if (schoolActionPath != null) {
+                schoolPayload.put("actionPath", schoolActionPath);
+                schoolPayload.put("schoolActionPath", schoolActionPath);
+                schoolPayload.put("deepLink", schoolActionPath);
+            }
+
             notificationService.createInApp(
                     NotificationType.VEHICLE_INSPECTION_FAILED,
                     NotificationPriority.HIGH,
@@ -153,7 +174,7 @@ public class VehicleInspectionNotificationListener {
                     bodySchool,
                     event.operationPlanId(),
                     "OPERATION_PLAN",
-                    payload,
+                    schoolPayload,
                     "VehicleInspectionFailedEvent-School",
                     schoolReps);
 
@@ -172,6 +193,9 @@ public class VehicleInspectionNotificationListener {
         String plate = StringUtils.hasText(event.plateNumber()) ? event.plateNumber() : "—";
         String driver = StringUtils.hasText(event.driverName()) ? event.driverName() : "—";
         String phone = StringUtils.hasText(event.driverPhone()) ? event.driverPhone() : "—";
+        String previousPlate = StringUtils.hasText(event.previousPlateNumber())
+                ? event.previousPlateNumber()
+                : "—";
 
         Set<UUID> schoolReps = recipientResolver.findSchoolRepresentativeAccountIds(
                 event.operationPlanId(), null);
@@ -184,20 +208,30 @@ public class VehicleInspectionNotificationListener {
         String title = "Thông báo xe thay thế cho chuyến tham quan";
         String body = String.format(
                 "Kính gửi %s,\n\nChuyến %s đã được bố trí xe thay thế sau kiểm tra an toàn.\n"
-                        + "- Biển số: %s\n- Tài xế: %s\n- SĐT tài xế: %s\n\n"
+                        + "- Biển số cũ: %s\n- Biển số mới: %s\n- Tài xế: %s\n- SĐT tài xế: %s\n\n"
                         + "Giáo viên sẽ kiểm tra lại xe trước khi xuất phát.",
                 schoolName,
                 tourLabel,
+                previousPlate,
                 plate,
                 driver,
                 phone);
 
+        UUID bookingId = inspectionRepo.findBookingId(event.operationPlanId());
         Map<String, Object> payload = new HashMap<>();
         payload.put("operationPlanId", event.operationPlanId().toString());
         payload.put("operationVehicleId", event.operationVehicleId().toString());
         payload.put("plateNumber", plate);
+        payload.put("previousPlateNumber", previousPlate);
         payload.put("driverName", driver);
         payload.put("driverPhone", phone);
+        if (bookingId != null) {
+            String schoolActionPath = "/school-rep/bookings/" + bookingId + "/plan";
+            payload.put("bookingId", bookingId.toString());
+            payload.put("actionPath", schoolActionPath);
+            payload.put("schoolActionPath", schoolActionPath);
+            payload.put("deepLink", schoolActionPath);
+        }
 
         notificationService.createInApp(
                 NotificationType.TOUR_STATUS_UPDATE,

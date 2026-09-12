@@ -5,9 +5,14 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Grid,
   Paper,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
@@ -21,7 +26,12 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
-import { claimOperationPlan, findOperationPlanQueue } from '../../operation-plan/api/operationPlanApi'
+import {
+  claimOperationPlan,
+  findOperationPlanQueue,
+  findVehicleInspectionFailures,
+} from '../../operation-plan/api/operationPlanApi'
+import { updateOperationVehicle } from '../../operation-plan/api/operationVehicleApi'
 import { STATUS_LABELS } from '../../operation-plan/constants'
 import { useAuthStore } from '../../auth/store/authStore'
 
@@ -58,6 +68,20 @@ function urgencyChip(plannedDate) {
   if (days <= 3) return { label: `Còn ${days} ngày`, color: 'warning' }
   if (days <= 7) return { label: `Còn ${days} ngày`, color: 'info' }
   return { label: `Còn ${days} ngày`, color: 'default' }
+}
+
+function normalizeDriverPhone(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  if (raw.startsWith('+')) return raw.replace(/\s+/g, '')
+  const digits = raw.replace(/\D/g, '')
+  if (digits.startsWith('84')) return `+${digits}`
+  if (digits.startsWith('0')) return `+84${digits.slice(1)}`
+  return `+${digits}`
+}
+
+function isValidDriverPhone(value) {
+  return /^\+[1-9]\d{7,14}$/.test(normalizeDriverPhone(value))
 }
 
 function statusChipColor(status) {
@@ -183,23 +207,32 @@ function TourOperatorDashboardPage() {
   const user = useAuthStore((state) => state.user)
   const [unassigned, setUnassigned] = useState([])
   const [mine, setMine] = useState([])
+  const [inspectionFails, setInspectionFails] = useState([])
   const [loading, setLoading] = useState(true)
   const [claimingId, setClaimingId] = useState(null)
   const [error, setError] = useState('')
+  const [replaceTarget, setReplaceTarget] = useState(null)
+  const [replacePlate, setReplacePlate] = useState('')
+  const [replaceDriverName, setReplaceDriverName] = useState('')
+  const [replaceDriverPhone, setReplaceDriverPhone] = useState('')
+  const [replacing, setReplacing] = useState(false)
 
   const load = useCallback(async () => {
     setError('')
     try {
-      const [queue, myPlans] = await Promise.all([
+      const [queue, myPlans, fails] = await Promise.all([
         findOperationPlanQueue({ unassigned: true }),
         findOperationPlanQueue({ mine: true }),
+        findVehicleInspectionFailures().catch(() => []),
       ])
       setUnassigned(Array.isArray(queue) ? queue : [])
       setMine(Array.isArray(myPlans) ? myPlans : [])
+      setInspectionFails(Array.isArray(fails) ? fails : [])
     } catch (err) {
       setError(err?.message || 'Không tải được dữ liệu dashboard.')
       setUnassigned([])
       setMine([])
+      setInspectionFails([])
     } finally {
       setLoading(false)
     }
@@ -208,6 +241,48 @@ function TourOperatorDashboardPage() {
   useEffect(() => {
     load()
   }, [load])
+
+  const openReplaceDialog = (row) => {
+    setReplaceTarget(row)
+    setReplacePlate('')
+    setReplaceDriverName('')
+    setReplaceDriverPhone('')
+  }
+
+  const closeReplaceDialog = () => {
+    if (replacing) return
+    setReplaceTarget(null)
+  }
+
+  const handleReplaceVehicle = async () => {
+    if (!replaceTarget?.operationPlanId || !replaceTarget?.operationVehicleId) {
+      toast.error('Thiếu thông tin xe cần đổi.')
+      return
+    }
+    if (!replacePlate.trim()) {
+      toast.error('Vui lòng nhập biển số xe thay thế.')
+      return
+    }
+    if (replaceDriverPhone.trim() && !isValidDriverPhone(replaceDriverPhone)) {
+      toast.error('SĐT tài xế không hợp lệ. Nhập ví dụ: 0912345678 hoặc +84912345678.')
+      return
+    }
+    setReplacing(true)
+    try {
+      await updateOperationVehicle(replaceTarget.operationPlanId, replaceTarget.operationVehicleId, {
+        plateNumber: replacePlate.trim(),
+        driverName: replaceDriverName.trim() || null,
+        driverPhone: replaceDriverPhone.trim() ? normalizeDriverPhone(replaceDriverPhone) : null,
+      })
+      toast.success('Đã cập nhật xe thay thế. Giáo viên sẽ kiểm tra lại.')
+      setReplaceTarget(null)
+      await load()
+    } catch (err) {
+      toast.error(err?.message || 'Đổi xe không thành công.')
+    } finally {
+      setReplacing(false)
+    }
+  }
 
   const preparing = useMemo(
     () => mine.filter((p) => PREP_STATUSES.has(p.status)).sort(byPlannedDate),
@@ -348,6 +423,87 @@ function TourOperatorDashboardPage() {
           />
         </Grid>
       </Grid>
+
+      <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
+        <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', bgcolor: '#FFF5F5' }}>
+          <SectionHeader
+            title={`Xe kiểm tra không đạt (${inspectionFails.length})`}
+            action={
+              <Chip
+                size="small"
+                color="error"
+                icon={<WarningAmberOutlinedIcon />}
+                label="Chờ đổi xe"
+                variant="outlined"
+              />
+            }
+          />
+        </Box>
+        {inspectionFails.length === 0 ? (
+          <Box sx={{ p: 2.5 }}>
+            <Typography color="text.secondary" variant="body2">
+              Không có xe đang chờ thay thế sau kiểm tra an toàn.
+            </Typography>
+          </Box>
+        ) : (
+          inspectionFails.map((row) => (
+            <Box
+              key={`${row.operationPlanId}-${row.operationVehicleId || row.planItemId}`}
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  md: 'minmax(180px,1.4fr) minmax(160px,1.2fr) minmax(140px,1fr) auto',
+                },
+                alignItems: 'center',
+                gap: { xs: 1, md: 2 },
+                p: 2,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+                '&:last-child': { borderBottom: 0 },
+              }}
+            >
+              <Box>
+                <Typography fontWeight={700}>{row.failedPlate || 'Chưa có biển số'}</Typography>
+                <Typography color="text.secondary" variant="caption" display="block">
+                  {[row.failedDriverName, row.reason].filter(Boolean).join(' · ') || 'Xe không đạt'}
+                </Typography>
+              </Box>
+              <Box>
+                <Typography fontWeight={600}>{row.tourLabel || 'Tour'}</Typography>
+                <Typography color="text.secondary" variant="caption" display="block">
+                  {formatDate(row.plannedDate)}
+                </Typography>
+              </Box>
+              <Typography variant="body2" fontWeight={500}>
+                {row.schoolName || '—'}
+              </Typography>
+              <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent={{ xs: 'flex-start', md: 'flex-end' }}>
+                <Button
+                  size="small"
+                  variant="contained"
+                  color="warning"
+                  disabled={!row.operationVehicleId}
+                  onClick={() => openReplaceDialog(row)}
+                >
+                  Đổi xe
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() =>
+                    navigate(
+                      `/operator/operation-plans/${row.operationPlanId}?tab=resources&resource=vehicles`,
+                    )
+                  }
+                >
+                  Mở kế hoạch
+                </Button>
+              </Stack>
+            </Box>
+          ))
+        )}
+      </Paper>
 
       <Stack spacing={1.5}>
         <SectionHeader
@@ -558,6 +714,48 @@ function TourOperatorDashboardPage() {
           )}
         </Paper>
       </Stack>
+
+      <Dialog open={Boolean(replaceTarget)} onClose={closeReplaceDialog} fullWidth maxWidth="sm">
+        <DialogTitle>Đổi xe thay thế</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {replaceTarget
+              ? `${replaceTarget.schoolName || 'Trường'} · ${replaceTarget.tourLabel || 'Tour'} · xe cũ ${replaceTarget.failedPlate || '—'}`
+              : ''}
+          </Typography>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
+            <TextField
+              label="Biển số mới"
+              value={replacePlate}
+              onChange={(e) => setReplacePlate(e.target.value)}
+              required
+              fullWidth
+              autoFocus
+            />
+            <TextField
+              label="Tên tài xế"
+              value={replaceDriverName}
+              onChange={(e) => setReplaceDriverName(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="SĐT tài xế"
+              value={replaceDriverPhone}
+              onChange={(e) => setReplaceDriverPhone(e.target.value)}
+              placeholder="0912345678"
+              fullWidth
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeReplaceDialog} disabled={replacing}>
+            Hủy
+          </Button>
+          <Button variant="contained" color="warning" onClick={handleReplaceVehicle} disabled={replacing}>
+            {replacing ? 'Đang lưu…' : 'Lưu xe thay thế'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   )
 }

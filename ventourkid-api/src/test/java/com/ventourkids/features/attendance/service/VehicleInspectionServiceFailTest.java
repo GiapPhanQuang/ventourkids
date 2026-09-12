@@ -171,6 +171,9 @@ class VehicleInspectionServiceFailTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> failure = (Map<String, Object>) failures.get(vehicleId.toString());
         assertThat(failure.get("evidencePhotos")).isInstanceOf(List.class);
+        assertThat(failure.get("failedPlate")).isEqualTo("51B-123.45");
+        assertThat(failure.get("failedDriverName")).isEqualTo("Nguyen Van A");
+        assertThat(failure.get("awaitingReplacement")).isEqualTo(true);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> photos = (List<Map<String, Object>>) failure.get("evidencePhotos");
         assertThat(photos.get(0).get("documentId")).isEqualTo(documentId.toString());
@@ -193,6 +196,39 @@ class VehicleInspectionServiceFailTest {
                 (List<Map<String, Object>>) enrichedFailure.get("evidencePhotos");
         assertThat(enrichedPhotos.get(0).get("photoUrl"))
                 .isEqualTo("https://cdn.example/evidence.jpg");
+    }
+
+    @Test
+    void recordVehicleReplacementAfterFail_clearsAwaitingAndStoresReplacementIdentity() throws Exception {
+        UUID tourId = UUID.randomUUID();
+        UUID planItemId = UUID.randomUUID();
+        UUID vehicleId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        OperationPlanItem item = inspectionItem(tourId, planItemId);
+        item.setVehicleInspectionConfig("""
+                {"failures":{"%s":{"status":"FAILED","awaitingReplacement":true,"failedPlate":"OLD-1","reason":"x"}}}
+                """.formatted(vehicleId));
+        when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(tourId)).thenReturn(List.of(item));
+        when(planItemRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        boolean changed = service.recordVehicleReplacementAfterFail(
+                tourId, vehicleId, actorId, "51B-999.99", "Tai Xe Moi", "+84911111111");
+
+        assertThat(changed).isTrue();
+        ArgumentCaptor<OperationPlanItem> saved = ArgumentCaptor.forClass(OperationPlanItem.class);
+        verify(planItemRepository).save(saved.capture());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> config = objectMapper.readValue(
+                saved.getValue().getVehicleInspectionConfig(), Map.class);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> failures = (Map<String, Object>) config.get("failures");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> failure = (Map<String, Object>) failures.get(vehicleId.toString());
+        assertThat(failure.get("awaitingReplacement")).isEqualTo(false);
+        assertThat(failure.get("replacementPlate")).isEqualTo("51B-999.99");
+        assertThat(failure.get("replacementDriverName")).isEqualTo("Tai Xe Moi");
+        assertThat(failure.get("replacedBy")).isEqualTo(actorId.toString());
+        assertThat(failure.get("replacedAt")).isNotNull();
     }
 
     private static MockMultipartFile photo(String name) {

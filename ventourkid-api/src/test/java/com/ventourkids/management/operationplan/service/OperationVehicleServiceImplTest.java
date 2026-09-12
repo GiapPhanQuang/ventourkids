@@ -40,6 +40,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -142,7 +143,13 @@ class OperationVehicleServiceImplTest {
                 plan.getId(), vehicle.getId(), req, UUID.randomUUID(), false, leadProfileId);
 
         assertThat(response.plateNumber()).isEqualTo("51B-999.99");
-        verify(vehicleInspectionService).clearPassConfirmationForVehicle(plan.getId(), vehicle.getId());
+        verify(vehicleInspectionService).recordVehicleReplacementAfterFail(
+                eq(plan.getId()),
+                eq(vehicle.getId()),
+                any(),
+                eq("51B-999.99"),
+                eq("Tai Xe Moi"),
+                any());
         verify(eventPublisher).publishEvent(org.mockito.ArgumentMatchers.any(
                 com.ventourkids.features.attendance.event.VehicleReplacedAfterInspectionFailEvent.class));
     }

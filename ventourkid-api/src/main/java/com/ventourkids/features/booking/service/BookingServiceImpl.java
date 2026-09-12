@@ -37,6 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -592,6 +593,9 @@ public class BookingServiceImpl implements BookingService {
         String operationPlanStatus = operationPlan != null && operationPlan.getStatus() != null
                 ? operationPlan.getStatus().name()
                 : null;
+        Instant schoolRosterConfirmedAt = operationPlan != null
+                ? operationPlan.getSchoolRosterConfirmedAt()
+                : null;
 
         return new BookingResponse(
                 booking.getId(),
@@ -616,6 +620,7 @@ public class BookingServiceImpl implements BookingService {
                 operatorStaffProfileId,
                 operatorStaffName,
                 operationPlanStatus,
+                schoolRosterConfirmedAt,
                 null,
                 school != null ? "Đón học sinh tại " + school.getName() : "Đón học sinh tại trường",
                 null,

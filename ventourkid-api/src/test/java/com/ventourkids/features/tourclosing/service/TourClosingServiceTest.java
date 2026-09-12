@@ -82,6 +82,8 @@ class TourClosingServiceTest {
     @Mock
     private IncidentDisplayContextService incidentDisplayContextService;
     @Mock
+    private com.ventourkids.features.attendance.service.VehicleInspectionService vehicleInspectionService;
+    @Mock
     private ObjectProvider<TourClosingService> tourClosingSelf;
 
     private TourClosingService service;
@@ -105,6 +107,7 @@ class TourClosingServiceTest {
                 closingReportExportService,
                 tourClosingJdbcRepository,
                 incidentDisplayContextService,
+                vehicleInspectionService,
                 tourClosingSelf);
 
         planId = UUID.randomUUID();
@@ -115,6 +118,7 @@ class TourClosingServiceTest {
 
         lenient().when(tourClosingSelf.getObject()).thenAnswer(inv -> service);
         lenient().when(actualHeadcountService.listSubmittedForPlan(any())).thenReturn(List.of());
+        lenient().when(vehicleInspectionService.listFailureHistoryForReport(any())).thenReturn(List.of());
         lenient().when(incidentDisplayContextService.resolveAffectedStudents(any(), any()))
                 .thenReturn(List.of());
         lenient().when(incidentDisplayContextService.resolveReporterName(nullable(UUID.class)))

@@ -507,6 +507,44 @@ export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTota
         )}
       </section>
 
+      <section>
+        <h4 className="mb-2 text-sm font-semibold text-slate-900">5. Kiểm tra xe / Đổi xe</h4>
+        {(!Array.isArray(snapshot.vehicleInspections) || snapshot.vehicleInspections.length === 0) ? (
+          <p className="text-sm text-slate-600">Không có xe bị ký không đạt trên tour này.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-left text-slate-700">
+                  <th className="border border-slate-200 px-2 py-2">Xe không đạt</th>
+                  <th className="border border-slate-200 px-2 py-2">Lý do</th>
+                  <th className="border border-slate-200 px-2 py-2">Thời điểm fail</th>
+                  <th className="border border-slate-200 px-2 py-2">Xe thay thế</th>
+                  <th className="border border-slate-200 px-2 py-2">Thời điểm đổi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {snapshot.vehicleInspections.map((row, idx) => {
+                  const failedLabel = [row.failedPlate, row.failedDriverName].filter(Boolean).join(' · ') || '—'
+                  const replacementLabel = row.awaitingReplacement
+                    ? 'Chờ đổi xe'
+                    : [row.replacementPlate, row.replacementDriverName].filter(Boolean).join(' · ') || '—'
+                  return (
+                    <tr key={row.operationVehicleId || idx}>
+                      <td className="border border-slate-200 px-2 py-2">{failedLabel}</td>
+                      <td className="border border-slate-200 px-2 py-2">{dash(row.reason)}</td>
+                      <td className="border border-slate-200 px-2 py-2">{formatDateTime(row.failedAt)}</td>
+                      <td className="border border-slate-200 px-2 py-2">{replacementLabel}</td>
+                      <td className="border border-slate-200 px-2 py-2">{formatDateTime(row.replacedAt)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <p className="text-xs italic text-slate-500">
         Báo cáo được sinh tự động sau khi checklist đóng tour đạt đủ điều kiện.
       </p>

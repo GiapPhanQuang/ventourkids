@@ -19,8 +19,10 @@ function PostTourFeedbackPanel({ planId, bookingStatus }) {
   const [comment, setComment] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
+  const canSubmit = bookingStatus === 'COMPLETED'
+
   const load = useCallback(() => {
-    if (!planId) {
+    if (!planId || bookingStatus !== 'COMPLETED') {
       setChecklist(null)
       setLoading(false)
       return
@@ -37,7 +39,7 @@ function PostTourFeedbackPanel({ planId, bookingStatus }) {
       })
       .catch((error) => toast.error(error?.message || 'Không tải được checklist đóng tour.'))
       .finally(() => setLoading(false))
-  }, [planId])
+  }, [planId, bookingStatus])
 
   useEffect(() => {
     load()
@@ -47,8 +49,6 @@ function PostTourFeedbackPanel({ planId, bookingStatus }) {
     () => (checklist?.feedbacks || []).find((f) => f.actorRole === 'SCHOOL_REPRESENTATIVE'),
     [checklist],
   )
-
-  const canSubmit = bookingStatus === 'COMPLETED' || checklist?.status === 'COMPLETED'
 
   const handleSubmit = async (event) => {
     event.preventDefault()

@@ -137,6 +137,40 @@ public class ClosingReportExportService {
             }
         }
 
+        List<Map<String, Object>> vehicleInspections = asMapList(snapshot.get("vehicleInspections"));
+        sb.append("<h2>5. Kiểm tra xe / Đổi xe</h2>");
+        if (vehicleInspections.isEmpty()) {
+            sb.append("<p>Không có xe bị ký không đạt trên tour này.</p>");
+        } else {
+            sb.append("<table><tr><th>Xe không đạt</th><th>Lý do</th><th>Thời điểm fail</th>")
+                    .append("<th>Xe thay thế</th><th>Thời điểm đổi</th></tr>");
+            for (Map<String, Object> row : vehicleInspections) {
+                String failed = firstNonBlank(
+                        row.get("failedPlate"),
+                        row.get("failedDriverName"),
+                        "—");
+                String replaced = firstNonBlank(
+                        row.get("replacementPlate"),
+                        row.get("replacementDriverName"),
+                        Boolean.TRUE.equals(row.get("awaitingReplacement")) ? "Chờ đổi xe" : "—");
+                sb.append("<tr><td>").append(esc(failed));
+                if (hasText(row.get("failedDriverName"))
+                        && !String.valueOf(row.get("failedDriverName")).equals(failed)) {
+                    sb.append(" · ").append(esc(str(row.get("failedDriverName"))));
+                }
+                sb.append("</td><td>").append(esc(str(row.get("reason")))).append("</td>")
+                        .append("<td>").append(esc(formatDateTime(row.get("failedAt")))).append("</td>")
+                        .append("<td>").append(esc(replaced));
+                if (hasText(row.get("replacementDriverName"))
+                        && hasText(row.get("replacementPlate"))) {
+                    sb.append(" · ").append(esc(str(row.get("replacementDriverName"))));
+                }
+                sb.append("</td><td>")
+                        .append(esc(formatDateTime(row.get("replacedAt")))).append("</td></tr>");
+            }
+            sb.append("</table>");
+        }
+
         sb.append("<p style=\"margin-top:24pt\"><i>Báo cáo được sinh tự động sau khi checklist đóng tour đạt đủ điều kiện.</i></p>");
         sb.append("</body></html>");
         return sb.toString();
