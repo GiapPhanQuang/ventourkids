@@ -89,6 +89,7 @@ class RosterVehicleAssignmentServiceTest {
         existing.setOperationPlanId(planId);
         existing.setExternalLabel("Xe số 01");
         existing.setVehicleType("Xe 45 chỗ");
+        existing.setSeatCapacity(45);
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)).thenReturn(List.of(existing));
         UUID studentId = UUID.randomUUID();
 
@@ -102,6 +103,34 @@ class RosterVehicleAssignmentServiceTest {
         assertThat(result.vehiclesCreated()).isZero();
         assertThat(result.vehicleAssignmentsApplied()).isEqualTo(1);
         verify(vehicleRepository, never()).saveAll(anyCollection());
+        assertThat(existing.getVehicleType()).isEqualTo("Xe 45 chỗ");
+        assertThat(existing.getSeatCapacity()).isEqualTo(45);
+    }
+
+    @Test
+    void applyFromImport_updatesExistingVehicleTypeAndCapacityFromFile() {
+        OperationVehicle existing = new OperationVehicle();
+        existing.setId(UUID.randomUUID());
+        existing.setOperationPlanId(planId);
+        existing.setExternalLabel("Xe số 01");
+        existing.setVehicleType("Xe 45 chỗ");
+        existing.setSeatCapacity(45);
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)).thenReturn(List.of(existing));
+        UUID studentId = UUID.randomUUID();
+
+        var result = service.applyFromImport(
+                planId,
+                actorId,
+                List.of(new RosterVehicleAssignmentService.LabeledPerson(
+                        studentId, "Xe Số 01", "Xe 16 chỗ")),
+                List.of(),
+                List.of());
+
+        assertThat(result.vehiclesCreated()).isZero();
+        assertThat(result.vehiclesRemoved()).isZero();
+        assertThat(existing.getVehicleType()).isEqualTo("Xe 16 chỗ");
+        assertThat(existing.getSeatCapacity()).isEqualTo(16);
+        verify(vehicleRepository).saveAll(anyCollection());
     }
 
     @Test
@@ -171,6 +200,48 @@ class RosterVehicleAssignmentServiceTest {
 
         assertThat(result.vehiclesCreated()).isZero();
         assertThat(result.vehicleLabelWarnings()).isNotEmpty();
+    }
+
+    @Test
+    void applyFromImport_prunesVehiclesMissingFromFile() {
+        OperationVehicle keep = new OperationVehicle();
+        keep.setId(UUID.randomUUID());
+        keep.setOperationPlanId(planId);
+        keep.setExternalLabel("Xe số 01");
+        keep.setVehicleType("Xe 45 chỗ");
+
+        OperationVehicle dropLabeled = new OperationVehicle();
+        dropLabeled.setId(UUID.randomUUID());
+        dropLabeled.setOperationPlanId(planId);
+        dropLabeled.setExternalLabel("Xe số 02");
+        dropLabeled.setVehicleType("Xe 45 chỗ");
+
+        OperationVehicle dropManual = new OperationVehicle();
+        dropManual.setId(UUID.randomUUID());
+        dropManual.setOperationPlanId(planId);
+        dropManual.setVehicleType("Xe limosine");
+
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of(keep, dropLabeled, dropManual));
+        when(accompanyingRepository.findByOperationPlan_Id(planId)).thenReturn(List.of());
+
+        UUID studentId = UUID.randomUUID();
+        var result = service.applyFromImport(
+                planId,
+                actorId,
+                List.of(new RosterVehicleAssignmentService.LabeledPerson(studentId, "Xe Số 01")),
+                List.of(),
+                List.of());
+
+        assertThat(result.vehiclesCreated()).isZero();
+        assertThat(result.vehiclesRemoved()).isEqualTo(2);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Iterable<OperationVehicle>> deleteCaptor = ArgumentCaptor.forClass(Iterable.class);
+        verify(vehicleRepository).deleteAll(deleteCaptor.capture());
+        List<OperationVehicle> deleted = new java.util.ArrayList<>();
+        deleteCaptor.getValue().forEach(deleted::add);
+        assertThat(deleted).extracting(OperationVehicle::getId)
+                .containsExactlyInAnyOrder(dropLabeled.getId(), dropManual.getId());
     }
 
     @Test

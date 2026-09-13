@@ -23,7 +23,7 @@ public record ReadyGateResult(
     private record Meta(String stage, String fixTab, int priority) {
         static Meta forCode(String code) {
             return switch (code == null ? "" : code) {
-                case "G11-roster" -> new Meta("ROSTER", "Danh sách", 10);
+                case "G11-roster" -> new Meta("SEATING", "Phân xe", 10);
                 case "G11-group" -> new Meta("SEATING", "Phân xe", 20);
                 case "G11-vehicle" -> new Meta("SEATING", "Phân xe", 25);
                 case "G11-guide" -> new Meta("RESOURCES", "Tài nguyên", 30);

@@ -8,9 +8,9 @@ import { getOperationPlanReadyCheck } from '../api/operationPlanApi'
 import { READY_GATE_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 
-const STAGE_ORDER = ['ROSTER', 'SEATING', 'RESOURCES', 'CONSENT', 'ITINERARY', 'PREP', 'LAUNCH']
+const STAGE_ORDER = ['SEATING', 'RESOURCES', 'CONSENT', 'ITINERARY', 'PREP', 'LAUNCH']
 const STAGE_LABELS = {
-  ROSTER: 'Danh sách',
+  ROSTER: 'Phân xe',
   SEATING: 'Phân xe',
   RESOURCES: 'Tài nguyên',
   CONSENT: 'Đồng thuận',

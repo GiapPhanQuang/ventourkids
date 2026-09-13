@@ -15,7 +15,6 @@ import {
 } from '../api/authorizationRecordApi'
 import {
   clearVehicleGuidePlacement,
-  createOperationVehicle,
   deleteOperationVehicle,
   placeVehicleGuide,
   updateOperationVehicle,
@@ -228,11 +227,15 @@ function VehicleDetail({
           size: 2000,
         })
         if (!active) return
-        const members = (page?.content || []).filter((s) => s.operationVehicleId === vehicle.id)
+        const members = (page?.content || []).filter(
+          (s) => String(s.operationVehicleId || '') === String(vehicle.id),
+        )
         setStudents(members)
-      } catch {
-        if (active) setStudents([])
-      } finally {
+      } catch (error) {
+        if (active) {
+          setStudents([])
+          toast.error(error?.message || 'Không tải được danh sách học sinh trên xe.')
+        }      } finally {
         if (active) setLoadingStudents(false)
       }
     }
@@ -664,12 +667,6 @@ function VehiclesTab({
   reload,
   stage = 'all',
 }) {
-  const [newType, setNewType] = useState('')
-  const [newCapacity, setNewCapacity] = useState('45')
-  const [newPlate, setNewPlate] = useState('')
-  const [newDriverName, setNewDriverName] = useState('')
-  const [newDriverPhone, setNewDriverPhone] = useState('')
-  const [creating, setCreating] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [selectedVehicleId, setSelectedVehicleId] = useState(null)
 
@@ -687,7 +684,8 @@ function VehiclesTab({
   const seatsShort = plan.vehicles?.length > 0 && studentTotalActive > 0 && totalSeats < studentTotalActive
   const unassigned = Math.max(0, (studentTotalActive || 0) - assigned)
   const faceMissing = Math.max(0, (studentTotalActive || 0) - (faceEnrolledCount || 0))
-  const showRoster = stage === 'roster' || stage === 'all'
+  // Roster import/lock lives on Phân xe (merged); stage=roster kept for legacy deep-links.
+  const showRoster = stage === 'roster' || stage === 'seating' || stage === 'all'
   const showSeating = stage === 'seating' || stage === 'all'
   const showResources = stage === 'resources' || stage === 'all'
   const hasInspectionFail = (plan.planItems || plan.items || []).some((item) => {
@@ -699,40 +697,6 @@ function VehiclesTab({
     return Object.keys(failures).length > 0 && Object.keys(confirmations).length === 0
   })
   const showVehicleGrid = showSeating || showResources
-
-  const handleCreate = async () => {
-    if (!newType.trim()) return
-    if (newDriverPhone.trim() && !isValidDriverPhone(newDriverPhone)) {
-      toast.error('SĐT tài xế không hợp lệ. Nhập ví dụ: 0912345678 hoặc +84912345678.')
-      return
-    }
-    setCreating(true)
-    try {
-      const created = await createOperationVehicle(plan.id, {
-        vehicleType: newType.trim(),
-        seatCapacity: newCapacity === '' ? null : Number(newCapacity),
-      })
-      if (created?.id && (newPlate.trim() || newDriverName.trim() || newDriverPhone.trim())) {
-        await updateOperationVehicle(plan.id, created.id, {
-          seatCapacity: newCapacity === '' ? null : Number(newCapacity),
-          plateNumber: newPlate.trim() || null,
-          driverName: newDriverName.trim() || null,
-          driverPhone: newDriverPhone.trim() ? normalizeDriverPhone(newDriverPhone) : null,
-        })
-      }
-      toast.success('Đã thêm xe.')
-      setNewType('')
-      setNewCapacity('45')
-      setNewPlate('')
-      setNewDriverName('')
-      setNewDriverPhone('')
-      reload()
-    } catch (error) {
-      toast.error(error?.message || 'Thêm xe không thành công.')
-    } finally {
-      setCreating(false)
-    }
-  }
 
   if (selectedVehicle) {
     return (
@@ -820,75 +784,6 @@ function VehiclesTab({
           {faceMissing} học sinh chưa có dữ liệu khuôn mặt ({faceEnrolledCount}/{studentTotalActive}).
           Cần hoàn tất đồng thuận (tab Đồng thuận — PH phản hồi qua link) trước khi được phép thu thập khuôn mặt.
         </div>
-      ) : null}
-
-      {showRoster && !showVehicleGrid ? (
-        <Card className="border-blue-100 bg-blue-50/50">
-          <p className="text-sm font-medium text-slate-900">Hoàn tất danh sách trước</p>
-          <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            Import danh sách, đối chiếu sĩ số và khoá danh sách. Sang tab <strong>Phân xe</strong> để xếp học sinh vào xe.
-          </p>
-        </Card>
-      ) : null}
-
-      {showSeating && canEdit ? (
-        <Card className="flex flex-wrap items-end gap-3">
-          <label className="text-xs text-neutral-500">
-            Loại xe
-            <input
-              value={newType}
-              onChange={(e) => setNewType(e.target.value)}
-              placeholder="VD: Xe 45 chỗ"
-              className="mt-1 w-40 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-xs text-neutral-500">
-            Sức chứa
-            <input
-              value={newCapacity}
-              onChange={(e) => setNewCapacity(e.target.value)}
-              className="mt-1 w-20 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-xs text-neutral-500">
-            Tên tài xế
-            <input
-              value={newDriverName}
-              onChange={(e) => setNewDriverName(e.target.value)}
-              placeholder="Nguyễn Văn A"
-              className="mt-1 w-40 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-xs text-neutral-500">
-            SĐT tài xế
-            <input
-              type="tel"
-              value={newDriverPhone}
-              onChange={(e) => setNewDriverPhone(e.target.value)}
-              placeholder="0912345678"
-              className="mt-1 w-36 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-xs text-neutral-500">
-            Biển số xe
-            <input
-              value={newPlate}
-              onChange={(e) => setNewPlate(e.target.value)}
-              placeholder="51B-123.45"
-              className="mt-1 w-32 rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
-            />
-          </label>
-          <Button size="sm" onClick={handleCreate} disabled={!newType.trim() || creating}>
-            {creating ? (
-              <>
-                <InlineSpinner size={12} className="border-t-white" />
-                Đang thêm…
-              </>
-            ) : (
-              'Thêm xe'
-            )}
-          </Button>
-        </Card>
       ) : null}
 
       {showVehicleGrid && (plan.vehicles || []).length > 0 ? (

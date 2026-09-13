@@ -28,6 +28,7 @@ public class FaceEnrollmentStatusQuery {
 
     private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
     private volatile Boolean hasEnrollmentCaptureTable;
+    private volatile Boolean hasFaceEmbeddingTable;
 
     public FaceEnrollmentStatusQuery(NamedParameterJdbcTemplate namedParameterJdbcTemplate) {
         this.namedParameterJdbcTemplate = namedParameterJdbcTemplate;
@@ -41,6 +42,13 @@ public class FaceEnrollmentStatusQuery {
             return Map.of();
         }
         List<UUID> ids = rosterStudentIds.stream().distinct().toList();
+        if (!hasFaceEmbeddingTable()) {
+            Map<UUID, String> fallback = new HashMap<>();
+            for (UUID id : ids) {
+                fallback.put(id, NOT_ENROLLED);
+            }
+            return Collections.unmodifiableMap(fallback);
+        }
         String sql = """
                 SELECT brs.id AS roster_student_id,
                        %s AS face_status
@@ -65,7 +73,7 @@ public class FaceEnrollmentStatusQuery {
      * Count ACTIVE roster students that have a primary ACTIVE face embedding for a plan.
      */
     public long countEnrolledActive(UUID operationPlanId) {
-        if (operationPlanId == null) {
+        if (operationPlanId == null || !hasFaceEmbeddingTable()) {
             return 0L;
         }
         Long count = namedParameterJdbcTemplate.queryForObject("""
@@ -89,7 +97,7 @@ public class FaceEnrollmentStatusQuery {
      * ACTIVE students with FACE_ATTENDANCE granted who still lack an ACTIVE primary embedding.
      */
     public long countConsentedMissingEmbedding(UUID operationPlanId) {
-        if (operationPlanId == null) {
+        if (operationPlanId == null || !hasFaceEmbeddingTable()) {
             return 0L;
         }
         Long count = namedParameterJdbcTemplate.queryForObject("""
@@ -118,7 +126,7 @@ public class FaceEnrollmentStatusQuery {
 
     /** Roster student IDs with FACE_ATTENDANCE granted but no ACTIVE primary embedding. */
     public List<UUID> listConsentedMissingRosterStudentIds(UUID operationPlanId) {
-        if (operationPlanId == null) {
+        if (operationPlanId == null || !hasFaceEmbeddingTable()) {
             return List.of();
         }
         return namedParameterJdbcTemplate.query("""
@@ -160,7 +168,7 @@ public class FaceEnrollmentStatusQuery {
             LocalDate today,
             LocalTime reminderTime,
             Collection<Integer> dayOffsets) {
-        if (today == null || dayOffsets == null || dayOffsets.isEmpty()) {
+        if (today == null || dayOffsets == null || dayOffsets.isEmpty() || !hasFaceEmbeddingTable()) {
             return List.of();
         }
         List<Integer> offsets = dayOffsets.stream()
@@ -286,6 +294,24 @@ public class FaceEnrollmentStatusQuery {
                     ELSE 'NOT_ENROLLED'
                 END
                 """.formatted(alias);
+    }
+
+    private boolean hasFaceEmbeddingTable() {
+        Boolean cached = hasFaceEmbeddingTable;
+        if (cached != null) {
+            return cached;
+        }
+        Boolean exists = namedParameterJdbcTemplate.getJdbcTemplate().queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.tables
+                    WHERE table_schema = 'public'
+                      AND table_name = 'face_embedding'
+                )
+                """,
+                Boolean.class);
+        hasFaceEmbeddingTable = Boolean.TRUE.equals(exists);
+        return hasFaceEmbeddingTable;
     }
 
     private boolean hasEnrollmentCaptureTable() {

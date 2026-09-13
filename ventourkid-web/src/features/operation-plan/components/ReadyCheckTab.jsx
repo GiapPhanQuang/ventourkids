@@ -82,7 +82,7 @@ function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTa
       {needsPhoneProxy && rosterGate && !rosterGate.passed ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
           Booking này cần xác nhận sĩ số / chốt danh sách qua <strong>điện thoại (phone proxy)</strong> trên
-          tab Danh sách — không chờ trường bấm trên portal.
+          tab Phân xe — không chờ trường bấm trên portal.
         </div>
       ) : null}
 

@@ -222,6 +222,12 @@ function OperationPlanWorkspacePage() {
     }
   }, [plan?.status, tab])
 
+  useEffect(() => {
+    if (tab === 'Danh sách' || tab === 'Danh sách phân xe') {
+      setTab('Phân xe')
+    }
+  }, [tab])
+
   if (loading || !plan) {
     return <OpPlanPageSkeleton />
   }
@@ -390,8 +396,8 @@ function OperationPlanWorkspacePage() {
           {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
           <Suspense fallback={<OpPlanTabSkeleton />}>
             {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-            {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
             {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
+            {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="seating" />}
             {tab === 'Tài nguyên' && (
               <div className="space-y-6">
                 <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-1" role="tablist" aria-label="Tài nguyên tour">

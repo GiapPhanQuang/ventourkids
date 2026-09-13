@@ -1,7 +1,8 @@
-# Build artifacts
-target/
+# Build artifacts — keep the packaged Spring Boot jar for runtime-only Dockerfile
+target/**
+!target/*.jar
 
-# Maven wrapper (không cần vì dùng maven image)
+# Maven wrapper (không cần vì build trên host)
 mvnw
 mvnw.cmd
 .mvn/
