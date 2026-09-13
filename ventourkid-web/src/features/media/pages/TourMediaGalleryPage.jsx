@@ -17,16 +17,18 @@ import {
   Typography,
 } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
+import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import { viewableMediaUrl } from '../../../shared/utils/mediaUrl'
 import { trackingApi } from '../../tracking/api/trackingApi'
 import { findOperationPlanQueue } from '../../operation-plan/api/operationPlanApi'
-import { downloadTripMediaFile, listTripMedia } from '../../face-ops/api/faceOpsApi'
+import { deleteTripMedia, downloadTripMediaFile, listTripMedia } from '../../face-ops/api/faceOpsApi'
 
 function unwrap(response) {
   return response?.data?.data ?? response?.data ?? null
@@ -155,6 +157,8 @@ export default function TourMediaGalleryPage({ audience = 'school' }) {
   const [loadingMedia, setLoadingMedia] = useState(false)
   const [activeItem, setActiveItem] = useState(null)
   const [downloading, setDownloading] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const handleDownloadActive = async () => {
     if (!activeItem) return
@@ -172,6 +176,27 @@ export default function TourMediaGalleryPage({ audience = 'school' }) {
       toast.error(error?.message || 'Không tải được ảnh. Thử lại hoặc kiểm tra quyền xem media.')
     } finally {
       setDownloading(false)
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!activeItem) return
+    const mediaId = activeItem.id || activeItem.mediaId
+    if (!mediaId) {
+      toast.error('Không xác định được media để xoá.')
+      return
+    }
+    setDeleting(true)
+    try {
+      await deleteTripMedia(mediaId)
+      setMediaItems((prev) => prev.filter((item) => (item.id || item.mediaId) !== mediaId))
+      setDeleteOpen(false)
+      setActiveItem(null)
+      toast.success('Đã xoá ảnh.')
+    } catch (error) {
+      toast.error(error?.message || 'Không xoá được ảnh.')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -403,10 +428,33 @@ export default function TourMediaGalleryPage({ audience = 'school' }) {
               >
                 {downloading ? 'Đang tải…' : 'Tải ảnh'}
               </Button>
+              {activeItem.canDelete ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={deleting}
+                  icon={<DeleteOutlineIcon sx={{ fontSize: 16 }} />}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  Xoá ảnh
+                </Button>
+              ) : null}
             </Stack>
           </DialogContent>
         ) : null}
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Xoá ảnh này?"
+        description="Ảnh sẽ bị gỡ khỏi timeline tour. Hành động không hoàn tác."
+        confirmText={deleting ? 'Đang xoá…' : 'Xoá ảnh'}
+        cancelText="Quay lại"
+        onClose={() => {
+          if (!deleting) setDeleteOpen(false)
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </Box>
   )
 }

@@ -389,13 +389,15 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
   Future<void> _showLinkChild(
     BuildContext context,
     WidgetRef ref,
-    ParentDashboardData data,
-  ) {
+    ParentDashboardData data, {
+    String? initialOperationPlanId,
+  }) {
     return _showPanel(
       context,
       title: 'Liên kết học sinh',
       child: ParentLinkChildFlow(
         linkedChild: data.child,
+        initialOperationPlanId: initialOperationPlanId,
         onLinked: ({expiresAt}) {
           Navigator.of(context).pop();
           ref
@@ -930,7 +932,12 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 _PendingTripLinkSection(
                   activities: data.pendingTripLinks,
                   linkedChildrenCount: data.children.length,
-                  onLink: () => _showLinkChild(context, ref, data),
+                  onLink: (activity) => _showLinkChild(
+                    context,
+                    ref,
+                    data,
+                    initialOperationPlanId: activity.operationPlanId,
+                  ),
                 ),
               ],
               const SizedBox(height: 24),
@@ -1105,7 +1112,7 @@ class _PendingTripLinkSection extends StatelessWidget {
 
   final List<ParentPendingTripLink> activities;
   final int linkedChildrenCount;
-  final VoidCallback onLink;
+  final ValueChanged<ParentPendingTripLink> onLink;
 
   String _formatDate(String? value) {
     if (value == null || value.isEmpty) return '-';
@@ -1181,7 +1188,7 @@ class _PendingTripLinkSection extends StatelessWidget {
             _PendingTripLinkCard(
               activity: activities[i],
               dateLabel: _formatDate(activities[i].tourDate),
-              onLink: onLink,
+              onLink: () => onLink(activities[i]),
             ),
             if (i < activities.length - 1) const SizedBox(height: 10),
           ],

@@ -336,6 +336,21 @@ public class IncidentAccessPolicyService {
                 && !hasAuthority("INCIDENT_MANAGE");
     }
 
+    /**
+     * Tour incident list for parent-only viewers: only incidents that name at least one
+     * affected student the parent is linked to. Empty affected lists are hidden.
+     */
+    public boolean isVisibleOnParentTourList(UUID parentAccountId, IncidentReport report) {
+        if (parentAccountId == null || report == null || !hasAffectedStudents(report)) {
+            return false;
+        }
+        return parentLinkedToAnyAffectedStudent(
+                parentAccountId,
+                report.getTourInstanceId(),
+                report.getTourId(),
+                report.getAffectedStudentIds());
+    }
+
     private boolean hasAffectedStudents(IncidentReport report) {
         String raw = report.getAffectedStudentIds();
         return raw != null && !raw.isBlank() && !"[]".equals(raw.trim());

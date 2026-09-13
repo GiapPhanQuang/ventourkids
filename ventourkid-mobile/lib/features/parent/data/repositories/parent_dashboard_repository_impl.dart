@@ -97,13 +97,20 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
         ];
       }
 
+      final mappedChildren =
+          children.map(ParentDashboardMapper.mapChild).toList();
       return ParentDashboardMapper.mergeRemote(
         base: base,
         child: selectedChild,
-        children: children.map(ParentDashboardMapper.mapChild).toList(),
+        children: mappedChildren,
         currentTour: currentTour,
         postTourHistory: history,
-      ).copyWith(pendingTripLinks: pendingTripLinks);
+      ).copyWith(
+        pendingTripLinks: _pendingExcludingLinkedPlans(
+          pendingTripLinks,
+          mappedChildren,
+        ),
+      );
     } catch (_) {
       return base.copyWith(
         clearTrip: true,
@@ -144,6 +151,26 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
     } catch (_) {
       return const [];
     }
+  }
+
+  /// Once the parent already has an ACTIVE trip link on a plan, hide that plan
+  /// from the dashboard "chờ liên kết" strip so they are not asked to pick it
+  /// again. Remaining siblings on the same tour can still be linked via the
+  /// general "Liên kết học sinh" action (raw candidates API).
+  List<ParentPendingTripLink> _pendingExcludingLinkedPlans(
+    List<ParentPendingTripLink> pending,
+    List<ParentChildSummary> children,
+  ) {
+    if (pending.isEmpty || children.isEmpty) return pending;
+    final linkedPlanIds = children
+        .map((child) => child.operationPlanId?.trim())
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    if (linkedPlanIds.isEmpty) return pending;
+    return pending
+        .where((item) => !linkedPlanIds.contains(item.operationPlanId))
+        .toList();
   }
 
   Future<List<ParentPostTourHistory>> _loadTourHistory(

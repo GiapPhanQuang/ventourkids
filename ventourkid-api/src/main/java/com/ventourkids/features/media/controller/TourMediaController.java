@@ -19,6 +19,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -251,6 +252,18 @@ public class TourMediaController {
                 mediaId,
                 request);
         return ApiResponse.success("Media deleted by policy", response);
+    }
+
+    @Operation(summary = "Delete media as uploader or admin (MEDIA_MANAGE)")
+    @DeleteMapping("/{mediaId}")
+    public ApiResponse<MediaItemResponse> deleteOwnOrAdmin(
+            @PathVariable UUID mediaId,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.deleteOwnOrAdmin(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId);
+        return ApiResponse.success("Media deleted", response);
     }
 
     private UUID actorId(Authentication authentication) {

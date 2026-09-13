@@ -10,11 +10,14 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
 
   final ParentLinkRepository _repository;
 
-  Future<void> initialize() async {
+  Future<void> initialize({String? initialOperationPlanId}) async {
     state = state.copyWith(
       step: ParentLinkStep.loading,
       clearError: true,
       clearInfo: true,
+      clearSelectedActivity: true,
+      clearOtpCandidate: true,
+      otpCode: '',
       isSubmitting: false,
     );
 
@@ -47,7 +50,18 @@ class ParentLinkViewModel extends StateNotifier<ParentLinkViewState> {
         return;
       }
 
-      final selected = activities.length == 1 ? activities.first : null;
+      final preferredId = initialOperationPlanId?.trim();
+      TripLinkActivityModel? selected;
+      if (preferredId != null && preferredId.isNotEmpty) {
+        for (final activity in activities) {
+          if (activity.operationPlanId == preferredId) {
+            selected = activity;
+            break;
+          }
+        }
+      }
+      selected ??= activities.length == 1 ? activities.first : null;
+
       state = state.copyWith(
         step: selected == null
             ? ParentLinkStep.selectActivity

@@ -288,6 +288,51 @@ class IncidentAccessPolicyServiceTest {
         // no exception, no repository interaction needed for tour-participant check
     }
 
+    // --- isVisibleOnParentTourList ---
+
+    @Test
+    void isVisibleOnParentTourList_emptyAffected_false() {
+        UUID parentId = UUID.randomUUID();
+        IncidentReport report = incidentReport(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "[]");
+
+        assertThat(service.isVisibleOnParentTourList(parentId, report)).isFalse();
+    }
+
+    @Test
+    void isVisibleOnParentTourList_nullAffected_false() {
+        UUID parentId = UUID.randomUUID();
+        IncidentReport report = incidentReport(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null);
+
+        assertThat(service.isVisibleOnParentTourList(parentId, report)).isFalse();
+    }
+
+    @Test
+    void isVisibleOnParentTourList_linkedToAffected_true() {
+        UUID parentId = UUID.randomUUID();
+        UUID planId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        UUID childId = UUID.randomUUID();
+        String affectedJson = "[\"" + childId + "\"]";
+        IncidentReport report = incidentReport(bookingId, planId, UUID.randomUUID(), affectedJson);
+        when(parentTripLinkRepository.existsActiveForAnyAffectedStudent(
+                eq(parentId), eq(null), eq(planId), eq(bookingId), eq(affectedJson))).thenReturn(true);
+
+        assertThat(service.isVisibleOnParentTourList(parentId, report)).isTrue();
+    }
+
+    @Test
+    void isVisibleOnParentTourList_notLinkedToAffected_false() {
+        UUID parentId = UUID.randomUUID();
+        UUID planId = UUID.randomUUID();
+        UUID bookingId = UUID.randomUUID();
+        String affectedJson = "[\"" + UUID.randomUUID() + "\"]";
+        IncidentReport report = incidentReport(bookingId, planId, UUID.randomUUID(), affectedJson);
+        when(parentTripLinkRepository.existsActiveForAnyAffectedStudent(
+                eq(parentId), eq(null), eq(planId), eq(bookingId), eq(affectedJson))).thenReturn(false);
+
+        assertThat(service.isVisibleOnParentTourList(parentId, report)).isFalse();
+    }
+
     private IncidentReport incidentReport(UUID bookingId, UUID planId, UUID reporterId, String affectedStudentIdsJson) {
         IncidentReport report = new IncidentReport();
         report.setTourId(bookingId);

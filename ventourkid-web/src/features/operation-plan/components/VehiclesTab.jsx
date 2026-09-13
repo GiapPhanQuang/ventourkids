@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
+import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import RosterImportModal from '../../roster/components/RosterImportModal'
@@ -148,6 +149,10 @@ function VehicleDetail({
   const [loadingStudents, setLoadingStudents] = useState(true)
   const [authRecords, setAuthRecords] = useState([])
   const [studentForm, setStudentForm] = useState({ open: false, mode: 'create', studentId: null })
+  const [studentPendingDelete, setStudentPendingDelete] = useState(null)
+  const [deletingStudent, setDeletingStudent] = useState(false)
+  const [vehicleDeleteOpen, setVehicleDeleteOpen] = useState(false)
+  const [deletingVehicle, setDeletingVehicle] = useState(false)
   const canEditRoster = Boolean(canEdit && plan.bookingId && !plan.rosterLockedAt)
 
   const planGuides = useMemo(
@@ -259,17 +264,19 @@ function VehicleDetail({
     }
   }, [plan.bookingId, vehicle.id])
 
-  const handleDeleteStudent = async (student) => {
-    if (!plan.bookingId || !student?.id) return
-    const name = student.fullName || student.fullNameMasked || 'học sinh này'
-    if (!window.confirm(`Xoá ${name} khỏi danh sách?`)) return
+  const handleDeleteStudent = async () => {
+    if (!plan.bookingId || !studentPendingDelete?.id) return
+    setDeletingStudent(true)
     try {
-      await rosterApi.deleteStudent(plan.bookingId, student.id)
+      await rosterApi.deleteStudent(plan.bookingId, studentPendingDelete.id)
       toast.success('Đã xoá học sinh.')
+      setStudentPendingDelete(null)
       await reloadStudents()
       reload?.()
     } catch (error) {
       toast.error(error?.message || 'Không xoá được học sinh.')
+    } finally {
+      setDeletingStudent(false)
     }
   }
 
@@ -302,14 +309,17 @@ function VehicleDetail({
   }
 
   const handleDelete = async () => {
-    if (!window.confirm('Xoá dòng xe này? Học sinh sẽ mất phân công xe.')) return
+    setDeletingVehicle(true)
     try {
       await deleteOperationVehicle(plan.id, vehicle.id)
       toast.success('Đã xoá dòng xe.')
+      setVehicleDeleteOpen(false)
       onBack()
       reload()
     } catch (error) {
       toast.error(error?.message || 'Xoá không thành công.')
+    } finally {
+      setDeletingVehicle(false)
     }
   }
 
@@ -351,8 +361,12 @@ function VehicleDetail({
           Tất cả xe
         </Button>
         {canEdit ? (
-          <button onClick={handleDelete} className="text-neutral-400 hover:text-red-500" title="Xoá dòng xe">
-            <Trash2 size={16} />
+          <button
+            type="button"
+            onClick={() => setVehicleDeleteOpen(true)}
+            className="text-neutral-400 hover:text-red-500"
+            title="Xoá dòng xe"
+          >            <Trash2 size={16} />
           </button>
         ) : null}
       </div>
@@ -611,7 +625,7 @@ function VehicleDetail({
                               size="sm"
                               variant="ghost"
                               icon={<Trash2 size={12} />}
-                              onClick={() => handleDeleteStudent(s)}
+                              onClick={() => setStudentPendingDelete(s)}
                             >
                               Xoá
                             </Button>
@@ -650,6 +664,34 @@ function VehicleDetail({
           await reloadStudents()
           reload?.()
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(studentPendingDelete)}
+        title="Xoá học sinh?"
+        description={`Bạn sắp xoá "${
+          studentPendingDelete?.fullName
+          || studentPendingDelete?.fullNameMasked
+          || 'học sinh này'
+        }" khỏi danh sách.`}
+        confirmText={deletingStudent ? 'Đang xoá…' : 'Xoá học sinh'}
+        cancelText="Quay lại"
+        onClose={() => {
+          if (!deletingStudent) setStudentPendingDelete(null)
+        }}
+        onConfirm={handleDeleteStudent}
+      />
+
+      <ConfirmDialog
+        open={vehicleDeleteOpen}
+        title="Xoá dòng xe?"
+        description="Học sinh sẽ mất phân công xe trên dòng này."
+        confirmText={deletingVehicle ? 'Đang xoá…' : 'Xoá dòng xe'}
+        cancelText="Quay lại"
+        onClose={() => {
+          if (!deletingVehicle) setVehicleDeleteOpen(false)
+        }}
+        onConfirm={handleDelete}
       />
     </div>
   )

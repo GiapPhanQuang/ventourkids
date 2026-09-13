@@ -40,6 +40,16 @@ public class TourMediaMapper {
             List<MediaFaceMatch> faceMatches,
             UUID viewerAccountId,
             Map<UUID, String> fullNamesByStudentId) {
+        return toItemResponse(media, fileUrl, faceMatches, viewerAccountId, fullNamesByStudentId, false);
+    }
+
+    public MediaItemResponse toItemResponse(
+            TourMedia media,
+            String fileUrl,
+            List<MediaFaceMatch> faceMatches,
+            UUID viewerAccountId,
+            Map<UUID, String> fullNamesByStudentId,
+            boolean canDelete) {
         return new MediaItemResponse(
                 media.getId(),
                 media.getTourId(),
@@ -60,7 +70,8 @@ public class TourMediaMapper {
                 media.getCreatedAt(),
                 toFaceResponses(faceMatches, fullNamesByStudentId),
                 toInteractionResponse(media.getInteractions(), viewerAccountId),
-                thumbnailUrl(media.getInteractions()));
+                thumbnailUrl(media.getInteractions()),
+                canDelete);
     }
 
     public MediaUploadResponse toUploadResponse(TourMedia media, List<MediaFaceMatch> faceMatches) {

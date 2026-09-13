@@ -311,6 +311,11 @@ public class IncidentServiceImpl implements IncidentService {
         List<IncidentReport> reports = tour.incomingWasOperationPlan() && tour.operationPlanId() != null
                 ? listByOperationPlan(tour.operationPlanId(), statusFilter)
                 : listByBooking(tour.bookingId(), statusFilter);
+        if (accessPolicy.isParentRestrictedViewer()) {
+            reports = reports.stream()
+                    .filter(report -> accessPolicy.isVisibleOnParentTourList(actorId, report))
+                    .toList();
+        }
         return reports.stream().map(this::toSummaryResponse).toList();
     }
 

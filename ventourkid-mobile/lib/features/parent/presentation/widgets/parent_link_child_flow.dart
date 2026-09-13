@@ -16,10 +16,14 @@ class ParentLinkChildFlow extends ConsumerStatefulWidget {
   const ParentLinkChildFlow({
     super.key,
     this.linkedChild,
+    this.initialOperationPlanId,
     required this.onLinked,
   });
 
   final ParentChildSummary? linkedChild;
+  /// When set (e.g. user tapped a specific pending tour card), skip the
+  /// activity picker and open the student form for that plan.
+  final String? initialOperationPlanId;
   final void Function({DateTime? expiresAt}) onLinked;
 
   @override
@@ -48,7 +52,9 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
     });
     _otpFocusNode.addListener(_onOtpFocusChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(parentLinkViewModelProvider.notifier).initialize();
+      ref.read(parentLinkViewModelProvider.notifier).initialize(
+            initialOperationPlanId: widget.initialOperationPlanId,
+          );
     });
   }
 

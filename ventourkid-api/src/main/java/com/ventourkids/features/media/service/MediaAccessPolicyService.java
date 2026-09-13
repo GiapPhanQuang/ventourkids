@@ -2,6 +2,8 @@ package com.ventourkids.features.media.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.service.SchoolTourAccessService;
+import com.ventourkids.features.media.entity.MediaStatus;
+import com.ventourkids.features.media.entity.TourMedia;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -127,6 +129,24 @@ public class MediaAccessPolicyService {
         requireActor(actorId);
         if (!hasAuthority(authorities, "DATA_RETENTION_MANAGE")) {
             throw new AppException("MED-017", "Actor is not allowed to delete media by policy", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    /** Admin ({@code MEDIA_MANAGE}) or the original uploader may delete non-deleted media. */
+    public boolean canDeleteMedia(UUID actorId, Set<String> authorities, TourMedia media) {
+        if (actorId == null || media == null || media.getStatus() == MediaStatus.DELETED) {
+            return false;
+        }
+        if (hasAuthority(authorities, "MEDIA_MANAGE")) {
+            return true;
+        }
+        return actorId.equals(media.getUploaderAccountId());
+    }
+
+    public void assertCanDeleteMedia(UUID actorId, Set<String> authorities, TourMedia media) {
+        requireActor(actorId);
+        if (!canDeleteMedia(actorId, authorities, media)) {
+            throw new AppException("MED-029", "Actor is not allowed to delete this media", HttpStatus.FORBIDDEN);
         }
     }
 

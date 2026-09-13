@@ -62,6 +62,9 @@ export const uploadTripMedia = async (payload, file) => {
 export const listTripMedia = async (tourId, params = {}) =>
   unwrap(await axiosClient.get(`/v1/media/tours/${tourId}`, { params }))
 
+export const deleteTripMedia = async (mediaId) =>
+  unwrap(await axiosClient.delete(`/v1/media/${mediaId}`))
+
 export const getTripMedia = async (mediaId) =>
   unwrap(await axiosClient.get(`/v1/media/${mediaId}`))
 
