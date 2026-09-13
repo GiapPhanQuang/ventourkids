@@ -406,8 +406,8 @@ class OperationPlanReadyValidatorTest {
         assertThat(result.ready()).isFalse();
         assertThat(result.nextAction()).isNotNull();
         assertThat(result.nextAction().code()).isEqualTo("G11-roster");
-        assertThat(result.nextAction().fixTab()).isEqualTo("Danh sách");
-        assertThat(result.nextAction().stage()).isEqualTo("ROSTER");
+        assertThat(result.nextAction().fixTab()).isEqualTo("Phân xe");
+        assertThat(result.nextAction().stage()).isEqualTo("SEATING");
         assertThat(result.softSignals()).extracting(com.ventourkids.management.operationplan.dto.ReadySoftSignal::code)
                 .contains("FACE_ENROLLMENT")
                 .doesNotContain("CONSENT_PENDING");

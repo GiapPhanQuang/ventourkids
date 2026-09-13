@@ -174,6 +174,48 @@ class RosterVehicleAssignmentServiceTest {
     }
 
     @Test
+    void applyFromImport_prunesVehiclesMissingFromFile() {
+        OperationVehicle keep = new OperationVehicle();
+        keep.setId(UUID.randomUUID());
+        keep.setOperationPlanId(planId);
+        keep.setExternalLabel("Xe số 01");
+        keep.setVehicleType("Xe 45 chỗ");
+
+        OperationVehicle dropLabeled = new OperationVehicle();
+        dropLabeled.setId(UUID.randomUUID());
+        dropLabeled.setOperationPlanId(planId);
+        dropLabeled.setExternalLabel("Xe số 02");
+        dropLabeled.setVehicleType("Xe 45 chỗ");
+
+        OperationVehicle dropManual = new OperationVehicle();
+        dropManual.setId(UUID.randomUUID());
+        dropManual.setOperationPlanId(planId);
+        dropManual.setVehicleType("Xe limosine");
+
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of(keep, dropLabeled, dropManual));
+        when(accompanyingRepository.findByOperationPlan_Id(planId)).thenReturn(List.of());
+
+        UUID studentId = UUID.randomUUID();
+        var result = service.applyFromImport(
+                planId,
+                actorId,
+                List.of(new RosterVehicleAssignmentService.LabeledPerson(studentId, "Xe Số 01")),
+                List.of(),
+                List.of());
+
+        assertThat(result.vehiclesCreated()).isZero();
+        assertThat(result.vehiclesRemoved()).isEqualTo(2);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Iterable<OperationVehicle>> deleteCaptor = ArgumentCaptor.forClass(Iterable.class);
+        verify(vehicleRepository).deleteAll(deleteCaptor.capture());
+        List<OperationVehicle> deleted = new java.util.ArrayList<>();
+        deleteCaptor.getValue().forEach(deleted::add);
+        assertThat(deleted).extracting(OperationVehicle::getId)
+                .containsExactlyInAnyOrder(dropLabeled.getId(), dropManual.getId());
+    }
+
+    @Test
     void applyFromImport_usesVehicleTypeFromStudentRow() {
         UUID studentId = UUID.randomUUID();
 

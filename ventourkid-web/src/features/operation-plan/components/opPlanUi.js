@@ -44,11 +44,10 @@ export function buildWorkspacePhases({ includeInsurance, includeClosing, include
       step: 1,
       label: 'Chuẩn bị đoàn',
       shortLabel: 'Đoàn',
-      description: 'Danh sách, xếp xe, người đi kèm',
+      description: 'Import danh sách, xếp xe, người đi kèm',
       sections: [
         section('Tiến độ', LayoutDashboard, 'Tổng quan & bước tiếp theo'),
-        section('Danh sách', Users, 'Import, đối chiếu, chốt DS'),
-        section('Phân xe', Bus, 'Xếp học sinh vào xe'),
+        section('Phân xe', Bus, 'Import DS, đối chiếu, xếp xe, chốt'),
         section('Người đi kèm', Users, 'GV / phụ huynh đi kèm'),
         section('Lưu ý đặc biệt', StickyNote, 'Y tế, dị ứng, ghi chú'),
       ],

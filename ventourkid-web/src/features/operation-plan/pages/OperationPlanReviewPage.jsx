@@ -92,6 +92,12 @@ function OperationPlanReviewPage() {
     }
   }, [reload])
 
+  useEffect(() => {
+    if (tab === 'Danh sách' || tab === 'Danh sách phân xe') {
+      setTab('Phân xe')
+    }
+  }, [tab])
+
   const decide = async (approve) => {
     if (approve === false && !returnNote.trim()) {
       setShowReturnForm(true)
@@ -187,8 +193,8 @@ function OperationPlanReviewPage() {
           {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
           <Suspense fallback={<OpPlanTabSkeleton />}>
             {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-            {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
             {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
+            {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="seating" />}
             {tab === 'Tài nguyên' && (
               <div className="space-y-6">
                 <VehiclesTab {...tabProps} stage="resources" />

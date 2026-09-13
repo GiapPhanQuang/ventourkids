@@ -64,8 +64,12 @@ public class RosterVehicleAssignmentService {
 
     public record AssignmentResult(
             int vehiclesCreated,
+            int vehiclesRemoved,
             int vehicleAssignmentsApplied,
             List<String> vehicleLabelWarnings) {
+        public AssignmentResult(int vehiclesCreated, int vehicleAssignmentsApplied, List<String> vehicleLabelWarnings) {
+            this(vehiclesCreated, 0, vehicleAssignmentsApplied, vehicleLabelWarnings);
+        }
     }
 
     /** Clears active student-to-vehicle rows before a roster REPLACE creates new student IDs. */
@@ -91,6 +95,8 @@ public class RosterVehicleAssignmentService {
         List<LabeledPerson> studentList = students == null ? List.of() : students;
         List<LabeledPerson> adultList = accompanying == null ? List.of() : accompanying;
         List<ClassVehicleMapping> mappings = classMappings == null ? List.of() : classMappings;
+
+        Set<String> referencedCanonicals = collectReferencedCanonicals(studentList, adultList, mappings);
 
         List<OperationVehicle> vehiclesToCreate = new ArrayList<>();
         createdVehiclesFromLabels(planId, studentList, adultList, mappings, vehiclesByCanonical, vehiclesToCreate, warnings);
@@ -127,7 +133,93 @@ public class RosterVehicleAssignmentService {
             vehicleRosterRepository.saveAll(assignmentWrites);
         }
 
-        return new AssignmentResult(vehiclesToCreate.size(), assigned, List.copyOf(warnings));
+        int removed = pruneVehiclesNotReferenced(planId, referencedCanonicals, now);
+
+        return new AssignmentResult(vehiclesToCreate.size(), removed, assigned, List.copyOf(warnings));
+    }
+
+    private Set<String> collectReferencedCanonicals(
+            List<LabeledPerson> students,
+            List<LabeledPerson> accompanying,
+            List<ClassVehicleMapping> classMappings) {
+        Set<String> referenced = new LinkedHashSet<>();
+        for (LabeledPerson person : students) {
+            addReferencedCanonical(person.rawVehicleLabel(), referenced);
+        }
+        for (LabeledPerson person : accompanying) {
+            addReferencedCanonical(person.rawVehicleLabel(), referenced);
+        }
+        for (ClassVehicleMapping mapping : classMappings) {
+            addReferencedCanonical(mapping.rawVehicleLabel(), referenced);
+        }
+        return referenced;
+    }
+
+    private void addReferencedCanonical(String rawLabel, Set<String> referenced) {
+        if (!StringUtils.hasText(rawLabel)) {
+            return;
+        }
+        String canonical = SchoolBusLabelNormalizer.canonicalize(rawLabel);
+        if (canonical != null) {
+            referenced.add(canonical);
+        }
+    }
+
+    /**
+     * When the import file references at least one bus label, drop plan vehicles that are no longer
+     * in the file (including unlabeled manual "Thêm xe" rows).
+     */
+    private int pruneVehiclesNotReferenced(UUID planId, Set<String> referencedCanonicals, Instant now) {
+        if (referencedCanonicals.isEmpty()) {
+            return 0;
+        }
+        List<OperationVehicle> existing = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId);
+        List<OperationVehicle> obsolete = new ArrayList<>();
+        for (OperationVehicle vehicle : existing) {
+            String canonical = StringUtils.hasText(vehicle.getExternalLabel())
+                    ? SchoolBusLabelNormalizer.canonicalize(vehicle.getExternalLabel())
+                    : null;
+            if (canonical == null || !referencedCanonicals.contains(canonical)) {
+                obsolete.add(vehicle);
+            }
+        }
+        if (obsolete.isEmpty()) {
+            return 0;
+        }
+        Set<UUID> obsoleteIds = new LinkedHashSet<>();
+        for (OperationVehicle vehicle : obsolete) {
+            if (vehicle.getId() != null) {
+                obsoleteIds.add(vehicle.getId());
+            }
+        }
+        if (obsoleteIds.isEmpty()) {
+            return 0;
+        }
+
+        List<OperationVehicleRoster> active = vehicleRosterRepository.findByOperationPlanIdAndActiveTrue(planId);
+        List<OperationVehicleRoster> toUnassign = active.stream()
+                .filter(row -> obsoleteIds.contains(row.getOperationVehicleId()))
+                .toList();
+        if (!toUnassign.isEmpty()) {
+            toUnassign.forEach(row -> row.unassign(now));
+            vehicleRosterRepository.saveAll(toUnassign);
+        }
+
+        List<BookingRosterAccompanying> adults =
+                accompanyingRepository.findByOperationPlan_Id(planId);
+        List<BookingRosterAccompanying> dirtyAdults = new ArrayList<>();
+        for (BookingRosterAccompanying adult : adults) {
+            if (adult.getOperationVehicleId() != null && obsoleteIds.contains(adult.getOperationVehicleId())) {
+                adult.setOperationVehicleId(null);
+                dirtyAdults.add(adult);
+            }
+        }
+        if (!dirtyAdults.isEmpty()) {
+            accompanyingRepository.saveAll(dirtyAdults);
+        }
+
+        vehicleRepository.deleteAll(obsolete);
+        return obsolete.size();
     }
 
     private void createdVehiclesFromLabels(

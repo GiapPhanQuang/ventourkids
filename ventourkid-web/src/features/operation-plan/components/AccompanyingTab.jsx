@@ -366,7 +366,7 @@ function AccompanyingTab({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-neutral-500">
-          Giáo viên/phụ huynh đi kèm — phân xe cùng học sinh qua tab Danh sách phân xe.
+          Giáo viên/phụ huynh đi kèm — phân xe cùng học sinh qua tab Phân xe.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {canManage ? (

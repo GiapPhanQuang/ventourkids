@@ -50,7 +50,7 @@ function OverviewTab({
           : `${vehiclesWithDriverInfo}/${plan.vehicles.length} đã nhập biển số & tài xế`,
       tone:
         plan.vehicles.length === 0 || vehiclesWithDriverInfo < plan.vehicles.length ? 'warning' : 'success',
-      tab: 'Danh sách phân xe',
+      tab: 'Phân xe',
     },
     {
       icon: Users,
@@ -70,7 +70,7 @@ function OverviewTab({
               ? 'Khớp sĩ số hợp đồng'
               : 'Chưa có học sinh',
       tone: unassignedStudents > 0 || countDiffers ? 'warning' : studentTotalActive > 0 ? 'success' : 'neutral',
-      tab: 'Danh sách phân xe',
+      tab: 'Phân xe',
     },
     {
       icon: ScanFace,
@@ -82,7 +82,7 @@ function OverviewTab({
           ? 'Đủ dữ liệu khuôn mặt'
           : `${faceMissing} em còn thiếu — cần đồng thuận trước khi thu thập`,
       tone: studentTotalActive === 0 ? 'neutral' : faceComplete ? 'success' : 'warning',
-      tab: plan.rosterLockedAt ? 'Đồng thuận' : 'Danh sách',
+      tab: plan.rosterLockedAt ? 'Đồng thuận' : 'Phân xe',
     },
     {
       icon: ListChecks,
@@ -119,7 +119,7 @@ function OverviewTab({
           {onNavigateTab ? (
             <button
               type="button"
-              onClick={() => onNavigateTab('Danh sách phân xe')}
+              onClick={() => onNavigateTab('Phân xe')}
               className="cursor-pointer text-xs font-medium text-blue-600 hover:underline"
             >
               Mở danh sách phân xe →
