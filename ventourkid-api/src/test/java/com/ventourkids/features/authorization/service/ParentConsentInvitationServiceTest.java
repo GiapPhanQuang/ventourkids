@@ -130,6 +130,59 @@ class ParentConsentInvitationServiceTest {
         verify(eventPublisher).publishEvent(any(ConsentDeliveryRequestedEvent.class));
     }
 
+    @Test
+    void statusesMapsConsentCountsForSchoolWhenAllowed() {
+        UUID planId = UUID.randomUUID();
+        UUID profileId = UUID.randomUUID();
+        UUID studentConfirmed = UUID.randomUUID();
+        UUID studentPending = UUID.randomUUID();
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(consentRepository.isSchoolAllowed(planId, profileId)).thenReturn(true);
+        when(consentRepository.findConsentStatuses(planId)).thenReturn(List.of(
+                Map.ofEntries(
+                        Map.entry("id", studentConfirmed),
+                        Map.entry("full_name_encrypted", ""),
+                        Map.entry("full_name_masked", "H***c"),
+                        Map.entry("class_name", "3A"),
+                        Map.entry("has_parent_email", true),
+                        Map.entry("has_parent_phone", false),
+                        Map.entry("consent_status", "CONFIRMED"),
+                        Map.entry("sent_at", "2026-09-13T15:43:20Z"),
+                        Map.entry("responded_at", "2026-09-13T16:00:00Z"),
+                        Map.entry("delivery_status", "SENT"),
+                        Map.entry("delivery_channels", "[\"EMAIL\"]")),
+                Map.ofEntries(
+                        Map.entry("id", studentPending),
+                        Map.entry("full_name_encrypted", ""),
+                        Map.entry("full_name_masked", "T***n"),
+                        Map.entry("class_name", "3A"),
+                        Map.entry("has_parent_email", false),
+                        Map.entry("has_parent_phone", true),
+                        Map.entry("consent_status", "PENDING"))));
+
+        ParentConsentInvitationService service = service(Runnable::run);
+        List<Map<String, Object>> rows = service.statusesForSchool(planId, profileId);
+
+        assertThat(rows).hasSize(2);
+        assertThat(rows.stream().map(row -> row.get("status"))).containsExactly("CONFIRMED", "PENDING");
+        verify(consentRepository).isSchoolAllowed(planId, profileId);
+    }
+
+    @Test
+    void statusesForSchoolRejectsWhenPlanNotBelongingToSchool() {
+        UUID planId = UUID.randomUUID();
+        UUID profileId = UUID.randomUUID();
+        when(consentRepository.isSchoolAllowed(planId, profileId)).thenReturn(false);
+
+        ParentConsentInvitationService service = service(Runnable::run);
+
+        assertThatThrownBy(() -> service.statusesForSchool(planId, profileId))
+                .isInstanceOf(AppException.class)
+                .satisfies(error -> assertThat(((AppException) error).getCode())
+                        .isEqualTo("CONSENT_STATUS_FORBIDDEN"));
+        verify(consentRepository, never()).findConsentStatuses(any());
+    }
+
     private ParentConsentInvitationService service(Executor executor) {
         return new ParentConsentInvitationService(
                 planRepository, studentRepository, authorizationService, consentRepository, objectMapper, redis,

@@ -76,6 +76,8 @@ function BookingDetailPage() {
   const [loading, setLoading] = useState(true)
   const [uploadingContract, setUploadingContract] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [cancelFormOpen, setCancelFormOpen] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
   const [operationPlan, setOperationPlan] = useState(null)
   const [planChecked, setPlanChecked] = useState(false)
   const [confirmingRoster, setConfirmingRoster] = useState(false)
@@ -229,12 +231,17 @@ function BookingDetailPage() {
   }
 
   const handleCancel = async () => {
-    const reason = window.prompt('Nhập lý do hủy booking')
-    if (reason === null) return
+    const reason = cancelReason.trim()
+    if (!reason) {
+      toast.error('Nhập lý do hủy booking.')
+      return
+    }
     setCancelling(true)
     try {
-      const updated = await cancelBooking(booking.id, reason || 'Nhà trường hủy yêu cầu')
+      const updated = await cancelBooking(booking.id, reason)
       setBooking(updated)
+      setCancelFormOpen(false)
+      setCancelReason('')
       toast.success('Đã hủy booking.')
     } catch (error) {
       toast.error(error?.message || 'Không thể hủy booking.')
@@ -261,7 +268,15 @@ function BookingDetailPage() {
     booking.channel !== 'OFFLINE' &&
     booking.status === 'CONFIRMED' &&
     operationPlan &&
-    !operationPlan.schoolRosterConfirmedAt
+    !operationPlan.schoolRosterConfirmedAt &&
+    (operationPlan.activeStudentCount ?? 0) > 0
+
+  const rosterConfirmBlockedEmpty =
+    booking.channel !== 'OFFLINE' &&
+    booking.status === 'CONFIRMED' &&
+    operationPlan &&
+    !operationPlan.schoolRosterConfirmedAt &&
+    (operationPlan.activeStudentCount ?? 0) <= 0
 
   const hasOperationPlan = Boolean(
     operationPlan && ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status),
@@ -291,14 +306,66 @@ function BookingDetailPage() {
                 {confirmingRoster ? 'Đang xác nhận…' : 'Xác nhận sĩ số'}
               </Button>
             ) : null}
+            {rosterConfirmBlockedEmpty ? (
+              <Button
+                size="sm"
+                icon={<CheckCircle2 size={14} />}
+                disabled
+                title="Cần Ops/Sales import danh sách học sinh trước khi xác nhận sĩ số"
+              >
+                Xác nhận sĩ số
+              </Button>
+            ) : null}
             {canCancel ? (
-              <Button variant="outline" size="sm" icon={<XCircle size={14} />} disabled={cancelling} onClick={handleCancel}>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<XCircle size={14} />}
+                disabled={cancelling}
+                onClick={() => setCancelFormOpen(true)}
+              >
                 Hủy booking
               </Button>
             ) : null}
           </>
         }
       />
+
+      {cancelFormOpen && canCancel ? (
+        <Card className="mb-5 border-rose-200 bg-rose-50/50">
+          <p className="text-sm font-semibold text-rose-950">Hủy yêu cầu booking</p>
+          <p className="mt-1 text-xs leading-relaxed text-rose-800">
+            Booking sẽ chuyển sang trạng thái đã hủy. Lý do được lưu trong lịch sử booking.
+          </p>
+          <label className="mt-3 block text-xs font-medium text-slate-600">
+            Lý do hủy <span className="text-rose-600">*</span>
+            <textarea
+              rows={3}
+              autoFocus
+              value={cancelReason}
+              onChange={(event) => setCancelReason(event.target.value)}
+              placeholder="VD: trường đổi kế hoạch năm học, không thể tổ chức đúng lịch…"
+              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-rose-300 focus:ring-2 focus:ring-rose-100"
+            />
+          </label>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="danger" size="sm" disabled={cancelling} onClick={handleCancel}>
+              {cancelling ? 'Đang hủy…' : 'Xác nhận hủy booking'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={cancelling}
+              onClick={() => {
+                setCancelFormOpen(false)
+                setCancelReason('')
+              }}
+            >
+              Quay lại
+            </Button>
+          </div>
+        </Card>
+      ) : null}
 
       <BookingProgressStepper status={booking.status} isSchoolView isOffline={isOffline} />
 
@@ -433,7 +500,11 @@ function BookingDetailPage() {
                   </p>
                 ) : canConfirmRoster ? (
                   <p className="text-amber-700">
-                    Sau khi import/kiểm tra danh sách học sinh, hãy bấm &quot;Xác nhận sĩ số&quot;.
+                    Danh sách đã có {operationPlan.activeStudentCount} học sinh — hãy bấm &quot;Xác nhận sĩ số&quot; khi đã kiểm tra.
+                  </p>
+                ) : rosterConfirmBlockedEmpty ? (
+                  <p className="text-amber-700">
+                    Chưa import danh sách học sinh — chỉ xác nhận sĩ số sau khi Ops/Sales đã import roster.
                   </p>
                 ) : null}
                 {operationPlan && booking.channel !== 'OFFLINE' ? (

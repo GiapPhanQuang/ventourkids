@@ -129,10 +129,19 @@ public class ConsentJdbcRepository {
     }
 
     public boolean isSchoolAllowed(UUID planId, UUID schoolRepresentativeProfileId) {
+        // School reps live in unified user_profiles (role_type=SCHOOL_REP), not the
+        // retired school_representative_profiles table.
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM operation_plans op JOIN bookings b ON b.id=op.booking_id
-                  JOIN school_representative_profiles srp ON srp.school_id=b.school_id
-                  WHERE op.id=? AND srp.id=?)
+                SELECT EXISTS(
+                  SELECT 1
+                  FROM operation_plans op
+                  JOIN bookings b ON b.id = op.booking_id
+                  JOIN user_profiles srp
+                    ON srp.school_id = b.school_id
+                   AND srp.role_type = 'SCHOOL_REP'
+                  WHERE op.id = ?
+                    AND srp.id = ?
+                )
                 """, Boolean.class, planId, schoolRepresentativeProfileId));
     }
 

@@ -70,7 +70,17 @@ export default function ConsentStatusPanel({
   const load = useCallback((silent = false) => {
     if (!silent) setLoading(true)
     const loader = schoolView ? getSchoolConsentStatuses : getConsentStatuses
-    loader(plan.id).then((items) => setRows(Array.isArray(items) ? items : [])).catch(() => { if (!silent) setRows([]) }).finally(() => { if (!silent) setLoading(false) })
+    loader(plan.id)
+      .then((items) => setRows(Array.isArray(items) ? items : []))
+      .catch((error) => {
+        if (!silent) {
+          setRows([])
+          toast.error(error?.message || 'Không tải được thống kê đồng thuận phụ huynh.')
+        }
+      })
+      .finally(() => {
+        if (!silent) setLoading(false)
+      })
   }, [plan.id, schoolView])
   useEffect(load, [load])
   useEffect(() => {
@@ -244,6 +254,10 @@ export default function ConsentStatusPanel({
       <div className="mt-4 max-h-64 overflow-auto rounded-lg border border-slate-100">
         {loading ? (
           <p className="p-4 text-center text-sm text-slate-500">Đang tải trạng thái…</p>
+        ) : rows.length === 0 ? (
+          <p className="p-4 text-center text-sm text-slate-500">
+            Chưa có học sinh ACTIVE trên roster của kế hoạch này, hoặc không tải được trạng thái đồng thuận.
+          </p>
         ) : rows.map((row) => {
           const [label, Icon, cls] = STATUS[row.status] || STATUS.PENDING
           const channels = formatChannels(row.deliveryChannels)

@@ -686,6 +686,14 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     HttpStatus.CONFLICT);
         }
 
+        long activeStudents = bookingRosterStudentRepository
+                .countByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE);
+        if (activeStudents <= 0) {
+            throw new AppException("OPPLAN_ROSTER_EMPTY",
+                    "Chưa có học sinh trong danh sách — cần import roster trước khi xác nhận sĩ số",
+                    HttpStatus.CONFLICT);
+        }
+
         if (plan.getSchoolRosterConfirmedAt() == null) {
             plan.setSchoolRosterConfirmedAt(Instant.now());
             plan.setSchoolRosterConfirmedBy(actorAccountId);
@@ -1644,6 +1652,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         Integer expectedStudentCount = booking != null ? booking.getExpectedStudentCount() : null;
         Integer expectedTeacherCount = booking != null ? booking.getExpectedTeacherCount() : null;
         Integer expectedParentCount = booking != null ? booking.getExpectedParentCount() : null;
+        long activeStudentCount = bookingRosterStudentRepository
+                .countByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE);
 
         return new OperationPlanDetailResponse(
                 plan.getId(), plan.getBookingId(), plan.getBookingVersionId(),
@@ -1653,6 +1663,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 plan.getSchoolRosterConfirmationChannel(),
                 plan.getSchoolRosterConfirmationNote(),
                 schoolName, tourName, expectedStudentCount, expectedTeacherCount, expectedParentCount,
+                Math.toIntExact(activeStudentCount),
                 checkpoints, vehicles, prepTasks, planItems);
     }
 

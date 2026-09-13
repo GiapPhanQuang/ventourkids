@@ -194,6 +194,7 @@ export default function TourCancellationRequestsPage() {
                     booking={selectedBooking}
                     mode="manager"
                     initialOpen
+                    pendingRequest={selected}
                     onDone={reload}
                   />
                 )}

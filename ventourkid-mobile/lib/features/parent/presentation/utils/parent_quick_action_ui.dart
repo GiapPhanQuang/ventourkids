@@ -49,7 +49,7 @@ String parentQuickActionSubtitle(
     ParentQuickActionKind.childProfile => 'Xem thông tin học sinh đã liên kết',
     ParentQuickActionKind.documents => 'Giấy tờ tham gia chuyến đi',
     ParentQuickActionKind.tripInfo => 'Lịch trình và checkpoint hiện tại',
-    ParentQuickActionKind.incidents => 'Xem hoặc gửi báo cáo sự cố',
+    ParentQuickActionKind.incidents => 'Xem sự cố chuyến đi liên quan đến con',
     ParentQuickActionKind.mediaUpload => 'Gửi ảnh/video từ phụ huynh',
     ParentQuickActionKind.postTourHistory => 'Lịch sử sau khi tour đóng',
     ParentQuickActionKind.media => 'Timeline ảnh và video của con',

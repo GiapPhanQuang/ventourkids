@@ -291,19 +291,26 @@ class IncidentAccessPolicyServiceTest {
     // --- isVisibleOnParentTourList ---
 
     @Test
-    void isVisibleOnParentTourList_emptyAffected_false() {
-        UUID parentId = UUID.randomUUID();
-        IncidentReport report = incidentReport(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "[]");
+    void isParentRestrictedViewer_roleParentEvenWithIncidentView() {
+        signInAs("ROLE_PARENT", "INCIDENT_VIEW", "INCIDENT_VIEW_CHILD");
 
-        assertThat(service.isVisibleOnParentTourList(parentId, report)).isFalse();
+        assertThat(service.isParentRestrictedViewer()).isTrue();
     }
 
     @Test
-    void isVisibleOnParentTourList_nullAffected_false() {
+    void isVisibleOnParentTourList_emptyAffected_true() {
+        UUID parentId = UUID.randomUUID();
+        IncidentReport report = incidentReport(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "[]");
+
+        assertThat(service.isVisibleOnParentTourList(parentId, report)).isTrue();
+    }
+
+    @Test
+    void isVisibleOnParentTourList_nullAffected_true() {
         UUID parentId = UUID.randomUUID();
         IncidentReport report = incidentReport(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null);
 
-        assertThat(service.isVisibleOnParentTourList(parentId, report)).isFalse();
+        assertThat(service.isVisibleOnParentTourList(parentId, report)).isTrue();
     }
 
     @Test
@@ -350,9 +357,11 @@ class IncidentAccessPolicyServiceTest {
         return profile;
     }
 
-    private void signInAs(String authority) {
-        List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(authority));
+    private void signInAs(String... authorities) {
+        List<GrantedAuthority> granted = java.util.Arrays.stream(authorities)
+                .<GrantedAuthority>map(SimpleGrantedAuthority::new)
+                .toList();
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken("user", "pw", authorities));
+                new UsernamePasswordAuthenticationToken("user", "pw", granted));
     }
 }
