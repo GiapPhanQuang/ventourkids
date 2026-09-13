@@ -6,6 +6,7 @@ import Card from '../../../shared/components/ui/Card'
 import {
   executeTourCancellation,
   getTourCancellationQuote,
+  listTourCancellations,
   rejectTourCancellation,
   requestTourCancellation,
 } from '../api/bookingApi'
@@ -56,6 +57,15 @@ function panelDisclaimer(mode) {
   return 'Chỉ dùng khi booking đã chấp nhận đề xuất hoặc đã xác nhận chuyến (chưa sang đang diễn ra). Hệ thống ghi nhận số hoàn gợi ý theo số ngày còn lại; không tự chuyển khoản. Sau hủy: doanh thu tour = 0 cho HĐ này; phần giữ lại (đã thu − hoàn) vào chỉ tiêu Thu từ hủy.'
 }
 
+function applyPendingRequest(request, setters) {
+  if (!request) return
+  const { setGrounds, setReason, setRequestedBy, setRequestChannel } = setters
+  if (request.grounds) setGrounds(request.grounds)
+  if (request.reason?.trim()) setReason(request.reason.trim())
+  if (request.requestedBy?.trim()) setRequestedBy(request.requestedBy.trim())
+  if (request.requestChannel?.trim()) setRequestChannel(request.requestChannel.trim())
+}
+
 /**
  * Late tour cancellation panel — TM execute/approve, Sales request on behalf, School request.
  */
@@ -64,12 +74,16 @@ export default function TourCancellationPanel({
   mode = 'manager', // manager | sales | school
   onDone,
   initialOpen = false,
+  /** Open REQUESTED cancellation row (from manager inbox) — prefill reason/grounds. */
+  pendingRequest = null,
 }) {
   const [open, setOpen] = useState(Boolean(initialOpen))
-  const [grounds, setGrounds] = useState('SCHOOL')
-  const [reason, setReason] = useState('')
-  const [requestedBy, setRequestedBy] = useState('')
-  const [requestChannel, setRequestChannel] = useState('PHONE')
+  const [grounds, setGrounds] = useState(pendingRequest?.grounds || 'SCHOOL')
+  const [reason, setReason] = useState(pendingRequest?.reason?.trim() || '')
+  const [requestedBy, setRequestedBy] = useState(pendingRequest?.requestedBy?.trim() || '')
+  const [requestChannel, setRequestChannel] = useState(
+    pendingRequest?.requestChannel?.trim() || 'PHONE',
+  )
   const [fixedFee, setFixedFee] = useState('0')
   const [nonRefundableCost, setNonRefundableCost] = useState('0')
   const [amountPaid, setAmountPaid] = useState('')
@@ -78,10 +92,25 @@ export default function TourCancellationPanel({
   const [quote, setQuote] = useState(null)
   const [loadingQuote, setLoadingQuote] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [prefilledFromRequest, setPrefilledFromRequest] = useState(
+    Boolean(pendingRequest?.reason?.trim()),
+  )
 
   const isManager = mode === 'manager'
   const isSales = mode === 'sales'
   const eligible = booking && ['ACCEPTED', 'CONFIRMED'].includes(booking.status)
+
+  useEffect(() => {
+    if (!open) return
+    if (!pendingRequest) return
+    applyPendingRequest(pendingRequest, {
+      setGrounds,
+      setReason,
+      setRequestedBy,
+      setRequestChannel,
+    })
+    if (pendingRequest.reason?.trim()) setPrefilledFromRequest(true)
+  }, [open, pendingRequest])
 
   useEffect(() => {
     if (!open || !eligible || !isManager) return undefined
@@ -96,10 +125,30 @@ export default function TourCancellationPanel({
         }
         if (amountPaid !== '') params.amountPaid = amountPaid
         const data = await getTourCancellationQuote(booking.id, params)
-        if (!cancelled) {
-          setQuote(data)
-          if (actualRefund === '' && data?.suggestedRefund != null) {
-            setActualRefund(String(data.suggestedRefund))
+        if (cancelled) return
+        setQuote(data)
+        if (actualRefund === '' && data?.suggestedRefund != null) {
+          setActualRefund(String(data.suggestedRefund))
+        }
+        // Prefill from open school/sales request when manager opens cancel from booking detail.
+        if (data?.hasOpenRequest && !pendingRequest) {
+          try {
+            const rows = await listTourCancellations(booking.id)
+            if (cancelled) return
+            const openReq = (Array.isArray(rows) ? rows : []).find(
+              (row) => row.status === 'REQUESTED',
+            )
+            if (openReq) {
+              applyPendingRequest(openReq, {
+                setGrounds,
+                setReason,
+                setRequestedBy,
+                setRequestChannel,
+              })
+              if (openReq.reason?.trim()) setPrefilledFromRequest(true)
+            }
+          } catch {
+            /* quote still usable without prefill */
           }
         }
       } catch (error) {
@@ -113,7 +162,7 @@ export default function TourCancellationPanel({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh quote when fee inputs change
-  }, [open, grounds, fixedFee, nonRefundableCost, amountPaid, booking?.id, eligible, isManager])
+  }, [open, grounds, fixedFee, nonRefundableCost, amountPaid, booking?.id, eligible, isManager, pendingRequest])
 
   if (!eligible) return null
 
@@ -121,6 +170,7 @@ export default function TourCancellationPanel({
   const actualNum = actualRefund !== '' ? Number(actualRefund) : null
   const refundDiffers =
     suggested != null && actualNum != null && !Number.isNaN(actualNum) && actualNum !== suggested
+  const hasOpenRequest = Boolean(pendingRequest) || Boolean(quote?.hasOpenRequest)
 
   const handleRequest = async () => {
     if (!reason.trim()) {
@@ -151,7 +201,11 @@ export default function TourCancellationPanel({
 
   const handleExecute = async () => {
     if (!reason.trim()) {
-      toast.error('Nhập lý do hủy chuyến.')
+      toast.error(
+        hasOpenRequest
+          ? 'Thiếu lý do từ yêu cầu đang chờ — làm mới trang hoặc nhập bổ sung.'
+          : 'Nhập lý do hủy chuyến.',
+      )
       return
     }
     if (refundDiffers && !overrideNote.trim()) {
@@ -209,7 +263,7 @@ export default function TourCancellationPanel({
           <Button variant="danger" size="sm" onClick={() => setOpen(true)}>
             {isManager ? 'Hủy chuyến' : 'Yêu cầu hủy chuyến'}
           </Button>
-          {isManager && quote?.hasOpenRequest ? (
+          {isManager && (pendingRequest || quote?.hasOpenRequest) ? (
             <Button variant="outline" size="sm" disabled={submitting} onClick={handleRejectOpenRequest}>
               Từ chối yêu cầu đang mở
             </Button>
@@ -335,9 +389,9 @@ export default function TourCancellationPanel({
                     Cọc: {money(quote.depositAmount)} · Đã thu: {money(quote.amountPaid)} · Gợi ý hoàn:{' '}
                     <strong>{money(quote.suggestedRefund)}</strong>
                   </p>
-                  {quote.hasOpenRequest ? (
+                  {hasOpenRequest ? (
                     <p className="mt-1 text-amber-700">
-                      Có yêu cầu hủy đang chờ duyệt — xác nhận sẽ thực thi yêu cầu đó.
+                      Có yêu cầu hủy đang chờ duyệt — lý do bên dưới đã lấy từ yêu cầu đó; xác nhận sẽ thực thi yêu cầu.
                     </p>
                   ) : null}
                 </>
@@ -346,12 +400,20 @@ export default function TourCancellationPanel({
           ) : null}
 
           <label className="mt-3 block text-xs font-medium text-slate-600">
-            Lý do chi tiết <span className="text-rose-600">*</span>
+            Lý do chi tiết{' '}
+            {prefilledFromRequest ? (
+              <span className="font-normal text-slate-500">(từ yêu cầu đang chờ)</span>
+            ) : (
+              <span className="text-rose-600">*</span>
+            )}
             <textarea
               rows={3}
               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value)
+                setPrefilledFromRequest(false)
+              }}
               placeholder="VD: trường đổi kế hoạch năm học…"
             />
           </label>

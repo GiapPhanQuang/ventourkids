@@ -860,6 +860,8 @@ class OperationPlanServiceImplTest {
         when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
         when(schoolRepresentativeProfileRepository.findById(profile.getId())).thenReturn(Optional.of(profile));
+        when(bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(3L);
 
         operationPlanService.confirmRoster(plan.getId(), profile.getId(), actor);
 
@@ -867,6 +869,32 @@ class OperationPlanServiceImplTest {
         assertThat(plan.getSchoolRosterConfirmationChannel())
                 .isEqualTo(OperationPlanServiceImpl.ROSTER_CONFIRM_SCHOOL_ONLINE);
         assertThat(plan.getRosterLockedAt()).isNull();
+    }
+
+    @Test
+    void confirmRoster_rejectsWhenNoActiveStudentsImported() {
+        UUID schoolId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, null);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setSchoolId(schoolId);
+        booking.setChannel(BookingChannel.ONLINE);
+        School school = new School();
+        school.setId(schoolId);
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setId(UUID.randomUUID());
+        profile.setSchool(school);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+        when(schoolRepresentativeProfileRepository.findById(profile.getId())).thenReturn(Optional.of(profile));
+        when(bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(0L);
+
+        AppException error = assertThrows(AppException.class,
+                () -> operationPlanService.confirmRoster(plan.getId(), profile.getId(), UUID.randomUUID()));
+        assertThat(error.getCode()).isEqualTo("OPPLAN_ROSTER_EMPTY");
+        assertThat(plan.getSchoolRosterConfirmedAt()).isNull();
+        verify(operationPlanRepository, never()).save(any());
     }
 
     @Test

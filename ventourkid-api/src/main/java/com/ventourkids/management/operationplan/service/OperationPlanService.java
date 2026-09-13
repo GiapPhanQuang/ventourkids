@@ -72,6 +72,7 @@ public interface OperationPlanService {
 
     /**
      * BR-55 — School Rep (ONLINE) xác nhận sĩ số cuối. Không khoá import ({@code roster_locked_at}).
+     * Yêu cầu đã có ít nhất một học sinh ACTIVE trên roster của kế hoạch.
      */
     OperationPlanDetailResponse confirmRoster(UUID planId, UUID schoolRepProfileId, UUID actorAccountId);
 

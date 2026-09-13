@@ -121,33 +121,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     context.push(uri.toString());
   }
 
-  Future<void> _openIncidentReport(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) async {
-    final tourId = _resolveTourId(data);
-    if (tourId == null) {
-      _showMessage(
-        context,
-        'Chưa xác định được tour đang hoạt động để báo cáo sự cố.',
-      );
-      return;
-    }
-    final reporterRole = await _mobileActorRole(ref);
-    if (!context.mounted) return;
-    final uri = Uri(
-      path: '/incident/create',
-      queryParameters: {
-        'tourId': tourId,
-        'reporterRole': reporterRole,
-        if (data.child?.rosterStudentId?.isNotEmpty == true)
-          'studentId': data.child!.rosterStudentId!,
-      },
-    );
-    context.push(uri.toString());
-  }
-
   void _openIncidentList(BuildContext context, ParentDashboardData data) {
     final tourId = _resolveTourId(data);
     if (tourId == null) {
@@ -354,7 +327,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       case ParentQuickActionKind.tripInfo:
         context.push('/tours');
       case ParentQuickActionKind.incidents:
-        _showIncidents(context, ref, data);
+        _openIncidentList(context, data);
       case ParentQuickActionKind.mediaUpload:
         _showMediaUpload(context, data);
       case ParentQuickActionKind.postTourHistory:
@@ -611,52 +584,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 ),
               ],
             ),
-    );
-  }
-
-  Future<void> _showIncidents(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) {
-    return _showPanel(
-      context,
-      title: 'Sự cố liên quan đến con',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilledButton.icon(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _openIncidentList(context, data);
-            },
-            icon: const Icon(Icons.visibility_outlined),
-            label: const Text('Xem sự cố của tour'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _openIncidentReport(context, ref, data);
-            },
-            icon: const Icon(Iconsax.warning_2),
-            label: const Text('Báo cáo sự cố'),
-          ),
-          const SizedBox(height: 12),
-          if (data.incidents.isEmpty)
-            const _EmptyPanel(
-              icon: Iconsax.verify,
-              title: 'Không có sự cố',
-              description:
-                  'Nếu có sự cố được phép hiển thị, thông tin sẽ xuất hiện tại đây.',
-            )
-          else
-            for (final incident in data.incidents) ...[
-              _IncidentTile(incident: incident),
-              const SizedBox(height: 10),
-            ],
-        ],
-      ),
     );
   }
 
@@ -2097,50 +2024,6 @@ class _ScheduleRow extends StatelessWidget {
   }
 }
 
-class _IncidentTile extends StatelessWidget {
-  const _IncidentTile({required this.incident});
-
-  final ParentIncidentReport incident;
-
-  @override
-  Widget build(BuildContext context) {
-    return _InfoCard(
-      title: incident.type,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _StatusChip(
-              label: incident.severityLabel,
-              color: AppTheme.accentOrange,
-              icon: Iconsax.danger,
-            ),
-            _StatusChip(
-              label: incident.statusLabel,
-              color: AppTheme.accentGreen,
-              icon: Iconsax.tick_square,
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _InfoRow(label: 'Thời gian', value: incident.timeLabel),
-        _InfoRow(label: 'Vị trí', value: incident.locationLabel),
-        const SizedBox(height: 8),
-        Text(incident.summary),
-        const SizedBox(height: 8),
-        Text(
-          incident.staffNote,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: AppTheme.onSurfaceVariant,
-            height: 1.4,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _MediaSubmissionTile extends StatelessWidget {
   const _MediaSubmissionTile({required this.submission});
 
@@ -2687,7 +2570,7 @@ class _ParentDrawer extends StatelessWidget {
                   ),
                   _DrawerNavTile(
                     icon: Iconsax.warning_2,
-                    label: 'Báo cáo sự cố',
+                    label: 'Sự cố',
                     onTap: () => onOpen(ParentQuickActionKind.incidents),
                   ),
                   _DrawerNavTile(

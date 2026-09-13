@@ -331,18 +331,35 @@ public class IncidentAccessPolicyService {
     }
 
     private boolean isParentOnlyViewer() {
+        // Pure parent (incl. accompanying parent): always child/tour-scoped list, even if
+        // roles.permissions was mis-seeded with INCIDENT_VIEW.
+        if (hasAuthority("ROLE_PARENT")
+                && !hasAuthority("ROLE_TEACHER")
+                && !hasAuthority("ROLE_TOUR_GUIDE")
+                && !hasAuthority("ROLE_TOUR_MANAGER")
+                && !hasAuthority("ROLE_TOUR_OPERATOR_STAFF")
+                && !hasAuthority("ROLE_ADMIN")
+                && !hasAuthority("ROLE_SCHOOL_REPRESENTATIVE")) {
+            return true;
+        }
         return hasAuthority("INCIDENT_VIEW_CHILD")
                 && !hasAuthority("INCIDENT_VIEW")
                 && !hasAuthority("INCIDENT_MANAGE");
     }
 
     /**
-     * Tour incident list for parent-only viewers: only incidents that name at least one
-     * affected student the parent is linked to. Empty affected lists are hidden.
+     * Tour incident list for parent-only viewers:
+     * <ul>
+     *   <li>General tour/vehicle incidents (no affected students) — visible (e.g. delay).</li>
+     *   <li>Named students — only if the parent is linked to at least one of them.</li>
+     * </ul>
      */
     public boolean isVisibleOnParentTourList(UUID parentAccountId, IncidentReport report) {
-        if (parentAccountId == null || report == null || !hasAffectedStudents(report)) {
+        if (parentAccountId == null || report == null) {
             return false;
+        }
+        if (!hasAffectedStudents(report)) {
+            return true;
         }
         return parentLinkedToAnyAffectedStudent(
                 parentAccountId,

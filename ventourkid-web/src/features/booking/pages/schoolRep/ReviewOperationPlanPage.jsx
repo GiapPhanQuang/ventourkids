@@ -223,7 +223,16 @@ function ReviewOperationPlanPage() {
     booking?.channel !== 'OFFLINE' &&
     booking?.status === 'CONFIRMED' &&
     plan &&
-    !plan.schoolRosterConfirmedAt
+    !plan.schoolRosterConfirmedAt &&
+    (students.length > 0 || (plan.activeStudentCount ?? 0) > 0)
+
+  const rosterConfirmBlockedEmpty =
+    booking?.channel !== 'OFFLINE' &&
+    booking?.status === 'CONFIRMED' &&
+    plan &&
+    !plan.schoolRosterConfirmedAt &&
+    students.length === 0 &&
+    (plan.activeStudentCount ?? 0) <= 0
 
   const handleConfirmRoster = async () => {
     if (!plan?.id) return
@@ -305,6 +314,16 @@ function ReviewOperationPlanPage() {
                 {confirmingRoster ? 'Đang xác nhận…' : 'Xác nhận sĩ số'}
               </Button>
             ) : null}
+            {rosterConfirmBlockedEmpty ? (
+              <Button
+                size="sm"
+                icon={<CheckCircle2 size={14} />}
+                disabled
+                title="Cần Ops/Sales import danh sách học sinh trước khi xác nhận sĩ số"
+              >
+                Xác nhận sĩ số
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -347,6 +366,11 @@ function ReviewOperationPlanPage() {
                 ? formatPlanInstant(plan.schoolRosterConfirmedAt)
                 : 'Chưa xác nhận'}
             </p>
+            {rosterConfirmBlockedEmpty ? (
+              <p className="mt-1 text-xs text-amber-700">
+                Chưa import học sinh — không thể xác nhận sĩ số.
+              </p>
+            ) : null}
           </div>
         </div>
       </Card>

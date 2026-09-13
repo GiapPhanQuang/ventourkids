@@ -26,6 +26,8 @@ public record OperationPlanDetailResponse(
         Integer expectedStudentCount,
         Integer expectedTeacherCount,
         Integer expectedParentCount,
+        /** ACTIVE roster students already imported for this plan (0 = chưa import). */
+        Integer activeStudentCount,
         List<OperationCheckpointResponse> checkpoints,
         List<OperationVehicleResponse> vehicles,
         List<OperationPrepTaskResponse> prepTasks,
