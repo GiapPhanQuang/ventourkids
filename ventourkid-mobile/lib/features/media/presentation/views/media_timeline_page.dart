@@ -229,7 +229,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _openMediaDetail(TourMediaItem item) async {
-    await showModalBottomSheet<void>(
+    final deleted = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -245,7 +245,9 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
         ),
       ),
     );
-    if (mounted) {
+    if (mounted && deleted == true) {
+      _reload();
+    } else if (mounted) {
       _reload();
     }
   }
@@ -1042,6 +1044,7 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
   bool _savingLike = false;
   bool _savingComment = false;
   bool _downloading = false;
+  bool _deleting = false;
 
   @override
   void initState() {
@@ -1053,6 +1056,44 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
   void dispose() {
     _commentController.dispose();
     super.dispose();
+  }
+
+  Future<void> _deleteMedia() async {
+    if (!_item.canDelete || _deleting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xoá ảnh này?'),
+        content: const Text(
+          'Ảnh sẽ bị gỡ khỏi timeline tour. Hành động không hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Quay lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Xoá ảnh'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await ref
+          .read(mediaRemoteDataSourceProvider)
+          .deleteMedia(mediaId: _item.id);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không xoá được ảnh.')),
+      );
+      setState(() => _deleting = false);
+    }
   }
 
   Future<void> _toggleLike() async {
@@ -1140,6 +1181,20 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
                     ),
                   ),
                 ),
+                if (_item.canDelete)
+                  IconButton(
+                    tooltip: 'Xoá ảnh',
+                    onPressed: _deleting ? null : _deleteMedia,
+                    icon: _deleting
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(
+                            Icons.delete_outline_rounded,
+                            color: Colors.white,
+                          ),
+                  ),
                 IconButton(
                   tooltip: 'Đóng',
                   onPressed: () => Navigator.of(context).pop(),

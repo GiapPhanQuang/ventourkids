@@ -28,6 +28,7 @@ public record MediaItemResponse(
         Instant createdAt,
         List<FaceMatchResponse> faceMatches,
         MediaInteractionResponse interactions,
-        String thumbnailUrl
+        String thumbnailUrl,
+        boolean canDelete
 ) {
 }

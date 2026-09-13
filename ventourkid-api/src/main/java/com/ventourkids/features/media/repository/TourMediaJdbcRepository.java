@@ -151,7 +151,8 @@ public class TourMediaJdbcRepository {
                             instant(rs.getTimestamp("created_at")),
                             mapper.toFaceResponses((List) faceMatchFetcher.apply(mediaId)),
                             mapper.toInteractionResponse(null, null),
-                            null);
+                            null,
+                            false);
                 },
                 pageParams.toArray());
     }

@@ -753,6 +753,25 @@ public class TourMediaService {
     }
 
     /**
+     * Soft/hard delete by the uploader or an admin with {@code MEDIA_MANAGE}.
+     * Incident-linked media cannot be deleted.
+     */
+    @Transactional
+    public MediaItemResponse deleteOwnOrAdmin(UUID actorId, Set<String> authorities, UUID mediaId) {
+        TourMedia media = findMedia(mediaId);
+        accessPolicyService.assertCanDeleteMedia(actorId, authorities, media);
+        if (media.getIncidentId() != null) {
+            throw new AppException("MED-019", "Incident-linked media cannot be deleted",
+                    HttpStatus.CONFLICT);
+        }
+        if (media.getStatus() == MediaStatus.DELETED) {
+            throw new AppException("MED-018", "Media is already deleted", HttpStatus.CONFLICT);
+        }
+        hardDeleteMediaContent(media, actorId, "Deleted by uploader or admin");
+        return toItemResponse(media, actorId, authorities);
+    }
+
+    /**
      * Post-tour MEDIA retention purge: hard-delete APPROVED media for a completed plan,
      * excluding incident-linked rows and document ids used as incident evidence.
      *
@@ -996,7 +1015,13 @@ public class TourMediaService {
         }
         // media_face_matches lưu tên đã che; giải mã tên thật ở đây để chỉ response mới có
         // tên đầy đủ, dữ liệu trong DB giữ nguyên dạng che.
-        return mapper.toItemResponse(media, url, matches, viewerAccountId, resolveFullNames(matches));
+        return mapper.toItemResponse(
+                media,
+                url,
+                matches,
+                viewerAccountId,
+                resolveFullNames(matches),
+                accessPolicyService.canDeleteMedia(viewerAccountId, authorities, media));
     }
 
     private Map<UUID, String> resolveFullNames(List<MediaFaceMatch> matches) {

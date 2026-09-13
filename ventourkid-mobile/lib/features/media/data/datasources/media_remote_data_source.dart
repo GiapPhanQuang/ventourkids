@@ -40,6 +40,8 @@ abstract interface class MediaRemoteDataSource {
     required String mediaId,
     required String content,
   });
+
+  Future<void> deleteMedia({required String mediaId});
 }
 
 class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
@@ -176,6 +178,11 @@ class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
       data: {'content': content},
     );
     return _mediaItemFromResponse(response.data);
+  }
+
+  @override
+  Future<void> deleteMedia({required String mediaId}) async {
+    await _dio.dio.delete<Map<String, dynamic>>('/v1/media/$mediaId');
   }
 
   TourMediaItem _mediaItemFromResponse(Map<String, dynamic>? response) {

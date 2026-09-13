@@ -210,6 +210,18 @@ class TourMediaControllerTest {
         verify(tourMediaService).retryFaceProcessing(actorId, Set.of("MEDIA_MODERATE"), mediaId);
     }
 
+    @Test
+    void deleteOwnOrAdminDelegatesToService() {
+        UUID actorId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        MediaItemResponse item = sampleItem();
+        when(tourMediaService.deleteOwnOrAdmin(actorId, Set.of("MEDIA_MANAGE"), mediaId)).thenReturn(item);
+
+        assertThat(controller.deleteOwnOrAdmin(mediaId, authentication(actorId, "MEDIA_MANAGE")).message())
+                .isEqualTo("Media deleted");
+        verify(tourMediaService).deleteOwnOrAdmin(actorId, Set.of("MEDIA_MANAGE"), mediaId);
+    }
+
     private Authentication authentication(UUID actorId, String... authorities) {
         return new UsernamePasswordAuthenticationToken(
                 actorId.toString(),
@@ -238,6 +250,7 @@ class TourMediaControllerTest {
                 Instant.parse("2026-08-02T01:01:00Z"),
                 List.of(),
                 new MediaInteractionResponse(0, 0, false, List.of()),
-                null);
+                null,
+                false);
     }
 }

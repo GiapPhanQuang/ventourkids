@@ -33,7 +33,6 @@ import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
 import ContactSiteManagementPage from '../management/admin/pages/ContactSiteManagementPage'
 import MediaManagementPage from '../management/admin/pages/MediaManagementPage'
-import MediaReviewPage from '../management/admin/pages/MediaReviewPage'
 import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
@@ -344,14 +343,6 @@ export const router = createBrowserRouter([
               {
                 path: '/management/media',
                 element: adminOnly(<MediaManagementPage />, PERMISSIONS.MEDIA_MANAGE),
-              },
-              {
-                path: '/management/media-review',
-                element: (
-                  <AccessRoute permissions={[PERMISSIONS.MEDIA_MODERATE]}>
-                    <MediaReviewPage />
-                  </AccessRoute>
-                ),
               },
               {
                 path: '/staff/media',

@@ -14,6 +14,7 @@ class TourMediaItem {
     required this.interactions,
     this.caption,
     this.thumbnailUrl,
+    this.canDelete = false,
   });
 
   final String id;
@@ -30,6 +31,7 @@ class TourMediaItem {
   final List<TourMediaFaceMatch> faceMatches;
   final TourMediaInteractions interactions;
   final String? thumbnailUrl;
+  final bool canDelete;
 
   factory TourMediaItem.fromJson(Map<String, dynamic> json) {
     final matches = json['faceMatches'] ?? json['face_matches'];
@@ -77,6 +79,11 @@ class TourMediaItem {
             : const <String, dynamic>{},
       ),
       thumbnailUrl: _nullableString(json, ['thumbnailUrl', 'thumbnail_url']),
+      canDelete:
+          json['canDelete'] == true ||
+          json['can_delete'] == true ||
+          json['canDelete']?.toString().toLowerCase() == 'true' ||
+          json['can_delete']?.toString().toLowerCase() == 'true',
     );
   }
 }
