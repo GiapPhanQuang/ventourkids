@@ -99,9 +99,21 @@ public class RosterVehicleAssignmentService {
         Set<String> referencedCanonicals = collectReferencedCanonicals(studentList, adultList, mappings);
 
         List<OperationVehicle> vehiclesToCreate = new ArrayList<>();
-        createdVehiclesFromLabels(planId, studentList, adultList, mappings, vehiclesByCanonical, vehiclesToCreate, warnings);
+        LinkedHashSet<OperationVehicle> vehiclesToUpdate = new LinkedHashSet<>();
+        createdVehiclesFromLabels(
+                planId,
+                studentList,
+                adultList,
+                mappings,
+                vehiclesByCanonical,
+                vehiclesToCreate,
+                vehiclesToUpdate,
+                warnings);
         if (!vehiclesToCreate.isEmpty()) {
             vehicleRepository.saveAll(vehiclesToCreate);
+        }
+        if (!vehiclesToUpdate.isEmpty()) {
+            vehicleRepository.saveAll(new ArrayList<>(vehiclesToUpdate));
         }
 
         Map<UUID, OperationVehicleRoster> existingByStudentId = indexExistingAssignments(planId);
@@ -229,6 +241,7 @@ public class RosterVehicleAssignmentService {
             List<ClassVehicleMapping> classMappings,
             Map<String, OperationVehicle> vehiclesByCanonical,
             List<OperationVehicle> vehiclesToCreate,
+            Set<OperationVehicle> vehiclesToUpdate,
             List<String> warnings) {
         List<LabeledPerson> allLabeled = new ArrayList<>(students.size() + accompanying.size());
         allLabeled.addAll(students);
@@ -243,7 +256,10 @@ public class RosterVehicleAssignmentService {
                 continue;
             }
             if (vehiclesByCanonical.containsKey(canonical)) {
-                applyInferredCapacityIfMissing(vehiclesByCanonical.get(canonical), person.vehicleType());
+                OperationVehicle existing = vehiclesByCanonical.get(canonical);
+                if (applyVehicleTypeFromImport(existing, person.vehicleType())) {
+                    vehiclesToUpdate.add(existing);
+                }
                 continue;
             }
             String type = StringUtils.hasText(person.vehicleType())
@@ -260,7 +276,10 @@ public class RosterVehicleAssignmentService {
                 continue;
             }
             if (vehiclesByCanonical.containsKey(canonical)) {
-                applyInferredCapacityIfMissing(vehiclesByCanonical.get(canonical), mapping.vehicleType());
+                OperationVehicle existing = vehiclesByCanonical.get(canonical);
+                if (applyVehicleTypeFromImport(existing, mapping.vehicleType())) {
+                    vehiclesToUpdate.add(existing);
+                }
                 continue;
             }
             String type = StringUtils.hasText(mapping.vehicleType())
@@ -448,24 +467,45 @@ public class RosterVehicleAssignmentService {
     private OperationVehicle newVehicle(UUID planId, String canonical, String vehicleType) {
         OperationVehicle vehicle = new OperationVehicle();
         vehicle.setOperationPlanId(planId);
-        vehicle.setVehicleType(vehicleType);
-        applyInferredCapacityIfMissing(vehicle, vehicleType);
         vehicle.setExternalLabel(SchoolBusLabelNormalizer.displayLabel(canonical));
+        applyVehicleTypeFromImport(vehicle, vehicleType);
         return vehicle;
     }
 
+    /**
+     * Applies "Loại Xe" from the import file (e.g. "Xe 16 chỗ") onto an existing or new vehicle.
+     * Re-import with the same bus label must overwrite type/capacity so UI does not keep the old bus.
+     *
+     * @return true when the entity was mutated
+     */
+    private boolean applyVehicleTypeFromImport(OperationVehicle vehicle, String vehicleType) {
+        if (vehicle == null || !StringUtils.hasText(vehicleType)) {
+            return false;
+        }
+        String trimmed = vehicleType.trim();
+        boolean changed = false;
+        if (!trimmed.equals(vehicle.getVehicleType())) {
+            vehicle.setVehicleType(trimmed);
+            changed = true;
+        }
+        Integer capacity = parseSeatCapacity(trimmed);
+        if (capacity != null && !capacity.equals(vehicle.getSeatCapacity())) {
+            vehicle.setSeatCapacity(capacity);
+            changed = true;
+        }
+        return changed;
+    }
+
     /** Extracts capacity from a Vietnamese type label, for example "Xe 45 chỗ". */
-    private void applyInferredCapacityIfMissing(OperationVehicle vehicle, String vehicleType) {
-        if (vehicle == null || vehicle.getSeatCapacity() != null || !StringUtils.hasText(vehicleType)) {
-            return;
+    private static Integer parseSeatCapacity(String vehicleType) {
+        if (!StringUtils.hasText(vehicleType)) {
+            return null;
         }
         Matcher matcher = SEAT_CAPACITY_IN_TYPE.matcher(vehicleType.trim());
         if (!matcher.find()) {
-            return;
+            return null;
         }
         int capacity = Integer.parseInt(matcher.group(1));
-        if (capacity > 0) {
-            vehicle.setSeatCapacity(capacity);
-        }
+        return capacity > 0 ? capacity : null;
     }
 }

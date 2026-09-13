@@ -89,6 +89,7 @@ class RosterVehicleAssignmentServiceTest {
         existing.setOperationPlanId(planId);
         existing.setExternalLabel("Xe số 01");
         existing.setVehicleType("Xe 45 chỗ");
+        existing.setSeatCapacity(45);
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)).thenReturn(List.of(existing));
         UUID studentId = UUID.randomUUID();
 
@@ -102,6 +103,34 @@ class RosterVehicleAssignmentServiceTest {
         assertThat(result.vehiclesCreated()).isZero();
         assertThat(result.vehicleAssignmentsApplied()).isEqualTo(1);
         verify(vehicleRepository, never()).saveAll(anyCollection());
+        assertThat(existing.getVehicleType()).isEqualTo("Xe 45 chỗ");
+        assertThat(existing.getSeatCapacity()).isEqualTo(45);
+    }
+
+    @Test
+    void applyFromImport_updatesExistingVehicleTypeAndCapacityFromFile() {
+        OperationVehicle existing = new OperationVehicle();
+        existing.setId(UUID.randomUUID());
+        existing.setOperationPlanId(planId);
+        existing.setExternalLabel("Xe số 01");
+        existing.setVehicleType("Xe 45 chỗ");
+        existing.setSeatCapacity(45);
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)).thenReturn(List.of(existing));
+        UUID studentId = UUID.randomUUID();
+
+        var result = service.applyFromImport(
+                planId,
+                actorId,
+                List.of(new RosterVehicleAssignmentService.LabeledPerson(
+                        studentId, "Xe Số 01", "Xe 16 chỗ")),
+                List.of(),
+                List.of());
+
+        assertThat(result.vehiclesCreated()).isZero();
+        assertThat(result.vehiclesRemoved()).isZero();
+        assertThat(existing.getVehicleType()).isEqualTo("Xe 16 chỗ");
+        assertThat(existing.getSeatCapacity()).isEqualTo(16);
+        verify(vehicleRepository).saveAll(anyCollection());
     }
 
     @Test
