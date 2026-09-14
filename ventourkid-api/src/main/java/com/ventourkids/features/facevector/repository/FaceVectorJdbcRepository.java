@@ -988,6 +988,8 @@ public class FaceVectorJdbcRepository {
         return jdbcTemplate.query("""
                 SELECT
                     brs.id AS roster_student_id,
+                    -- Masked fallback only; FaceVectorService overlays decrypted names via
+                    -- RosterStudentNameResolver before returning to teacher face-enroll UIs.
                     COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
                     brs.class_name,
                     ovr.operation_vehicle_id,
@@ -1035,6 +1037,8 @@ public class FaceVectorJdbcRepository {
         return jdbcTemplate.query("""
                 SELECT
                     brs.id AS roster_student_id,
+                    -- Masked fallback only; FaceVectorService overlays decrypted names via
+                    -- RosterStudentNameResolver before returning to teacher face-enroll UIs.
                     COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
                     brs.class_name,
                     ovr.operation_vehicle_id,

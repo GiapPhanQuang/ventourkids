@@ -139,9 +139,13 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             vehicle.setDriverName(req.getDriverName().trim());
         }
         if (req.getDriverPhone() != null) {
-            vehicle.setDriverPhone(StringUtils.hasText(req.getDriverPhone())
-                    ? phoneNumberValidator.requireE164(req.getDriverPhone())
-                    : null);
+            if (!StringUtils.hasText(req.getDriverPhone())) {
+                throw new AppException(
+                        "PHONE_REQUIRED",
+                        "Số điện thoại tài xế là bắt buộc",
+                        HttpStatus.BAD_REQUEST);
+            }
+            vehicle.setDriverPhone(phoneNumberValidator.requireVietnameseMobile(req.getDriverPhone()));
         }
         OperationVehicle saved = vehicleRepository.save(vehicle);
 

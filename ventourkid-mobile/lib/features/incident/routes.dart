@@ -24,7 +24,12 @@ final incidentRoutes = [
       final tourId = state.uri.queryParameters['tourId'] ?? '';
       final readOnly = _isTruthyQueryParam(state.uri.queryParameters['readOnly']) ||
           _isTruthyQueryParam(state.uri.queryParameters['tourCompleted']);
-      return IncidentListScreen(tourId: tourId, readOnly: readOnly);
+      final viewOnly = _isTruthyQueryParam(state.uri.queryParameters['viewOnly']);
+      return IncidentListScreen(
+        tourId: tourId,
+        readOnly: readOnly,
+        viewOnly: viewOnly,
+      );
     },
   ),
   GoRoute(

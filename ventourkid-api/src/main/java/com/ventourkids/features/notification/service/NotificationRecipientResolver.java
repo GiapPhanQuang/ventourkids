@@ -160,22 +160,45 @@ public class NotificationRecipientResolver {
      * Does not require FACE_ENROLLMENT_CAPTURE — reminder is informational.
      */
     public Set<UUID> findVehicleTeacherAccountIds(UUID operationPlanId) {
+        return findVehicleTeacherAccountIds(operationPlanId, null);
+    }
+
+    /**
+     * Teachers / GVCN on the plan; when {@code operationVehicleId} is set, only that bus.
+     */
+    public Set<UUID> findVehicleTeacherAccountIds(UUID operationPlanId, UUID operationVehicleId) {
         if (operationPlanId == null) {
             return Set.of();
+        }
+        if (operationVehicleId == null) {
+            return jdbcTemplate.query("""
+                    SELECT DISTINCT accompanying.account_id
+                    FROM booking_roster_accompanying accompanying
+                    JOIN accounts a ON a.id = accompanying.account_id
+                    WHERE accompanying.operation_plan_id = ?
+                      AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                      AND accompanying.roster_status = 'ACTIVE'
+                      AND accompanying.operation_vehicle_id IS NOT NULL
+                      AND accompanying.account_id IS NOT NULL
+                      AND COALESCE(a.status, 'ACTIVE') = 'ACTIVE'
+                    """,
+                    (rs, rowNum) -> rs.getObject("account_id", UUID.class),
+                    operationPlanId).stream().collect(Collectors.toCollection(LinkedHashSet::new));
         }
         return jdbcTemplate.query("""
                 SELECT DISTINCT accompanying.account_id
                 FROM booking_roster_accompanying accompanying
                 JOIN accounts a ON a.id = accompanying.account_id
                 WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.operation_vehicle_id = ?
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
-                  AND accompanying.operation_vehicle_id IS NOT NULL
                   AND accompanying.account_id IS NOT NULL
                   AND COALESCE(a.status, 'ACTIVE') = 'ACTIVE'
                 """,
                 (rs, rowNum) -> rs.getObject("account_id", UUID.class),
-                operationPlanId).stream().collect(Collectors.toCollection(LinkedHashSet::new));
+                operationPlanId,
+                operationVehicleId).stream().collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /** Tour guides assigned to a vehicle on the plan (user_profiles role_type=TOUR_GUIDE). */
