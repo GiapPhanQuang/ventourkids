@@ -15,12 +15,18 @@ class IncidentListScreen extends ConsumerStatefulWidget {
     super.key,
     required this.tourId,
     this.readOnly = false,
+    this.viewOnly = false,
   });
 
   final String tourId;
 
-  /// When true (tour COMPLETED), hide create FAB — view existing reports only.
+  /// Tour COMPLETED (Guide): hide create FAB + show “tour hoàn tất” footer.
   final bool readOnly;
+
+  /// Parent (or other viewers): hide create FAB, no completed-tour footer.
+  final bool viewOnly;
+
+  bool get _hideCreate => readOnly || viewOnly;
 
   @override
   ConsumerState<IncidentListScreen> createState() => _IncidentListScreenState();
@@ -60,6 +66,7 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
 
   @override
   Widget build(BuildContext context) {
+    final detailReadOnly = widget._hideCreate;
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
@@ -94,12 +101,12 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
                     (t) => _IncidentTabBody(
                       statusFilter: t.status,
                       onRefresh: _loadIncidents,
-                      readOnly: widget.readOnly,
+                      readOnly: detailReadOnly,
                     ),
                   )
                   .toList(),
             ),
-      floatingActionButton: widget.tourId.isEmpty || widget.readOnly
+      floatingActionButton: widget.tourId.isEmpty || widget._hideCreate
           ? null
           : FloatingActionButton.extended(
               onPressed: () =>

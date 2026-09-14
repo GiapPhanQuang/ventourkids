@@ -1110,8 +1110,20 @@ public class FaceVectorService {
     @Transactional(readOnly = true)
     public List<FaceNeedsEnrollStudentResponse> listStudentsNeedingFaceEnroll(UUID actorId, UUID tourId) {
         ensureTeacherFaceAssistAccess(actorId, tourId);
-        return faceVectorJdbcRepository.findStudentsNeedingFaceEnroll(
+        List<FaceNeedsEnrollStudentResponse> students = faceVectorJdbcRepository.findStudentsNeedingFaceEnroll(
                 tourId, findTeacherAssignedVehicleIds(actorId, tourId));
+        // JDBC listing uses full_name_masked as a safe fallback; teachers need real names to pick
+        // the right student for capture. Decrypt in batch (same pattern as attendance roster).
+        Map<UUID, String> names = rosterStudentNameResolver.resolveByRosterStudentIds(
+                students.stream().map(FaceNeedsEnrollStudentResponse::rosterStudentId).toList());
+        return students.stream()
+                .map(s -> new FaceNeedsEnrollStudentResponse(
+                        s.rosterStudentId(),
+                        names.getOrDefault(s.rosterStudentId(), s.fullName()),
+                        s.className(),
+                        s.operationVehicleId(),
+                        s.vehicleLabel()))
+                .toList();
     }
 
     /**
@@ -1122,8 +1134,19 @@ public class FaceVectorService {
      */
     public List<FaceEnrollStatusStudentResponse> listStudentsForFaceEnroll(UUID actorId, UUID tourId) {
         ensureTeacherFaceAssistAccess(actorId, tourId);
-        return faceVectorJdbcRepository.findStudentsForFaceEnroll(
+        List<FaceEnrollStatusStudentResponse> students = faceVectorJdbcRepository.findStudentsForFaceEnroll(
                 tourId, findTeacherAssignedVehicleIds(actorId, tourId));
+        Map<UUID, String> names = rosterStudentNameResolver.resolveByRosterStudentIds(
+                students.stream().map(FaceEnrollStatusStudentResponse::rosterStudentId).toList());
+        return students.stream()
+                .map(s -> new FaceEnrollStatusStudentResponse(
+                        s.rosterStudentId(),
+                        names.getOrDefault(s.rosterStudentId(), s.fullName()),
+                        s.className(),
+                        s.operationVehicleId(),
+                        s.vehicleLabel(),
+                        s.alreadyEnrolled()))
+                .toList();
     }
 
     // TEMP BYPASS (2026-08-21): trip_field_grants.expires_at check below is disabled for testing —

@@ -1,6 +1,7 @@
 package com.ventourkids.features.notification.event;
 
 import com.ventourkids.features.attendance.event.VehicleInspectionFailedEvent;
+import com.ventourkids.features.attendance.event.VehicleReplacedAfterInspectionFailEvent;
 import com.ventourkids.features.attendance.repository.VehicleInspectionJdbcRepository;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
@@ -50,16 +51,13 @@ class VehicleInspectionNotificationListenerTest {
     }
 
     @Test
-    void onFail_notifiesLeadOperatorAndSchool() {
+    void onFail_notifiesLeadOperatorOnly_notSchool() {
         UUID planId = UUID.randomUUID();
         UUID leadProfile = UUID.randomUUID();
         UUID leadAccount = UUID.randomUUID();
-        UUID schoolAccount = UUID.randomUUID();
         when(inspectionRepo.findLeadOperatorStaffProfileId(planId)).thenReturn(leadProfile);
         when(recipientResolver.findAccountIdsByProfileIds(List.of(leadProfile)))
                 .thenReturn(Set.of(leadAccount));
-        when(recipientResolver.findSchoolRepresentativeAccountIds(eq(planId), isNull()))
-                .thenReturn(Set.of(schoolAccount));
         when(inspectionRepo.findTourLabel(planId)).thenReturn("Tour A");
         when(inspectionRepo.findSchoolName(planId)).thenReturn("School A");
 
@@ -79,7 +77,7 @@ class VehicleInspectionNotificationListenerTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Set<UUID>> recipients = ArgumentCaptor.forClass(Set.class);
-        verify(notificationService, times(2)).createInApp(
+        verify(notificationService, times(1)).createInApp(
                 eq(NotificationType.VEHICLE_INSPECTION_FAILED),
                 eq(NotificationPriority.HIGH),
                 eq(NotificationCategory.SAFETY),
@@ -90,21 +88,20 @@ class VehicleInspectionNotificationListenerTest {
                 any(),
                 any(),
                 recipients.capture());
-        assertThat(recipients.getAllValues()).containsExactlyInAnyOrder(
-                Set.of(leadAccount), Set.of(schoolAccount));
+        assertThat(recipients.getValue()).containsExactly(leadAccount);
+        verify(recipientResolver, never()).findSchoolRepresentativeAccountIds(any(), any());
         verify(recipientResolver, never()).findActiveAccountIdsByRoleTypes(any());
-        verify(lifecycleEmailDispatcher, times(2)).send(any(), any(), any(), any(), any());
+        verify(lifecycleEmailDispatcher, times(1)).send(any(), any(), any(), any(), any());
     }
 
     @Test
-    void onFail_fallsBackToTourManagersWhenLeadMissing() {
+    void onFail_fallsBackToOpsStaffAndTourManagersWhenLeadMissing() {
         UUID planId = UUID.randomUUID();
-        UUID tm = UUID.randomUUID();
+        UUID ops = UUID.randomUUID();
         when(inspectionRepo.findLeadOperatorStaffProfileId(planId)).thenReturn(null);
-        when(recipientResolver.findActiveAccountIdsByRoleTypes(List.of("TOUR_MANAGER")))
-                .thenReturn(Set.of(tm));
-        when(recipientResolver.findSchoolRepresentativeAccountIds(eq(planId), isNull()))
-                .thenReturn(Set.of());
+        when(recipientResolver.findActiveAccountIdsByRoleTypes(
+                List.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")))
+                .thenReturn(Set.of(ops));
         when(inspectionRepo.findTourLabel(planId)).thenReturn("Tour A");
         when(inspectionRepo.findSchoolName(planId)).thenReturn("School A");
 
@@ -125,6 +122,52 @@ class VehicleInspectionNotificationListenerTest {
                 any(),
                 any(),
                 recipients.capture());
-        assertThat(recipients.getValue()).containsExactly(tm);
+        assertThat(recipients.getValue()).containsExactly(ops);
+    }
+
+    @Test
+    void onReplace_notifiesSchoolAndVehicleTeachers_withVehicleInfo() {
+        UUID planId = UUID.randomUUID();
+        UUID vehicleId = UUID.randomUUID();
+        UUID school = UUID.randomUUID();
+        UUID teacher = UUID.randomUUID();
+        when(inspectionRepo.findTourLabel(planId)).thenReturn("Tour A");
+        when(inspectionRepo.findSchoolName(planId)).thenReturn("School A");
+        when(inspectionRepo.findBookingId(planId)).thenReturn(UUID.randomUUID());
+        when(recipientResolver.findSchoolRepresentativeAccountIds(eq(planId), isNull()))
+                .thenReturn(Set.of(school));
+        when(recipientResolver.findVehicleTeacherAccountIds(planId, vehicleId))
+                .thenReturn(Set.of(teacher));
+
+        listener.onVehicleReplaced(new VehicleReplacedAfterInspectionFailEvent(
+                planId,
+                vehicleId,
+                UUID.randomUUID(),
+                "51B-OLD",
+                "Old Driver",
+                "0900000000",
+                "51B-NEW",
+                "New Driver",
+                "0911111111"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Set<UUID>> recipients = ArgumentCaptor.forClass(Set.class);
+        ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
+        verify(notificationService, times(2)).createInApp(
+                eq(NotificationType.VEHICLE_REPLACED_AFTER_INSPECTION),
+                eq(NotificationPriority.HIGH),
+                eq(NotificationCategory.SAFETY),
+                any(),
+                bodies.capture(),
+                eq(planId),
+                eq("OPERATION_PLAN"),
+                any(),
+                any(),
+                recipients.capture());
+        assertThat(recipients.getAllValues()).containsExactlyInAnyOrder(
+                Set.of(school), Set.of(teacher));
+        assertThat(bodies.getAllValues())
+                .allMatch(body -> body.contains("51B-NEW") || body.contains("51B-OLD"));
+        verify(lifecycleEmailDispatcher, times(2)).send(any(), any(), any(), any(), any());
     }
 }

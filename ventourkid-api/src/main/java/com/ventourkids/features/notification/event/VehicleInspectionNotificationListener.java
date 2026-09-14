@@ -67,23 +67,21 @@ public class VehicleInspectionNotificationListener {
         }
     }
 
+    /**
+     * Teacher fails inspection → lead ops (in-app + Gmail). School is notified after ops replaces the vehicle.
+     */
     private void dispatchFail(VehicleInspectionFailedEvent event) {
         String tourLabel = inspectionRepo.findTourLabel(event.operationPlanId());
         String schoolName = inspectionRepo.findSchoolName(event.operationPlanId());
         String plate = StringUtils.hasText(event.plateNumber()) ? event.plateNumber() : "—";
+        String driver = StringUtils.hasText(event.driverName()) ? event.driverName() : "—";
         String failedItems = event.failedCheckKeys() == null || event.failedCheckKeys().isEmpty()
                 ? "hạng mục an toàn"
                 : String.join(", ", event.failedCheckKeys());
 
-        Set<UUID> opsRecipients = resolveLeadOperatorOrTourManagers(event.operationPlanId());
-        Set<UUID> schoolReps = recipientResolver.findSchoolRepresentativeAccountIds(
-                event.operationPlanId(), null);
-
-        Set<UUID> allRecipients = new LinkedHashSet<>();
-        allRecipients.addAll(opsRecipients);
-        allRecipients.addAll(schoolReps);
-        if (allRecipients.isEmpty()) {
-            log.warn("[VehicleInspectionNotify] No ops/school recipients for plan {}",
+        Set<UUID> opsRecipients = resolveOpsRecipients(event.operationPlanId());
+        if (opsRecipients.isEmpty()) {
+            log.warn("[VehicleInspectionNotify] No ops recipients for plan {} (lead + OP_STAFF/TM empty)",
                     event.operationPlanId());
             return;
         }
@@ -94,99 +92,68 @@ public class VehicleInspectionNotificationListener {
 
         String title = "Xe không đạt kiểm tra an toàn";
         String bodyOps = String.format(
-                "%s (%s). Biển số: %s. Hạng mục lỗi: %s. Lý do: %s.%s Vui lòng đổi xe trên kế hoạch vận hành.",
+                "%s (%s).\n"
+                        + "- Biển số: %s\n"
+                        + "- Tài xế: %s\n"
+                        + "- Hạng mục lỗi: %s\n"
+                        + "- Lý do: %s.%s\n"
+                        + "Vui lòng đổi xe / cập nhật biển số & tài xế trên kế hoạch vận hành.",
                 tourLabel,
                 schoolName,
                 plate,
-                failedItems,
-                truncate(event.reason(), 200),
-                photoNote);
-        String bodySchool = String.format(
-                "%s. Biển số: %s. Hạng mục lỗi: %s. Lý do: %s.%s "
-                        + "Xem ảnh bằng chứng trên trang kế hoạch vận hành của booking. "
-                        + "Nếu cần dời/hủy chuyến, dùng kênh hủy hiện có với công ty vận hành.",
-                tourLabel,
-                plate,
+                driver,
                 failedItems,
                 truncate(event.reason(), 200),
                 photoNote);
 
-        Map<String, Object> basePayload = new HashMap<>();
-        basePayload.put("operationPlanId", event.operationPlanId().toString());
-        basePayload.put("planItemId", event.planItemId().toString());
+        Map<String, Object> opsPayload = new HashMap<>();
+        opsPayload.put("operationPlanId", event.operationPlanId().toString());
+        opsPayload.put("planItemId", event.planItemId().toString());
         if (event.operationVehicleId() != null) {
-            basePayload.put("operationVehicleId", event.operationVehicleId().toString());
+            opsPayload.put("operationVehicleId", event.operationVehicleId().toString());
         }
-        basePayload.put("plateNumber", plate);
-        basePayload.put("reason", event.reason());
-        basePayload.put("failedCheckKeys", event.failedCheckKeys());
-        basePayload.put("evidencePhotoCount", event.evidencePhotoCount());
+        opsPayload.put("plateNumber", plate);
+        opsPayload.put("driverName", driver);
+        opsPayload.put("reason", event.reason());
+        opsPayload.put("failedCheckKeys", event.failedCheckKeys());
+        opsPayload.put("evidencePhotoCount", event.evidencePhotoCount());
 
         UUID bookingId = inspectionRepo.findBookingId(event.operationPlanId());
         if (bookingId != null) {
-            basePayload.put("bookingId", bookingId.toString());
+            opsPayload.put("bookingId", bookingId.toString());
         }
 
         String opsActionPath = "/operator/operation-plans/" + event.operationPlanId()
                 + "?tab=resources&resource=vehicles";
-        String schoolActionPath = bookingId != null
-                ? "/school-rep/bookings/" + bookingId + "/plan"
-                : null;
+        opsPayload.put("actionPath", opsActionPath);
+        opsPayload.put("deepLink", opsActionPath);
 
-        if (!opsRecipients.isEmpty()) {
-            Map<String, Object> opsPayload = new HashMap<>(basePayload);
-            opsPayload.put("actionPath", opsActionPath);
-            opsPayload.put("deepLink", opsActionPath);
+        log.info("[VehicleInspectionNotify] Fail → {} ops recipient(s) for plan {} plate={}",
+                opsRecipients.size(), event.operationPlanId(), plate);
 
-            notificationService.createInApp(
-                    NotificationType.VEHICLE_INSPECTION_FAILED,
-                    NotificationPriority.HIGH,
-                    NotificationCategory.SAFETY,
-                    title,
-                    bodyOps,
-                    event.operationPlanId(),
-                    "OPERATION_PLAN",
-                    opsPayload,
-                    "VehicleInspectionFailedEvent",
-                    opsRecipients);
+        notificationService.createInApp(
+                NotificationType.VEHICLE_INSPECTION_FAILED,
+                NotificationPriority.HIGH,
+                NotificationCategory.SAFETY,
+                title,
+                bodyOps,
+                event.operationPlanId(),
+                "OPERATION_PLAN",
+                opsPayload,
+                "VehicleInspectionFailedEvent",
+                opsRecipients);
 
-            lifecycleEmailDispatcher.send(
-                    opsRecipients,
-                    event.failedByAccountId(),
-                    "[VentourKids] " + title,
-                    title,
-                    bodyOps + "\n\nMở tab Xe trong kế hoạch vận hành để xem ảnh bằng chứng và cập nhật biển số / tài xế thay thế.");
-        }
-
-        if (!schoolReps.isEmpty()) {
-            Map<String, Object> schoolPayload = new HashMap<>(basePayload);
-            if (schoolActionPath != null) {
-                schoolPayload.put("actionPath", schoolActionPath);
-                schoolPayload.put("schoolActionPath", schoolActionPath);
-                schoolPayload.put("deepLink", schoolActionPath);
-            }
-
-            notificationService.createInApp(
-                    NotificationType.VEHICLE_INSPECTION_FAILED,
-                    NotificationPriority.HIGH,
-                    NotificationCategory.SAFETY,
-                    title,
-                    bodySchool,
-                    event.operationPlanId(),
-                    "OPERATION_PLAN",
-                    schoolPayload,
-                    "VehicleInspectionFailedEvent-School",
-                    schoolReps);
-
-            lifecycleEmailDispatcher.send(
-                    schoolReps,
-                    event.failedByAccountId(),
-                    "[VentourKids] " + title,
-                    title,
-                    bodySchool);
-        }
+        lifecycleEmailDispatcher.send(
+                opsRecipients,
+                event.failedByAccountId(),
+                "[VentourKids] " + title,
+                title,
+                bodyOps + "\n\nMở tab Xe trong kế hoạch vận hành để xem ảnh bằng chứng và cập nhật biển số / tài xế thay thế.");
     }
 
+    /**
+     * Ops replaced plate/driver after fail → school reps + teachers on that vehicle (in-app + Gmail).
+     */
     private void dispatchReplace(VehicleReplacedAfterInspectionFailEvent event) {
         String tourLabel = inspectionRepo.findTourLabel(event.operationPlanId());
         String schoolName = inspectionRepo.findSchoolName(event.operationPlanId());
@@ -196,73 +163,145 @@ public class VehicleInspectionNotificationListener {
         String previousPlate = StringUtils.hasText(event.previousPlateNumber())
                 ? event.previousPlateNumber()
                 : "—";
+        String previousDriver = StringUtils.hasText(event.previousDriverName())
+                ? event.previousDriverName()
+                : "—";
 
         Set<UUID> schoolReps = recipientResolver.findSchoolRepresentativeAccountIds(
                 event.operationPlanId(), null);
-        if (schoolReps.isEmpty()) {
-            log.warn("[VehicleInspectionNotify] No school reps to email for plan {}",
+        Set<UUID> teachers = new LinkedHashSet<>(recipientResolver.findVehicleTeacherAccountIds(
+                event.operationPlanId(), event.operationVehicleId()));
+
+        Set<UUID> allRecipients = new LinkedHashSet<>();
+        allRecipients.addAll(schoolReps);
+        allRecipients.addAll(teachers);
+        if (allRecipients.isEmpty()) {
+            log.warn("[VehicleInspectionNotify] No school/teacher recipients after replace on plan {}",
                     event.operationPlanId());
             return;
         }
 
-        String title = "Thông báo xe thay thế cho chuyến tham quan";
-        String body = String.format(
-                "Kính gửi %s,\n\nChuyến %s đã được bố trí xe thay thế sau kiểm tra an toàn.\n"
-                        + "- Biển số cũ: %s\n- Biển số mới: %s\n- Tài xế: %s\n- SĐT tài xế: %s\n\n"
-                        + "Giáo viên sẽ kiểm tra lại xe trước khi xuất phát.",
-                schoolName,
-                tourLabel,
+        String title = "Thông báo xe thay thế sau kiểm tra an toàn";
+        String vehicleBlock = String.format(
+                "- Biển số cũ: %s (tài xế: %s)\n"
+                        + "- Biển số mới: %s\n"
+                        + "- Tài xế mới: %s\n"
+                        + "- SĐT tài xế: %s",
                 previousPlate,
+                previousDriver,
                 plate,
                 driver,
                 phone);
 
+        String bodySchool = String.format(
+                "Kính gửi %s,\n\nChuyến %s đã được bố trí xe thay thế sau kiểm tra an toàn không đạt.\n%s\n\n"
+                        + "Giáo viên sẽ kiểm tra lại xe trước khi xuất phát.",
+                schoolName,
+                tourLabel,
+                vehicleBlock);
+
+        String bodyTeacher = String.format(
+                "Chuyến %s (%s) đã có xe thay thế sau khi xe trước không đạt kiểm tra an toàn.\n%s\n\n"
+                        + "Vui lòng mở lại checklist ký xe trên xe mới trước khi xuất phát.",
+                tourLabel,
+                schoolName,
+                vehicleBlock);
+
         UUID bookingId = inspectionRepo.findBookingId(event.operationPlanId());
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("operationPlanId", event.operationPlanId().toString());
-        payload.put("operationVehicleId", event.operationVehicleId().toString());
-        payload.put("plateNumber", plate);
-        payload.put("previousPlateNumber", previousPlate);
-        payload.put("driverName", driver);
-        payload.put("driverPhone", phone);
+        Map<String, Object> basePayload = new HashMap<>();
+        basePayload.put("operationPlanId", event.operationPlanId().toString());
+        basePayload.put("operationVehicleId", event.operationVehicleId().toString());
+        basePayload.put("plateNumber", plate);
+        basePayload.put("previousPlateNumber", previousPlate);
+        basePayload.put("previousDriverName", previousDriver);
+        basePayload.put("driverName", driver);
+        basePayload.put("driverPhone", phone);
         if (bookingId != null) {
-            String schoolActionPath = "/school-rep/bookings/" + bookingId + "/plan";
-            payload.put("bookingId", bookingId.toString());
-            payload.put("actionPath", schoolActionPath);
-            payload.put("schoolActionPath", schoolActionPath);
-            payload.put("deepLink", schoolActionPath);
+            basePayload.put("bookingId", bookingId.toString());
         }
 
-        notificationService.createInApp(
-                NotificationType.TOUR_STATUS_UPDATE,
-                NotificationPriority.HIGH,
-                NotificationCategory.SAFETY,
-                title,
-                "Xe thay thế: " + plate + " — tài xế " + driver,
-                event.operationPlanId(),
-                "OPERATION_PLAN",
-                payload,
-                "VehicleReplacedAfterInspectionFailEvent",
-                schoolReps);
+        String schoolActionPath = bookingId != null
+                ? "/school-rep/bookings/" + bookingId + "/plan"
+                : null;
+        String teacherActionPath = "/teacher/vehicle-inspection";
 
-        lifecycleEmailDispatcher.send(
-                schoolReps,
-                event.actorAccountId(),
-                "[VentourKids] " + title,
-                title,
-                body);
+        log.info("[VehicleInspectionNotify] Replace → {} school, {} teacher(s) for plan {} newPlate={}",
+                schoolReps.size(), teachers.size(), event.operationPlanId(), plate);
+
+        if (!schoolReps.isEmpty()) {
+            Map<String, Object> schoolPayload = new HashMap<>(basePayload);
+            if (schoolActionPath != null) {
+                schoolPayload.put("actionPath", schoolActionPath);
+                schoolPayload.put("schoolActionPath", schoolActionPath);
+                schoolPayload.put("deepLink", schoolActionPath);
+            }
+            String inAppSchool = String.format(
+                    "Xe thay thế: %s → %s · tài xế %s · SĐT %s",
+                    previousPlate, plate, driver, phone);
+
+            notificationService.createInApp(
+                    NotificationType.VEHICLE_REPLACED_AFTER_INSPECTION,
+                    NotificationPriority.HIGH,
+                    NotificationCategory.SAFETY,
+                    title,
+                    inAppSchool,
+                    event.operationPlanId(),
+                    "OPERATION_PLAN",
+                    schoolPayload,
+                    "VehicleReplacedAfterInspectionFailEvent-School",
+                    schoolReps);
+
+            lifecycleEmailDispatcher.send(
+                    schoolReps,
+                    event.actorAccountId(),
+                    "[VentourKids] " + title,
+                    title,
+                    bodySchool);
+        }
+
+        if (!teachers.isEmpty()) {
+            Map<String, Object> teacherPayload = new HashMap<>(basePayload);
+            teacherPayload.put("actionPath", teacherActionPath);
+            teacherPayload.put("deepLink", teacherActionPath);
+            String inAppTeacher = String.format(
+                    "Xe mới %s · tài xế %s · SĐT %s — kiểm tra lại trước khi xuất phát.",
+                    plate, driver, phone);
+
+            notificationService.createInApp(
+                    NotificationType.VEHICLE_REPLACED_AFTER_INSPECTION,
+                    NotificationPriority.HIGH,
+                    NotificationCategory.SAFETY,
+                    title,
+                    inAppTeacher,
+                    event.operationPlanId(),
+                    "OPERATION_PLAN",
+                    teacherPayload,
+                    "VehicleReplacedAfterInspectionFailEvent-Teacher",
+                    teachers);
+
+            lifecycleEmailDispatcher.send(
+                    teachers,
+                    event.actorAccountId(),
+                    "[VentourKids] " + title,
+                    title,
+                    bodyTeacher);
+        }
     }
 
-    private Set<UUID> resolveLeadOperatorOrTourManagers(UUID operationPlanId) {
+    /**
+     * Prefer plan lead operator; if missing/unresolved, notify active TOUR_OPERATOR_STAFF + TOUR_MANAGER.
+     */
+    private Set<UUID> resolveOpsRecipients(UUID operationPlanId) {
         LinkedHashSet<UUID> recipients = new LinkedHashSet<>();
         UUID leadProfileId = inspectionRepo.findLeadOperatorStaffProfileId(operationPlanId);
         if (leadProfileId != null) {
             recipients.addAll(recipientResolver.findAccountIdsByProfileIds(List.of(leadProfileId)));
         }
         if (recipients.isEmpty()) {
-            log.warn("[VehicleInspectionNotify] Lead operator missing on plan {} — fallback TM",
+            log.warn("[VehicleInspectionNotify] Lead operator missing on plan {} — fallback OP_STAFF+TM",
                     operationPlanId);
-            recipients.addAll(recipientResolver.findActiveAccountIdsByRoleTypes(List.of("TOUR_MANAGER")));
+            recipients.addAll(recipientResolver.findActiveAccountIdsByRoleTypes(
+                    List.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")));
         }
         return recipients;
     }

@@ -14,5 +14,7 @@ public enum NotificationType {
     TOUR_STATUS_UPDATE,
     /** Teacher signed vehicle inspection as unsafe — lead operator must replace vehicle. */
     VEHICLE_INSPECTION_FAILED,
+    /** Ops replaced plate/driver after an inspection fail — notify school + vehicle teachers. */
+    VEHICLE_REPLACED_AFTER_INSPECTION,
     SYSTEM
 }

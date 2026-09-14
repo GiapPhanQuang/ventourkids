@@ -34,6 +34,7 @@ import {
 import { updateOperationVehicle } from '../../operation-plan/api/operationVehicleApi'
 import { STATUS_LABELS } from '../../operation-plan/constants'
 import { useAuthStore } from '../../auth/store/authStore'
+import { isValidVnMobile, toE164VnMobile } from '../../../shared/utils/vnMobilePhone'
 
 const PREP_STATUSES = new Set(['PENDING_PLANNING', 'PLANNING', 'IN_REVIEW', 'APPROVED'])
 const LIVE_STATUSES = new Set(['READY', 'IN_PROGRESS'])
@@ -68,20 +69,6 @@ function urgencyChip(plannedDate) {
   if (days <= 3) return { label: `Còn ${days} ngày`, color: 'warning' }
   if (days <= 7) return { label: `Còn ${days} ngày`, color: 'info' }
   return { label: `Còn ${days} ngày`, color: 'default' }
-}
-
-function normalizeDriverPhone(value) {
-  const raw = String(value || '').trim()
-  if (!raw) return ''
-  if (raw.startsWith('+')) return raw.replace(/\s+/g, '')
-  const digits = raw.replace(/\D/g, '')
-  if (digits.startsWith('84')) return `+${digits}`
-  if (digits.startsWith('0')) return `+84${digits.slice(1)}`
-  return `+${digits}`
-}
-
-function isValidDriverPhone(value) {
-  return /^\+[1-9]\d{7,14}$/.test(normalizeDriverPhone(value))
 }
 
 function statusChipColor(status) {
@@ -263,8 +250,13 @@ function TourOperatorDashboardPage() {
       toast.error('Vui lòng nhập biển số xe thay thế.')
       return
     }
-    if (replaceDriverPhone.trim() && !isValidDriverPhone(replaceDriverPhone)) {
-      toast.error('SĐT tài xế không hợp lệ. Nhập ví dụ: 0912345678 hoặc +84912345678.')
+    const phone = replaceDriverPhone.trim()
+    if (!phone) {
+      toast.error('Vui lòng nhập số điện thoại tài xế (bắt buộc).')
+      return
+    }
+    if (!isValidVnMobile(phone)) {
+      toast.error('SĐT tài xế phải là số di động Việt Nam 10 số (vd: 0912345678).')
       return
     }
     setReplacing(true)
@@ -272,7 +264,7 @@ function TourOperatorDashboardPage() {
       await updateOperationVehicle(replaceTarget.operationPlanId, replaceTarget.operationVehicleId, {
         plateNumber: replacePlate.trim(),
         driverName: replaceDriverName.trim() || null,
-        driverPhone: replaceDriverPhone.trim() ? normalizeDriverPhone(replaceDriverPhone) : null,
+        driverPhone: toE164VnMobile(phone),
       })
       toast.success('Đã cập nhật xe thay thế. Giáo viên sẽ kiểm tra lại.')
       setReplaceTarget(null)
@@ -743,6 +735,8 @@ function TourOperatorDashboardPage() {
               value={replaceDriverPhone}
               onChange={(e) => setReplaceDriverPhone(e.target.value)}
               placeholder="0912345678"
+              required
+              helperText="Bắt buộc · di động Việt Nam 10 số (03/05/07/08/09)"
               fullWidth
             />
           </Stack>

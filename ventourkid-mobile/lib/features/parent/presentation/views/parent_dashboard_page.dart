@@ -127,7 +127,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       _showMessage(context, 'Chưa xác định được tour đang hoạt động để xem sự cố.');
       return;
     }
-    context.push('/incident/list?tourId=$tourId&readOnly=true');
+    context.push('/incident/list?tourId=$tourId&viewOnly=true');
   }
 
   Future<void> _openNewsfeed(
