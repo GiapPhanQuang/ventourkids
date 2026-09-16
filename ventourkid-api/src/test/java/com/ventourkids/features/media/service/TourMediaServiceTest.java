@@ -753,6 +753,27 @@ class TourMediaServiceTest {
         verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_FACE_PROCESSED"), any());
     }
 
+    @Test
+    void deleteOwnOrAdminReturnsDeletedItemEvenWhenStorageMetadataGone() {
+        UUID actorId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        TourMedia media = sampleMedia(mediaId);
+        media.setStatus(MediaStatus.APPROVED);
+        media.setUploaderAccountId(actorId);
+        savedMedia.set(media);
+        when(documentMetadataRepository.findById(media.getDocumentMetadataId())).thenReturn(Optional.empty());
+        when(mediaStorageService.generatePresignedGetUrl(any(UUID.class)))
+                .thenThrow(new IllegalArgumentException("Media file metadata not found"));
+
+        MediaItemResponse response = service.deleteOwnOrAdmin(actorId, Set.of(), mediaId);
+
+        assertThat(response.status()).isEqualTo(MediaStatus.DELETED);
+        assertThat(response.fileUrl()).isNull();
+        assertThat(response.id()).isEqualTo(mediaId);
+        verify(mediaStorageService).delete(media.getDocumentMetadataId());
+        verify(mediaStorageService, never()).generatePresignedGetUrl(any(UUID.class));
+    }
+
     private TourMedia sampleMedia(UUID mediaId) {
         TourMedia media = new TourMedia();
         media.setId(mediaId);

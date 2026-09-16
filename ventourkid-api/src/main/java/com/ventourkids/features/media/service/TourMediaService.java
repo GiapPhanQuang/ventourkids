@@ -922,6 +922,18 @@ public class TourMediaService {
         return documentMetadataRepository.findById(documentMetadataId).orElse(null);
     }
 
+    /**
+     * Presigned URL only when storage metadata still exists. After hard-delete the
+     * {@code document_metadata} row is gone — returning null avoids 500 on delete responses.
+     */
+    private String resolveMediaFileUrl(TourMedia media) {
+        UUID documentId = media.getDocumentMetadataId();
+        if (documentId == null || findDocumentMetadata(documentId) == null) {
+            return null;
+        }
+        return mediaStorageService.generatePresignedGetUrl(documentId);
+    }
+
     private boolean isTourMediaImage(DocumentMetadata metadata) {
         if (metadata == null || !StringUtils.hasText(metadata.getObjectKey())) {
             return false;
@@ -1000,7 +1012,7 @@ public class TourMediaService {
     }
 
     private MediaItemResponse toItemResponse(TourMedia media, UUID viewerAccountId, Set<String> authorities) {
-        String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
+        String url = resolveMediaFileUrl(media);
         List<MediaFaceMatch> matches = findFaceMatches(media.getId());
         // Phụ huynh (không có quyền MEDIA_SEARCH_ALL_STUDENTS): chỉ thấy faceMatches của con mình đã liên kết trên tour.
         if (viewerAccountId != null && !accessPolicyService.canSearchAllStudents(viewerAccountId, authorities)) {

@@ -74,7 +74,7 @@ public class FieldAllergyAlertService {
         if (actorId == null || operationPlanId == null) {
             return List.of();
         }
-        return fieldAllergyAlertJdbcRepository.findAssignedVehicleIds(actorId, operationPlanId);
+        return fieldAllergyAlertJdbcRepository.findAssignedVehicleIds(operationPlanId, actorId);
     }
 
     private static int severityRank(com.ventourkids.features.roster.entity.MedicalSeverity severity) {
