@@ -318,10 +318,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     );
   }
 
-  Future<void> _completeCurrentCheckpoint(
-    GuideTourItinerary itinerary, {
-    bool requireConfirm = true,
-  }) async {
+  Future<void> _completeCurrentCheckpoint(GuideTourItinerary itinerary) async {
     if (_operationsLocked) {
       _showPrepLockedSnack();
       return;
@@ -336,17 +333,15 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       checkpointId: checkpointId,
     );
     if (!gpsOk || !mounted) return;
-    if (requireConfirm) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        barrierDismissible: !_completingCheckpoint,
-        builder: (context) => _CompleteCheckpointDialog(
-          currentName: itinerary.currentCheckpointName ?? 'Mốc hiện tại',
-          nextName: itinerary.nextCheckpointName,
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: !_completingCheckpoint,
+      builder: (context) => _CompleteCheckpointDialog(
+        currentName: itinerary.currentCheckpointName ?? 'Mốc hiện tại',
+        nextName: itinerary.nextCheckpointName,
+      ),
+    );
+    if (confirmed != true || !mounted) return;
 
     setState(() {
       _completingCheckpoint = true;
@@ -429,18 +424,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     }
   }
 
-  Future<void> _maybeAutoCompleteAfterWork() async {
-    if (!mounted || _operationsLocked || _completingCheckpoint) return;
-    final itinerary = _itinerary;
-    if (itinerary == null) return;
-    final action = resolveNowBarAction(
-      itinerary: itinerary,
-      operationsLocked: _operationsLocked,
-    );
-    if (action.kind != NowBarActionKind.completeCheckpoint) return;
-    await _completeCurrentCheckpoint(itinerary, requireConfirm: false);
-  }
-
   Future<void> _markActivityDone(GuideTourItinerary itinerary, String checkpointId) async {
     if (_operationsLocked) {
       _showPrepLockedSnack();
@@ -476,8 +459,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           );
       if (!mounted) return;
       await _loadItinerary();
-      if (!mounted) return;
-      await _maybeAutoCompleteAfterWork();
     } on Object catch (error) {
       if (!mounted) return;
       final apiError = ApiException.maybeFrom(error);
@@ -665,7 +646,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         );
         if (submitted == true && mounted) {
           await _loadItinerary();
-          if (mounted) await _maybeAutoCompleteAfterWork();
         }
         return;
       }
@@ -708,7 +688,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         );
         if (confirmed == true && mounted) {
           await _loadItinerary();
-          if (mounted) await _maybeAutoCompleteAfterWork();
         }
         return;
       }
@@ -730,7 +709,6 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       );
       if (mounted) {
         await _loadItinerary();
-        if (mounted) await _maybeAutoCompleteAfterWork();
       }
     } finally {
       if (mounted) {
