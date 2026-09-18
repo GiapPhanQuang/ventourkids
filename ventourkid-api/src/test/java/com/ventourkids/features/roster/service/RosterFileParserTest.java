@@ -67,22 +67,23 @@ class RosterFileParserTest {
 
     @Test
     void parsesUnifiedImportXlsx() throws Exception {
-        Path path = Path.of("../../06-Testing/mock-data/roster_90_students_3_buses.xlsx").normalize().toAbsolutePath();
-        MockMultipartFile file = new MockMultipartFile("file", "roster_90_students_3_buses.xlsx",
+        Path path = Path.of("../../06-Testing/mock-data/roster_demo_defense_20_students_2_buses.xlsx")
+                .normalize().toAbsolutePath();
+        MockMultipartFile file = new MockMultipartFile("file", "roster_demo_defense_20_students_2_buses.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Files.readAllBytes(path));
 
         var workbook = parser.parseWorkbookContent(file, RosterImportScope.STUDENTS);
 
-        assertThat(workbook.students()).hasSize(90);
-        assertThat(workbook.accompanying()).hasSize(9);
+        assertThat(workbook.students()).hasSize(20);
+        assertThat(workbook.accompanying()).hasSize(4);
         assertThat(workbook.accompanying().stream()
                 .filter(row -> row.participantRole() == com.ventourkids.features.roster.entity.AccompanyingParticipantRole.HOMEROOM_TEACHER))
-                .hasSize(3);
+                .hasSize(2);
         assertThat(workbook.classVehicleMappings()).isEmpty();
         assertThat(workbook.students().get(0).identityNumber()).isNotBlank();
         assertThat(workbook.students().get(0).parentEmail()).isEqualTo("parent.demo1@example.com");
-        assertThat(workbook.students().get(0).vehicleLabel()).isEqualToIgnoringCase("Xe 01");
-        assertThat(workbook.students().get(0).vehicleType()).contains("45");
+        assertThat(workbook.students().get(0).vehicleLabel()).isEqualToIgnoringCase("Xe số 01");
+        assertThat(workbook.students().get(0).vehicleType()).contains("16");
         assertThat(workbook.accompanying())
                 .anySatisfy(row -> assertThat(row.email()).isNotBlank());
     }
