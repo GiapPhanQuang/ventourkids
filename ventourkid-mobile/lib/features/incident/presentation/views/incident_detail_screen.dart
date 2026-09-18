@@ -34,11 +34,23 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
   bool _rosterLoaded = false;
   Map<String, dynamic>? _missingStudentSnapshot;
   String? _snapshotRequestedFor;
+  String? _userRole;
+
+  /// Parent viewers are always read-only (list uses viewOnly; notification deep
+  /// links historically omitted readOnly). Until role resolves, hide actions.
+  bool get _effectiveReadOnly {
+    if (widget.readOnly) return true;
+    final role = (_userRole ?? '').toUpperCase();
+    if (role.isEmpty) return true;
+    return role == 'PARENT';
+  }
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final role = await ref.read(routeGuardsProvider).userRole;
+      if (mounted) setState(() => _userRole = role);
       ref
           .read(incidentViewModelProvider.notifier)
           .loadIncidentDetail(widget.incidentId);
@@ -96,7 +108,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
       final rosterTourId = incident.tourInstanceId ?? incident.tourId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _loadRosterIfNeeded(rosterTourId);
-        if (incident.incidentType.name == 'lostStudent' && !widget.readOnly) {
+        if (incident.incidentType.name == 'lostStudent' && !_effectiveReadOnly) {
           _loadMissingStudentSnapshot(incident.id);
         }
       });
@@ -200,7 +212,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                       ),
                       if (incident.latitude != null &&
                           incident.longitude != null &&
-                          !widget.readOnly)
+                          !_effectiveReadOnly)
                         _InfoRow(
                           label: incident.incidentType.name == 'lostStudent'
                               ? 'GPS người báo cáo'
@@ -224,7 +236,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                   _buildStudentsSection(incident),
                   if (incident.incidentType.name == 'lostStudent' &&
                       _missingStudentSnapshot != null &&
-                      !widget.readOnly) ...[
+                      !_effectiveReadOnly) ...[
                     const SizedBox(height: 16),
                     _buildMissingStudentTrail(incident, _missingStudentSnapshot!),
                   ],
@@ -286,7 +298,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
   }
 
   bool _canResolve(IncidentReport incident) {
-    if (widget.readOnly) return false;
+    if (_effectiveReadOnly) return false;
     return incident.status == IncidentStatus.open ||
         incident.status == IncidentStatus.acknowledged ||
         incident.status == IncidentStatus.escalated;
