@@ -409,15 +409,6 @@ class _SuccessPanel extends StatelessWidget {
               'Đã lưu 5 góc mặt cho $studentName. Trạng thái: ${result.profileStatus ?? 'ACTIVE'}.',
         ),
         const SizedBox(height: 12),
-        _ResultDetails(
-          rows: {
-            'studentId': result.studentId,
-            'schoolId': result.schoolId,
-            'embedding': result.embeddingId ?? '-',
-            'dimension': result.embeddingDimension.toString(),
-          },
-        ),
-        const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: onDone,
           icon: const Icon(Icons.check_rounded),
@@ -430,45 +421,6 @@ class _SuccessPanel extends StatelessWidget {
           label: const Text('Chụp lại'),
         ),
       ],
-    );
-  }
-}
-
-class _ResultDetails extends StatelessWidget {
-  const _ResultDetails({required this.rows});
-
-  final Map<String, String> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return ParentCard(
-      child: Column(
-        children: rows.entries.map((entry) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 100,
-                  child: Text(
-                    entry.key,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    entry.value,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }).toList(),
-      ),
     );
   }
 }
