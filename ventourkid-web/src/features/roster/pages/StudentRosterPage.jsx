@@ -209,28 +209,26 @@ function StudentRosterPage() {
             : 'Import danh sách và theo dõi học sinh theo từng xe. Điều phối xe và HDV do operator thực hiện.'
         }
         action={
-          <span data-i18n-ignore="true">
-            <Button
-              variant="outlined"
-              startIcon={
-                bookingsLoading || rosterLoading
-                  ? <CircularProgress size={16} color="inherit" />
-                  : <RefreshOutlinedIcon />
-              }
-              onClick={() => {
-                void loadBookings()
-                void loadRoster(bookingId)
-              }}
-              disabled={bookingsLoading || rosterLoading}
-            >
-              {bookingsLoading || rosterLoading ? 'Đang tải...' : 'Làm mới'}
-            </Button>
-          </span>
+          <Button
+            variant="outlined"
+            startIcon={
+              bookingsLoading || rosterLoading
+                ? <CircularProgress size={16} color="inherit" />
+                : <RefreshOutlinedIcon />
+            }
+            onClick={() => {
+              void loadBookings()
+              void loadRoster(bookingId)
+            }}
+            disabled={bookingsLoading || rosterLoading}
+          >
+            {bookingsLoading || rosterLoading ? 'Đang tải...' : 'Làm mới'}
+          </Button>
         }
       />
 
       <Stack spacing={2.5}>
-        <Paper variant="outlined" sx={{ p: 2 }} data-i18n-ignore="true">
+        <Paper variant="outlined" sx={{ p: 2 }}>
           <FormControl fullWidth size="small" variant="outlined">
             <InputLabel id="school-roster-booking-label" shrink>
               Booking

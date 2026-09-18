@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/i18n/app_language.dart';
-import '../shared/i18n/translations.dart';
 import '../shared/theme/app_theme.dart';
 import '../features/notification/presentation/notification_tap_path.dart';
 import '../shared/widgets/app_bootstrap_splash.dart';
@@ -50,7 +48,6 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
       await _bootstrapNotifications();
       await _syncGuideLocationTracking();
     });
-    unawaited(preloadTranslations());
     _sessionHealthTimer = Timer.periodic(
       _sessionHealthCheckInterval,
       (_) => unawaited(_confirmSessionHealth()),
@@ -203,18 +200,15 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
-    final language = ref.watch(appLanguageControllerProvider);
 
     return MaterialApp.router(
       title: 'VentourKid',
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.light,
-      locale: Locale(language.htmlLang ?? language.code),
+      locale: const Locale('vi'),
       supportedLocales: const [
         Locale('vi'),
-        Locale('en'),
-        Locale('ko'),
       ],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,

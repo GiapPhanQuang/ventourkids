@@ -296,6 +296,7 @@ function getInitials(name) {
 }
 
 function SidebarContent({ onNavigate, user }) {
+  const navigate = useNavigate()
   const role = getUserRole(user)
   const presentation = rolePresentation[role] ?? fallbackPresentation
   const displayName = user?.name || presentation.fallbackName
@@ -345,6 +346,7 @@ function SidebarContent({ onNavigate, user }) {
                       key={itemKey}
                       onClick={() => {
                         openChat()
+                        navigate('/home')
                         onNavigate?.()
                       }}
                       sx={{

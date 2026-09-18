@@ -14,8 +14,7 @@ function normalizeLanguage(value) {
 }
 
 function readInitialLanguage() {
-  if (typeof window === 'undefined') return FALLBACK_LANGUAGE.code
-  return normalizeLanguage(window.localStorage.getItem(STORAGE_KEY))
+  return FALLBACK_LANGUAGE.code
 }
 
 let currentLanguage = readInitialLanguage()

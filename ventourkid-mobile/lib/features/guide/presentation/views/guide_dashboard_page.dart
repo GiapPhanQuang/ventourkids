@@ -8,7 +8,6 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
-import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../../shared/widgets/app_bootstrap_splash.dart';
@@ -189,10 +188,6 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         leading: buildAppBackLeading(context),
         title: Text(_dashboardTitle),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: LanguageSwitcher(onChanged: () => unawaited(_loadTours())),
-          ),
           IconButton(
             tooltip: 'Thông báo',
             icon: Badge(

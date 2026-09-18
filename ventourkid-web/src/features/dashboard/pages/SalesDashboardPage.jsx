@@ -6,8 +6,10 @@ import {
   Chip,
   CircularProgress,
   LinearProgress,
+  MenuItem,
   Paper,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
@@ -16,16 +18,40 @@ import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined'
+import HourglassBottomOutlinedIcon from '@mui/icons-material/HourglassBottomOutlined'
+import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined'
+import PaidOutlinedIcon from '@mui/icons-material/PaidOutlined'
 import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined'
+import PercentOutlinedIcon from '@mui/icons-material/PercentOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import ReplayOutlinedIcon from '@mui/icons-material/ReplayOutlined'
+import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { getAnalyticsOverview, getMonthlyRevenue, getMonthlyRevenueDetail } from '../../analytics/api/analyticsApi'
 import { useAuthStore } from '../../auth/store/authStore'
 import { listBookings } from '../../booking/api/bookingApi'
 import { bookingStatusLabel } from '../../booking/constants'
+import {
+  computeSalesInsights,
+  formatVnd,
+  isStageOverdue,
+  stageAgeDays,
+  stageSlaDays,
+  toMonthlyChartData,
+} from '../utils/salesMetrics'
 
 const FUNNEL_STAGES = [
   { status: 'PENDING', label: 'Chờ tiếp nhận' },
@@ -99,7 +125,246 @@ const KPI_DEFS = [
     tint: '#D1FAE5',
     icon: CheckCircleOutlinedIcon,
   },
-]
+function buildInsightCards(insights) {
+  const conversion = insights.conversionRatePct == null ? '—' : `${insights.conversionRatePct}%`
+  const avgContract =
+    insights.averageContractValue == null
+      ? '—'
+      : formatVnd(insights.averageContractValue, insights.currency)
+  const overdue = insights.overdueDealCount > 0
+
+  return [
+    {
+      key: 'revenueYtd',
+      label: 'Doanh thu YTD',
+      value: formatVnd(insights.revenueYtd, insights.currency),
+      helper: `${insights.recognizedContractCount} hợp đồng đã ghi nhận trong năm`,
+      color: '#047857',
+      tint: '#D1FAE5',
+      icon: PaidOutlinedIcon,
+    },
+    {
+      key: 'conversion',
+      label: 'Tỉ lệ chuyển đổi',
+      value: conversion,
+      helper: `${insights.recognizedContractCount}/${insights.bookingCount} booking được ghi nhận hợp đồng`,
+      color: '#1D4ED8',
+      tint: '#DBEAFE',
+      icon: PercentOutlinedIcon,
+    },
+    {
+      key: 'avgContract',
+      label: 'Giá trị HĐ trung bình',
+      value: avgContract,
+      helper: `Tổng doanh thu ghi nhận ${formatVnd(insights.totalRevenue, insights.currency)}`,
+      color: '#C2410C',
+      tint: '#FFEDD5',
+      icon: InsightsOutlinedIcon,
+    },
+    {
+      key: 'overdue',
+      label: 'Deal quá hạn xử lý',
+      value: insights.overdueDealCount,
+      helper: `Trên ${insights.activeDealCount} deal đang mở, đối chiếu SLA từng bước`,
+      color: overdue ? '#B91C1C' : '#047857',
+      tint: overdue ? '#FEE2E2' : '#D1FAE5',
+      icon: overdue ? WarningAmberOutlinedIcon : HourglassBottomOutlinedIcon,
+    },
+  ]
+}
+
+const RevenueTooltip = ({ active, payload, currency = 'VND' }) => {
+  if (!active || !payload?.length) return null
+  const point = payload[0].payload
+  return (
+    <Box
+      sx={{
+        bgcolor: 'background.paper',
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: 2,
+        p: 1.5,
+        boxShadow: '0 4px 12px rgba(0,0,0,.1)',
+      }}
+    >
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+        Tháng {point.month}
+      </Typography>
+      <Typography color="text.secondary" variant="caption" sx={{ display: 'block' }}>
+        {formatVnd(point.revenue, currency)}
+      </Typography>
+      <Typography color="text.secondary" variant="caption">
+        {point.contractCount} hợp đồng
+      </Typography>
+    </Box>
+  )
+}
+
+function RevenueTrendCard({
+  year,
+  yearOptions,
+  onYearChange,
+  data,
+  loading,
+  currency,
+  selectedMonth,
+  onSelectMonth,
+}) {
+  return (
+    <Paper variant="outlined" sx={{ bgcolor: '#FFFFFF', p: 2.5 }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ xs: 'flex-start', sm: 'center' }}
+        spacing={1.5}
+      >
+        <Box>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <InsightsOutlinedIcon sx={{ fontSize: 18, color: '#0369A1' }} />
+            <Typography variant="h6" sx={{ fontWeight: 800 }}>
+              Doanh thu theo tháng
+            </Typography>
+          </Stack>
+          <Typography color="text.secondary" variant="body2" sx={{ mt: 0.5 }}>
+            Doanh thu ghi nhận theo hợp đồng trong năm. Chọn một cột để xem chi tiết tháng.
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          {loading ? <CircularProgress size={18} sx={{ color: '#0369A1' }} /> : null}
+          <TextField
+            select
+            size="small"
+            label="Năm"
+            value={year}
+            onChange={(event) => onYearChange(Number(event.target.value))}
+            sx={{ minWidth: 110 }}
+          >
+            {yearOptions.map((option) => (
+              <MenuItem key={option} value={option}>{option}</MenuItem>
+            ))}
+          </TextField>
+        </Stack>
+      </Stack>
+
+      <Box sx={{ mt: 2, height: 260 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+            <XAxis
+              dataKey="label"
+              tick={{ fontSize: 12, fill: '#718096' }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              allowDecimals={false}
+              tickFormatter={(value) =>
+                value >= 1_000_000 ? `${Math.round(value / 1_000_000)}tr` : value
+              }
+              tick={{ fontSize: 12, fill: '#718096' }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <RechartsTooltip
+              content={<RevenueTooltip currency={currency} />}
+              cursor={{ fill: 'rgba(2,132,199,.06)' }}
+            />
+            <Bar
+              dataKey="revenue"
+              radius={[6, 6, 0, 0]}
+              maxBarSize={44}
+              onClick={(entry) => onSelectMonth(entry?.month ?? null)}
+            >
+              {data.map((point) => (
+                <Cell
+                  key={point.month}
+                  cursor="pointer"
+                  fill={point.month === selectedMonth ? '#0F172A' : '#0369A1'}
+                />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </Box>
+    </Paper>
+  )
+}
+
+function MonthDrilldownCard({ year, month, detail, loading, onClose, navigate }) {
+  const items = Array.isArray(detail?.items) ? detail.items : []
+
+  return (
+    <Paper variant="outlined" sx={{ bgcolor: '#FFFFFF', overflow: 'hidden' }}>
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="center"
+        sx={{ px: 2.5, py: 2, borderBottom: '1px solid', borderColor: 'divider' }}
+      >
+        <Box>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>
+            Chi tiết tháng {month}/{year}
+          </Typography>
+          <Typography color="text.secondary" variant="body2">
+            {loading ? 'Đang tải...' : `${items.length} hợp đồng được ghi nhận doanh thu`}
+          </Typography>
+        </Box>
+        <Button size="small" onClick={onClose}>Đóng</Button>
+      </Stack>
+
+      {!loading && items.length === 0 ? (
+        <Box sx={{ p: 4, textAlign: 'center' }}>
+          <Typography color="text.secondary">Tháng này chưa ghi nhận hợp đồng nào.</Typography>
+        </Box>
+      ) : (
+        items.map((item) => {
+          const clickable = Boolean(item.bookingId)
+          return (
+            <Box
+              key={item.contractId || item.bookingId}
+              component={clickable ? 'button' : 'div'}
+              type={clickable ? 'button' : undefined}
+              onClick={clickable ? () => navigate(`/sales/bookings/${item.bookingId}`) : undefined}
+              sx={{
+                width: '100%',
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: 'minmax(180px,1.4fr) 140px 170px auto' },
+                alignItems: 'center',
+                gap: { xs: 1, md: 2 },
+                px: 2.5,
+                py: 1.75,
+                border: 0,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'transparent',
+                textAlign: 'left',
+                cursor: clickable ? 'pointer' : 'default',
+                '&:hover': { bgcolor: clickable ? '#F8FAFC' : 'transparent' },
+                '&:last-child': { borderBottom: 0 },
+              }}
+            >
+              <Box>
+                <Typography fontWeight={700}>{item.schoolName || 'Chưa rõ trường'}</Typography>
+                <Typography color="text.secondary" variant="caption">
+                  {item.packageName || 'Chưa gắn gói tour'}
+                </Typography>
+              </Box>
+              <Typography variant="body2" color="text.secondary">
+                {formatDate(item.revenueRecognizedAt)}
+              </Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: '#047857' }}>
+                {formatVnd(item.confirmedTotalAmount, item.currency || 'VND')}
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#0369A1', fontWeight: 700, textAlign: 'right' }}>
+                {clickable ? 'Mở booking →' : ''}
+              </Typography>
+            </Box>
+          )
+        })
+      )}
+    </Paper>
+  )
+}
 
 function formatDate(value) {
   if (!value) return 'Chưa xếp ngày'
@@ -261,14 +526,26 @@ function SalesDashboardPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const [bookings, setBookings] = useState([])
+  const [overview, setOverview] = useState(null)
+  const [monthly, setMonthly] = useState(null)
+  const [revenueYear, setRevenueYear] = useState(() => new Date().getFullYear())
+  const [analyticsLoading, setAnalyticsLoading] = useState(true)
+  const [selectedMonth, setSelectedMonth] = useState(null)
+  const [monthDetail, setMonthDetail] = useState(null)
+  const [monthDetailLoading, setMonthDetailLoading] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
+  const [analyticsError, setAnalyticsError] = useState('')
 
   const load = useCallback(async ({ soft = false } = {}) => {
     if (soft) setRefreshing(true)
     else setLoading(true)
     setError('')
+    // Analytics nằm ở endpoint riêng và chỉ dành cho SALES_STAFF — lỗi ở đây
+    // không được làm sập phần pipeline booking bên dưới.
+    setAnalyticsLoading(true)
+    setAnalyticsError('')
     try {
       const rows = await listBookings()
       setBookings(Array.isArray(rows) ? rows : [])
@@ -280,11 +557,78 @@ function SalesDashboardPage() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [])
+
+    try {
+      const [overviewData, monthlyData] = await Promise.all([
+        getAnalyticsOverview({ audience: 'sales' }),
+        getMonthlyRevenue({ audience: 'sales', year: revenueYear }),
+      ])
+      setOverview(overviewData ?? null)
+      setMonthly(monthlyData ?? null)
+    } catch (err) {
+      setAnalyticsError(err?.message || 'Không tải được số liệu doanh thu.')
+      setOverview(null)
+      setMonthly(null)
+    } finally {
+      setAnalyticsLoading(false)
+    }
+  }, [revenueYear])
 
   useEffect(() => {
     load()
   }, [load])
+
+  // Nạp lại riêng phần doanh thu khi đổi năm (không cần tải lại danh sách booking).
+  useEffect(() => {
+    let cancelled = false
+    setAnalyticsLoading(true)
+    setAnalyticsError('')
+    getMonthlyRevenue({ audience: 'sales', year: revenueYear })
+      .then((data) => {
+        if (!cancelled) setMonthly(data ?? null)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setMonthly(null)
+          setAnalyticsError(err?.message || 'Không tải được số liệu doanh thu.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAnalyticsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [revenueYear])
+
+  const openMonthDetail = useCallback(async (month) => {
+    if (!month) return
+    setSelectedMonth(month)
+    setMonthDetailLoading(true)
+    try {
+      const detail = await getMonthlyRevenueDetail({ audience: 'sales', year: revenueYear, month })
+      setMonthDetail(detail ?? null)
+    } catch (err) {
+      setMonthDetail(null)
+      toast.error(err?.message || 'Không tải được chi tiết doanh thu tháng.')
+    } finally {
+      setMonthDetailLoading(false)
+    }
+  }, [revenueYear])
+
+  const insights = useMemo(
+    () => computeSalesInsights({ overview, monthly, bookings }),
+    [overview, monthly, bookings],
+  )
+
+  const insightCards = useMemo(() => buildInsightCards(insights), [insights])
+
+  const monthlyChartData = useMemo(() => toMonthlyChartData(monthly), [monthly])
+
+  const yearOptions = useMemo(() => {
+    const current = new Date().getFullYear()
+    return [current, current - 1, current - 2]
+  }, [])
 
   const counts = useMemo(() => {
     const map = {}

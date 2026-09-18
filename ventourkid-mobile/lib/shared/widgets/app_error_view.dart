@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../i18n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
-class AppErrorView extends ConsumerWidget {
+class AppErrorView extends StatelessWidget {
   const AppErrorView({
     super.key,
     this.message = 'Đã xảy ra lỗi. Vui lòng thử lại.',
@@ -17,10 +15,8 @@ class AppErrorView extends ConsumerWidget {
   final String retryLabel;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final translatedMessage = ref.tr(message);
-    final translatedRetryLabel = ref.tr(retryLabel);
 
     return Center(
       child: Padding(
@@ -43,7 +39,7 @@ class AppErrorView extends ConsumerWidget {
             ),
             const SizedBox(height: AppTheme.spaceMd),
             Text(
-              translatedMessage,
+              message,
               textAlign: TextAlign.center,
               style: textTheme.bodyMedium?.copyWith(
                 color: AppTheme.onSurface,
@@ -55,7 +51,7 @@ class AppErrorView extends ConsumerWidget {
               OutlinedButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(translatedRetryLabel),
+                label: Text(retryLabel),
               ),
             ],
           ],

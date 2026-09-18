@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../i18n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
-class AppEmptyView extends ConsumerWidget {
+class AppEmptyView extends StatelessWidget {
   const AppEmptyView({
     super.key,
     this.title = 'Chưa có dữ liệu',
@@ -21,12 +19,8 @@ class AppEmptyView extends ConsumerWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final translatedTitle = ref.tr(title);
-    final translatedDescription = ref.tr(description);
-    final translatedActionLabel =
-        actionLabel != null ? ref.tr(actionLabel!) : null;
 
     return Center(
       child: Padding(
@@ -45,7 +39,7 @@ class AppEmptyView extends ConsumerWidget {
             ),
             const SizedBox(height: AppTheme.spaceMd),
             Text(
-              translatedTitle,
+              title,
               textAlign: TextAlign.center,
               style: textTheme.titleMedium?.copyWith(
                 color: AppTheme.onSurface,
@@ -54,17 +48,17 @@ class AppEmptyView extends ConsumerWidget {
             ),
             const SizedBox(height: AppTheme.spaceSm),
             Text(
-              translatedDescription,
+              description,
               textAlign: TextAlign.center,
               style: textTheme.bodyMedium?.copyWith(
                 color: AppTheme.onSurfaceVariant,
                 height: 1.45,
               ),
             ),
-            if (translatedActionLabel != null && onAction != null) ...[
+            if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: AppTheme.spaceLg),
               FilledButton(
-                  onPressed: onAction, child: Text(translatedActionLabel)),
+                  onPressed: onAction, child: Text(actionLabel!)),
             ],
           ],
         ),
