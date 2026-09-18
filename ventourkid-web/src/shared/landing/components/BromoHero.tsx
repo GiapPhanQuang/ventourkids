@@ -1,6 +1,11 @@
-import { ArrowUpRight, Compass } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
 import { useRef, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+
+import { useAuthStore } from '../../../features/auth/store/authStore'
+import { BRAND_MARK_SRC } from '../../branding/brandAssets'
+import LanguageSwitcher from '../../i18n/LanguageSwitcher'
 
 const heroVideo = '/videos/home-banner.mp4'
 
@@ -38,10 +43,10 @@ const featureCards = [
 
 const navItems = [
   { label: 'Trang chủ', href: '#home' },
-  { label: 'Gói tour', href: '#packages' },
-  { label: 'Tin tức', href: '#blog' },
-  { label: 'Khoảnh khắc', href: '#gallery' },
-  { label: 'Liên hệ', href: '#contact' },
+  { label: 'Gói tour', href: '/tour-packages' },
+  { label: 'Tin tức', href: '/blog' },
+  { label: 'Ứng dụng', href: '#mobile-app' },
+  { label: 'Liên hệ', href: '/contact' },
 ]
 
 const heroMotion = {
@@ -99,9 +104,12 @@ function HeroLogo() {
       variants={riseMotion}
       whileHover={{ y: -2 }}
     >
-      <span className="grid size-10 place-items-center rounded-full border-2 border-white sm:size-14">
-        <Compass className="size-5 sm:size-7" strokeWidth={2.5} />
-      </span>
+      <img
+        className="size-10 rounded-full border-2 border-white object-contain sm:size-14"
+        src={BRAND_MARK_SRC}
+        alt=""
+        aria-hidden="true"
+      />
       <span className="text-xl font-semibold leading-none sm:text-[30px]">VentourKids</span>
     </motion.a>
   )
@@ -134,6 +142,9 @@ function HeroButton({
 }
 
 function BromoHero() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const ctaLabel = isAuthenticated ? 'Vào dashboard' : 'Đăng nhập'
+  const ctaHref = isAuthenticated ? '/dashboard' : '/login'
   const heroRef = useRef<HTMLElement>(null)
   const reduceMotion = useReducedMotion()
   const { scrollYProgress } = useScroll({
@@ -199,8 +210,19 @@ function BromoHero() {
           ))}
         </motion.nav>
 
-        <motion.div className="hidden sm:block" variants={riseMotion}>
-          <HeroButton compact>Xem gói tour</HeroButton>
+        <motion.div className="flex items-center gap-2" variants={riseMotion}>
+          <LanguageSwitcher variant="hero" />
+          <div className="hidden sm:block">
+            <Link
+              to={ctaHref}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/45 bg-white/18 py-1.5 pl-4 pr-1.5 text-sm font-medium !text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-md sm:pl-5 sm:text-base"
+            >
+              {ctaLabel}
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-neutral-950 sm:size-9">
+                <ArrowUpRight className="size-4 sm:size-[19px]" strokeWidth={2.2} />
+              </span>
+            </Link>
+          </div>
         </motion.div>
       </motion.header>
 

@@ -7,7 +7,7 @@ const toc = [
   { id: 'terms-acceptance', label: '1. Chấp nhận điều khoản' },
   { id: 'terms-scope', label: '2. Phạm vi dịch vụ' },
   { id: 'terms-account', label: '3. Tài khoản người dùng' },
-  { id: 'terms-liability', label: '15. Miễn trừ & giới hạn' },
+  { id: 'terms-liability', label: '4. Miễn trừ & giới hạn' },
 ]
 
 function Section({ id, title, children }) {
@@ -42,7 +42,7 @@ function TermsOfServicePage() {
 
       <Section id="terms-scope" title="2. Phạm vi dịch vụ">
         <Typography component="p">
-          VentourKids cung cấp công cụ hỗ trợ quản lý học sinh trong các chuyến tham quan, bao gồm yêu cầu/đặt tour, roster và hồ sơ, điểm danh, GPS/LBS, thông báo sự cố, media/live stream và báo cáo vận hành. Nền tảng là hệ thống hỗ trợ và không cam kết loại bỏ hoàn toàn mọi rủi ro trong thực tế.
+          VentourKids cung cấp công cụ hỗ trợ quản lý học sinh trong các chuyến tham quan, bao gồm yêu cầu/đặt tour, roster và hồ sơ, điểm danh (khuôn mặt khi có đồng thuận), vị trí điện thoại HDV, thông báo sự cố, media nội bộ và báo cáo vận hành. Nền tảng là hệ thống hỗ trợ và không cam kết loại bỏ hoàn toàn mọi rủi ro trong thực tế.
         </Typography>
       </Section>
 
@@ -52,7 +52,7 @@ function TermsOfServicePage() {
         </Typography>
       </Section>
 
-      <Section id="terms-liability" title="15. Miễn trừ trách nhiệm & Giới hạn">
+      <Section id="terms-liability" title="4. Miễn trừ trách nhiệm & Giới hạn">
         <Typography component="p">
           VentourKids được cung cấp như một nền tảng hỗ trợ vận hành. Khả năng hoạt động có thể bị ảnh hưởng bởi kết nối mạng, thiết bị, dịch vụ bên thứ ba hoặc sự kiện ngoài phạm vi kiểm soát hợp lý. Nội dung giới hạn trách nhiệm chính thức phải được bộ phận pháp lý xác nhận và không loại trừ các quyền không thể bị loại trừ theo quy định áp dụng.
         </Typography>

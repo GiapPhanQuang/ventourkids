@@ -1,16 +1,14 @@
 package com.ventourkids.features.tracking.service;
 
 import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryIngestRequest;
-import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryIngestResponse;
-import com.ventourkids.features.tracking.entity.GpsDevice;
-import com.ventourkids.features.tracking.entity.GpsDeviceCredential;
+import com.ventourkids.features.identity.entity.TourGuideProfile;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.tracking.dto.TelemetryIngestRequest;
+import com.ventourkids.features.tracking.dto.TelemetryIngestResponse;
 import com.ventourkids.features.tracking.entity.TelemetryEvent;
-import com.ventourkids.features.tracking.entity.TrackerAssignment;
-import com.ventourkids.features.tracking.repository.GpsDeviceCredentialRepository;
-import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TelemetryEventRepository;
-import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.management.operationplan.entity.OperationVehicle;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -21,7 +19,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
-import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -30,83 +28,59 @@ import java.util.UUID;
 public class TelemetryIngestService {
 
     private static final Duration MAX_CLOCK_SKEW = Duration.ofMinutes(10);
+    private static final Set<String> ALLOWED_EVENT_TYPES = Set.of("POSITION", "HEARTBEAT");
 
-    private final GpsDeviceRepository gpsDeviceRepository;
-    private final GpsDeviceCredentialRepository gpsDeviceCredentialRepository;
     private final TelemetryEventRepository telemetryEventRepository;
-    private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final TelemetrySyncProcessor telemetrySyncProcessor;
-    private final TelemetrySignatureVerifier signatureVerifier;
-    private final DeviceCredentialCryptoService credentialCryptoService;
+    private final TourGuideProfileRepository tourGuideProfileRepository;
+    private final OperationVehicleRepository operationVehicleRepository;
 
     @Transactional
-    public TelemetryIngestResponse ingestTelemetry(TelemetryIngestRequest request) {
-        if (request == null || request.getDeviceCode() == null || request.getDeviceCode().isBlank()) {
-            throw new AppException("TELEMETRY_VALIDATION_FAILED", "deviceCode is required", HttpStatus.BAD_REQUEST);
+    public TelemetryIngestResponse ingestTelemetry(TelemetryIngestRequest request, UUID actorAccountId) {
+        if (actorAccountId == null) {
+            throw new AppException("UNAUTHORIZED", "User must be authenticated", HttpStatus.UNAUTHORIZED);
         }
-        if (request.getNonce() == null || request.getNonce().isBlank()) {
-            throw new AppException("TELEMETRY_VALIDATION_FAILED", "nonce is required", HttpStatus.BAD_REQUEST);
-        }
-        if (request.getSignature() == null || request.getSignature().isBlank()) {
-            throw new AppException("INVALID_DEVICE_CREDENTIAL", "signature is required", HttpStatus.UNAUTHORIZED);
+        if (request == null || request.getOperationPlanId() == null) {
+            throw new AppException("TELEMETRY_VALIDATION_FAILED", "operationPlanId is required", HttpStatus.BAD_REQUEST);
         }
 
-        GpsDevice device = gpsDeviceRepository.findByDeviceCode(request.getDeviceCode())
-                .orElseThrow(() -> new AppException("INVALID_DEVICE_CREDENTIAL", "Device not found", HttpStatus.UNAUTHORIZED));
+        TourGuideProfile guide = tourGuideProfileRepository.findByAccount_Id(actorAccountId)
+                .orElseThrow(() -> new AppException("TELEMETRY_FORBIDDEN",
+                        "Only an assigned tour guide can publish location", HttpStatus.FORBIDDEN));
 
-        if ("REVOKED".equalsIgnoreCase(device.getProvisioningStatus())
-                || "REPLACED".equalsIgnoreCase(device.getTrackerState())) {
-            throw new AppException("INVALID_DEVICE_CREDENTIAL", "Device is not eligible for ingest", HttpStatus.UNAUTHORIZED);
-        }
-
-        GpsDeviceCredential credential = resolveCredential(device, request);
-        String secret = credentialCryptoService.decryptSecret(credential.getEncryptedSecret());
-        if (!signatureVerifier.verify(request, secret)) {
-            throw new AppException("INVALID_DEVICE_CREDENTIAL", "Invalid signature", HttpStatus.UNAUTHORIZED);
-        }
+        OperationVehicle vehicle = operationVehicleRepository
+                .findByOperationPlanIdAndTourGuideProfileId(request.getOperationPlanId(), guide.getId())
+                .orElseThrow(() -> new AppException("TELEMETRY_FORBIDDEN",
+                        "Tour guide is not assigned to a vehicle on this operation plan",
+                        HttpStatus.FORBIDDEN));
 
         String eventType = normalizeEventType(request.getEventType());
+        if (!ALLOWED_EVENT_TYPES.contains(eventType)) {
+            throw new AppException("TELEMETRY_VALIDATION_FAILED",
+                    "eventType must be POSITION or HEARTBEAT", HttpStatus.BAD_REQUEST);
+        }
         validateCoordinates(request, eventType);
         validateTimestamp(request);
-        validateReplay(device, request);
-
-        String nonceHash = signatureVerifier.nonceHash(request.getNonce());
-        if (telemetryEventRepository.findByNonceHash(nonceHash).isPresent()) {
-            throw new AppException("TELEMETRY_REPLAY", "Duplicate nonce", HttpStatus.CONFLICT);
-        }
-
-        Optional<TrackerAssignment> activeAssignment =
-                trackerAssignmentRepository.findByDeviceIdAndActiveTrue(device.getId());
 
         Instant now = Instant.now();
         Instant recordedAt = request.getRecordedAt() != null ? request.getRecordedAt() : now;
         String qualityStatus = evaluateQuality(request, eventType);
 
         TelemetryEvent event = TelemetryEvent.builder()
-                .deviceId(device.getId())
-                .credentialId(credential.getId())
-                .assignmentId(activeAssignment.map(TrackerAssignment::getId).orElse(null))
+                .tourGuideId(guide.getId())
+                .operationPlanId(request.getOperationPlanId())
+                .operationVehicleId(vehicle.getId())
                 .eventId(request.getEventId() != null ? request.getEventId() : UUID.randomUUID())
-                .ingestionSource(request.getIngestionSource() != null ? request.getIngestionSource() : "REST")
-                .sourceType(request.getSourceType() != null ? request.getSourceType().toUpperCase(Locale.ROOT) : "GPS")
+                .ingestionSource("REST")
+                .sourceType(request.getSourceType() != null
+                        ? request.getSourceType().toUpperCase(Locale.ROOT) : "GPS")
                 .eventType(eventType)
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
                 .filteredLatitude(request.getLatitude())
                 .filteredLongitude(request.getLongitude())
                 .accuracyMeters(request.getAccuracyMeters())
-                .speedKph(request.getSpeedKph())
-                .headingDegrees(request.getHeadingDegrees())
-                .altitudeMeters(request.getAltitudeMeters())
                 .batteryLevel(request.getBatteryLevel())
-                .signalQuality(request.getSignalQuality())
-                .sequenceNo(request.getSequenceNo())
-                .bootId(request.getBootId())
-                .firmwareVersion(request.getFirmwareVersion())
-                .buffered(Boolean.TRUE.equals(request.getBuffered()))
-                .nonceHash(nonceHash)
-                .signatureHash(signatureVerifier.signatureHash(request.getSignature()))
-                .protocolVersion(signatureVerifier.resolvedProtocolVersion(request))
                 .qualityStatus(qualityStatus)
                 .recordedAt(recordedAt)
                 .receivedAt(now)
@@ -115,52 +89,23 @@ public class TelemetryIngestService {
 
         event = telemetryEventRepository.save(event);
 
-        updateIngestionCursor(device, request, now);
-        updateDeviceState(device, request, eventType, recordedAt, now);
-        gpsDeviceRepository.save(device);
-
         if ("ACCEPTED".equals(qualityStatus) || "DEGRADED".equals(qualityStatus)) {
-            telemetrySyncProcessor.processTelemetry(event, device);
+            telemetrySyncProcessor.processTelemetry(event);
         }
 
         return TelemetryIngestResponse.builder()
                 .eventId(event.getId())
-                .deviceId(device.getId())
-                .assignmentId(event.getAssignmentId())
-                .trackerState(device.getTrackerState())
                 .status(qualityStatus)
                 .message("Telemetry ingested")
                 .receivedAt(now)
                 .build();
     }
 
-    private GpsDeviceCredential resolveCredential(GpsDevice device, TelemetryIngestRequest request) {
-        int protocol = signatureVerifier.resolvedProtocolVersion(request);
-        if (protocol >= 2) {
-            if (request.getCredentialRef() == null || request.getCredentialRef().isBlank()) {
-                throw new AppException("INVALID_DEVICE_CREDENTIAL", "credentialRef is required for protocol v2",
-                        HttpStatus.UNAUTHORIZED);
-            }
-            return gpsDeviceCredentialRepository
-                    .findByDeviceIdAndStatusAndCredentialRef(device.getId(), "ACTIVE", request.getCredentialRef())
-                    .or(() -> gpsDeviceCredentialRepository.findByCredentialRef(request.getCredentialRef())
-                            .filter(c -> c.getDeviceId().equals(device.getId()))
-                            .filter(c -> "ACTIVE".equalsIgnoreCase(c.getStatus())
-                                    || "ROTATED".equalsIgnoreCase(c.getStatus())))
-                    .orElseThrow(() -> new AppException("INVALID_DEVICE_CREDENTIAL", "Credential not found",
-                            HttpStatus.UNAUTHORIZED));
-        }
-        return gpsDeviceCredentialRepository.findByDeviceIdAndStatus(device.getId(), "ACTIVE").stream()
-                .findFirst()
-                .orElseThrow(() -> new AppException("INVALID_DEVICE_CREDENTIAL", "No active credential",
-                        HttpStatus.UNAUTHORIZED));
-    }
-
     private void validateCoordinates(TelemetryIngestRequest request, String eventType) {
-        if ("POSITION".equals(eventType) || "SOS".equals(eventType)) {
+        if ("POSITION".equals(eventType)) {
             if (request.getLatitude() == null || request.getLongitude() == null) {
                 throw new AppException("TELEMETRY_VALIDATION_FAILED",
-                        "latitude/longitude required for " + eventType, HttpStatus.BAD_REQUEST);
+                        "latitude/longitude required for POSITION", HttpStatus.BAD_REQUEST);
             }
         }
     }
@@ -174,82 +119,6 @@ public class TelemetryIngestService {
                 || request.getRecordedAt().isBefore(now.minus(Duration.ofDays(2)))) {
             throw new AppException("TELEMETRY_VALIDATION_FAILED", "recordedAt out of allowed window",
                     HttpStatus.BAD_REQUEST);
-        }
-    }
-
-    private void validateReplay(GpsDevice device, TelemetryIngestRequest request) {
-        if (request.getSequenceNo() == null) {
-            return;
-        }
-        UUID bootId = request.getBootId();
-        Long highest = device.getIngestionHighestSequenceNo();
-        UUID deviceBoot = device.getIngestionBootId();
-        if (bootId != null && deviceBoot != null && bootId.equals(deviceBoot)
-                && highest != null && request.getSequenceNo() <= highest) {
-            throw new AppException("TELEMETRY_REPLAY", "sequence_no not greater than device cursor",
-                    HttpStatus.CONFLICT);
-        }
-    }
-
-    private void updateIngestionCursor(GpsDevice device, TelemetryIngestRequest request, Instant now) {
-        UUID bootId = request.getBootId();
-        Long sequenceNo = request.getSequenceNo();
-        if (bootId != null) {
-            if (device.getIngestionBootId() == null || !bootId.equals(device.getIngestionBootId())) {
-                device.setIngestionBootId(bootId);
-                device.setIngestionHighestSequenceNo(sequenceNo);
-                device.setIngestionSequenceGapCount(0L);
-            } else if (sequenceNo != null) {
-                Long highest = device.getIngestionHighestSequenceNo();
-                if (highest != null && sequenceNo > highest + 1) {
-                    long gaps = device.getIngestionSequenceGapCount() == null ? 0L : device.getIngestionSequenceGapCount();
-                    device.setIngestionSequenceGapCount(gaps + (sequenceNo - highest - 1));
-                }
-                if (highest == null || sequenceNo > highest) {
-                    device.setIngestionHighestSequenceNo(sequenceNo);
-                }
-            }
-        } else if (sequenceNo != null) {
-            Long highest = device.getIngestionHighestSequenceNo();
-            if (highest == null || sequenceNo > highest) {
-                device.setIngestionHighestSequenceNo(sequenceNo);
-            }
-        }
-        if (request.getFirmwareVersion() != null) {
-            device.setIngestionFirmwareVersion(request.getFirmwareVersion());
-        }
-        if (request.getRecordedAt() != null) {
-            device.setIngestionHighestRecordedAt(request.getRecordedAt());
-        }
-        device.setIngestionLastReceivedAt(now);
-    }
-
-    private void updateDeviceState(
-            GpsDevice device,
-            TelemetryIngestRequest request,
-            String eventType,
-            Instant recordedAt,
-            Instant now) {
-        device.setLastSeenAt(now);
-        device.setLastMessageReceivedAt(now);
-        device.setLastAuthenticatedAt(now);
-        if ("POSITION".equals(eventType) || "SOS".equals(eventType)) {
-            device.setLastPositionRecordedAt(recordedAt);
-        } else if ("HEARTBEAT".equals(eventType)) {
-            device.setLastHeartbeatAt(now);
-        }
-        if (request.getBatteryLevel() != null) {
-            device.setBatteryLevel(request.getBatteryLevel());
-            if (request.getBatteryLevel() < 15) {
-                device.setTrackerState("LOW_BATTERY");
-                return;
-            }
-        }
-        if (request.getSignalQuality() != null) {
-            device.setSignalQuality(request.getSignalQuality());
-        }
-        if (!"REPLACED".equalsIgnoreCase(device.getTrackerState())) {
-            device.setTrackerState("ACTIVE");
         }
     }
 

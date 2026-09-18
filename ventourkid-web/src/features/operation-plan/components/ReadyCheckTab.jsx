@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, Lock, XCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, Lock, Play, Radio, RefreshCw, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
-import { getOperationPlanReadyCheck, lockOperationPlan } from '../api/operationPlanApi'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
+import {
+  getOperationPlanReadyCheck,
+  lockOperationPlan,
+  startOperationPlan,
+} from '../api/operationPlanApi'
 import { READY_GATE_LABELS } from '../constants'
+import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 
-function ReadyCheckTab({ plan, reload }) {
+function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTab }) {
   const [check, setCheck] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [locking, setLocking] = useState(false)
+  const [starting, setStarting] = useState(false)
+
+  const needsPhoneProxy =
+    booking?.channel === 'OFFLINE' || booking?.representativeHasAccount === false
 
   const fetchCheck = useCallback(() =>
     getOperationPlanReadyCheck(plan.id)
@@ -21,6 +33,12 @@ function ReadyCheckTab({ plan, reload }) {
   useEffect(() => {
     fetchCheck().finally(() => setLoading(false))
   }, [fetchCheck])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    await fetchCheck()
+    setRefreshing(false)
+  }
 
   const handleLock = async () => {
     setLocking(true)
@@ -36,46 +54,173 @@ function ReadyCheckTab({ plan, reload }) {
     }
   }
 
-  if (loading || !check) return null
+  const handleStart = async () => {
+    setStarting(true)
+    try {
+      await startOperationPlan(plan.id, { reason: 'Bắt đầu từ tab Sẵn sàng' })
+      toast.success('Đã bắt đầu chuyến (IN_PROGRESS).')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Không bắt đầu được chuyến.')
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  if (loading || !check) {
+    return <OpPlanTableSkeleton rows={8} />
+  }
+
+  const passedCount = check.gates.filter((g) => g.passed).length
+  const totalGates = check.gates.length
+  const progressPct = totalGates ? Math.round((passedCount / totalGates) * 100) : 0
+  const rosterGate = check.gates.find((g) => g.code === 'G11-roster')
 
   return (
+    <>
     <div className="space-y-4">
-      <Card>
-        <div className="space-y-3">
-          {check.gates.map((gate) => (
-            <div key={gate.code} className="flex items-start gap-2.5">
-              {gate.passed ? (
-                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-500" />
-              ) : (
-                <XCircle size={17} className="mt-0.5 shrink-0 text-red-500" />
-              )}
-              <div>
-                <p className="text-sm font-medium text-neutral-900">{READY_GATE_LABELS[gate.code] || gate.code}</p>
-                {gate.message && <p className="text-xs text-neutral-500">{gate.message}</p>}
-              </div>
-            </div>
-          ))}
+      {needsPhoneProxy && rosterGate && !rosterGate.passed ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+          Booking này cần xác nhận sĩ số / chốt danh sách qua <strong>điện thoại (phone proxy)</strong> trên
+          tab Phân xe — không chờ trường bấm trên portal.
         </div>
-        {check.warnings?.length > 0 && (
-          <div className="mt-4 space-y-1 border-t border-neutral-100 pt-3">
+      ) : null}
+
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Điều kiện sẵn sàng</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {passedCount}/{totalGates} điều kiện đạt · {check.ready ? 'Có thể khoá / bắt đầu' : 'Còn thiếu điều kiện bắt buộc'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+            Kiểm tra lại
+          </button>
+        </div>
+
+        <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${check.ready ? 'bg-emerald-500' : 'bg-blue-500'}`}
+            style={{ width: `${progressPct}%` }}
+            role="progressbar"
+            aria-valuenow={progressPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          />
+        </div>
+
+        <ul className="mt-5 divide-y divide-slate-100">
+          {check.gates.map((gate, index) => {
+            const canNavigate = !gate.passed && onNavigateTab && gate.fixTab
+            const content = (
+              <>
+              {gate.passed ? (
+                <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden />
+              ) : (
+                <XCircle size={18} className="mt-0.5 shrink-0 text-red-500" aria-hidden />
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-slate-900">
+                  {index + 1}. {READY_GATE_LABELS[gate.code] || gate.code}
+                </p>
+                {gate.message ? (
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{gate.message}</p>
+                ) : null}
+              </div>
+              </>
+            )
+            return canNavigate ? (
+              <li key={gate.code}>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab(gate.fixTab)}
+                  className="flex w-full cursor-pointer items-start gap-3 rounded-lg py-3 text-left transition-colors hover:bg-blue-50 first:pt-0"
+                >
+                  {content}
+                </button>
+              </li>
+            ) : (
+              <li key={gate.code} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                {content}
+              </li>
+            )
+          })}
+        </ul>
+
+        {check.warnings?.length > 0 ? (
+          <div className="mt-4 space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
             {check.warnings.map((w, i) => (
-              <p key={i} className="text-xs text-amber-600">
+              <p key={i} className="text-xs text-amber-800">
                 {w}
               </p>
             ))}
           </div>
-        )}
+        ) : null}
       </Card>
 
-      {plan.status === 'APPROVED' && (
-        <Button icon={<Lock size={14} />} onClick={handleLock} disabled={!check.ready || locking}>
-          Khoá & sẵn sàng
-        </Button>
+      {canOperate && plan.status === 'APPROVED' && (
+        <div className="relative">
+          {locking ? (
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+              <InlineSpinner size={12} />
+              Đang khoá kế hoạch — vui lòng chờ…
+            </div>
+          ) : null}
+          <Button
+            icon={locking ? <InlineSpinner size={14} className="border-t-white" /> : <Lock size={14} />}
+            onClick={handleLock}
+            disabled={!check.ready || locking}
+          >
+            {locking ? 'Đang khoá…' : 'Khoá & sẵn sàng'}
+          </Button>
+          {!check.ready ? (
+            <p className="mt-2 text-xs text-amber-700">
+              Nút khoá sẽ bật khi mọi điều kiện bắt buộc bên trên đều đạt.
+            </p>
+          ) : null}
+        </div>
       )}
-      {plan.status !== 'APPROVED' && (
-        <p className="text-xs text-neutral-400">Chỉ khoá được sau khi Quản lý tour duyệt kế hoạch (trạng thái "Đã duyệt").</p>
+      {canOperate && plan.status === 'READY' && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            icon={starting ? <InlineSpinner size={14} className="border-t-white" /> : <Play size={14} />}
+            onClick={handleStart}
+            disabled={starting}
+          >
+            {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
+          </Button>
+          <Link
+            to={`/tracking?operationPlanId=${plan.id}`}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50"
+          >
+            <Radio size={14} /> Theo dõi HDV
+          </Link>
+        </div>
+      )}
+      {canOperate && plan.status === 'IN_PROGRESS' && (
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to={`/tracking?operationPlanId=${plan.id}`}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50"
+          >
+            <Radio size={14} /> Mở theo dõi HDV
+          </Link>
+        </div>
+      )}
+      {canOperate && plan.status !== 'APPROVED' && plan.status !== 'READY' && plan.status !== 'IN_PROGRESS' && (
+        <p className="text-xs text-slate-500">
+          Chỉ khoá được sau khi Quản lý tour duyệt (trạng thái &quot;Đã duyệt&quot;). Sau READY có thể bắt đầu chuyến và mở Tracking.
+        </p>
       )}
     </div>
+    </>
   )
 }
 

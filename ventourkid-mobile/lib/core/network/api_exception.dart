@@ -1,21 +1,32 @@
 import 'package:dio/dio.dart';
 
 class ApiException implements Exception {
-  const ApiException({required this.message, this.statusCode, this.details});
+  const ApiException({
+    required this.message,
+    this.statusCode,
+    this.code,
+    this.details,
+  });
 
   final String message;
   final int? statusCode;
+  final String? code;
   final Object? details;
 
   factory ApiException.fromDioException(DioException error) {
     final statusCode = error.response?.statusCode;
     final responseData = error.response?.data;
-    final responseMessage = responseData is Map<String, dynamic>
-        ? responseData['message']?.toString()
-        : null;
+    String? responseMessage;
+    String? responseCode;
+    if (responseData is Map) {
+      final map = Map<String, dynamic>.from(responseData);
+      responseMessage = map['message']?.toString();
+      responseCode = map['code']?.toString();
+    }
 
     return ApiException(
       statusCode: statusCode,
+      code: responseCode,
       details: responseData,
       message: responseMessage ?? _messageFor(error, statusCode),
     );
@@ -29,6 +40,36 @@ class ApiException implements Exception {
       return error.error! as ApiException;
     }
     return null;
+  }
+
+  /// Short message safe to show in banners/snackbars (no DioException dump).
+  static String userMessage(
+    Object error, {
+    String fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.',
+  }) {
+    final api = maybeFrom(error);
+    if (api != null) {
+      final message = api.message.trim();
+      if (message.isNotEmpty) return message;
+    }
+
+    if (error is DioException) {
+      return ApiException.fromDioException(error).message;
+    }
+
+    final raw = error.toString().trim();
+    if (raw.isEmpty) return fallback;
+
+    final cleaned = raw
+        .replaceFirst(RegExp(r'^DioException\s*\[[^\]]*\]:\s*', caseSensitive: false), '')
+        .replaceFirst(RegExp(r'\s*Error:\s*.*$', caseSensitive: false), '')
+        .trim();
+    if (cleaned.isEmpty ||
+        cleaned.toLowerCase().contains('dioexception') ||
+        cleaned.toLowerCase().startsWith('exception:')) {
+      return fallback;
+    }
+    return cleaned;
   }
 
   static String _messageFor(DioException error, int? statusCode) {

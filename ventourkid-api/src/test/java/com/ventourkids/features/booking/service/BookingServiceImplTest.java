@@ -10,14 +10,22 @@ import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.BookingTransferHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
-import com.ventourkids.features.identity.entity.SalesStaffProfile;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.features.identity.entity.AccountStatus;
+import com.ventourkids.features.identity.entity.SalesStaffProfile;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
+import com.ventourkids.features.identity.entity.TourOperatorStaffProfile;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.features.identity.repository.TourOperatorStaffProfileRepository;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
@@ -26,10 +34,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +47,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,22 +77,42 @@ class BookingServiceImplTest {
     @Mock
     private SalesStaffProfileRepository salesStaffProfileRepository;
     @Mock
+    private TourOperatorStaffProfileRepository tourOperatorStaffProfileRepository;
+    @Mock
+    private OperationPlanRepository operationPlanRepository;
+    @Mock
     private ActivityRepository activityRepository;
     @Mock
     private TourPackageRepository tourPackageRepository;
+    @Mock
+    private BookingTransferHistoryRepository bookingTransferHistoryRepository;
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
 
+    private BookingAssignmentService bookingAssignmentService;
     private BookingService bookingService;
 
     @BeforeEach
     void setUp() {
-        bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
-                bookingStateMachine, auditLogRepository, schoolRepresentativeProfileRepository,
-                salesStaffProfileRepository, activityRepository, tourPackageRepository);
+        bookingAssignmentService = new BookingAssignmentService(
+                salesStaffProfileRepository, bookingRepository,
+                bookingTransferHistoryRepository, applicationEventPublisher, bookingStateMachine);
+        bookingService = new BookingServiceImpl(bookingRepository, bookingTransferHistoryRepository,
+                bookingVersionRepository, bookingStateMachine, auditLogRepository,
+                schoolRepresentativeProfileRepository, salesStaffProfileRepository,
+                tourOperatorStaffProfileRepository, operationPlanRepository, activityRepository,
+                tourPackageRepository, bookingAssignmentService);
 
         TourPackage publishedPackage = packageWithCapacity(40, 120);
         org.mockito.Mockito.lenient()
                 .when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
                 .thenReturn(Optional.of(publishedPackage));
+        // ADR-ALT-ASSIGN: Auto-assign pool returns empty by default in unit tests
+        // (no Sales candidates mocked). Tests that need a specific sale to be assigned
+        // should override this per-test.
+        org.mockito.Mockito.lenient()
+                .when(salesStaffProfileRepository.findAllActiveSortedByWorkload(any()))
+                .thenReturn(List.of());
     }
 
     private TourPackage packageWithCapacity(Integer minCapacity, Integer maxCapacity) {
@@ -108,6 +142,18 @@ class BookingServiceImplTest {
         booking.setExpectedStudentCount(80);
         booking.setDesiredTourDate(LocalDate.now().plusMonths(2));
         return booking;
+    }
+
+    private SalesStaffProfile activeSales(UUID profileId, String fullName) {
+        Account account = new Account();
+        account.setId(UUID.randomUUID());
+        account.setFullName(fullName);
+        account.setEmail("sale@test.vn");
+        account.setStatus(AccountStatus.ACTIVE);
+        SalesStaffProfile profile = new SalesStaffProfile();
+        profile.setId(profileId);
+        profile.setAccount(account);
+        return profile;
     }
 
     // === create() — BR-02 ===
@@ -160,33 +206,20 @@ class BookingServiceImplTest {
     }
 
     @Test
-    void create_whenStudentCountIsBelowMinimumCapacity_shouldThrow() {
+    void create_whenStudentCountOutsidePackageCapacity_shouldStillSucceed() {
+        // min/maxCapacity trên gói chỉ mang tính tham khảo — không chặn tạo booking.
         when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
                 .thenReturn(Optional.of(packageWithCapacity(81, 120)));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        AppException ex = assertThrows(AppException.class, () ->
-                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
-                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
+        BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
 
-        assertThat(ex.getCode()).isEqualTo("BKG_PACKAGE_CAPACITY_MISMATCH");
-        assertThat(ex.getMessage()).contains("81-120");
+        assertThat(response.expectedStudentCount()).isEqualTo(80);
     }
 
     @Test
-    void create_whenStudentCountIsAboveMaximumCapacity_shouldThrow() {
-        when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
-                .thenReturn(Optional.of(packageWithCapacity(40, 79)));
-
-        AppException ex = assertThrows(AppException.class, () ->
-                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
-                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
-
-        assertThat(ex.getCode()).isEqualTo("BKG_PACKAGE_CAPACITY_MISMATCH");
-        assertThat(ex.getMessage()).contains("40-79");
-    }
-
-    @Test
-    void create_withOpenCapacityBounds_shouldOnlyApplyPresentBound() {
+    void create_withOpenCapacityBounds_shouldSucceedWithoutEnforcingMax() {
         when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
                 .thenReturn(Optional.of(packageWithCapacity(null, 80)));
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -212,6 +245,19 @@ class BookingServiceImplTest {
     }
 
     @Test
+    void claim_whenAlreadyOwned_shouldThrowAlreadyClaimed() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(OTHER_SALES_STAFF_PROFILE_ID);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.claim(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ALREADY_CLAIMED");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
     void claim_whenBookingNotFound_shouldThrowNotFound() {
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.empty());
 
@@ -221,22 +267,135 @@ class BookingServiceImplTest {
         assertThat(ex.getCode()).isEqualTo("BKG_BOOKING_NOT_FOUND");
     }
 
-    // === decline() — reassign to next Sales Staff in round-robin ===
+    // === assign() — Tour Manager gán sales ===
     @Test
-    void decline_shouldReassignToNextSalesStaff() {
-        Booking booking = bookingWithStatus(BookingStatus.PENDING); // assigned to SALES_STAFF_PROFILE_ID
-        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
-        SalesStaffProfile a = new SalesStaffProfile();
-        a.setId(SALES_STAFF_PROFILE_ID);
-        SalesStaffProfile b = new SalesStaffProfile();
-        b.setId(OTHER_SALES_STAFF_PROFILE_ID);
+    void assign_asTourManager_shouldAssignSalesAndTransition() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(null);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc()).thenReturn(List.of(a, b));
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.findById(SALES_STAFF_PROFILE_ID))
+                .thenReturn(Optional.of(activeSales(SALES_STAFF_PROFILE_ID, "Sale A")));
 
-        BookingResponse response = bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+        BookingResponse response = bookingService.assign(BOOKING_ID, SALES_STAFF_PROFILE_ID,
+                Set.of("TOUR_MANAGER"), ACTOR_ACCOUNT_ID);
+
+        assertThat(response.salesStaffProfileId()).isEqualTo(SALES_STAFF_PROFILE_ID);
+        assertThat(booking.getSalesStaffProfileId()).isEqualTo(SALES_STAFF_PROFILE_ID);
+    }
+
+    @Test
+    void assign_asSalesStaff_shouldThrowAccessDenied() {
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.assign(BOOKING_ID, SALES_STAFF_PROFILE_ID,
+                        Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void assign_whenAlreadyOwned_shouldThrowAlreadyClaimed() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(OTHER_SALES_STAFF_PROFILE_ID);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(salesStaffProfileRepository.findById(SALES_STAFF_PROFILE_ID))
+                .thenReturn(Optional.of(activeSales(SALES_STAFF_PROFILE_ID, "Sale A")));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.assign(BOOKING_ID, SALES_STAFF_PROFILE_ID,
+                        Set.of("TOUR_MANAGER"), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ALREADY_CLAIMED");
+    }
+
+    @Test
+    void assign_whenSalesNotFound_shouldThrowNotFound() {
+        when(salesStaffProfileRepository.findById(SALES_STAFF_PROFILE_ID)).thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.assign(BOOKING_ID, SALES_STAFF_PROFILE_ID,
+                        Set.of("TOUR_MANAGER"), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_SALES_NOT_FOUND");
+    }
+
+    @Test
+    void listAssignableSalesStaff_asTourManager_shouldReturnActiveSales() {
+        when(salesStaffProfileRepository.findAllByAccountStatusOrderByName(AccountStatus.ACTIVE))
+                .thenReturn(List.of(activeSales(SALES_STAFF_PROFILE_ID, "Sale A")));
+
+        var options = bookingService.listAssignableSalesStaff(Set.of("TOUR_MANAGER"));
+
+        assertThat(options).hasSize(1);
+        assertThat(options.get(0).profileId()).isEqualTo(SALES_STAFF_PROFILE_ID);
+        assertThat(options.get(0).fullName()).isEqualTo("Sale A");
+    }
+
+    @Test
+    void listAssignableSalesStaff_asSalesStaff_shouldThrowAccessDenied() {
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.listAssignableSalesStaff(Set.of("SALES_STAFF")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+    }
+
+    // === decline() — ADR-ALT-ASSIGN: Sale từ chối, ghi nhận vào excluded list, auto-assign sang Sale tiếp theo ===
+    @Test
+    void decline_whenNoOtherSaleAvailable_shouldLeaveSalesStaffNull() {
+        // Pool trống → salesStaffProfileId về null (Manager can thiệp thủ công)
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        // findAllActiveSortedByWorkload returns empty — default from setUp()
+
+        BookingResponse response = bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID, "Đang họp khách");
+
+        assertThat(response.salesStaffProfileId()).isNull();
+        // Sale đã từ chối phải được ghi nhận vào declinedBySalesIds
+        assertThat(booking.getDeclinedBySalesIds()).contains(SALES_STAFF_PROFILE_ID);
+    }
+
+    @Test
+    void decline_whenAnotherSaleIsAvailable_shouldReassignToThem() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+        SalesStaffProfile nextSale = activeSales(OTHER_SALES_STAFF_PROFILE_ID, "Sale B");
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.findAllActiveSortedByWorkload(any()))
+                .thenReturn(List.of(nextSale));
+
+        BookingResponse response = bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID, "Đang họp khách");
 
         assertThat(response.salesStaffProfileId()).isEqualTo(OTHER_SALES_STAFF_PROFILE_ID);
+        assertThat(booking.getDeclinedBySalesIds()).contains(SALES_STAFF_PROFILE_ID);
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.CLAIM,
+                Set.of("SYSTEM"), nextSale.getAccount().getId(), "SALE_DECLINE");
+    }
+
+    @Test
+    void decline_whenAlreadyInConsultation_shouldReassignWithoutClaimingAgain() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+        SalesStaffProfile nextSale = activeSales(OTHER_SALES_STAFF_PROFILE_ID, "Sale B");
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.findAllActiveSortedByWorkload(any()))
+                .thenReturn(List.of(nextSale));
+
+        BookingResponse response = bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID, "Đang họp khách");
+
+        assertThat(response.salesStaffProfileId()).isEqualTo(OTHER_SALES_STAFF_PROFILE_ID);
+        assertThat(response.status()).isEqualTo(BookingStatus.IN_CONSULTATION);
+        verify(bookingStateMachine, never()).transition(any(), eq(BookingTransitionEvent.CLAIM),
+                any(), any(), any());
     }
 
     @Test
@@ -246,43 +405,40 @@ class BookingServiceImplTest {
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
 
         AppException ex = assertThrows(AppException.class, () ->
-                bookingService.decline(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+                bookingService.decline(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID, "Đang họp khách"));
 
         assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
     }
 
     @Test
-    void decline_whenNoOtherSalesStaff_shouldThrow() {
+    void decline_whenReasonBlank_shouldThrow() {
         Booking booking = bookingWithStatus(BookingStatus.PENDING);
         booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
-        SalesStaffProfile only = new SalesStaffProfile();
-        only.setId(SALES_STAFF_PROFILE_ID);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc()).thenReturn(List.of(only));
 
         AppException ex = assertThrows(AppException.class, () ->
-                bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+                bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID, "  "));
 
-        assertThat(ex.getCode()).isEqualTo("BKG_NO_OTHER_SALES");
+        assertThat(ex.getCode()).isEqualTo("BKG_REASON_REQUIRED");
+    }
+
+    @Test
+    void findById_withSalesStaffOnUnassignedPendingBooking_shouldReturnBooking() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(null);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = bookingService.findById(
+                BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID, Set.of("SALES_STAFF"));
+
+        assertThat(response.id()).isEqualTo(BOOKING_ID);
+        assertThat(response.salesStaffProfileId()).isNull();
     }
 
     // === findById() — BR-49 ownership ===
     @Test
     void findById_withUnassignedSalesStaff_shouldThrowAccessDenied() {
         Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
-        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-
-        AppException ex = assertThrows(AppException.class, () ->
-                bookingService.findById(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID, Set.of("SALES_STAFF")));
-
-        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
-    }
-
-    @Test
-    void findById_withSalesStaffOnUnassignedBooking_shouldThrowAccessDenied() {
-        // Round-robin now routes each booking to one owner; an unassigned booking is nobody's to open.
-        Booking booking = bookingWithStatus(BookingStatus.PENDING);
-        booking.setSalesStaffProfileId(null);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
 
         AppException ex = assertThrows(AppException.class, () ->
@@ -324,16 +480,90 @@ class BookingServiceImplTest {
         assertThat(response.id()).isEqualTo(BOOKING_ID);
     }
 
-    // === findAll() — Sales Staff queue shows only bookings assigned to them (round-robin) ===
     @Test
-    void findAll_withSalesStaff_shouldQueryOnlyBookingsAssignedToThem() {
+    void findById_withTourOperatorStaff_shouldReturnBookingForWorkspaceSummary() {
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(bookingWithStatus(BookingStatus.CONFIRMED)));
+
+        BookingResponse response = bookingService.findById(BOOKING_ID, null, Set.of("TOUR_OPERATOR_STAFF"));
+
+        assertThat(response.id()).isEqualTo(BOOKING_ID);
+    }
+
+    @Test
+    void findById_shouldExposeLeadOperatorOnBookingResponse() {
+        UUID operatorProfileId = UUID.randomUUID();
+        OperationPlan plan = new OperationPlan();
+        plan.setId(UUID.randomUUID());
+        plan.setBookingId(BOOKING_ID);
+        plan.setLeadOperatorStaffProfileId(operatorProfileId);
+        plan.setStatus(OperationPlanStatus.READY);
+
+        Account account = new Account();
+        account.setFullName("Nguyen Van Operator");
+        TourOperatorStaffProfile operator = new TourOperatorStaffProfile();
+        operator.setId(operatorProfileId);
+        operator.setAccount(account);
+
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(bookingWithStatus(BookingStatus.CONFIRMED)));
+        when(operationPlanRepository.findByBookingId(BOOKING_ID)).thenReturn(Optional.of(plan));
+        when(tourOperatorStaffProfileRepository.findById(operatorProfileId)).thenReturn(Optional.of(operator));
+
+        BookingResponse response = bookingService.findById(BOOKING_ID, TOUR_MANAGER_PROFILE_ID, Set.of("TOUR_MANAGER"));
+
+        assertThat(response.operatorStaffProfileId()).isEqualTo(operatorProfileId);
+        assertThat(response.operatorStaffName()).isEqualTo("Nguyen Van Operator");
+        assertThat(response.operationPlanId()).isEqualTo(plan.getId());
+        assertThat(response.operationPlanStatus()).isEqualTo("READY");
+    }
+
+    @Test
+    void listAssignableOperators_asTourManager_shouldReturnActiveOperators() {
+        UUID operatorProfileId = UUID.randomUUID();
+        Account account = new Account();
+        account.setFullName("Operator One");
+        account.setEmail("op@test.vn");
+        account.setStatus(AccountStatus.ACTIVE);
+        TourOperatorStaffProfile operator = new TourOperatorStaffProfile();
+        operator.setId(operatorProfileId);
+        operator.setAccount(account);
+        when(tourOperatorStaffProfileRepository.findAllByAccountStatusOrderByName(AccountStatus.ACTIVE))
+                .thenReturn(List.of(operator));
+
+        var options = bookingService.listAssignableOperators(Set.of("TOUR_MANAGER"));
+
+        assertThat(options).hasSize(1);
+        assertThat(options.get(0).profileId()).isEqualTo(operatorProfileId);
+        assertThat(options.get(0).fullName()).isEqualTo("Operator One");
+    }
+
+    // === findAll() — Sales Staff sees unclaimed queue + own bookings ===
+    @Test
+    void findAll_withSalesStaff_shouldQueryUnclaimedQueueAndOwnBookings() {
+        Booking unclaimed = bookingWithStatus(BookingStatus.PENDING);
+        unclaimed.setSalesStaffProfileId(null);
+        when(bookingRepository.findBySalesStaffProfileIdIsNullAndStatus(BookingStatus.PENDING))
+                .thenReturn(List.of(unclaimed));
         when(bookingRepository.findBySalesStaffProfileId(SALES_STAFF_PROFILE_ID))
-                .thenReturn(List.of(bookingWithStatus(BookingStatus.PENDING)));
+                .thenReturn(List.of(bookingWithStatus(BookingStatus.IN_CONSULTATION)));
 
         List<BookingResponse> result = bookingService.findAll(SALES_STAFF_PROFILE_ID, Set.of("SALES_STAFF"));
 
-        assertThat(result).hasSize(1);
+        assertThat(result).hasSize(2);
+        org.mockito.Mockito.verify(bookingRepository)
+                .findBySalesStaffProfileIdIsNullAndStatus(BookingStatus.PENDING);
         org.mockito.Mockito.verify(bookingRepository).findBySalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+    }
+
+    @Test
+    void findAll_withTourOperatorStaff_andNullProfileId_shouldListAllWithoutFindByIdNull() {
+        when(bookingRepository.findAll()).thenReturn(List.of(bookingWithStatus(BookingStatus.CONFIRMED)));
+
+        List<BookingResponse> result = bookingService.findAll(null, Set.of("TOUR_OPERATOR_STAFF"));
+
+        assertThat(result).hasSize(1);
+        org.mockito.Mockito.verify(bookingRepository).findAll();
+        org.mockito.Mockito.verify(schoolRepresentativeProfileRepository, org.mockito.Mockito.never())
+                .findById(null);
     }
 
     // === Seat+snapshot (2026-07-12): booking mang school_id (party), quyền theo TRƯỜNG ===
@@ -374,6 +604,25 @@ class BookingServiceImplTest {
                 Set.of("SCHOOL_REPRESENTATIVE"));
 
         assertThat(response.id()).isEqualTo(BOOKING_ID);
+    }
+
+    @Test
+    void findById_withSchoolRepresentativeFromDifferentSchool_shouldThrowAccessDenied() {
+        UUID bookingSchoolId = UUID.randomUUID();
+        UUID otherSchoolSeatProfileId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setSchoolId(bookingSchoolId);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(schoolRepresentativeProfileRepository.findById(otherSchoolSeatProfileId))
+                .thenReturn(Optional.of(profileOfSchool(UUID.randomUUID())));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingService.findById(
+                BOOKING_ID,
+                otherSchoolSeatProfileId,
+                Set.of("SCHOOL_REPRESENTATIVE")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     // === create() — kênh OFFLINE (ADR-ALT-01): sale tạo hộ, tự sở hữu, không round-robin ===
@@ -476,21 +725,102 @@ class BookingServiceImplTest {
         assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
     }
 
+    // === cancel() — ADR-ALT-01: school rep không hủy booking OFFLINE ===
+    @Test
+    void cancel_offlineBySchoolRep_shouldThrowChannelInvalid() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.cancel(BOOKING_ID, "Không cần nữa", Set.of("SCHOOL_REPRESENTATIVE"), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CHANNEL_INVALID");
+        org.mockito.Mockito.verify(bookingStateMachine, org.mockito.Mockito.never())
+                .transition(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cancel_offlineBySales_shouldTransition() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.cancel(BOOKING_ID, "Trường đổi ý", Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID);
+
+        org.mockito.Mockito.verify(bookingStateMachine).transition(booking,
+                BookingTransitionEvent.CANCEL, Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, "Trường đổi ý");
+    }
+
     // === create() — round-robin Sales Staff assignment for school-rep-created bookings ===
     @Test
-    void create_withSchoolRepresentativeRole_shouldRoundRobinAssignSalesStaff() {
-        SalesStaffProfile staffA = new SalesStaffProfile();
-        staffA.setId(SALES_STAFF_PROFILE_ID);
-        SalesStaffProfile staffB = new SalesStaffProfile();
-        staffB.setId(OTHER_SALES_STAFF_PROFILE_ID);
-        when(salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc())
-                .thenReturn(List.of(staffA, staffB));
-        when(bookingRepository.countBySalesStaffProfileIdNotNull()).thenReturn(1L); // rotation index 1 -> staffB
+    void cancel_bySalesViaApi_withoutSchoolRequestDetails_shouldThrow() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingService.cancel(
+                BOOKING_ID, "School cancelled", null, "PHONE", Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CANCELLATION_REQUEST_REQUIRED");
+    }
+
+    @Test
+    void cancel_bySalesViaApi_shouldWriteStructuredSchoolRequestAudit() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.cancel(BOOKING_ID, "School cancelled", "School representative", "PHONE",
+                Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID);
+
+        org.mockito.Mockito.verify(bookingStateMachine).transition(booking,
+                BookingTransitionEvent.CANCEL, Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, "School cancelled",
+                Map.of("cancelledOnBehalfOfSchool", true, "requestedBy", "School representative",
+                        "requestChannel", "PHONE"));
+    }
+
+    @Test
+    void create_withSchoolRepresentativeRole_andNoSalesAvailable_shouldLeaveUnclaimedForManagerIntervention() {
+        // ADR-ALT-ASSIGN: Pool trống → salesStaffProfileId = null sau auto-assign
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        // findAllActiveSortedByWorkload returns empty — default from setUp()
 
         BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
                 "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
 
-        assertThat(response.salesStaffProfileId()).isEqualTo(OTHER_SALES_STAFF_PROFILE_ID);
+        assertThat(response.salesStaffProfileId()).isNull();
+    }
+
+    @Test
+    void create_withSchoolRepresentativeRole_andSalesAvailable_shouldAutoAssignToLeastBusy() {
+        // ADR-ALT-ASSIGN: Pool không trống → gán Sale ít việc nhất và CLAIM → IN_CONSULTATION
+        SalesStaffProfile targetSale = activeSales(SALES_STAFF_PROFILE_ID, "Sale A");
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.findAllActiveSortedByWorkload(any()))
+                .thenReturn(List.of(targetSale));
+        doAnswer(invocation -> {
+            Booking booking = invocation.getArgument(0);
+            BookingTransitionEvent event = invocation.getArgument(1);
+            if (event == BookingTransitionEvent.SUBMIT) {
+                booking.setStatus(BookingStatus.PENDING);
+            } else if (event == BookingTransitionEvent.CLAIM) {
+                booking.setStatus(BookingStatus.IN_CONSULTATION);
+            }
+            return null;
+        }).when(bookingStateMachine).transition(any(), any(), any(), any(), any());
+
+        BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
+
+        assertThat(response.salesStaffProfileId()).isEqualTo(SALES_STAFF_PROFILE_ID);
+        assertThat(response.status()).isEqualTo(BookingStatus.IN_CONSULTATION);
+        verify(bookingStateMachine).transition(any(), eq(BookingTransitionEvent.CLAIM),
+                eq(Set.of("SYSTEM")), eq(targetSale.getAccount().getId()), eq("AUTO_ASSIGN"));
     }
 }

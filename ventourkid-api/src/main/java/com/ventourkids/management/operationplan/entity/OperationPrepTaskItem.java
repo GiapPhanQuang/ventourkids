@@ -6,7 +6,8 @@ import java.util.UUID;
 /**
  * A checklist/prep item for an operation plan (EDS-002 §2/§4) — either SEEDED from a
  * {@code booking_additional_items} line marked {@code ops_relevant=true}, or MANUAL (operator-added).
- * {@code important=true} tasks must be DONE before the plan can reach READY (gate G-PREP); regular
+ * {@code important=true} tasks (operator-added) must be DONE before READY (G-PREP). An empty
+ * important list does not block — roster/vehicles/guides/coords/consent are separate READY gates.
  * tasks left un-DONE only warn, they don't block.
  *
  * <p>Plain value object (NOT a JPA {@code @Entity}) — stored as one element of the
@@ -17,6 +18,7 @@ public class OperationPrepTaskItem {
     private UUID id;
     private String title;
     private String description;
+    private String note;
     private OperationPrepTaskCategory category;
     private Integer quantity;
     private OperationPrepTaskStatus status = OperationPrepTaskStatus.TODO;
@@ -51,6 +53,14 @@ public class OperationPrepTaskItem {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
     }
 
     public OperationPrepTaskCategory getCategory() {

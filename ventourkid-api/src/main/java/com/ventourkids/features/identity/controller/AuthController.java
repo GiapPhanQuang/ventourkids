@@ -54,7 +54,7 @@ public class AuthController {
     }
 
     /**
-     * Send a registration OTP by email or SMS based on the identifier.
+     * Send a registration OTP by email.
      *
      * @param request        the request containing an email address or phone number
      * @param servletRequest the HTTP servlet request

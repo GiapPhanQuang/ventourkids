@@ -81,9 +81,21 @@ public class OperationPrepTaskServiceImpl implements OperationPrepTaskService {
                         "Prep task not found", HttpStatus.NOT_FOUND));
 
         task.setStatus(req.getStatus());
+        task.setNote(req.getNote() == null ? null : req.getNote().trim());
         task.setUpdatedAt(Instant.now());
         planRepository.save(plan);
         return toResponse(task);
+    }
+
+    /**
+     * Kept for API compatibility. Default system checklist is no longer seeded — those checks live
+     * on Overview / READY gates. Returns 0.
+     */
+    @Override
+    @Transactional
+    public int seedDefaultPrepTasksIfEmpty(UUID planId) {
+        getPlanOrThrow(planId);
+        return 0;
     }
 
     private OperationPlan getPlanOrThrow(UUID planId) {
@@ -93,7 +105,7 @@ public class OperationPrepTaskServiceImpl implements OperationPrepTaskService {
     }
 
     private OperationPrepTaskResponse toResponse(OperationPrepTaskItem t) {
-        return new OperationPrepTaskResponse(t.getId(), t.getTitle(), t.getDescription(), t.getCategory(),
-                t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(), t.getDueOffsetDays());
+        return new OperationPrepTaskResponse(t.getId(), t.getTitle(), t.getDescription(), t.getNote(),
+                t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(), t.getDueOffsetDays());
     }
 }

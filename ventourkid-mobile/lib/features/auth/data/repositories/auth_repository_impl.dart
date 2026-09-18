@@ -8,7 +8,7 @@ import '../datasources/auth_remote_data_source.dart';
 import '../models/accept_invitation_model.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
-  const AuthRepositoryImpl({
+  AuthRepositoryImpl({
     required AuthRemoteDataSource remoteDataSource,
     required TokenStorage tokenStorage,
     required DeviceIdProvider deviceIdProvider,
@@ -25,6 +25,32 @@ class AuthRepositoryImpl implements AuthRepository {
     return _guard(
       () => _remoteDataSource.sendRegisterOtp(identifier: identifier),
       fallbackMessage: 'Không thể gửi mã OTP. Vui lòng thử lại.',
+    );
+  }
+
+  @override
+  Future<void> sendPasswordResetOtp({required String email}) {
+    return _guard(
+      () => _remoteDataSource.sendPasswordResetOtp(email: email),
+      fallbackMessage: 'KhĂ´ng thá»ƒ gá»­i mĂ£ khĂ´i phá»¥c. Vui lĂ²ng thá»­ láº¡i.',
+    );
+  }
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String otpCode,
+    required String newPassword,
+    required String confirmPassword,
+  }) {
+    return _guard(
+      () => _remoteDataSource.resetPassword(
+        email: email,
+        otpCode: otpCode,
+        newPassword: newPassword,
+        confirmPassword: confirmPassword,
+      ),
+      fallbackMessage: 'KhĂ´ng thá»ƒ Ä‘áº·t láº¡i máº­t kháº©u. Vui lĂ²ng thá»­ láº¡i.',
     );
   }
 
@@ -103,28 +129,33 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<bool> isAuthenticated() async {
+  Future<bool> isAuthenticated() => _tokenStorage.hasUsableSession();
+
+  @override
+  Future<void> confirmSessionWithServer() async {
     try {
-      final token = await _tokenStorage.getAccessToken();
-      final refreshToken = await _tokenStorage.getRefreshToken();
-      if ((token == null || token.isEmpty) &&
-          (refreshToken == null || refreshToken.isEmpty)) {
-        return false;
-      }
       await _remoteDataSource.validateSession();
-      return true;
     } on Object catch (error) {
       final statusCode = ApiException.maybeFrom(error)?.statusCode;
       if (statusCode == 401 || statusCode == 403) {
+        // The server explicitly rejected this session — a trustworthy
+        // revocation signal, unlike a network/timeout failure below.
         await _tokenStorage.clearTokens();
       }
-      return false;
+      // Any other failure (no network, timeout, 5xx, ...) is not evidence
+      // the session is invalid — leave tokens untouched and try again on the
+      // next periodic check.
     }
   }
 
   @override
   Future<String?> getUserRole() async {
     return _tokenStorage.getUserRole();
+  }
+
+  @override
+  Future<String?> getAccountId() async {
+    return _tokenStorage.getAccountId();
   }
 
   Future<T> _guard<T>(

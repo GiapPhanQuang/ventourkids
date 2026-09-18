@@ -1,4 +1,18 @@
+/*
+ * ⚠️ DEV/TEST LEFTOVER — NOT a production business feature; NOT modeled as a use case.
+ * This web "Face-Ops console" was an early prototype for testing face-assisted attendance
+ * on the web BEFORE that flow moved to the mobile app. In the real business, running
+ * attendance during a trip (and face enrollment) is done by the Tour Guide / Teacher
+ * (mobile) and Parent (enrollment) — it was never a Tour Operator Staff task.
+ * Evidence it is a leftover: it is not linked anywhere in the web navigation (reachable only
+ * by typing /face-ops), it reuses the FIELD permission ATTENDANCE_OPERATE ("Run face-assisted
+ * attendance sessions in the field"), and it largely duplicates existing screens
+ * (attendance history = AttendanceHistoryPage, media gallery = StaffTourMediaPage).
+ * The corresponding use case (formerly UC-059) has been removed from the use-case catalogue.
+ * TODO: delete this console (page + /face-ops route) once confirmed unused.
+ */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -23,6 +37,7 @@ import CheckCircleOutlineOutlinedIcon from '@mui/icons-material/CheckCircleOutli
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import CollectionsOutlinedIcon from '@mui/icons-material/CollectionsOutlined'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
+import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
 import ImageSearchOutlinedIcon from '@mui/icons-material/ImageSearchOutlined'
 import PersonSearchOutlinedIcon from '@mui/icons-material/PersonSearchOutlined'
 import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOutlined'
@@ -44,6 +59,8 @@ import {
   getMediaReviewQueue,
   getTripMedia,
   listTripMedia,
+  listActiveAttendanceTourCheckpoints,
+  listActiveAttendanceTourSessions,
   listActiveAttendanceTourStudents,
   listActiveAttendanceTours,
   moderateTripMedia,
@@ -57,7 +74,6 @@ import {
 } from '../api/faceOpsApi'
 import { parseJsonArray, prettyJson } from '../utils/json'
 
-const emptyUuid = ''
 const defaultEmbedding = Array.from({ length: 512 }, () => 0)
 const FRONTAL_STABLE_MS = 900
 const FRONTAL_SCAN_INTERVAL_MS = 250
@@ -132,29 +148,12 @@ const mockTripMediaTourContexts = [
     ],
   },
 ]
-
-function isMuseumDiscoveryTourName(value = '') {
-  const normalized = value.toLowerCase()
-  return normalized.includes('museum') && normalized.includes('discovery')
-}
+const MOCK_TRIP_MEDIA_TOUR_IDS = new Set(mockTripMediaTourContexts.map((tour) => tour.tourId))
 
 function resolveTripMediaTourContext(tourId, activeTours = []) {
   const directContext = mockTripMediaTourContexts.find((tour) => tour.tourId === tourId)
-  if (directContext) return directContext
-
-  const activeTour = activeTours.find((tour) => tour.tourId === tourId)
-  if (!activeTour || !isMuseumDiscoveryTourName(activeTour.tourName || '')) return null
-
-  const museumContext = mockTripMediaTourContexts[0]
-  return {
-    ...museumContext,
-    tourId: activeTour.tourId,
-    tourName: activeTour.tourName || museumContext.tourName,
-    schoolId: activeTour.schoolId || museumContext.schoolId,
-    schoolName: activeTour.schoolName || museumContext.schoolName,
-    status: activeTour.status || museumContext.status,
-    rosterCount: activeTour.rosterCount ?? museumContext.rosterCount,
-  }
+  if (directContext && !activeTours.some((tour) => tour.tourId === tourId)) return directContext
+  return null
 }
 
 function compactParams(params) {
@@ -226,16 +225,20 @@ function sortedFaceMatches(matches = []) {
 }
 
 function attendanceStatusColor(status) {
-  if (status === 'PRESENT') return 'success'
-  if (status === 'ABSENT') return 'error'
-  if (status === 'LATE') return 'warning'
+  const normalized = normalizeAttendanceStatus(status)
+  if (normalized === 'PRESENT') return 'success'
+  if (normalized === 'ABSENT') return 'error'
   return 'default'
 }
 
+function normalizeAttendanceStatus(status) {
+  return status === 'LATE' ? 'ABSENT' : status
+}
+
 function attendanceStatusLabel(status) {
-  if (status === 'PRESENT') return '\u0110\u00e3 \u0111i\u1ec3m danh'
-  if (status === 'ABSENT') return 'V\u1eafng'
-  if (status === 'LATE') return 'Tr\u1ec5'
+  const normalized = normalizeAttendanceStatus(status)
+  if (normalized === 'PRESENT') return '\u0110\u00e3 \u0111i\u1ec3m danh'
+  if (normalized === 'ABSENT') return 'V\u1eafng'
   return 'Ch\u01b0a \u0111i\u1ec3m danh'
 }
 
@@ -411,12 +414,20 @@ function FaceOpsConsolePage() {
   const [activeTourStudents, setActiveTourStudents] = useState([])
   const [activeTourStudentsError, setActiveTourStudentsError] = useState('')
   const [loadingActiveTourStudents, setLoadingActiveTourStudents] = useState(false)
+  const [activeTourCheckpoints, setActiveTourCheckpoints] = useState([])
+  const [activeTourCheckpointsError, setActiveTourCheckpointsError] = useState('')
+  const [loadingActiveTourCheckpoints, setLoadingActiveTourCheckpoints] = useState(false)
+  const [attendanceTourSessions, setAttendanceTourSessions] = useState([])
+  const [attendanceTourSessionsError, setAttendanceTourSessionsError] = useState('')
+  const [loadingAttendanceTourSessions, setLoadingAttendanceTourSessions] = useState(false)
   const [attendanceSessionResults, setAttendanceSessionResults] = useState(null)
   const [attendanceSessionDetailOpen, setAttendanceSessionDetailOpen] = useState(false)
 
   const [sessionForm, setSessionForm] = useState({
-    tourId: emptyUuid,
+    tourId: '',
     checkpointId: '',
+    sessionName: '',
+    sessionType: 'FACE',
   })
   const [sessionId, setSessionId] = useState('')
   const [captureForm, setCaptureForm] = useState({
@@ -510,10 +521,8 @@ function FaceOpsConsolePage() {
   const canSearchSelectedStudentMedia = Boolean(mediaSearchForm.studentId.trim())
   const tripMediaTourOptions = useMemo(() => {
     const byId = new Map()
-    mockTripMediaTourContexts.forEach((tour) => byId.set(tour.tourId, { ...tour, mocked: true }))
     activeTours.forEach((tour) => {
-      const context = resolveTripMediaTourContext(tour.tourId, [tour])
-      byId.set(tour.tourId, context ? { ...tour, mocked: true } : tour)
+      byId.set(tour.tourId, tour)
     })
     return Array.from(byId.values())
   }, [activeTours])
@@ -533,6 +542,23 @@ function FaceOpsConsolePage() {
   const selectedTour = useMemo(
     () => activeTours.find((tour) => tour.tourId === sessionForm.tourId),
     [activeTours, sessionForm.tourId],
+  )
+  const attendanceCheckpointOptions = activeTourCheckpoints.length > 0
+    ? activeTourCheckpoints
+    : mockAttendanceCheckpoints.map((checkpoint, index) => ({
+      checkpointId: checkpoint.id,
+      id: checkpoint.id,
+      name: checkpoint.name,
+      sortOrder: index + 1,
+      kind: 'MOCK',
+    }))
+  const selectedCheckpoint = useMemo(
+    () => attendanceCheckpointOptions.find((checkpoint) => String(checkpoint.checkpointId || checkpoint.id) === String(sessionForm.checkpointId)),
+    [attendanceCheckpointOptions, sessionForm.checkpointId],
+  )
+  const selectedCheckpointSessions = useMemo(
+    () => attendanceTourSessions.filter((item) => String(item.checkpointId || '') === String(sessionForm.checkpointId || '')),
+    [attendanceTourSessions, sessionForm.checkpointId],
   )
   const latestAttendanceCapture = result?.data?.capture
   const selectedAttendanceCheckpointId = String(captureForm.checkpointId || sessionForm.checkpointId || '').trim()
@@ -563,10 +589,10 @@ function FaceOpsConsolePage() {
       .map((record) => [String(record.rosterStudentId), record]))
   }, [attendanceSessionResults, selectedAttendanceCheckpointId])
   const attendanceStatusCounts = useMemo(() => {
-    const counts = { PRESENT: 0, ABSENT: 0, LATE: 0, PENDING: 0 }
+    const counts = { PRESENT: 0, ABSENT: 0, PENDING: 0 }
     activeTourStudents.forEach((student) => {
       const studentId = String(student.rosterStudentId || student.studentId || '')
-      const status = attendanceRecordByStudentId.get(studentId)?.status || 'PENDING'
+      const status = normalizeAttendanceStatus(attendanceRecordByStudentId.get(studentId)?.status || 'PENDING')
       counts[status] = (counts[status] || 0) + 1
     })
     return counts
@@ -604,9 +630,53 @@ function FaceOpsConsolePage() {
     }
   }
 
+  const loadActiveTourCheckpoints = async (tourId) => {
+    if (!tourId) {
+      setActiveTourCheckpoints([])
+      setActiveTourCheckpointsError('')
+      return []
+    }
+    setLoadingActiveTourCheckpoints(true)
+    setActiveTourCheckpointsError('')
+    try {
+      const data = await listActiveAttendanceTourCheckpoints(tourId)
+      const checkpoints = Array.isArray(data) ? data : []
+      setActiveTourCheckpoints(checkpoints)
+      return checkpoints
+    } catch (err) {
+      setActiveTourCheckpoints([])
+      setActiveTourCheckpointsError(errorPayload(err).message || 'Cannot load tour checkpoints')
+      return []
+    } finally {
+      setLoadingActiveTourCheckpoints(false)
+    }
+  }
+
+  const loadAttendanceTourSessions = async (tourId) => {
+    if (!tourId) {
+      setAttendanceTourSessions([])
+      setAttendanceTourSessionsError('')
+      return []
+    }
+    setLoadingAttendanceTourSessions(true)
+    setAttendanceTourSessionsError('')
+    try {
+      const data = await listActiveAttendanceTourSessions(tourId)
+      const sessions = Array.isArray(data) ? data : []
+      setAttendanceTourSessions(sessions)
+      return sessions
+    } catch (err) {
+      setAttendanceTourSessions([])
+      setAttendanceTourSessionsError(errorPayload(err).message || 'Cannot load attendance sessions')
+      return []
+    } finally {
+      setLoadingAttendanceTourSessions(false)
+    }
+  }
+
   useEffect(() => {
     if (tab === 'attendance' || tab === 'media') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       loadActiveTours()
     }
   }, [tab])
@@ -799,9 +869,23 @@ function FaceOpsConsolePage() {
     setOverrideForm((prev) => ({ ...prev, checkpointId }))
   }
 
-  const selectAttendanceTour = (tourId) => {
+  const selectAttendanceSession = (attendanceSession) => runRequest('Get attendance results', async () => {
+    const nextSessionId = attendanceSession?.sessionId
+    requireValue(nextSessionId, 'Session ID')
+    rememberAttendanceSession(nextSessionId)
+    if (attendanceSession?.checkpointId) {
+      setAttendanceCheckpoint(String(attendanceSession.checkpointId))
+    }
+    return refreshAttendanceResults(nextSessionId)
+  })
+
+  const selectAttendanceTour = async (tourId) => {
     const tour = activeTours.find((item) => item.tourId === tourId)
-    const checkpointId = sessionForm.checkpointId || mockAttendanceCheckpoints[0].id
+    const checkpoints = await loadActiveTourCheckpoints(tourId)
+    const firstCheckpointId = checkpoints[0]?.checkpointId || mockAttendanceCheckpoints[0].id
+    const checkpointId = checkpoints.some((checkpoint) => String(checkpoint.checkpointId) === String(sessionForm.checkpointId))
+      ? sessionForm.checkpointId
+      : firstCheckpointId
     setSessionForm((prev) => ({ ...prev, tourId, checkpointId }))
     setSessionId('')
     setAttendanceSessionResults(null)
@@ -815,6 +899,7 @@ function FaceOpsConsolePage() {
     }))
     setOverrideForm((prev) => ({ ...prev, sessionId: '', checkpointId }))
     loadActiveTourStudents(tourId)
+    loadAttendanceTourSessions(tourId)
   }
 
   const startSession = () => runRequest('Start attendance session', async () => {
@@ -823,7 +908,8 @@ function FaceOpsConsolePage() {
     const payload = {
       tourId: sessionForm.tourId,
       checkpointId: sessionForm.checkpointId,
-      sessionType: 'FACE',
+      sessionName: sessionForm.sessionName.trim(),
+      sessionType: sessionForm.sessionType,
       groupIds: [],
     }
     const started = await startAttendanceSession(payload)
@@ -833,6 +919,18 @@ function FaceOpsConsolePage() {
     }
     const attendanceResults = await getAttendanceResults(nextSessionId)
     setAttendanceSessionResults(attendanceResults)
+    setAttendanceTourSessions((prev) => [
+      {
+        sessionId: nextSessionId,
+        checkpointId: started.checkpointId || sessionForm.checkpointId,
+        sessionType: sessionForm.sessionType,
+        sessionName: sessionForm.sessionName.trim(),
+        status: started.status || 'OPEN',
+        startedAt: new Date().toISOString(),
+        summary: attendanceResults?.summary || { PENDING: started.studentCount || 0 },
+      },
+      ...prev.filter((item) => item.sessionId !== nextSessionId),
+    ])
     return { ...started, attendanceResults }
   })
 
@@ -850,7 +948,9 @@ function FaceOpsConsolePage() {
 
   const markStudentAttendance = (student, finalStatus) => {
     const studentId = String(student?.rosterStudentId || student?.studentId || '').trim()
-    const label = finalStatus === 'ABSENT' ? 'Mark student absent' : 'Mark student present'
+    const label = finalStatus === 'ABSENT'
+      ? 'Mark student absent'
+      : 'Mark student present'
     return runRequest(label, async () => {
       requireValue(sessionId, 'Session ID')
       requireValue(selectedAttendanceCheckpointId, 'Checkpoint ID')
@@ -881,7 +981,8 @@ function FaceOpsConsolePage() {
     const started = await startAttendanceSession({
       tourId,
       checkpointId,
-      sessionType: 'FACE',
+      sessionName: sessionForm.sessionName.trim(),
+      sessionType: sessionForm.sessionType,
       groupIds: [],
     })
     const nextSessionId = started?.sessionId
@@ -921,7 +1022,7 @@ function FaceOpsConsolePage() {
 
   const captureFaceImage = () => runRequest('Capture attendance image', async () => {
     const file = await captureAttendanceFrame()
-    setAutoScanStatus('Da chup anh. Bam Gui luu diem danh de luu ket qua.')
+    setAutoScanStatus('Đã chụp ảnh. Bấm Gửi lưu điểm danh để lưu kết quả.')
     return {
       fileName: file.name,
       fileSize: file.size,
@@ -933,6 +1034,34 @@ function FaceOpsConsolePage() {
     const file = capturedFaceFile
     return scanFaceAttendanceFile(file)
   })
+
+  const closeCurrentAttendanceSession = () => runRequest('Close attendance session', async () => {
+    requireValue(sessionId, 'Session ID')
+    const closed = await closeAttendanceSession(sessionId)
+    const attendanceResults = await refreshAttendanceResults(sessionId)
+    if (sessionForm.tourId) {
+      await loadAttendanceTourSessions(sessionForm.tourId)
+    }
+    setAutoScanStatus('Đã kết thúc session. Học sinh chưa điểm danh được tự động đánh vắng.')
+    return { ...closed, attendanceResults }
+  })
+
+  const latestDetectedStudentMessage = (scanResult) => {
+    const capture = scanResult?.capture
+    if (capture?.result !== 'MATCHED') {
+      return 'Chưa nhận diện được học sinh, tiếp tục quét.'
+    }
+    const ids = [
+      capture.matchedRosterStudentId,
+      capture.detectedRosterStudentId,
+      capture.candidates?.[0]?.rosterStudentId,
+      capture.candidates?.[0]?.studentId,
+    ].filter(Boolean).map(String)
+    const student = activeTourStudents.find((item) => ids.includes(String(item.rosterStudentId || item.studentId)))
+    const confidence = capture.confidence == null ? '' : ` (${Math.round(Number(capture.confidence) * 100)}%)`
+    if (!student) return `Đã điểm danh thành công${confidence}.`
+    return `Đã điểm danh ${student.fullName}${student.className ? ` - lớp ${student.className}` : ''}${confidence}.`
+  }
 
   const cancelAutoScan = () => {
     autoScanRunRef.current += 1
@@ -957,11 +1086,11 @@ function FaceOpsConsolePage() {
           window.setTimeout(resolve, 1500)
         })
         const file = await captureAttendanceFrame()
-        setAutoScanStatus('Da chup anh. Dang gui diem danh...')
+        setAutoScanStatus('Đã chụp ảnh. Đang gửi điểm danh...')
         const scanResult = await scanFaceAttendanceFile(file)
         setAutoScanStatus(scanResult.capture?.result === 'MATCHED'
-          ? 'Da nhan dien va luu diem danh.'
-          : 'Da chup anh va hien thi ket qua can kiem tra.')
+          ? 'Đã nhận diện và lưu điểm danh.'
+          : 'Đã chụp ảnh và hiển thị kết quả cần kiểm tra.')
         return {
           fileName: file.name,
           fileSize: file.size,
@@ -993,8 +1122,8 @@ function FaceOpsConsolePage() {
             const file = await captureAttendanceFrame()
             const scanResult = await scanFaceAttendanceFile(file)
             setAutoScanStatus(scanResult.capture?.result === 'MATCHED'
-              ? 'Da nhan dien va luu diem danh.'
-              : 'Da chup anh va hien thi ket qua can kiem tra.')
+              ? 'Đã nhận diện và lưu điểm danh.'
+              : 'Đã chụp ảnh và hiển thị kết quả cần kiểm tra.')
             return {
               fileName: file.name,
               fileSize: file.size,
@@ -1015,6 +1144,83 @@ function FaceOpsConsolePage() {
         throw makeFormError('Auto capture canceled', ['Face'])
       }
       throw makeFormError('No stable frontal face detected. Center the face and look straight at the camera.', ['Face'])
+    } finally {
+      if (autoScanRunRef.current === runId) {
+        setAutoScanActive(false)
+      }
+    }
+  })
+
+  const startContinuousFaceAttendance = () => runRequest('Continuous face attendance', async () => {
+    requireFields(captureForm, [
+      ['tourId', 'Tour ID'],
+      ['checkpointId', 'Checkpoint ID'],
+    ])
+    if (sessionForm.sessionType !== 'FACE') {
+      throw makeFormError('Continuous scan is available for face attendance sessions only', ['Session mode'])
+    }
+    if (!cameraActive) {
+      throw makeFormError('Open camera before continuous scan', ['Camera'])
+    }
+
+    const scanSessionId = await ensureAttendanceSessionForScan()
+    const runId = autoScanRunRef.current + 1
+    autoScanRunRef.current = runId
+    setAutoScanActive(true)
+
+    const pause = (ms) => new Promise((resolve) => {
+      window.setTimeout(resolve, ms)
+    })
+    let scans = 0
+    try {
+      setAutoScanStatus('Đang sẵn sàng quét học sinh đầu tiên...')
+      while (autoScanRunRef.current === runId) {
+        if (faceDetectorRef.current) {
+          let stableElapsed = 0
+          const maxAttempts = Math.ceil(FRONTAL_SCAN_TIMEOUT_MS / FRONTAL_SCAN_INTERVAL_MS)
+          for (let attempt = 0; autoScanRunRef.current === runId && attempt < maxAttempts; attempt += 1) {
+            const faces = await faceDetectorRef.current.detect(videoRef.current)
+            const assessment = assessFrontalFace(faces, videoRef.current)
+            setAutoScanStatus(assessment.ready ? 'Giữ khuôn mặt ổn định...' : assessment.message)
+            if (assessment.ready) {
+              stableElapsed += FRONTAL_SCAN_INTERVAL_MS
+              if (stableElapsed >= FRONTAL_STABLE_MS) break
+            } else {
+              stableElapsed = 0
+            }
+            await pause(FRONTAL_SCAN_INTERVAL_MS)
+          }
+          if (autoScanRunRef.current !== runId) break
+        } else {
+          setAutoScanStatus('Trình duyệt không hỗ trợ FaceDetector, tự chụp sau 1.5 giây...')
+          await pause(1500)
+        }
+
+        setAutoScanStatus('Đã thấy khuôn mặt. Đang gửi điểm danh...')
+        const file = await captureAttendanceFrame()
+        const scanResult = await scanFaceAttendanceFile(file, scanSessionId)
+        scans += 1
+        const message = latestDetectedStudentMessage(scanResult)
+        setAutoScanStatus(`${message} Mời học sinh tiếp theo vào khung hình.`)
+        setResult({
+          action: 'Continuous face attendance',
+          receivedAt: new Date().toISOString(),
+          data: {
+            fileName: file.name,
+            fileSize: file.size,
+            scanNumber: scans,
+            mode: faceDetectorRef.current ? 'face-detector-loop' : 'countdown-loop',
+            ...scanResult,
+          },
+        })
+        await pause(1400)
+      }
+
+      return {
+        attendanceSessionId: scanSessionId,
+        scans,
+        status: 'STOPPED',
+      }
     } finally {
       if (autoScanRunRef.current === runId) {
         setAutoScanActive(false)
@@ -1128,6 +1334,12 @@ function FaceOpsConsolePage() {
 
   const submitTripMediaUpload = () => runRequest('Upload trip media', async () => {
     requireValue(tripMediaUploadForm.tourId, 'Tour ID')
+    if (MOCK_TRIP_MEDIA_TOUR_IDS.has(tripMediaUploadForm.tourId.trim())) {
+      throw makeFormError(
+        'Tour ID này chỉ là dữ liệu demo trên UI và không tồn tại trong operation_plans. Hãy chọn active tour thật từ danh sách.',
+        ['Tour ID'],
+      )
+    }
     if (!tripMediaFile) {
       throw makeFormError('Trip image or video file is required', ['Trip media file'])
     }
@@ -1636,7 +1848,6 @@ function FaceOpsConsolePage() {
             <TextField select fullWidth label="Final status" size="small" value={overrideForm.finalStatus} onChange={(e) => setOverrideForm({ ...overrideForm, finalStatus: e.target.value })}>
               <MenuItem value="PRESENT">PRESENT</MenuItem>
               <MenuItem value="ABSENT">ABSENT</MenuItem>
-              <MenuItem value="LATE">LATE</MenuItem>
             </TextField>
           </Grid>
           <Grid size={{ xs: 12, md: 8 }}><AppTextField label="Reason" value={overrideForm.reason} onChange={(e) => setOverrideForm({ ...overrideForm, reason: e.target.value })} /></Grid>
@@ -1732,6 +1943,366 @@ function FaceOpsConsolePage() {
       </Dialog>
     </Stack>
   )
+
+  const attendanceWorkflowPanel = (
+    <Stack spacing={2.5}>
+      <FormSection
+        title="Luồng điểm danh"
+        action={(
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            <Button disabled={loadingActiveTours} loading={loadingActiveTours} onClick={loadActiveTours} startIcon={<SearchOutlinedIcon />} variant="outlined">Tải tour</Button>
+            <Button disabled={!sessionForm.tourId || !sessionForm.checkpointId} loading={isLoading('Start attendance session')} onClick={startSession} startIcon={<FactCheckOutlinedIcon />} variant="contained">Tạo session</Button>
+            <Button disabled={!hasSessionId} loading={isLoading('Get attendance results')} onClick={showAttendanceSessionDetails} startIcon={<PlaylistAddCheckOutlinedIcon />} variant="outlined">Chi tiết</Button>
+            <Button
+              component={RouterLink}
+              disabled={!sessionForm.tourId}
+              startIcon={<HistoryOutlinedIcon />}
+              to={sessionForm.tourId ? `/attendance/history/${sessionForm.tourId}` : '/attendance/history'}
+              variant="outlined"
+            >
+              Lịch sử
+            </Button>
+            <Button color="error" disabled={!hasSessionId || autoScanActive} loading={isLoading('Close attendance session')} onClick={closeCurrentAttendanceSession} startIcon={<CloseOutlinedIcon />} variant="outlined">Kết thúc session</Button>
+          </Stack>
+        )}
+      >
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12 }}>
+            <TextField
+              select
+              fullWidth
+              helperText={selectedTour ? `${selectedTour.schoolName || 'Chưa rõ trường'} | ${selectedTour.rosterCount} học sinh | ${selectedTour.status}` : 'Chọn tour trước, sau đó chọn checkpoint để tạo session điểm danh'}
+              label="1. Chọn tour"
+              size="small"
+              value={sessionForm.tourId}
+              onChange={(e) => selectAttendanceTour(e.target.value)}
+            >
+              {activeTours.length === 0 ? (
+                <MenuItem disabled value="">
+                  {loadingActiveTours ? 'Đang tải tour...' : 'Không có tour đang hoạt động'}
+                </MenuItem>
+              ) : activeTours.map((tour) => (
+                <MenuItem key={tour.tourId} value={tour.tourId}>
+                  {tour.tourName} | {tour.schoolName || 'Chưa rõ trường'} | {tour.tourDate}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Stack spacing={1.25}>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Typography sx={{ fontWeight: 900 }} variant="subtitle2">2. Chọn checkpoint</Typography>
+                {loadingActiveTourCheckpoints ? <Chip label="Đang tải checkpoint" size="small" /> : null}
+                {activeTourCheckpointsError ? <Chip color="warning" label={activeTourCheckpointsError} size="small" /> : null}
+              </Stack>
+              <Grid container spacing={1.25}>
+                {attendanceCheckpointOptions.map((checkpoint) => {
+                  const checkpointId = String(checkpoint.checkpointId || checkpoint.id)
+                  const isSelected = checkpointId === String(sessionForm.checkpointId)
+                  const sessions = attendanceTourSessions.filter((item) => String(item.checkpointId || '') === checkpointId)
+                  return (
+                    <Grid key={checkpointId} size={{ xs: 12, md: 6 }}>
+                      <Paper
+                        onClick={() => setAttendanceCheckpoint(checkpointId)}
+                        variant="outlined"
+                        sx={{
+                          borderColor: isSelected ? 'primary.main' : 'divider',
+                          borderRadius: 1,
+                          cursor: 'pointer',
+                          p: 1.5,
+                        }}
+                      >
+                        <Stack spacing={1}>
+                          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                            <Chip color={isSelected ? 'primary' : 'default'} label={`CP ${checkpoint.sortOrder || '-'}`} size="small" />
+                            <Chip label={checkpoint.kind || 'CHECKPOINT'} size="small" variant="outlined" />
+                            <Chip label={`${sessions.length} session`} size="small" variant="outlined" />
+                          </Stack>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography noWrap sx={{ fontWeight: 900 }}>{checkpoint.name}</Typography>
+                            <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">{checkpointId}</Typography>
+                          </Box>
+                          {isSelected ? (
+                            <Stack spacing={0.75}>
+                              {sessions.length === 0 ? (
+                                <Alert severity="info" variant="outlined">Checkpoint này chưa có session điểm danh.</Alert>
+                              ) : sessions.slice(0, 4).map((item) => (
+                                <Button
+                                  key={item.sessionId}
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    selectAttendanceSession(item)
+                                  }}
+                                  size="small"
+                                  startIcon={<PlaylistAddCheckOutlinedIcon />}
+                                  variant={sessionId === item.sessionId ? 'contained' : 'outlined'}
+                                  sx={{ justifyContent: 'flex-start' }}
+                                >
+                                  {item.sessionName || `${attendanceMethodLabel(item.sessionType)} - ${item.status}`}
+                                </Button>
+                              ))}
+                            </Stack>
+                          ) : null}
+                        </Stack>
+                      </Paper>
+                    </Grid>
+                  )
+                })}
+              </Grid>
+            </Stack>
+          </Grid>
+
+          <Grid size={{ xs: 12, md: 7 }}>
+            <AppTextField
+              label="3. Tên session"
+              value={sessionForm.sessionName}
+              onChange={(e) => setSessionForm({ ...sessionForm, sessionName: e.target.value })}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, md: 5 }}>
+            <TextField
+              select
+              fullWidth
+              label="Hình thức điểm danh"
+              size="small"
+              value={sessionForm.sessionType}
+              onChange={(e) => setSessionForm({ ...sessionForm, sessionType: e.target.value })}
+            >
+              <MenuItem value="FACE">Bằng khuôn mặt</MenuItem>
+              <MenuItem value="MANUAL">Thủ công</MenuItem>
+            </TextField>
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Chip label={selectedTour?.status || 'Chưa chọn tour'} size="small" />
+              <Chip label={selectedCheckpoint?.name || 'Chưa chọn checkpoint'} size="small" />
+              <Chip label={`${selectedCheckpointSessions.length} session tại checkpoint`} size="small" variant="outlined" />
+              <Chip label={`${activeTourStudents.length || selectedTour?.rosterCount || 0} học sinh`} size="small" />
+              <Chip color="success" label={`Có mặt ${attendanceStatusCounts.PRESENT || 0}`} size="small" />
+              <Chip color="error" label={`Vắng ${attendanceStatusCounts.ABSENT || 0}`} size="small" />
+              <Chip label={`Chưa điểm danh ${attendanceStatusCounts.PENDING || 0}`} size="small" />
+              {hasSessionId ? <Chip color="primary" label={`Session ${sessionId.slice(0, 8)}`} size="small" variant="outlined" /> : null}
+            </Stack>
+          </Grid>
+          <Grid size={{ xs: 12 }}>
+            {activeToursError ? <Alert severity="warning">{activeToursError}</Alert> : null}
+            {activeTourStudentsError ? <Alert severity="warning">{activeTourStudentsError}</Alert> : null}
+            {attendanceTourSessionsError ? <Alert severity="warning">{attendanceTourSessionsError}</Alert> : null}
+            {loadingAttendanceTourSessions ? <Alert severity="info">Đang tải session điểm danh...</Alert> : null}
+          </Grid>
+        </Grid>
+      </FormSection>
+
+      {sessionForm.sessionType === 'FACE' ? (
+        <FormSection
+          title="Quét khuôn mặt"
+          action={(
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Button disabled={!cameraActive || autoScanActive} loading={isLoading('Continuous face attendance')} onClick={startContinuousFaceAttendance} startIcon={<CameraAltOutlinedIcon />} variant="contained">Bắt đầu quét liên tục</Button>
+              <Button disabled={!cameraActive || autoScanActive} loading={isLoading('Auto capture attendance image')} onClick={autoCaptureFaceAttendance} startIcon={<CameraAltOutlinedIcon />} variant="outlined">Quét một lượt</Button>
+              <Button color="inherit" disabled={!autoScanActive} onClick={cancelAutoScan} startIcon={<CloseOutlinedIcon />} variant="outlined">Dừng quét</Button>
+            </Stack>
+          )}
+        >
+          <Grid container spacing={2}>
+            <Grid size={{ xs: 12, md: 7 }}>
+              <Box
+                sx={{
+                  alignItems: 'center',
+                  aspectRatio: '16 / 9',
+                  bgcolor: 'common.black',
+                  borderRadius: 1,
+                  display: 'flex',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                  position: 'relative',
+                  width: '100%',
+                }}
+              >
+                <Box
+                  ref={videoRef}
+                  component="video"
+                  autoPlay
+                  muted
+                  playsInline
+                  sx={{
+                    display: cameraActive ? 'block' : 'none',
+                    height: '100%',
+                    objectFit: 'cover',
+                    width: '100%',
+                  }}
+                />
+                {!cameraActive ? (
+                  <Stack spacing={1} sx={{ alignItems: 'center' }}>
+                    <CameraAltOutlinedIcon sx={{ color: 'grey.500', fontSize: 48 }} />
+                    <Typography color="grey.400" variant="body2" sx={{ fontWeight: 700 }}>Camera</Typography>
+                  </Stack>
+                ) : null}
+                {cameraActive ? (
+                  <Box
+                    sx={{
+                      border: '2px solid rgba(255,255,255,0.76)',
+                      borderRadius: '50%',
+                      inset: '12% 28%',
+                      pointerEvents: 'none',
+                      position: 'absolute',
+                    }}
+                  />
+                ) : null}
+                {autoScanActive ? (
+                  <Box
+                    sx={{
+                      alignItems: 'center',
+                      bgcolor: 'rgba(0,0,0,0.38)',
+                      color: 'common.white',
+                      display: 'flex',
+                      inset: 0,
+                      justifyContent: 'center',
+                      p: 2,
+                      position: 'absolute',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <Typography variant="h6" sx={{ fontWeight: 900 }}>
+                      {autoScanStatus || 'Đang chờ khuôn mặt...'}
+                    </Typography>
+                  </Box>
+                ) : null}
+                <Box ref={canvasRef} component="canvas" sx={{ display: 'none' }} />
+              </Box>
+            </Grid>
+            <Grid size={{ xs: 12, md: 5 }}>
+              <Stack spacing={1.5}>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                  <Button onClick={startAttendanceCamera} startIcon={<CameraAltOutlinedIcon />} variant="outlined">
+                    {cameraActive ? 'Mở lại camera' : 'Mở camera'}
+                  </Button>
+                  <Button color="inherit" disabled={!cameraActive} onClick={stopAttendanceCamera} startIcon={<CloseOutlinedIcon />} variant="outlined">Tắt</Button>
+                  <Button component="label" disabled={autoScanActive} startIcon={<UploadFileOutlinedIcon />} variant="outlined">
+                    Upload
+                    <input
+                      accept="image/jpeg,image/png,image/webp"
+                      hidden
+                      type="file"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        if (file) setCapturedFacePreview(file)
+                      }}
+                    />
+                  </Button>
+                  <Button disabled={!capturedFaceFile || autoScanActive} loading={isLoading('Submit attendance capture')} onClick={submitFaceScan} startIcon={<SaveOutlinedIcon />} variant="outlined">Gửi ảnh</Button>
+                </Stack>
+                {cameraError ? <Alert severity="warning">{cameraError}</Alert> : null}
+                {cameraActive && !faceDetectorSupported ? (
+                  <Alert severity="info">Trình duyệt không hỗ trợ FaceDetector, hệ thống sẽ tự chụp theo nhịp đếm ngắn.</Alert>
+                ) : null}
+                {autoScanStatus ? <Alert severity={autoScanActive ? 'info' : 'success'}>{autoScanStatus}</Alert> : null}
+                {latestAttendanceCapture ? (
+                  <Alert severity={latestAttendanceCapture.result === 'MATCHED' ? 'success' : 'warning'}>
+                    <Stack spacing={0.5}>
+                      <Typography variant="body2" sx={{ fontWeight: 900 }}>
+                        {latestAttendanceCapture.result} {latestAttendanceCapture.confidence == null ? '' : `- ${Math.round(Number(latestAttendanceCapture.confidence) * 100)}%`}
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 800 }}>
+                        Học sinh: {detectedAttendanceStudent?.fullName || 'Chưa xác định trong roster'}
+                      </Typography>
+                      <Typography color="text.secondary" variant="caption">
+                        {[
+                          detectedAttendanceStudent?.studentCode ? `Mã: ${detectedAttendanceStudent.studentCode}` : null,
+                          detectedAttendanceStudent?.className ? `Lớp: ${detectedAttendanceStudent.className}` : null,
+                          detectedAttendanceStudentId ? `ID: ${detectedAttendanceStudentId}` : null,
+                        ].filter(Boolean).join(' | ')}
+                      </Typography>
+                    </Stack>
+                  </Alert>
+                ) : null}
+                <Paper variant="outlined" sx={{ alignItems: 'center', aspectRatio: '16 / 9', bgcolor: 'action.hover', borderRadius: 1, display: 'flex', justifyContent: 'center', overflow: 'hidden' }}>
+                  {cameraPreviewUrl ? (
+                    <Box component="img" src={cameraPreviewUrl} alt="Captured face" sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                  ) : (
+                    <Typography color="text.secondary" variant="body2" sx={{ fontWeight: 700 }}>Ảnh vừa quét</Typography>
+                  )}
+                </Paper>
+              </Stack>
+            </Grid>
+          </Grid>
+        </FormSection>
+      ) : (
+        <Alert severity="info" variant="outlined">Session đang ở chế độ thủ công. Chọn học sinh trong danh sách bên dưới để đánh có mặt hoặc vắng.</Alert>
+      )}
+
+      <FormSection title="Trạng thái học sinh trong session">
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12 }}>
+            {!sessionForm.tourId ? (
+              <Alert severity="info">Chọn tour để tải danh sách học sinh.</Alert>
+            ) : loadingActiveTourStudents ? (
+              <Alert severity="info">Đang tải danh sách học sinh...</Alert>
+            ) : activeTourStudents.length === 0 ? (
+              <Alert severity="warning">Tour này chưa có học sinh trong roster.</Alert>
+            ) : (
+              <Stack spacing={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+                <Box sx={{ bgcolor: 'action.hover', display: { xs: 'none', md: 'flex' }, fontSize: 12, fontWeight: 800, gap: 2, px: 1.5, py: 1 }}>
+                  <Box sx={{ flex: '1 1 320px' }}>Học sinh</Box>
+                  <Box sx={{ flex: '0 0 220px' }}>Trạng thái trong session</Box>
+                  <Box sx={{ flex: '0 0 320px' }}>Điểm danh thủ công</Box>
+                </Box>
+                {activeTourStudents.map((student) => {
+                  const studentId = String(student.rosterStudentId || student.studentId || '')
+                  const record = attendanceRecordByStudentId.get(studentId)
+                  const status = record?.status || 'PENDING'
+                  const recordDetails = [
+                    record?.method ? attendanceMethodLabel(record.method) : null,
+                    formatConfidence(record?.confidence),
+                  ].filter(Boolean).join(' | ')
+                  const manualLoading = isLoading('Mark student present') || isLoading('Mark student absent')
+
+                  return (
+                    <Box
+                      key={studentId}
+                      sx={{
+                        alignItems: { xs: 'stretch', md: 'center' },
+                        borderTop: '1px solid',
+                        borderColor: 'divider',
+                        display: 'flex',
+                        flexDirection: { xs: 'column', md: 'row' },
+                        gap: { xs: 1, md: 2 },
+                        px: 1.5,
+                        py: 1,
+                      }}
+                    >
+                      <Stack spacing={0.25} sx={{ flex: '1 1 320px', minWidth: 0 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{student.fullName}</Typography>
+                        <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }} variant="caption">
+                          {[student.studentCode, student.className, student.dateOfBirth].filter(Boolean).join(' | ') || '-'}
+                        </Typography>
+                      </Stack>
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start', flex: '0 0 220px' }}>
+                        <Chip color={attendanceStatusColor(status)} label={attendanceStatusLabel(status)} size="small" />
+                        {recordDetails ? <Typography color="text.secondary" variant="caption">{recordDetails}</Typography> : null}
+                      </Stack>
+                      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', flex: '0 0 320px' }} useFlexGap>
+                        <Button disabled={!hasSessionId || manualLoading || autoScanActive} loading={isLoading('Mark student present')} onClick={() => markStudentAttendance(student, 'PRESENT')} size="small" startIcon={<CheckCircleOutlineOutlinedIcon />} variant="outlined">Có mặt</Button>
+                        <Button color="error" disabled={!hasSessionId || manualLoading || autoScanActive} loading={isLoading('Mark student absent')} onClick={() => markStudentAttendance(student, 'ABSENT')} size="small" startIcon={<CloseOutlinedIcon />} variant="outlined">Vắng</Button>
+                      </Stack>
+                    </Box>
+                  )
+                })}
+              </Stack>
+            )}
+          </Grid>
+          <Grid size={{ xs: 12 }}>
+            <Alert severity="info" variant="outlined">
+              Khi kết thúc session, các học sinh còn trạng thái "Chưa điểm danh" sẽ được tự động chuyển thành "Vắng" trong session này.
+            </Alert>
+          </Grid>
+        </Grid>
+      </FormSection>
+    </Stack>
+  )
+  const effectiveAttendancePanel = attendanceWorkflowPanel ?? attendancePanel
 
   const searchPanel = (
     <Stack spacing={2.5}>
@@ -1923,7 +2494,7 @@ function FaceOpsConsolePage() {
               <MenuItem value="">Manual Tour ID</MenuItem>
               {tripMediaTourOptions.map((tour) => (
                 <MenuItem key={tour.tourId} value={tour.tourId}>
-                  {tour.tourName} - {tour.schoolName || 'Unknown school'} - {tour.status}{tour.mocked ? ' - mock' : ''}
+                  {tour.tourName} - {tour.schoolName || 'Unknown school'} - {tour.status}
                 </MenuItem>
               ))}
             </TextField>
@@ -2387,7 +2958,7 @@ function FaceOpsConsolePage() {
 
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, lg: 7 }}>
-          {tab === 'attendance' ? attendancePanel : null}
+          {tab === 'attendance' ? effectiveAttendancePanel : null}
           {tab === 'media' ? mediaPanel : null}
           {tab === 'search' ? searchPanel : null}
         </Grid>

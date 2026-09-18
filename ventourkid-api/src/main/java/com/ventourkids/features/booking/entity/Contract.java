@@ -1,5 +1,6 @@
 package com.ventourkids.features.booking.entity;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Enumerated;
@@ -15,8 +16,8 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -39,16 +40,11 @@ public class Contract {
     @JoinColumn(name = "contract_template_id")
     private ContractTemplate contractTemplate;
 
-    /** Version của template lúc sinh hợp đồng — cặp (contract_template_id, template_version) là mốc đối chiếu diff (ADR-ALT-03). */
+    /** Version của template lúc sinh hợp đồng. */
     @Column(name = "template_version")
     private Integer templateVersion;
 
-    /** Snapshot điều khoản (body còn nguyên {{placeholder}}) — nguồn để diff với template. Null = hợp đồng tự soạn/legacy. */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "clauses", columnDefinition = "jsonb")
-    private List<ContractClauseSnapshot> clauses;
-
-    /** Giá trị merge từ booking/đề xuất (ten_truong, don_gia...) — render lúc xuất file, không nằm trong diff. */
+    /** Giá trị merge từ booking/đề xuất (ten_truong, don_gia...) — render lúc xuất file. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "variables", columnDefinition = "jsonb")
     private Map<String, String> variables;
@@ -85,6 +81,31 @@ public class Contract {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** Sales-confirmed amounts — source of truth for revenue. */
+    @Column(name = "confirmed_total_amount", precision = 14, scale = 2)
+    private BigDecimal confirmedTotalAmount;
+
+    @Column(name = "confirmed_deposit_amount", precision = 14, scale = 2)
+    private BigDecimal confirmedDepositAmount;
+
+    @Column(name = "confirmed_currency", length = 8)
+    private String confirmedCurrency;
+
+    @Column(name = "amounts_confirmed_at")
+    private Instant amountsConfirmedAt;
+
+    @Column(name = "amounts_confirmed_by")
+    private UUID amountsConfirmedBy;
+
+    /** Set when finalize recognizes revenue from confirmed_total_amount. */
+    @Column(name = "revenue_recognized_at")
+    private Instant revenueRecognizedAt;
+
+    /** Snapshot of TOUR_CANCELLATION policy at finalize — late cancel uses this, not live policy. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "cancellation_policy_snapshot", columnDefinition = "jsonb")
+    private JsonNode cancellationPolicySnapshot;
 
     @PrePersist
     void prePersist() {
@@ -131,14 +152,6 @@ public class Contract {
 
     public void setTemplateVersion(Integer templateVersion) {
         this.templateVersion = templateVersion;
-    }
-
-    public List<ContractClauseSnapshot> getClauses() {
-        return clauses;
-    }
-
-    public void setClauses(List<ContractClauseSnapshot> clauses) {
-        this.clauses = clauses;
     }
 
     public Map<String, String> getVariables() {
@@ -211,5 +224,61 @@ public class Contract {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public BigDecimal getConfirmedTotalAmount() {
+        return confirmedTotalAmount;
+    }
+
+    public void setConfirmedTotalAmount(BigDecimal confirmedTotalAmount) {
+        this.confirmedTotalAmount = confirmedTotalAmount;
+    }
+
+    public BigDecimal getConfirmedDepositAmount() {
+        return confirmedDepositAmount;
+    }
+
+    public void setConfirmedDepositAmount(BigDecimal confirmedDepositAmount) {
+        this.confirmedDepositAmount = confirmedDepositAmount;
+    }
+
+    public String getConfirmedCurrency() {
+        return confirmedCurrency;
+    }
+
+    public void setConfirmedCurrency(String confirmedCurrency) {
+        this.confirmedCurrency = confirmedCurrency;
+    }
+
+    public Instant getAmountsConfirmedAt() {
+        return amountsConfirmedAt;
+    }
+
+    public void setAmountsConfirmedAt(Instant amountsConfirmedAt) {
+        this.amountsConfirmedAt = amountsConfirmedAt;
+    }
+
+    public UUID getAmountsConfirmedBy() {
+        return amountsConfirmedBy;
+    }
+
+    public void setAmountsConfirmedBy(UUID amountsConfirmedBy) {
+        this.amountsConfirmedBy = amountsConfirmedBy;
+    }
+
+    public Instant getRevenueRecognizedAt() {
+        return revenueRecognizedAt;
+    }
+
+    public void setRevenueRecognizedAt(Instant revenueRecognizedAt) {
+        this.revenueRecognizedAt = revenueRecognizedAt;
+    }
+
+    public JsonNode getCancellationPolicySnapshot() {
+        return cancellationPolicySnapshot;
+    }
+
+    public void setCancellationPolicySnapshot(JsonNode cancellationPolicySnapshot) {
+        this.cancellationPolicySnapshot = cancellationPolicySnapshot;
     }
 }

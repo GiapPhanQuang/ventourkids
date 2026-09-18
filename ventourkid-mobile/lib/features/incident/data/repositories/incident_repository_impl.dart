@@ -5,6 +5,7 @@ import '../../domain/entities/incident_status.dart';
 import '../../domain/entities/incident_type.dart';
 import '../../domain/repositories/incident_repository.dart';
 import '../datasources/incident_remote_data_source.dart';
+import '../mappers/incident_student_label.dart';
 import '../models/incident_report_model.dart';
 import 'package:dio/dio.dart';
 
@@ -32,6 +33,7 @@ class IncidentRepositoryImpl implements IncidentRepository {
     double? longitude,
     List<String>? affectedStudentIds,
     bool offlineCreated = false,
+    List<Map<String, dynamic>>? evidences,
   }) async {
     try {
       final model = await _remoteDataSource.createIncident({
@@ -49,10 +51,24 @@ class IncidentRepositoryImpl implements IncidentRepository {
         if (affectedStudentIds != null)
           'affectedStudentIds': affectedStudentIds,
         'offlineCreated': offlineCreated,
+        if (evidences != null && evidences.isNotEmpty) 'evidences': evidences,
       });
       return _toDomain(model);
     } on DioException catch (e) {
-      throw AppFailure(e.response?.data?['message'] ?? 'Không thể tạo báo cáo sự cố');
+      final timeout = e.type == DioExceptionType.connectionTimeout
+          || e.type == DioExceptionType.receiveTimeout
+          || e.type == DioExceptionType.sendTimeout;
+      // Create may already have succeeded server-side while notifications ran after commit.
+      throw AppFailure(
+        e.response?.data is Map
+            ? (e.response!.data['message']?.toString() ??
+                (timeout
+                    ? 'Máy chủ đang xử lý thông báo. Kiểm tra danh sách sự cố trước khi gửi lại.'
+                    : 'Không thể tạo báo cáo sự cố'))
+            : (timeout
+                ? 'Máy chủ đang xử lý thông báo. Kiểm tra danh sách sự cố trước khi gửi lại.'
+                : 'Không thể tạo báo cáo sự cố'),
+      );
     }
   }
 
@@ -78,10 +94,35 @@ class IncidentRepositoryImpl implements IncidentRepository {
   }
 
   @override
+  Future<({String documentMetadataId, String fileUrl})> uploadEvidenceFile({
+    required String tourId,
+    required String path,
+    required String filename,
+  }) async {
+    try {
+      final data = await _remoteDataSource.uploadEvidenceFile(
+        tourId: tourId,
+        path: path,
+        filename: filename,
+      );
+      return (
+        documentMetadataId: data['documentMetadataId']?.toString() ?? '',
+        fileUrl: data['fileUrl']?.toString() ?? '',
+      );
+    } on DioException catch (e) {
+      throw AppFailure(
+          e.response?.data?['message'] ?? 'Không thể tải ảnh bằng chứng lên');
+    }
+  }
+
+  @override
   Future<IncidentReport> handleMissingStudent({
     required String tourId,
     required String missingStudentId,
     String? lastSeenDescription,
+    String? witnessName,
+    bool schoolCalled = false,
+    bool parentsCalled = false,
     double? reporterLatitude,
     double? reporterLongitude,
     String? trackerType,
@@ -96,6 +137,9 @@ class IncidentRepositoryImpl implements IncidentRepository {
         'missingStudentId': missingStudentId,
         if (lastSeenDescription != null)
           'lastSeenDescription': lastSeenDescription,
+        if (witnessName != null) 'witnessName': witnessName,
+        'schoolCalled': schoolCalled,
+        'parentsCalled': parentsCalled,
         if (reporterLatitude != null) 'reporterLatitude': reporterLatitude,
         if (reporterLongitude != null) 'reporterLongitude': reporterLongitude,
         if (trackerType != null) 'trackerType': trackerType,
@@ -109,6 +153,18 @@ class IncidentRepositoryImpl implements IncidentRepository {
       throw AppFailure(e.response?.data?['message'] ?? 'Không thể gửi cảnh báo mất học sinh');
     }
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> getMissingStudentCandidates(String tourId) =>
+      _remoteDataSource.getMissingStudentCandidates(tourId);
+
+  @override
+  Future<Map<String, dynamic>> getMissingStudentContext(String tourId, String rosterStudentId) =>
+      _remoteDataSource.getMissingStudentContext(tourId, rosterStudentId);
+
+  @override
+  Future<Map<String, dynamic>> getMissingStudentSnapshot(String incidentId) =>
+      _remoteDataSource.getMissingStudentSnapshot(incidentId);
 
   @override
   Future<IncidentReport> getIncidentById(String incidentId) async {
@@ -147,6 +203,23 @@ class IncidentRepositoryImpl implements IncidentRepository {
   }
 
   @override
+  Future<IncidentReport> resolveIncident({
+    required String incidentId,
+    required String resolutionNote,
+  }) async {
+    try {
+      final model = await _remoteDataSource.resolveIncident(
+        incidentId,
+        resolutionNote: resolutionNote,
+      );
+      return _toDomain(model);
+    } on DioException catch (e) {
+      throw AppFailure(
+          e.response?.data?['message'] ?? 'Không thể giải quyết sự cố');
+    }
+  }
+
+  @override
   Future<List<IncidentReport>> getIncidentsByStudent(String studentId) async {
     try {
       final models =
@@ -163,6 +236,8 @@ class IncidentRepositoryImpl implements IncidentRepository {
         id: m.id,
         tourId: m.tourId,
         tourInstanceId: m.tourInstanceId,
+        tourName: m.tourName,
+        schoolName: m.schoolName,
         reporterId: m.reporterId,
         incidentType: IncidentType.fromJson(m.incidentType),
         severity: IncidentSeverity.fromJson(m.severity),
@@ -174,6 +249,7 @@ class IncidentRepositoryImpl implements IncidentRepository {
         latitude: m.latitude,
         longitude: m.longitude,
         affectedStudentIds: m.affectedStudentIds,
+        affectedStudentNames: affectedStudentNamesOf(m),
         lastCheckpointId: m.lastCheckpointId,
         acknowledgedBy: m.acknowledgedBy,
         acknowledgedAt:

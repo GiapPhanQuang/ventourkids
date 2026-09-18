@@ -15,12 +15,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Indexes the approved knowledge base into the vector store at application startup
@@ -117,6 +119,25 @@ public class KnowledgeBaseIndexer implements ApplicationRunner {
         log.info("Partial reindex completed for sourceRef={} ({} chunks)", sourceRef, chunks.size());
     }
 
+    public void reindexByDocumentMetadataId(UUID documentMetadataId, List<String> removedChunkKeys) {
+        if (documentMetadataId == null || !openAiProperties.isConfigured()) {
+            return;
+        }
+        List<String> removed = removedChunkKeys == null ? List.of() : removedChunkKeys;
+        List<KnowledgeChunk> chunks = knowledgeChunkService.loadIndexableChunksByDocumentMetadataId(documentMetadataId);
+        if (chunks.isEmpty()) {
+            if (!removed.isEmpty()) {
+                removeFromStores(removed);
+            }
+            log.info("No indexable chunks for documentMetadataId={}; removed {} stale entries",
+                    documentMetadataId, removed.size());
+            return;
+        }
+        embedPartial(chunks, removed);
+        log.info("Partial reindex completed for documentMetadataId={} ({} chunks)",
+                documentMetadataId, chunks.size());
+    }
+
     private void embedPartial(List<KnowledgeChunk> chunks, List<String> removedChunkKeys) {
         try {
             List<IndexedChunk> indexedChunks = embedChunks(chunks);
@@ -200,10 +221,19 @@ public class KnowledgeBaseIndexer implements ApplicationRunner {
     }
 
     private List<IndexedChunk> embedChunks(List<KnowledgeChunk> chunks) {
+        if (chunks.isEmpty()) {
+            return List.of();
+        }
+        List<String> texts = chunks.stream().map(KnowledgeChunk::content).toList();
+        List<float[]> embeddings = embeddingClient.embedAll(texts);
+        if (embeddings.size() != chunks.size()) {
+            throw new AppException("AI_SERVICE_UNAVAILABLE",
+                    "Embedding count mismatch for knowledge chunks",
+                    HttpStatus.SERVICE_UNAVAILABLE);
+        }
         List<IndexedChunk> indexedChunks = new ArrayList<>(chunks.size());
-        for (KnowledgeChunk chunk : chunks) {
-            float[] embedding = embeddingClient.embed(chunk.content());
-            indexedChunks.add(new IndexedChunk(chunk, embedding));
+        for (int index = 0; index < chunks.size(); index++) {
+            indexedChunks.add(new IndexedChunk(chunks.get(index), embeddings.get(index)));
         }
         return indexedChunks;
     }

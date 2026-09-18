@@ -2,13 +2,12 @@ enum ParentQuickActionKind {
   linkChild,
   childProfile,
   documents,
-  authorizations,
   tripInfo,
   incidents,
   mediaUpload,
-  livestream,
   postTourHistory,
   media,
+  newsfeed,
   trackingMap,
   aiAssistant,
   faceEnroll,
@@ -18,7 +17,7 @@ enum ParentAlertKind { confirmed, warning, location }
 
 enum ParentDocumentStatusKind { ready, pending, missing }
 
-enum ParentAuthorizationKind { face, media, livestream, tracker }
+enum ParentAuthorizationKind { face, media, tracker }
 
 enum ParentAuthorizationStatus {
   authorized,
@@ -28,6 +27,14 @@ enum ParentAuthorizationStatus {
 }
 
 enum ParentScheduleStatus { completed, current, upcoming }
+
+/// Face ID enrollment state for a linked child (mirrors web parent chips).
+enum ParentFaceEnrollmentKind {
+  enrolled,
+  pending,
+  needsRecapture,
+  notEnrolled,
+}
 
 class ParentDashboardData {
   const ParentDashboardData({
@@ -44,6 +51,7 @@ class ParentDashboardData {
     this.incidents = const [],
     this.mediaSubmissions = const [],
     this.postTourHistory = const [],
+    this.pendingTripLinks = const [],
     this.isAccompanyingParent = false,
     this.schoolAllowsWelfareNote = false,
   });
@@ -61,6 +69,7 @@ class ParentDashboardData {
   final List<ParentIncidentReport> incidents;
   final List<ParentMediaSubmission> mediaSubmissions;
   final List<ParentPostTourHistory> postTourHistory;
+  final List<ParentPendingTripLink> pendingTripLinks;
   final bool isAccompanyingParent;
   final bool schoolAllowsWelfareNote;
 
@@ -71,6 +80,7 @@ class ParentDashboardData {
     List<ParentQuickAction>? quickActions,
     List<ParentAlert>? recentAlerts,
     ParentChildSummary? child,
+    bool clearChild = false,
     List<ParentChildSummary>? children,
     List<ParentDocumentStatus>? documents,
     List<ParentAuthorizationSummary>? authorizations,
@@ -79,6 +89,7 @@ class ParentDashboardData {
     List<ParentIncidentReport>? incidents,
     List<ParentMediaSubmission>? mediaSubmissions,
     List<ParentPostTourHistory>? postTourHistory,
+    List<ParentPendingTripLink>? pendingTripLinks,
     bool? isAccompanyingParent,
     bool? schoolAllowsWelfareNote,
   }) {
@@ -88,7 +99,7 @@ class ParentDashboardData {
       currentJourney: currentJourney ?? this.currentJourney,
       quickActions: quickActions ?? this.quickActions,
       recentAlerts: recentAlerts ?? this.recentAlerts,
-      child: child ?? this.child,
+      child: clearChild ? null : (child ?? this.child),
       children: children ?? this.children,
       documents: documents ?? this.documents,
       authorizations: authorizations ?? this.authorizations,
@@ -96,6 +107,7 @@ class ParentDashboardData {
       incidents: incidents ?? this.incidents,
       mediaSubmissions: mediaSubmissions ?? this.mediaSubmissions,
       postTourHistory: postTourHistory ?? this.postTourHistory,
+      pendingTripLinks: pendingTripLinks ?? this.pendingTripLinks,
       isAccompanyingParent: isAccompanyingParent ?? this.isAccompanyingParent,
       schoolAllowsWelfareNote:
           schoolAllowsWelfareNote ?? this.schoolAllowsWelfareNote,
@@ -107,15 +119,11 @@ class ParentJourneySummary {
   const ParentJourneySummary({
     required this.name,
     required this.statusLabel,
-    required this.remainingDistance,
-    required this.estimatedArrival,
     required this.punctualityLabel,
   });
 
   final String name;
   final String statusLabel;
-  final String remainingDistance;
-  final String estimatedArrival;
   final String punctualityLabel;
 }
 
@@ -141,25 +149,49 @@ class ParentAlert {
 class ParentChildSummary {
   const ParentChildSummary({
     this.rosterStudentId,
+    this.operationPlanId,
     required this.name,
     required this.statusLabel,
     required this.schoolName,
     required this.className,
     required this.studentCode,
+    required this.tripLabel,
     required this.dateOfBirth,
     required this.medicalNote,
     required this.linkedAtLabel,
+    required this.linkExpiresAtLabel,
+    this.faceEnrollmentKind = ParentFaceEnrollmentKind.notEnrolled,
+    this.faceEnrollmentStatusLabel = 'Chưa đăng ký Face ID',
+    this.faceEnrolledAtLabel,
   });
 
   final String? rosterStudentId;
+  final String? operationPlanId;
   final String name;
   final String statusLabel;
   final String schoolName;
   final String className;
   final String studentCode;
+  final String tripLabel;
   final String dateOfBirth;
   final String medicalNote;
   final String linkedAtLabel;
+  final String linkExpiresAtLabel;
+  final ParentFaceEnrollmentKind faceEnrollmentKind;
+  final String faceEnrollmentStatusLabel;
+  final String? faceEnrolledAtLabel;
+
+  bool get isFaceEnrolled =>
+      faceEnrollmentKind == ParentFaceEnrollmentKind.enrolled;
+
+  bool get isFacePending =>
+      faceEnrollmentKind == ParentFaceEnrollmentKind.pending;
+
+  bool get needsFaceRecapture =>
+      faceEnrollmentKind == ParentFaceEnrollmentKind.needsRecapture;
+
+  /// Open re-capture (`isUpdate: true`) instead of first-time enroll.
+  bool get shouldUpdateFace => isFaceEnrolled || needsFaceRecapture;
 }
 
 class ParentDocumentStatus {
@@ -209,9 +241,9 @@ class ParentTripInfo {
     required this.attendanceLabel,
     required this.attendanceTime,
     required this.approvedMediaCount,
-    required this.livestreamActive,
     required this.contacts,
     required this.schedule,
+    required this.rosterCount,
   });
 
   final String? tourId;
@@ -225,9 +257,9 @@ class ParentTripInfo {
   final String attendanceLabel;
   final String attendanceTime;
   final int approvedMediaCount;
-  final bool livestreamActive;
   final List<String> contacts;
   final List<ParentScheduleItem> schedule;
+  final int rosterCount;
 }
 
 class ParentScheduleItem {
@@ -278,18 +310,60 @@ class ParentMediaSubmission {
 
 class ParentPostTourHistory {
   const ParentPostTourHistory({
+    required this.tourId,
     required this.tourName,
     required this.dateLabel,
     required this.retentionLabel,
     required this.attendanceSummary,
     required this.incidentSummary,
     required this.mediaSummary,
+    this.canSubmitFeedback = true,
+    this.mediaRetentionDaysRemaining,
+    this.showMediaRetentionBanner = false,
   });
 
+  final String tourId;
   final String tourName;
   final String dateLabel;
   final String retentionLabel;
   final String attendanceSummary;
   final String incidentSummary;
   final String mediaSummary;
+  final bool canSubmitFeedback;
+  final int? mediaRetentionDaysRemaining;
+  final bool showMediaRetentionBanner;
+}
+
+/// Experience activity waiting for the parent to link a roster student (OTP).
+class ParentPendingTripLink {
+  const ParentPendingTripLink({
+    required this.operationPlanId,
+    this.bookingId,
+    this.schoolName,
+    this.tourName,
+    this.tourDate,
+    this.parentPhoneMasked,
+    this.pendingStudentCount = 0,
+    this.linkAllowed = true,
+    this.blockingReason,
+  });
+
+  final String operationPlanId;
+  final String? bookingId;
+  final String? schoolName;
+  final String? tourName;
+  final String? tourDate;
+  final String? parentPhoneMasked;
+  final int pendingStudentCount;
+  final bool linkAllowed;
+  final String? blockingReason;
+
+  String get activityLinkKey => [
+    operationPlanId,
+    if (bookingId != null && bookingId!.isNotEmpty) bookingId!,
+  ].join(':');
+
+  String get displayTourName => tourName?.trim().isNotEmpty == true
+      ? tourName!.trim()
+      : 'Hoạt động trải nghiệm';
 }

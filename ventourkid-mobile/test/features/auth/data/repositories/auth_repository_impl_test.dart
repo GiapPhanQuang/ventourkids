@@ -29,7 +29,9 @@ void main() {
       expect(storage.refreshToken, 'refresh-token');
       expect(remoteDataSource.loginDeviceId, 'test-device');
       expect(await repository.isAuthenticated(), isTrue);
-      expect(remoteDataSource.sessionValidated, isTrue);
+      // isAuthenticated is local-only (token presence/exp) — it must never
+      // touch the network, so a fresh login shouldn't trigger validateSession.
+      expect(remoteDataSource.sessionValidated, isFalse);
     });
 
     test('xóa phiên đăng nhập thông qua token storage', () async {
@@ -64,19 +66,64 @@ void main() {
       );
     });
 
-    test('giữ refresh token khi kiểm tra session gặp lỗi mạng', () async {
-      final storage = _FakeTokenStorage()
-        ..accessToken = 'access-token'
-        ..refreshToken = 'refresh-token';
-      final repository = AuthRepositoryImpl(
-        remoteDataSource: _FailingSessionDataSource(),
-        tokenStorage: storage,
-        deviceIdProvider: _FakeDeviceIdProvider(),
-      );
+    test(
+      'isAuthenticated không gọi mạng — vẫn true dù validateSession lỗi mạng',
+      () async {
+        final storage = _FakeTokenStorage()
+          ..accessToken = 'access-token'
+          ..refreshToken = 'refresh-token';
+        final repository = AuthRepositoryImpl(
+          remoteDataSource: _FailingSessionDataSource(),
+          tokenStorage: storage,
+          deviceIdProvider: _FakeDeviceIdProvider(),
+        );
 
-      expect(await repository.isAuthenticated(), isFalse);
-      expect(storage.refreshToken, 'refresh-token');
-    });
+        // Local-only check — a token is present, so this must stay true
+        // regardless of network state. Route guards rely on this never
+        // making a network call.
+        expect(await repository.isAuthenticated(), isTrue);
+      },
+    );
+
+    test(
+      'confirmSessionWithServer giữ token khi kiểm tra session gặp lỗi mạng',
+      () async {
+        final storage = _FakeTokenStorage()
+          ..accessToken = 'access-token'
+          ..refreshToken = 'refresh-token';
+        final repository = AuthRepositoryImpl(
+          remoteDataSource: _FailingSessionDataSource(),
+          tokenStorage: storage,
+          deviceIdProvider: _FakeDeviceIdProvider(),
+        );
+
+        // A network failure while confirming session health is not evidence
+        // the session is invalid — it's a no-op, tokens must survive.
+        await repository.confirmSessionWithServer();
+
+        expect(storage.accessToken, 'access-token');
+        expect(storage.refreshToken, 'refresh-token');
+      },
+    );
+
+    test(
+      'confirmSessionWithServer xoá token khi server từ chối thật (401/403)',
+      () async {
+        final storage = _FakeTokenStorage()
+          ..accessToken = 'access-token'
+          ..refreshToken = 'refresh-token';
+        final repository = AuthRepositoryImpl(
+          remoteDataSource: _RejectingSessionDataSource(),
+          tokenStorage: storage,
+          deviceIdProvider: _FakeDeviceIdProvider(),
+        );
+
+        await repository.confirmSessionWithServer();
+
+        expect(storage.accessToken, isNull);
+        expect(storage.refreshToken, isNull);
+      },
+    );
   });
 }
 
@@ -118,6 +165,17 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
 
   @override
   Future<void> sendRegisterOtp({required String identifier}) async {}
+
+  @override
+  Future<void> sendPasswordResetOtp({required String email}) async {}
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String otpCode,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {}
 
   @override
   Future<void> validateSession() async {
@@ -178,6 +236,13 @@ class _FailingSessionDataSource extends _FakeAuthRemoteDataSource {
   }
 }
 
+class _RejectingSessionDataSource extends _FakeAuthRemoteDataSource {
+  @override
+  Future<void> validateSession() {
+    throw const ApiException(message: 'Unauthorized', statusCode: 401);
+  }
+}
+
 class _FakeTokenStorage implements TokenStorage {
   String? accessToken;
   String? refreshToken;
@@ -192,6 +257,17 @@ class _FakeTokenStorage implements TokenStorage {
   Future<String?> getUserRole() async {
     return 'PARENT'; // Default mock role
   }
+
+  @override
+  Future<String?> getAccountId() async => null;
+
+  @override
+  Future<String?> getPhoneNumber() async => null;
+
+  @override
+  Future<bool> hasUsableSession() async =>
+      (accessToken != null && accessToken!.isNotEmpty) ||
+      (refreshToken != null && refreshToken!.isNotEmpty);
 
   @override
   Future<String?> getAccessToken() async => accessToken;

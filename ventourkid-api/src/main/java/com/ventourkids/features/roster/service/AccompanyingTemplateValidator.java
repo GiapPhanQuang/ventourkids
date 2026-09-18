@@ -33,11 +33,21 @@ public class AccompanyingTemplateValidator {
             Map.entry("sodienthoai", "phone"),
             Map.entry("sdt", "phone"),
             Map.entry("dienthoai", "phone"),
+            Map.entry("email", "email"),
+            Map.entry("emaillienhe", "email"),
+            Map.entry("emailnguoidikem", "email"),
+            Map.entry("emailphuhuynh", "email"),
+            Map.entry("contactemail", "email"),
             Map.entry("assignedclassname", "assignedClassName"),
             Map.entry("classname", "assignedClassName"),
             Map.entry("class", "assignedClassName"),
             Map.entry("lop", "assignedClassName"),
-            Map.entry("lopphutrach", "assignedClassName")
+            Map.entry("lopphutrach", "assignedClassName"),
+            Map.entry("xe", "vehicleLabel"),
+            Map.entry("suxe", "vehicleLabel"),
+            Map.entry("vehicle", "vehicleLabel"),
+            Map.entry("bus", "vehicleLabel"),
+            Map.entry("vehiclelabel", "vehicleLabel")
     );
     private static final List<String> REQUIRED_HEADERS = List.of("fullName", "participantRole", "phone");
     private static final Set<String> REQUIRED = new LinkedHashSet<>(REQUIRED_HEADERS);
@@ -58,7 +68,7 @@ public class AccompanyingTemplateValidator {
 
     public Map<Integer, String> validateAndMap(List<String> headers) {
         if (headers == null || headers.isEmpty() || headers.stream().allMatch(String::isBlank)) {
-            throw mismatch("Accompanying template header is empty");
+            throw mismatch("Tiêu đề của file danh sách người đi kèm bị trống");
         }
         Map<Integer, String> mapped = new java.util.HashMap<>();
         for (int i = 0; i < headers.size(); i++) {
@@ -75,7 +85,7 @@ public class AccompanyingTemplateValidator {
                     missingHeaders.add(requiredHeader);
                 }
             }
-            throw mismatch("Accompanying template is missing required columns: " + String.join(", ", missingHeaders),
+            throw mismatch("File danh sách người đi kèm thiếu các cột bắt buộc: " + String.join(", ", missingHeaders),
                     missingHeaders);
         }
         return mapped;
@@ -88,7 +98,8 @@ public class AccompanyingTemplateValidator {
         String normalized = normalizeHeader(raw);
         return switch (normalized) {
             case "teacher", "giaovien", "gv", "gvtruong" -> AccompanyingParticipantRole.TEACHER;
-            case "accompanyingparent", "parent", "phuhuynh", "phuhuynhdicung", "phdicung" ->
+            case "gvcn", "homeroomteacher", "giaovienchunhiem" -> AccompanyingParticipantRole.HOMEROOM_TEACHER;
+            case "accompanyingparent", "parent", "phuhuynh", "phuhuynhdicung", "phdicung", "ph" ->
                     AccompanyingParticipantRole.ACCOMPANYING_PARENT;
             case "tourguide", "guide", "hdv", "huongdanvien" -> AccompanyingParticipantRole.TOUR_GUIDE;
             case "medicalstaff", "medical", "yte", "bacsi", "yta" -> AccompanyingParticipantRole.MEDICAL_STAFF;

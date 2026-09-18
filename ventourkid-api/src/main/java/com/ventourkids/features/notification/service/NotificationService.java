@@ -21,7 +21,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
@@ -38,19 +41,27 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final NotificationRecipientRepository notificationRecipientRepository;
     private final NotificationRealtimePublisher realtimePublisher;
+    private final FcmPushService fcmPushService;
     private final boolean demoEnabled;
 
     public NotificationService(NotificationRepository notificationRepository,
                                NotificationRecipientRepository notificationRecipientRepository,
                                NotificationRealtimePublisher realtimePublisher,
+                               FcmPushService fcmPushService,
                                @Value("${notification.demo.enabled:true}") boolean demoEnabled) {
         this.notificationRepository = notificationRepository;
         this.notificationRecipientRepository = notificationRecipientRepository;
         this.realtimePublisher = realtimePublisher;
+        this.fcmPushService = fcmPushService;
         this.demoEnabled = demoEnabled;
     }
 
-    @Transactional
+    /**
+     * REQUIRES_NEW: {@code @TransactionalEventListener(AFTER_COMMIT)} chạy trong
+     * {@code afterCompletion} của TX gốc — lúc đó synchronization vẫn active nên
+     * {@code REQUIRED} sẽ “join” TX đã commit → Hibernate báo "no transaction is in progress".
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public UUID createInApp(NotificationType type,
                             NotificationPriority priority,
                             NotificationCategory category,
@@ -197,14 +208,62 @@ public class NotificationService {
         for (UUID accountId : uniqueRecipients) {
             recipients.add(NotificationRecipient.forAccount(notification, accountId));
         }
-        return notificationRecipientRepository.saveAll(recipients);
+        return notificationRecipientRepository.saveAllAndFlush(recipients);
     }
 
     private void notifyRecipients(List<NotificationRecipient> recipients) {
         for (NotificationRecipient recipient : recipients) {
-            long unread = notificationRecipientRepository.countByAccountIdAndReadAtIsNull(recipient.getAccountId());
-            realtimePublisher.publishCreated(recipient.getAccountId(), toResponse(recipient), unread);
+            UUID accountId = recipient.getAccountId();
+            long unread = notificationRecipientRepository.countByAccountIdAndReadAtIsNull(accountId);
+            NotificationResponse response = toResponse(recipient);
+            // Push SSE/FCM after the *current* TX commits (either the REQUIRES_NEW TX from
+            // createInApp, or the outer TX if called directly).  We must NOT use a nested
+            // runAfterCommit here — when createInApp is invoked from a
+            // @TransactionalEventListener(AFTER_COMMIT) the synchronization manager is still
+            // active for the outer TX's afterCompletion phase, so registering another hook
+            // would attach it to the *outer* TX cleanup instead of the REQUIRES_NEW TX,
+            // causing the SSE push to fire only after the full listener chain finishes (late
+            // or missed entirely).  Capturing unread count before commit is fine: data was
+            // written with saveAllAndFlush so the count is accurate in this TX.
+            scheduleRealtimePush(accountId, response, unread);
         }
+    }
+
+    private void scheduleRealtimePush(UUID accountId, NotificationResponse response, long unread) {
+        // Incident/booking listeners run in AFTER_COMMIT of the *outer* TX. At that point
+        // synchronization can still look "active" even though no transaction remains, so an
+        // afterCommit hook registered here never fires — in-app rows persist (REST/bell click
+        // works) but SSE never reaches the open browser tab. Only delay the push when a real
+        // transaction is still in progress.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                private boolean pushed;
+
+                private void pushOnce() {
+                    if (pushed) {
+                        return;
+                    }
+                    pushed = true;
+                    realtimePublisher.publishCreated(accountId, response, unread);
+                    fcmPushService.pushToAccounts(Set.of(accountId), response);
+                }
+
+                @Override
+                public void afterCommit() {
+                    pushOnce();
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_COMMITTED) {
+                        pushOnce();
+                    }
+                }
+            });
+            return;
+        }
+        realtimePublisher.publishCreated(accountId, response, unread);
+        fcmPushService.pushToAccounts(Set.of(accountId), response);
     }
 
     private boolean isAdmin(Authentication authentication) {

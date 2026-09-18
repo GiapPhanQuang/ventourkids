@@ -122,6 +122,18 @@ public class S3AdminService {
         }
     }
 
+    public List<S3AdminUploadResponse> uploadObjects(UUID actorId, List<MultipartFile> files, String prefix) {
+        if (files == null || files.isEmpty()) {
+            throw new AppException("S3_FILES_REQUIRED", "At least one upload file is required", HttpStatus.BAD_REQUEST);
+        }
+        if (files.size() > 20) {
+            throw new AppException("S3_BATCH_TOO_LARGE", "Batch upload supports at most 20 files", HttpStatus.BAD_REQUEST);
+        }
+        return files.stream()
+                .map(file -> uploadObject(actorId, file, prefix))
+                .toList();
+    }
+
     public S3AdminObjectResponse updateObject(UUID actorId, String key, UpdateS3ObjectRequest request) {
         String sourceKey = normalizeKey(key);
         String destinationKey = normalizeKey(request.newKey());

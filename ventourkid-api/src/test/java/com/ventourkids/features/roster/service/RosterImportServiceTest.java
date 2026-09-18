@@ -2,6 +2,7 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
@@ -12,6 +13,8 @@ import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.dto.RosterReImportMode;
 import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
+import com.ventourkids.features.roster.dto.AccompanyingRow;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -19,6 +22,7 @@ import com.ventourkids.management.operationplan.repository.OperationPlanReposito
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -47,7 +51,6 @@ class RosterImportServiceTest {
     private final RosterImportBatchService batchService = mock(RosterImportBatchService.class);
     private final RosterRowValidator rowValidator = mock(RosterRowValidator.class);
     private final AccompanyingRowValidator accompanyingRowValidator = mock(AccompanyingRowValidator.class);
-    private final RosterDuplicateDetector duplicateDetector = mock(RosterDuplicateDetector.class);
     private final AccompanyingDuplicateDetector accompanyingDuplicateDetector = mock(AccompanyingDuplicateDetector.class);
     private final BookingRosterService bookingRosterService = mock(BookingRosterService.class);
     private final BookingRosterAccompanyingService accompanyingService = mock(BookingRosterAccompanyingService.class);
@@ -57,7 +60,10 @@ class RosterImportServiceTest {
     private final OperationPlanRepository operationPlanRepository = mock(OperationPlanRepository.class);
     private final OperationPlanService operationPlanService = mock(OperationPlanService.class);
     private final RosterRetentionProperties retentionProperties = new RosterRetentionProperties();
+    private final RosterStudentMedicalService medicalService = mock(RosterStudentMedicalService.class);
+    private final RosterVehicleAssignmentService vehicleAssignmentService = mock(RosterVehicleAssignmentService.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
 
     private RosterImportService service;
     private Booking booking;
@@ -78,10 +84,15 @@ class RosterImportServiceTest {
         batch = new RosterImportBatch(booking, schoolId, UUID.randomUUID(), "file.csv", "hash",
                 Instant.now().plusSeconds(86400));
         service = new RosterImportService(fileValidator, parser, identityService, bookingRepository, batchService,
-                rowValidator, accompanyingRowValidator, duplicateDetector, accompanyingDuplicateDetector,
+                rowValidator, accompanyingRowValidator, accompanyingDuplicateDetector,
                 new ClassNameNormalizer(), bookingRosterService, accompanyingService, auditService,
                 authorizationService, retentionProperties, transactionManager,
-                bookingVersionRepository, operationPlanRepository, operationPlanService);
+                bookingVersionRepository, operationPlanRepository, operationPlanService,
+                medicalService, vehicleAssignmentService, eventPublisher);
+        when(bookingRosterService.createRows(any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
+        when(accompanyingService.createRows(any())).thenReturn(List.of());
+        when(vehicleAssignmentService.applyFromImport(any(), any(), any(), any(), any()))
+                .thenReturn(new RosterVehicleAssignmentService.AssignmentResult(0, 0, List.of()));
         when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
         when(operationPlanRepository.findByBookingId(booking.getId())).thenReturn(Optional.of(operationPlan));
         when(operationPlanRepository.findById(operationPlan.getId())).thenReturn(Optional.of(operationPlan));
@@ -90,9 +101,6 @@ class RosterImportServiceTest {
         when(batchService.createStartedBatch(eq(booking), eq(schoolId), any(), eq("file.csv"), any(), any()))
                 .thenReturn(batch);
         when(batchService.findById(batch.getId())).thenReturn(batch);
-        when(duplicateDetector.duplicateInFile(any(), any(), any(), any())).thenReturn(Optional.empty());
-        when(duplicateDetector.loadExistingActive(operationPlan.getId()))
-                .thenReturn(RosterDuplicateDetector.ExistingRosterIndex.empty());
         when(accompanyingDuplicateDetector.duplicateInFile(any(), any(), any())).thenReturn(Optional.empty());
         when(accompanyingDuplicateDetector.loadExistingActive(operationPlan.getId()))
                 .thenReturn(AccompanyingDuplicateDetector.ExistingAccompanyingIndex.empty());
@@ -152,8 +160,80 @@ class RosterImportServiceTest {
 
         assertThatThrownBy(() -> service.importRoster(request()))
                 .isInstanceOf(RosterImportException.class)
-                .hasMessageContaining("All roster rows are invalid");
+                .hasMessageContaining("Tất cả các dòng dữ liệu đều không hợp lệ");
         verify(bookingRosterService).createRows(List.of());
+    }
+
+    @Test
+    void allowsImportWhenAcceptedContractCountIsExceeded() {
+        BookingVersion accepted = acceptedVersion(0, 0, 0);
+        when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
+                com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "6A1")), List.of(new AccompanyingRow(3, "Adults", "Teacher",
+                AccompanyingParticipantRole.HOMEROOM_TEACHER, "0901234568", "6A1"),
+                new AccompanyingRow(4, "Adults", "Parent", AccompanyingParticipantRole.ACCOMPANYING_PARENT,
+                        "0901234569", "6A1"))));
+        when(rowValidator.validate(any())).thenReturn(List.of());
+        when(accompanyingRowValidator.validate(any())).thenReturn(List.of());
+        when(accompanyingService.createRows(any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
+
+        assertThat(service.importRoster(request()).status()).isEqualTo(RosterImportStatus.SUCCESS);
+        verify(bookingRosterService).createRows(any());
+        verify(accompanyingService).createRows(any());
+    }
+
+    @Test
+    void acceptsHomeroomTeacherAndAccompanyingParentInContractCounts() {
+        BookingVersion accepted = acceptedVersion(1, 1, 1);
+        when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
+                com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "6A1")), List.of(
+                new AccompanyingRow(3, "Adults", "Teacher", AccompanyingParticipantRole.HOMEROOM_TEACHER,
+                        "0901234568", "6A1"),
+                new AccompanyingRow(4, "Adults", "Parent", AccompanyingParticipantRole.ACCOMPANYING_PARENT,
+                        "0901234569", "6A1"))));
+        when(rowValidator.validate(any())).thenReturn(List.of());
+        when(accompanyingRowValidator.validate(any())).thenReturn(List.of());
+        when(accompanyingService.createRows(any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
+
+        assertThat(service.importRoster(request()).status()).isEqualTo(RosterImportStatus.SUCCESS);
+        verify(bookingRosterService).createRows(any());
+        verify(accompanyingService).createRows(any());
+    }
+
+    @Test
+    void acceptsImportWhenCountsAreBelowAcceptedContract() {
+        BookingVersion accepted = acceptedVersion(2, 2, 2);
+        when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
+                com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "6A1")), List.of()));
+        when(rowValidator.validate(any())).thenReturn(List.of());
+
+        assertThat(service.importRoster(request()).status()).isEqualTo(RosterImportStatus.SUCCESS);
+        verify(bookingRosterService).createRows(any());
+    }
+
+    @Test
+    void rejectsWholeImportWhenStudentClassIsOutsideBookedGrade() {
+        booking.setTargetGrade("Khối 6");
+        BookingVersion accepted = acceptedVersion(1, 0, 0);
+        when(bookingVersionRepository.findByBooking_IdAndStatus(booking.getId(),
+                com.ventourkids.features.booking.entity.BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "7A1")), List.of()));
+
+        assertThatThrownBy(() -> service.importRoster(request()))
+                .isInstanceOfSatisfying(RosterImportException.class, exception ->
+                        assertThat(exception.getResponse().errors()).extracting(RosterRowError::code)
+                                .contains(RosterErrorCode.ROSTER_CONTRACT_GRADE_MISMATCH));
+        verify(bookingRosterService, never()).createRows(any());
     }
 
     @Test
@@ -162,7 +242,7 @@ class RosterImportServiceTest {
 
         assertThatThrownBy(() -> service.importRoster(request()))
                 .isInstanceOfSatisfying(RosterImportException.class, exception -> {
-                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
                     assertThat(exception.getResponse().errors()).singleElement()
                             .satisfies(error -> assertThat(error.code())
                                     .isEqualTo(RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED));
@@ -171,6 +251,22 @@ class RosterImportServiceTest {
         verify(batchService, never()).createStartedBatch(any(), any(), any(), any(), any(), any());
         verify(bookingRosterService, never()).createRows(any());
         verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
+    }
+
+    @Test
+    void rejectsImportWhenRosterIsLocked() {
+        operationPlan.setRosterLockedAt(Instant.now());
+
+        assertThatThrownBy(() -> service.importRoster(request()))
+                .isInstanceOfSatisfying(RosterImportException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+                    assertThat(exception.getResponse().errors()).singleElement()
+                            .satisfies(error -> assertThat(error.code())
+                                    .isEqualTo(RosterErrorCode.ROSTER_LOCKED));
+                });
+
+        verify(batchService, never()).createStartedBatch(any(), any(), any(), any(), any(), any());
+        verify(bookingRosterService, never()).createRows(any());
     }
 
     private RosterImportRequest request() {
@@ -185,5 +281,13 @@ class RosterImportServiceTest {
     private RosterRow row(int rowNumber, String studentCode, String className) {
         return new RosterRow(rowNumber, "Student " + rowNumber, studentCode, "", LocalDate.of(2015, 1, 1),
                 "Nam", "Parent", "0901234567", className, "");
+    }
+
+    private BookingVersion acceptedVersion(int students, int teachers, int parents) {
+        BookingVersion version = new BookingVersion();
+        version.setNumberOfStudents(students);
+        version.setNumberOfTeachers(teachers);
+        version.setNumberOfParents(parents);
+        return version;
     }
 }

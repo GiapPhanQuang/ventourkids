@@ -1,6 +1,15 @@
 import { useState } from 'react'
+import CloseIcon from '@mui/icons-material/Close'
+import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined'
+import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined'
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
+import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import {
+  Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -8,16 +17,12 @@ import {
   DialogContent,
   Grid,
   IconButton,
+  MenuItem,
   Paper,
   Stack,
+  TextField,
   Typography,
 } from '@mui/material'
-import CloseIcon from '@mui/icons-material/Close'
-import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
-import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
-import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined'
-import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined'
-import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 
 import { viewableMediaUrl } from '../../../../shared/utils/mediaUrl'
 
@@ -29,8 +34,24 @@ function formatDate(value) {
   }).format(new Date(value))
 }
 
+function childName(child) {
+  return child?.fullName || child?.displayName || child?.studentDisplayName || 'Học sinh'
+}
+
+function mediaImageUrl(item) {
+  return viewableMediaUrl(
+    item.url,
+    item.fileUrl,
+    item.file_url,
+    item.mediaUrl,
+    item.media_url,
+    item.thumbnailUrl,
+    item.thumbnail_url,
+  )
+}
+
 function MediaCard({ item, onOpen }) {
-  const photoUrl = viewableMediaUrl(item.url, item.media_url, item.thumbnail_url, item.file_url)
+  const photoUrl = mediaImageUrl(item)
 
   return (
     <Paper
@@ -53,19 +74,15 @@ function MediaCard({ item, onOpen }) {
           borderColor: 'primary.main',
           transform: 'translateY(-4px)',
           boxShadow: '0 12px 28px -8px rgba(0, 0, 0, 0.12)',
-          '& .preview-icon': {
-            opacity: 1,
-          },
-          '& .photo-img': {
-            transform: 'scale(1.05)',
-          },
+          '& .preview-icon': { opacity: 1 },
+          '& .photo-img': { transform: 'scale(1.05)' },
         },
       }}
     >
       <Box
         sx={{
           position: 'relative',
-          height: 160,
+          height: { xs: 190, sm: 160 },
           width: '100%',
           bgcolor: 'grey.100',
           overflow: 'hidden',
@@ -77,6 +94,8 @@ function MediaCard({ item, onOpen }) {
             src={photoUrl}
             alt={item.caption || 'Khoảnh khắc của con'}
             className="photo-img"
+            loading="lazy"
+            decoding="async"
             sx={{
               width: '100%',
               height: '100%',
@@ -100,7 +119,7 @@ function MediaCard({ item, onOpen }) {
           >
             <ImageOutlinedIcon sx={{ fontSize: 36, mb: 0.5, opacity: 0.8 }} />
             <Typography variant="caption" align="center" sx={{ fontWeight: 700 }}>
-              Khoảnh khắc AI được duyệt
+              Ảnh đã được duyệt
             </Typography>
           </Box>
         )}
@@ -119,7 +138,7 @@ function MediaCard({ item, onOpen }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            opacity: 0,
+            opacity: { xs: 1, sm: 0 },
             transition: 'opacity 0.2s ease',
           }}
         >
@@ -131,12 +150,9 @@ function MediaCard({ item, onOpen }) {
         <Typography variant="subtitle2" noWrap sx={{ fontWeight: 800, mb: 0.5 }}>
           {item.caption || 'Khoảnh khắc chuyến tham quan'}
         </Typography>
-
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary' }}>
           <AccessTimeOutlinedIcon sx={{ fontSize: 13 }} />
-          <Typography variant="caption" noWrap>
-            {formatDate(item.taken_at)}
-          </Typography>
+          <Typography variant="caption" noWrap>{formatDate(item.taken_at || item.capturedAt)}</Typography>
         </Stack>
       </Box>
     </Paper>
@@ -145,19 +161,22 @@ function MediaCard({ item, onOpen }) {
 
 function LightboxDialog({ item, onClose }) {
   if (!item) return null
-  const photoUrl = viewableMediaUrl(item.url, item.media_url, item.thumbnail_url, item.file_url)
+  const photoUrl = mediaImageUrl(item)
 
   return (
     <Dialog
       open={Boolean(item)}
       onClose={onClose}
       maxWidth="md"
+      fullWidth
       PaperProps={{
         sx: {
           borderRadius: 4,
           overflow: 'hidden',
           bgcolor: '#0F172A',
           color: '#fff',
+          m: { xs: 1, sm: 4 },
+          width: { xs: 'calc(100% - 16px)', sm: 'auto' },
         },
       }}
     >
@@ -171,9 +190,7 @@ function LightboxDialog({ item, onClose }) {
             bgcolor: 'rgba(255, 255, 255, 0.15)',
             color: '#fff',
             zIndex: 10,
-            '&:hover': {
-              bgcolor: 'rgba(255, 255, 255, 0.3)',
-            },
+            '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.3)' },
           }}
         >
           <CloseIcon />
@@ -186,9 +203,10 @@ function LightboxDialog({ item, onClose }) {
             alt={item.caption || 'Khoảnh khắc'}
             sx={{
               width: '100%',
-              maxHeight: '70vh',
+              maxHeight: { xs: '60vh', sm: '70vh' },
               objectFit: 'contain',
               bgcolor: '#000',
+              display: 'block',
             }}
           />
         ) : (
@@ -205,7 +223,7 @@ function LightboxDialog({ item, onClose }) {
           >
             <Stack spacing={1} sx={{ alignItems: 'center' }}>
               <ImageOutlinedIcon sx={{ fontSize: 48 }} />
-              <Typography variant="subtitle1">Khoảnh khắc đã lưu trữ</Typography>
+              <Typography variant="subtitle1">Ảnh đã lưu trữ</Typography>
             </Stack>
           </Box>
         )}
@@ -222,7 +240,7 @@ function LightboxDialog({ item, onClose }) {
               {item.caption || 'Khoảnh khắc chuyến tham quan'}
             </Typography>
             <Typography variant="body2" sx={{ color: '#94A3B8', mt: 0.5 }}>
-              Ghi lại lúc: {formatDate(item.taken_at)}
+              Ghi lại lúc: {formatDate(item.taken_at || item.capturedAt)}
             </Typography>
           </Box>
 
@@ -242,22 +260,102 @@ function LightboxDialog({ item, onClose }) {
   )
 }
 
-function ApprovedMediaGallery({ mediaList = [], totalCount = 0 }) {
+function ApprovedMediaGallery({
+  mediaList = [],
+  totalCount = 0,
+  children = [],
+  selectedChildKey = '',
+  onSelectChild,
+  currentTour,
+  selectedTourId = '',
+  onTourChange,
+  searchTerm = '',
+  onSearchTermChange,
+  loading = false,
+  onLoadMore,
+  hasMore = false,
+  loadingMore = false,
+  retentionBanner = null,
+}) {
   const [activeItem, setActiveItem] = useState(null)
+  const selectedChild = children.find((child) => child.childLinkKey === selectedChildKey)
+  const isSearching = searchTerm.trim().length > 0
 
   return (
     <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mb: 3 }}>
-      <CardContent sx={{ p: 3 }}>
-        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2.5 }}>
+      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={2}
+          sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between', mb: 2.5 }}
+        >
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <PhotoCameraOutlinedIcon color="primary" />
             <Typography variant="h6" sx={{ fontWeight: 800 }}>
               Khoảnh khắc của con ({totalCount || mediaList.length})
             </Typography>
           </Stack>
+          {selectedChild ? (
+            <Chip label={childName(selectedChild)} size="small" color="primary" variant="outlined" sx={{ fontWeight: 700 }} />
+          ) : null}
         </Stack>
 
-        {mediaList.length === 0 ? (
+        {retentionBanner ? (
+          <Alert severity="warning" sx={{ mb: 2.5, borderRadius: 3 }}>
+            {retentionBanner}
+          </Alert>
+        ) : null}
+
+        <Grid container spacing={1.5} sx={{ mb: 2.5 }}>
+          <Grid item xs={12} sm={6}>
+            <TextField
+              select
+              fullWidth
+              size="small"
+              label="Học sinh"
+              value={selectedChildKey}
+              onChange={(event) => onSelectChild?.(event.target.value)}
+            >
+              {children.map((child) => (
+                <MenuItem key={child.childLinkKey} value={child.childLinkKey}>{childName(child)}</MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <TextField
+              select
+              fullWidth
+              size="small"
+              label="Chuyến đi"
+              value={selectedTourId}
+              onChange={(event) => onTourChange?.(event.target.value)}
+            >
+              <MenuItem value="">Tất cả chuyến đang liên kết</MenuItem>
+              {currentTour?.tour_id ? (
+                <MenuItem value={currentTour.tour_id}>{currentTour.tour_name || 'Chuyến hiện tại'}</MenuItem>
+              ) : null}
+            </TextField>
+          </Grid>
+          <Grid item xs={12}>
+            <TextField
+              fullWidth
+              size="small"
+              label="Tìm theo tên con"
+              placeholder="Nhập tên con để xem bài viết có mặt con"
+              value={searchTerm}
+              onChange={(event) => onSearchTermChange?.(event.target.value)}
+              InputProps={{
+                startAdornment: <SearchOutlinedIcon sx={{ color: 'text.secondary', fontSize: 19, mr: 1 }} />,
+              }}
+            />
+          </Grid>
+        </Grid>
+
+        {loading ? (
+          <Box sx={{ py: 5, textAlign: 'center', color: 'text.secondary' }}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>Đang tải ảnh của học sinh...</Typography>
+          </Box>
+        ) : mediaList.length === 0 ? (
           <Box
             sx={{
               py: 5,
@@ -271,21 +369,31 @@ function ApprovedMediaGallery({ mediaList = [], totalCount = 0 }) {
           >
             <PhotoCameraOutlinedIcon sx={{ fontSize: 44, color: 'grey.400', mb: 1 }} />
             <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 800 }}>
-              Chưa có hình ảnh được duyệt cho chuyến này
+              {isSearching ? 'Không tìm thấy bài viết có mặt học sinh này' : 'Chưa có hình ảnh được duyệt cho chuyến này'}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420, mx: 'auto' }}>
-              Hệ thống AI VentourKids sẽ tự động nhận diện và gửi hình ảnh an toàn của con sau khi được trưởng đoàn kiểm duyệt.
+              {isSearching
+                ? 'Thử nhập đúng họ tên hoặc chọn lại học sinh/chuyến đi.'
+                : 'Ảnh của học sinh chỉ hiển thị sau khi AI nhận diện đúng và trưởng đoàn duyệt.'}
             </Typography>
           </Box>
         ) : (
           <Grid container spacing={2}>
             {mediaList.map((item, idx) => (
-              <Grid item xs={12} sm={6} key={item.media_id || `media-${idx}`}>
+              <Grid item xs={12} sm={6} key={item.media_id || item.id || `media-${idx}`}>
                 <MediaCard item={item} onOpen={setActiveItem} />
               </Grid>
             ))}
           </Grid>
         )}
+
+        {!loading && hasMore ? (
+          <Stack sx={{ alignItems: 'center', mt: 2.5 }}>
+            <Button onClick={onLoadMore} disabled={loadingMore} variant="outlined">
+              {loadingMore ? 'Đang tải thêm...' : 'Tải thêm ảnh'}
+            </Button>
+          </Stack>
+        ) : null}
       </CardContent>
 
       <LightboxDialog item={activeItem} onClose={() => setActiveItem(null)} />

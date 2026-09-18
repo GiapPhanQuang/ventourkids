@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.dto;
 
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.management.activity.entity.ActivityKind;
 
 import java.math.BigDecimal;
@@ -14,20 +15,24 @@ public record BookingVersionResponse(
         int versionNo,
         BookingVersionStatus status,
         int numberOfStudents,
-        int numberOfTourGuides,
-        int numberOfTrackers,
-        /** Tổng hợp từ {@code vehicles} cho tương thích hiển thị cũ (nhiều loại xe: xem {@code vehicles}). */
-        int numberOfVehicles,
-        /** Tóm tắt loại xe cho tương thích cũ (nhiều loại xe: xem {@code vehicles}). */
-        String vehicleType,
+        int numberOfTeachers,
+        int numberOfParents,
         BigDecimal pricePerStudent,
+        BigDecimal pricePerTeacher,
+        BigDecimal pricePerParent,
+        BigDecimal expectedTotalAmount,
         BigDecimal depositPercent,
         BigDecimal depositAmount,
         String otherInfo,
         List<VehicleLine> vehicles,
         List<ItineraryItem> itineraryItems,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        ProposalDecisionSource decisionSource,
+        String decisionNote,
+        Instant decidedAt,
+        /** True when NORMAL stops were added or package NORMALs were omitted vs the booking's tour package. */
+        boolean modifiedFromPackage) {
 
     /** Một dòng xe của đề xuất — nhiều loại xe/chuyến (ADR-BOOKING-multiple-vehicle-types-in-proposal). */
     public record VehicleLine(String vehicleType, int quantity, String note) {
@@ -45,6 +50,9 @@ public record BookingVersionResponse(
             String description,
             /** Nội dung chung của Activity trong danh mục (Activity.detail) — tách khỏi description
              * riêng của bước lịch trình này; FE hiện cả hai, không cái nào thay cái nào. */
-            String activityDetail) {
+            String activityDetail,
+            UUID packageItineraryItemId,
+            /** PACKAGE | ADDED; null for school pickup/dropoff. */
+            String origin) {
     }
 }

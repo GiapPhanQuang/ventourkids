@@ -47,7 +47,27 @@ public class OperationPlan {
     @Column(name = "roster_locked_at")
     private Instant rosterLockedAt;
 
+    /** BR-55 — khi sĩ số được xác nhận (School Rep online hoặc Ops phone proxy). */
+    @Column(name = "school_roster_confirmed_at")
+    private Instant schoolRosterConfirmedAt;
+
+    @Column(name = "school_roster_confirmed_by")
+    private UUID schoolRosterConfirmedBy;
+
+    /** {@code SCHOOL_ONLINE} | {@code PHONE_PROXY} */
+    @Column(name = "school_roster_confirmation_channel", length = 32)
+    private String schoolRosterConfirmationChannel;
+
+    @Column(name = "school_roster_confirmation_note")
+    private String schoolRosterConfirmationNote;
+
     /** Operator sở hữu plan (self-claim). */
+    @Column(name = "pretrip_checklist_confirmed_at")
+    private Instant pretripChecklistConfirmedAt;
+
+    @Column(name = "pretrip_checklist_confirmed_by")
+    private UUID pretripChecklistConfirmedBy;
+
     @Column(name = "lead_operator_staff_profile_id")
     private UUID leadOperatorStaffProfileId;
 
@@ -62,6 +82,16 @@ public class OperationPlan {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "staff", columnDefinition = "jsonb")
     private List<Map<String, Object>> staff = new ArrayList<>();
+
+    /** Bảo hiểm du lịch (G16) — chỉ là các file scan/PDF đã upload, không có bảng riêng (2026-07-24). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "insurance_documents", columnDefinition = "jsonb")
+    private List<InsuranceDocument> insuranceDocuments = new ArrayList<>();
+
+    /** Immutable-at-send consent notice package; version and text are snapshotted per invitation. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "parent_consent_package", columnDefinition = "jsonb")
+    private Map<String, Object> parentConsentPackage = new HashMap<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -128,8 +158,61 @@ public class OperationPlan {
         return rosterLockedAt;
     }
 
+    public Map<String, Object> getParentConsentPackage() { return parentConsentPackage; }
+    public void setParentConsentPackage(Map<String, Object> parentConsentPackage) {
+        this.parentConsentPackage = parentConsentPackage == null ? new HashMap<>() : new HashMap<>(parentConsentPackage);
+    }
+
     public void setRosterLockedAt(Instant rosterLockedAt) {
         this.rosterLockedAt = rosterLockedAt;
+    }
+
+    public Instant getSchoolRosterConfirmedAt() {
+        return schoolRosterConfirmedAt;
+    }
+
+    public void setSchoolRosterConfirmedAt(Instant schoolRosterConfirmedAt) {
+        this.schoolRosterConfirmedAt = schoolRosterConfirmedAt;
+    }
+
+    public UUID getSchoolRosterConfirmedBy() {
+        return schoolRosterConfirmedBy;
+    }
+
+    public void setSchoolRosterConfirmedBy(UUID schoolRosterConfirmedBy) {
+        this.schoolRosterConfirmedBy = schoolRosterConfirmedBy;
+    }
+
+    public String getSchoolRosterConfirmationChannel() {
+        return schoolRosterConfirmationChannel;
+    }
+
+    public void setSchoolRosterConfirmationChannel(String schoolRosterConfirmationChannel) {
+        this.schoolRosterConfirmationChannel = schoolRosterConfirmationChannel;
+    }
+
+    public String getSchoolRosterConfirmationNote() {
+        return schoolRosterConfirmationNote;
+    }
+
+    public void setSchoolRosterConfirmationNote(String schoolRosterConfirmationNote) {
+        this.schoolRosterConfirmationNote = schoolRosterConfirmationNote;
+    }
+
+    public Instant getPretripChecklistConfirmedAt() {
+        return pretripChecklistConfirmedAt;
+    }
+
+    public void setPretripChecklistConfirmedAt(Instant pretripChecklistConfirmedAt) {
+        this.pretripChecklistConfirmedAt = pretripChecklistConfirmedAt;
+    }
+
+    public UUID getPretripChecklistConfirmedBy() {
+        return pretripChecklistConfirmedBy;
+    }
+
+    public void setPretripChecklistConfirmedBy(UUID pretripChecklistConfirmedBy) {
+        this.pretripChecklistConfirmedBy = pretripChecklistConfirmedBy;
     }
 
     public UUID getLeadOperatorStaffProfileId() {
@@ -162,6 +245,14 @@ public class OperationPlan {
 
     public void setStaff(List<Map<String, Object>> staff) {
         this.staff = staff != null ? staff : new ArrayList<>();
+    }
+
+    public List<InsuranceDocument> getInsuranceDocuments() {
+        return insuranceDocuments;
+    }
+
+    public void setInsuranceDocuments(List<InsuranceDocument> insuranceDocuments) {
+        this.insuranceDocuments = insuranceDocuments != null ? insuranceDocuments : new ArrayList<>();
     }
 
     public Instant getCreatedAt() {

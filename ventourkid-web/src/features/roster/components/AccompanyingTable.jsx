@@ -65,6 +65,7 @@ function getInitials(name = '') {
 
 const ROLE_CHIP_COLOR = {
   TEACHER: 'primary',
+  HOMEROOM_TEACHER: 'success',
   ACCOMPANYING_PARENT: 'secondary',
   TOUR_GUIDE: 'info',
   MEDICAL_STAFF: 'warning',
@@ -87,7 +88,7 @@ export function AccompanyingTable({
   onResend,
   inviteStatusMap = {},
 }) {
-  const selectableAdults = visibleAdults.filter((a) => a.rosterStatus === 'ACTIVE' && (a.participantRole === 'TEACHER' || a.participantRole === 'ACCOMPANYING_PARENT'))
+  const selectableAdults = visibleAdults.filter((a) => a.rosterStatus === 'ACTIVE' && ['TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT'].includes(a.participantRole))
   const allSelected = selectableAdults.length > 0 && selectableAdults.every((a) => selectedIds.includes(a.id))
   const someSelected = selectableAdults.some((a) => selectedIds.includes(a.id))
 
@@ -275,7 +276,7 @@ export function AccompanyingTable({
               {visibleAdults.map((adult) => {
                 const fullName = adult.fullName || adult.fullNameMasked || 'N/A'
                 const avatarTheme = getAvatarColor(fullName)
-                const isInvitable = adult.rosterStatus === 'ACTIVE' && (adult.participantRole === 'TEACHER' || adult.participantRole === 'ACCOMPANYING_PARENT')
+                const isInvitable = adult.rosterStatus === 'ACTIVE' && ['TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT'].includes(adult.participantRole)
                 const isChecked = selectedIds.includes(adult.id)
                 const inviteOutcome = inviteStatusMap[adult.id]
                 return (
@@ -421,7 +422,7 @@ export function AccompanyingTable({
           {selectedBookingId ? (
             <AppEmptyView
               title="Chưa có GV / PH đi kèm"
-              description="Import bằng nút Import GV / PH đi kèm (fullName, participantRole=TEACHER hoặc ACCOMPANYING_PARENT, phone) hoặc đổi bộ lọc để xem dữ liệu đã nhập."
+              description='Import bằng nút "Import danh sách" ở tab Danh sách phân xe (file HS có cột Số xe / Loại Xe).'
             />
           ) : (
             <AppEmptyView

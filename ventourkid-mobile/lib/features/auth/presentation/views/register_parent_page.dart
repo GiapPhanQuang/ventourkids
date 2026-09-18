@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,15 +24,28 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  late final TapGestureRecognizer _termsTap;
+  late final TapGestureRecognizer _privacyTap;
   bool _acceptTerms = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _submitted = false;
-  _RegistrationChannel _channel = _RegistrationChannel.phone;
+  _RegistrationChannel _channel = _RegistrationChannel.email;
   final Set<String> _touchedFields = {};
 
   @override
+  void initState() {
+    super.initState();
+    _termsTap = TapGestureRecognizer()
+      ..onTap = () => context.push('/legal/terms?from=/register-parent');
+    _privacyTap = TapGestureRecognizer()
+      ..onTap = () => context.push('/legal/privacy?from=/register-parent');
+  }
+
+  @override
   void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -118,9 +132,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
 
   bool get _isFormValid =>
       _nameError() == null &&
-      (_channel == _RegistrationChannel.phone
-          ? _phoneError() == null
-          : _emailError() == null) &&
+      _emailError() == null &&
       _passwordError() == null &&
       _confirmPasswordError() == null &&
       _acceptTerms;
@@ -137,13 +149,12 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
       return;
     }
 
-    final identifier = _channel == _RegistrationChannel.phone
-        ? _phoneController.text.trim()
-        : _emailController.text.trim();
+    final identifier = _emailController.text.trim();
     final draft = RegisterDraft(
       identifier: identifier,
       fullName: _nameController.text.trim(),
       password: _passwordController.text,
+      confirmPassword: _confirmPasswordController.text,
       termsAccepted: _acceptTerms,
     );
 
@@ -203,7 +214,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                       selected: {_channel},
                       onSelectionChanged: (selection) {
                         setState(() {
-                          _channel = selection.first;
+                          _channel = _RegistrationChannel.email;
                           _submitted = false;
                         });
                         ref.read(authViewModelProvider.notifier).clearError();
@@ -266,7 +277,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                           _obscurePassword
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: AppTheme.outline,
+                          color: AppTheme.neutral700,
                         ),
                       ),
                     ),
@@ -298,7 +309,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                           _obscureConfirmPassword
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: AppTheme.outline,
+                          color: AppTheme.neutral700,
                         ),
                       ),
                     ),
@@ -343,24 +354,28 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                                 style: textTheme.bodySmall?.copyWith(
                                   color: AppTheme.onSurfaceVariant,
                                 ),
-                                children: const [
-                                  TextSpan(text: 'Tôi đồng ý với '),
+                                children: [
+                                  const TextSpan(text: 'Tôi đồng ý với '),
                                   TextSpan(
                                     text: 'Điều khoản sử dụng',
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       color: AppTheme.secondary,
                                       fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.underline,
                                     ),
+                                    recognizer: _termsTap,
                                   ),
-                                  TextSpan(text: ' và '),
+                                  const TextSpan(text: ' và '),
                                   TextSpan(
-                                    text: 'Chính sách quyền riêng tư',
-                                    style: TextStyle(
+                                    text: 'Chính sách bảo vệ dữ liệu cá nhân',
+                                    style: const TextStyle(
                                       color: AppTheme.secondary,
                                       fontWeight: FontWeight.w600,
+                                      decoration: TextDecoration.underline,
                                     ),
+                                    recognizer: _privacyTap,
                                   ),
-                                  TextSpan(text: '.'),
+                                  const TextSpan(text: '.'),
                                 ],
                               ),
                             ),

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { env } from '../../../core/config/env'
 import { trackingApi } from '../api/trackingApi'
+import { locationKey } from '../utils/trackerState'
+import { mergeCheckpointEvent } from '../utils/checkpointProgress'
 
 const FALLBACK_POLL_MS = 15_000
 const MAX_RECONNECT_MS = 60_000
@@ -10,12 +12,50 @@ function unwrap(response) {
   return response?.data?.data ?? response?.data ?? null
 }
 
-function upsertBy(items, value, key = 'assignmentId') {
-  if (!value?.[key]) return items
-  const index = items.findIndex((item) => item[key] === value[key])
-  if (index < 0) return [...items, value]
+function prependRecentFix(existing = [], value) {
+  if (Array.isArray(value.recentPositions) && value.recentPositions.length) {
+    return value.recentPositions.slice(0, 5)
+  }
+  if (value.latitude == null || value.longitude == null) return existing.slice(0, 5)
+  const incoming = {
+    latitude: value.latitude,
+    longitude: value.longitude,
+    accuracyMeters: value.accuracyMeters,
+    recordedAt: value.recordedAt,
+  }
+  const rest = existing.filter((point) => point.recordedAt !== incoming.recordedAt)
+  return [incoming, ...rest].slice(0, 5)
+}
+
+function upsertBy(items, value, key = 'operationVehicleId') {
+  if (key === 'id') {
+    if (!value?.id) return items
+    const index = items.findIndex((item) => item.id === value.id)
+    if (index < 0) return [...items, value]
+    const next = [...items]
+    next[index] = { ...items[index], ...value }
+    return next
+  }
+
+  const nextKey = locationKey(value)
+  if (!nextKey) return items
+  const index = items.findIndex((item) => locationKey(item) === nextKey
+    || (value.operationVehicleId && item.operationVehicleId === value.operationVehicleId)
+    || (value.tourGuideId && item.tourGuideId === value.tourGuideId))
+  if (index < 0) {
+    return [...items, {
+      ...value,
+      freshness: value.freshness || 'LIVE',
+      recentPositions: prependRecentFix([], value),
+    }]
+  }
   const next = [...items]
-  next[index] = { ...items[index], ...value }
+  next[index] = {
+    ...items[index],
+    ...value,
+    freshness: value.freshness || 'LIVE',
+    recentPositions: prependRecentFix(items[index].recentPositions, value),
+  }
   return next
 }
 
@@ -30,10 +70,10 @@ function streamUrl(ticket, lastEventId) {
 export function useTracking(operationPlanId) {
   const [snapshot, setSnapshot] = useState({
     locations: [],
-    etas: [],
     checkpoints: [],
     activeAlerts: [],
     generatedAt: null,
+    operationStatus: null,
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -50,10 +90,10 @@ export function useTracking(operationPlanId) {
       if (next) {
         setSnapshot({
           locations: next.locations ?? [],
-          etas: next.etas ?? [],
           checkpoints: next.checkpoints ?? [],
           activeAlerts: next.activeAlerts ?? [],
           generatedAt: next.generatedAt ?? null,
+          operationStatus: next.operationStatus ?? null,
         })
       }
       setError(null)
@@ -108,21 +148,10 @@ export function useTracking(operationPlanId) {
       }
       if (eventType === 'location.updated') {
         setSnapshot((current) => ({ ...current, locations: upsertBy(current.locations, value) }))
-      } else if (eventType === 'device.state.changed') {
-        setSnapshot((current) => ({
-          ...current,
-          locations: current.locations.map((item) => item.assignmentId === value.assignmentId
-            ? { ...item, trackerState: value.state }
-            : item),
-        }))
-      } else if (eventType === 'eta.updated') {
-        setSnapshot((current) => ({ ...current, etas: upsertBy(current.etas, value) }))
       } else if (eventType === 'checkpoint.updated') {
         setSnapshot((current) => ({
           ...current,
-          checkpoints: current.checkpoints.map((item) => item.id === value.checkpointId
-            ? { ...item, candidate: value.candidate, candidateAt: value.recordedAt }
-            : item),
+          checkpoints: mergeCheckpointEvent(current.checkpoints, value),
         }))
       } else if (eventType === 'alert.updated') {
         setSnapshot((current) => ({
@@ -149,7 +178,7 @@ export function useTracking(operationPlanId) {
           setConnectionState('LIVE')
           setError(null)
         })
-        for (const type of ['location.updated', 'device.state.changed', 'eta.updated', 'checkpoint.updated', 'alert.updated']) {
+        for (const type of ['location.updated', 'device.state.changed', 'checkpoint.updated', 'alert.updated']) {
           source.addEventListener(type, (event) => applyEvent(type, event))
         }
         source.addEventListener('stream.reset', () => fetchCurrentSnapshot({ silent: true }))
@@ -177,7 +206,7 @@ export function useTracking(operationPlanId) {
 
     lifecycle.bootstrapTimer = window.setTimeout(() => {
       if (lifecycle.disposed) return
-      setSnapshot({ locations: [], etas: [], checkpoints: [], activeAlerts: [], generatedAt: null })
+      setSnapshot({ locations: [], checkpoints: [], activeAlerts: [], generatedAt: null, operationStatus: null })
       if (!operationPlanId) {
         setConnectionState('IDLE')
         return

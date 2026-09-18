@@ -2,66 +2,60 @@ package com.ventourkids.features.parent.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.features.parent.repository.InvitationAuthorizationJdbcRepository;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Enforces the authorization matrix for staff inviting parents and field adults.
+ * Parent/field-adult invite access via RBAC permissions (not hardcoded staff role names).
  *
- * <p>Authorization matrix (D2):</p>
  * <ul>
- *   <li>ADMIN — always allowed</li>
- *   <li>TOUR_MANAGER — always allowed</li>
- *   <li>TOUR_OPERATOR_STAFF — always allowed</li>
- *   <li>SALES_STAFF — always allowed (unlike roster import)</li>
- *   <li>SCHOOL_REPRESENTATIVE — only for the school that owns the booking</li>
+ *   <li>{@code ROSTER_VIEW} required</li>
+ *   <li>Cross-school when actor also has booking / op-plan / school manage permissions</li>
+ *   <li>Otherwise scoped to the school on the actor's school-representative profile</li>
  * </ul>
  */
 @Service
 public class InvitationAuthorizationService {
 
-    private static final Set<String> UNRESTRICTED_ROLES = Set.of(
-            "ROLE_ADMIN",
-            "ROLE_TOUR_MANAGER",
-            "ROLE_TOUR_OPERATOR_STAFF",
-            "ROLE_SALES_STAFF"
+    private static final String PERM_ROSTER_VIEW = "ROSTER_VIEW";
+    private static final Set<String> CROSS_SCHOOL_PERMISSIONS = Set.of(
+            "SCHOOL_MANAGE",
+            "BOOKING_VIEW",
+            "BOOKING_MANAGE",
+            "OPERATIONPLAN_VIEW",
+            "OPERATIONPLAN_MANAGE",
+            "OPERATIONPLAN_APPROVE"
     );
 
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
-    private final JdbcTemplate jdbcTemplate;
+    private final InvitationAuthorizationJdbcRepository invitationAuthorizationJdbcRepository;
 
     public InvitationAuthorizationService(
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
-            JdbcTemplate jdbcTemplate) {
+            InvitationAuthorizationJdbcRepository invitationAuthorizationJdbcRepository) {
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
-        this.jdbcTemplate = jdbcTemplate;
+        this.invitationAuthorizationJdbcRepository = invitationAuthorizationJdbcRepository;
     }
 
     /**
      * Asserts that the actor may invite parents for the given operation plan.
      * Throws {@link AppException} with {@code PAR_INVITE_FORBIDDEN} (HTTP 403) if not authorized.
-     *
-     * @param actorAccountId  authenticated account ID
-     * @param actorAuthorities Spring Security authority strings for the actor
-     * @param operationPlanId  the plan whose roster is being invited
      */
     public void assertCanInvite(UUID actorAccountId, Set<String> actorAuthorities, UUID operationPlanId) {
-        if (actorAuthorities == null || actorAuthorities.isEmpty()) {
+        if (actorAuthorities == null || actorAuthorities.isEmpty()
+                || !actorAuthorities.contains(PERM_ROSTER_VIEW)) {
             throw forbidden();
         }
 
-        // Unrestricted roles — admin / ops / TM / sales
-        if (actorAuthorities.stream().anyMatch(UNRESTRICTED_ROLES::contains)) {
+        if (actorAuthorities.stream().anyMatch(CROSS_SCHOOL_PERMISSIONS::contains)) {
             return;
         }
 
-        // School representative — must belong to the same school as the plan
-        if (actorAuthorities.contains("ROLE_SCHOOL_REPRESENTATIVE") && actorAccountId != null) {
+        if (actorAccountId != null) {
             UUID schoolIdForActor = schoolRepresentativeProfileRepository
                     .findByAccountId(actorAccountId)
                     .map(p -> p.getSchool().getId())
@@ -86,22 +80,9 @@ public class InvitationAuthorizationService {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Internal helpers
-    // -------------------------------------------------------------------------
-
     private boolean planBelongsToSchool(UUID operationPlanId, UUID schoolId) {
-        // operation_plans → bookings → schools (via booking_roster_students)
-        List<UUID> rows = jdbcTemplate.query("""
-                SELECT b.school_id
-                FROM operation_plans op
-                JOIN bookings b ON b.id = op.booking_id
-                WHERE op.id = ?
-                LIMIT 1
-                """,
-                (rs, rowNum) -> rs.getObject("school_id", UUID.class),
-                operationPlanId);
-        return rows.stream().anyMatch(schoolId::equals);
+        return invitationAuthorizationJdbcRepository.findBookingSchoolIdsForPlan(operationPlanId).stream()
+                .anyMatch(schoolId::equals);
     }
 
     private AppException forbidden() {

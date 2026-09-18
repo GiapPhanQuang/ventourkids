@@ -56,7 +56,7 @@ Phân phối app bằng **file APK**. Không dựa vào Android App Links verifi
 1. SMS vẫn gửi **HTTPS landing**: `{public-base-url}/invite/{token}`
 2. Landing trên điện thoại:
    - Thử mở custom scheme `ventourkids://invite/{token}`
-   - Nút **Tải APK** (`VITE_APK_DOWNLOAD_URL` / `APK_DOWNLOAD_URL`)
+   - Nút **Tải APK** (policy `MOBILE_APK_DOWNLOAD_URL`, do Admin cấu hình)
 3. App bắt URI → màn accept → set-password
 
 ### Android manifest
@@ -69,7 +69,7 @@ Phân phối app bằng **file APK**. Không dựa vào Android App Links verifi
 
 | Env | Mục đích |
 | --- | --- |
-| `VITE_APK_DOWNLOAD_URL` / `APK_DOWNLOAD_URL` | URL file `.apk` (CDN / S3 / internal download) |
+| `MOBILE_APK_DOWNLOAD_URL` | URL HTTPS file `.apk` (CDN / S3 / internal download), cấu hình tại Admin → System Configuration |
 | `PARENT_INVITE_PUBLIC_BASE_URL` | Origin của landing HTTPS trong SMS |
 
 ### iOS

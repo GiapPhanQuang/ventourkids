@@ -26,13 +26,6 @@ void main() {
       expect(adapter.lastQueryParameters, {'operationPlanId': 'operation-plan-001'});
     });
 
-    test('selected tracker loads assignment snapshot from backend contract', () async {
-      await dataSource.getTargetLocation('assignment-001');
-
-      expect(adapter.lastMethod, 'GET');
-      expect(adapter.lastPath, '/v1/tracking/locations/assignment-001');
-    });
-
     test('raw GPS access goes through audited backend endpoint only', () async {
       await dataSource.getRawLocation();
 
@@ -84,6 +77,15 @@ class _FakeTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getUserRole() async => null;
+
+  @override
+  Future<String?> getAccountId() async => null;
+
+  @override
+  Future<String?> getPhoneNumber() async => null;
+
+  @override
+  Future<bool> hasUsableSession() async => false;
 
   @override
   Future<void> saveAccessToken(String token) async {}

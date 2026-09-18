@@ -20,9 +20,9 @@ import com.ventourkids.features.parent.dto.FieldInvitationItemResult;
 import com.ventourkids.features.parent.dto.FieldInvitationRequest;
 import com.ventourkids.features.parent.entity.ParentInvitation;
 import com.ventourkids.features.parent.entity.TripFieldGrant;
+import com.ventourkids.features.parent.repository.ParentInvitationJdbcRepository;
 import com.ventourkids.features.parent.repository.ParentInvitationRepository;
 import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
-import com.ventourkids.features.parent.service.ParentInvitationService.SmsAfterCommitEvent;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
@@ -30,7 +30,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -47,11 +46,11 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Handles Track B (Field Adult) invitations for TEACHER and ACCOMPANYING_PARENT rows
+ * Handles Track B (Field Adult) invitations for TEACHER, HOMEROOM_TEACHER, and ACCOMPANYING_PARENT rows
  * in {@code booking_roster_accompanying}.
  *
  * <p>After account provisioning, seeds {@code trip_field_grants} with:
- * LIVESTREAM_VIEW, LIVESTREAM_PUBLISH, ATTENDANCE_OPERATE, MEDIA_UPLOAD.</p>
+ * ATTENDANCE_OPERATE, MEDIA_UPLOAD, FACE_ENROLLMENT_CAPTURE.</p>
  *
  * <p>Sets {@code booking_roster_accompanying.account_id}, {@code user_profile_id},
  * and {@code account_provision_status} upon success.</p>
@@ -64,6 +63,7 @@ public class AccompanyingFieldInvitationService {
     /** Only these roles are invited in MVP Track B (D12). */
     private static final Set<AccompanyingParticipantRole> INVITABLE_ROLES = Set.of(
             AccompanyingParticipantRole.TEACHER,
+            AccompanyingParticipantRole.HOMEROOM_TEACHER,
             AccompanyingParticipantRole.ACCOMPANYING_PARENT
     );
 
@@ -72,7 +72,9 @@ public class AccompanyingFieldInvitationService {
     );
 
     private static final String DEFAULT_FIELD_CAPABILITIES =
-            "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\"]";
+            "[\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
+    private static final String HOMEROOM_FIELD_CAPABILITIES =
+            "[\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
 
     private final InvitationAuthorizationService authorizationService;
     private final AccountRepository accountRepository;
@@ -84,7 +86,7 @@ public class AccompanyingFieldInvitationService {
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final ParentInvitationProperties properties;
     private final PhoneNumberValidator phoneNumberValidator;
-    private final JdbcTemplate jdbcTemplate;
+    private final ParentInvitationJdbcRepository invitationJdbcRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -99,7 +101,7 @@ public class AccompanyingFieldInvitationService {
             BookingRosterAccompanyingRepository accompanyingRepository,
             ParentInvitationProperties properties,
             PhoneNumberValidator phoneNumberValidator,
-            JdbcTemplate jdbcTemplate,
+            ParentInvitationJdbcRepository invitationJdbcRepository,
             ApplicationEventPublisher eventPublisher) {
         this.authorizationService = authorizationService;
         this.accountRepository = accountRepository;
@@ -111,7 +113,7 @@ public class AccompanyingFieldInvitationService {
         this.accompanyingRepository = accompanyingRepository;
         this.properties = properties;
         this.phoneNumberValidator = phoneNumberValidator;
-        this.jdbcTemplate = jdbcTemplate;
+        this.invitationJdbcRepository = invitationJdbcRepository;
         this.eventPublisher = eventPublisher;
     }
 
@@ -163,51 +165,7 @@ public class AccompanyingFieldInvitationService {
 
         authorizationService.assertCanInvite(actorAccountId, actorAuthorities, operationPlanId);
 
-        // Use JDBC to avoid exposing encrypted fields via JPA entity getters
-        return jdbcTemplate.query("""
-                SELECT bra.id AS accompanying_id,
-                       bra.full_name_masked,
-                       bra.phone_masked,
-                       bra.participant_role,
-                       bra.account_id,
-                       bra.account_provision_status,
-                       pi.id AS invitation_id,
-                       tfg.id AS grant_id
-                FROM booking_roster_accompanying bra
-                LEFT JOIN parent_invitations pi
-                       ON pi.account_id = bra.account_id
-                      AND pi.operation_plan_id = bra.operation_plan_id
-                      AND pi.invite_kind = 'FIELD_ADULT'
-                      AND pi.status = 'PENDING'
-                LEFT JOIN trip_field_grants tfg
-                       ON tfg.accompanying_id = bra.id
-                      AND tfg.status = 'ACTIVE'
-                WHERE bra.operation_plan_id = ?
-                  AND bra.roster_status = 'ACTIVE'
-                ORDER BY bra.created_at ASC
-                """,
-                (rs, rowNum) -> new FieldInvitationItemResult(
-                        rs.getObject("accompanying_id", UUID.class),
-                        rs.getString("full_name_masked"),
-                        rs.getString("phone_masked"),
-                        rs.getString("participant_role"),
-                        rs.getObject("account_id", UUID.class),
-                        rs.getObject("invitation_id", UUID.class),
-                        rs.getObject("grant_id", UUID.class),
-                        resolveFieldOutcome(rs.getString("account_provision_status")),
-                        null, null),
-                operationPlanId);
-    }
-
-    private static String resolveFieldOutcome(String provisionStatus) {
-        if (provisionStatus == null) return "NOT_INVITED";
-        return switch (provisionStatus) {
-            case "PROVISIONED"    -> "INVITED";
-            case "LINKED_EXISTING" -> "LINKED_EXISTING";
-            case "PENDING"        -> "NOT_INVITED";
-            case "FAILED"         -> "FAILED";
-            default               -> provisionStatus;
-        };
+        return invitationJdbcRepository.findFieldInvitationStatuses(operationPlanId);
     }
 
     // =========================================================================
@@ -219,13 +177,27 @@ public class AccompanyingFieldInvitationService {
         try {
             return doProcess(actorAccountId, operationPlanId, accompanyingId, forceResend);
         } catch (AppException ex) {
-            return failedResult(accompanyingId, null, null, null,
+            return failedResult(accompanyingId,
+                    rowName(accompanyingId), rowPhone(accompanyingId), null,
                     ex.getCode(), ex.getMessage());
         } catch (Exception ex) {
             log.error("Error inviting accompanying {} for plan {}", accompanyingId, operationPlanId, ex);
-            return failedResult(accompanyingId, null, null, null,
+            return failedResult(accompanyingId,
+                    rowName(accompanyingId), rowPhone(accompanyingId), null,
                     "FIELD_INVITE_INTERNAL", "Internal error");
         }
+    }
+
+    private String rowName(UUID accompanyingId) {
+        return accompanyingRepository.findById(accompanyingId)
+                .map(BookingRosterAccompanying::getFullName)
+                .orElse(null);
+    }
+
+    private String rowPhone(UUID accompanyingId) {
+        return accompanyingRepository.findById(accompanyingId)
+                .map(BookingRosterAccompanying::getPhone)
+                .orElse(null);
     }
 
     private FieldInvitationItemResult doProcess(
@@ -242,41 +214,42 @@ public class AccompanyingFieldInvitationService {
                     HttpStatus.UNPROCESSABLE_ENTITY);
         }
 
-        // Role filter: only TEACHER / ACCOMPANYING_PARENT
+        // Role filter: only TEACHER / HOMEROOM_TEACHER / ACCOMPANYING_PARENT
         if (!INVITABLE_ROLES.contains(row.getParticipantRole())) {
-            return new FieldInvitationItemResult(
-                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                    row.getParticipantRole().name(), null, null, null,
-                    "SKIPPED_ROLE", null,
+            return itemResult(row, null, null, null, "SKIPPED_ROLE", null,
                     "Role " + row.getParticipantRole() + " is not invited in this MVP");
         }
 
-        // phoneEncrypted is @Convert(AesStringConverter) — getter already returns plaintext
+        // phoneEncrypted / emailEncrypted are @Convert(AesStringConverter) — getters return plaintext
         String phone = row.getPhone();
-        if (!StringUtils.hasText(phone)) {
-            return new FieldInvitationItemResult(
-                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                    row.getParticipantRole().name(), null, null, null,
-                    "SKIPPED_NO_PHONE", null, null);
+        String email = normalizeEmail(row.getEmail());
+        if (!StringUtils.hasText(phone) && !StringUtils.hasText(email)) {
+            return itemResult(row, null, null, null, "SKIPPED_NO_CONTACT", null, null);
         }
 
-        try {
-            phone = phoneNumberValidator.requireE164(phone);
-        } catch (AppException ex) {
-            return new FieldInvitationItemResult(
-                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                    row.getParticipantRole().name(), null, null, null,
-                    "SKIPPED_NO_PHONE", null, "Phone normalization failed");
+        if (StringUtils.hasText(phone)) {
+            try {
+                phone = phoneNumberValidator.requireE164(phone);
+            } catch (AppException ex) {
+                if (!StringUtils.hasText(email)) {
+                    return itemResult(row, null, null, null, "SKIPPED_NO_PHONE", null,
+                            "Phone normalization failed");
+                }
+                phone = null;
+            }
         }
 
         // Determine required account role based on participant role
-        AccountRole requiredRole = row.getParticipantRole() == AccompanyingParticipantRole.TEACHER
+        AccountRole requiredRole = (row.getParticipantRole() == AccompanyingParticipantRole.TEACHER
+                || row.getParticipantRole() == AccompanyingParticipantRole.HOMEROOM_TEACHER)
                 ? AccountRole.TEACHER : AccountRole.PARENT;
 
-        // Find or create account
+        // Find or create account (phone preferred, else email). Never attach a contact
+        // already owned by a different account (idx_accounts_email_lower / phone unique).
         final String normalizedPhone = phone;
-        Account account = accountRepository.findByPhoneNumber(normalizedPhone)
-                .orElseGet(() -> createAccount(normalizedPhone, requiredRole, row.getFullNameMasked()));
+        final String normalizedEmail = email;
+        String rosterFullName = StringUtils.hasText(row.getFullName()) ? row.getFullName().trim() : null;
+        Account account = resolveOrCreateAccount(normalizedPhone, normalizedEmail, requiredRole, rosterFullName);
 
         List<String> roleCodes = roleAssignmentRepository.findRoleCodesByAccountId(account.getId());
         boolean isStaff = roleCodes.stream().anyMatch(STAFF_ROLES_CONFLICT::contains);
@@ -296,24 +269,18 @@ public class AccompanyingFieldInvitationService {
         }
 
         UserProfile profile = ensureProfile(account, requiredRole);
+        applyRosterDisplayName(account, profile, rosterFullName);
 
         // Seed / update trip_field_grants
         TripFieldGrant grant = upsertTripFieldGrant(account.getId(), operationPlanId, accompanyingId,
                 row.getParticipantRole(), row.getOperationVehicleId(), null, row);
 
         // Update accompanying row
-        jdbcTemplate.update("""
-                UPDATE booking_roster_accompanying
-                SET account_id = ?,
-                    user_profile_id = ?,
-                    account_provision_status = ?,
-                    updated_at = now()
-                WHERE id = ?
-                """,
+        invitationJdbcRepository.updateAccompanyingProvisioned(
+                accompanyingId,
                 account.getId(),
                 profile.getId(),
-                account.isMustChangePassword() ? "PROVISIONED" : "LINKED_EXISTING",
-                accompanyingId);
+                account.isMustChangePassword() ? "PROVISIONED" : "LINKED_EXISTING");
 
         // Send invitation if account is new / pending
         UUID invitationId = null;
@@ -323,7 +290,8 @@ public class AccompanyingFieldInvitationService {
                     .findPending(account.getId(), operationPlanId, ParentInvitation.KIND_FIELD_ADULT)
                     .isPresent();
             ParentInvitation invitation = doSendFieldInvitation(
-                    actorAccountId, operationPlanId, accompanyingId, account, profile, normalizedPhone, grant, forceResend);
+                    actorAccountId, operationPlanId, accompanyingId, account, profile,
+                    normalizedPhone, normalizedEmail, grant, forceResend);
             invitationId = invitation.getId();
             // Update grant with invitation reference
             grant.setInvitationId(invitationId);
@@ -335,17 +303,21 @@ public class AccompanyingFieldInvitationService {
                     HttpStatus.CONFLICT);
         } else {
             outcome = "LINKED_EXISTING";
+            String notifyEmail = StringUtils.hasText(account.getEmail()) ? account.getEmail() : normalizedEmail;
+            eventPublisher.publishEvent(new ParentInvitationService.ExistingAccountTourInviteAfterCommitEvent(
+                    notifyEmail,
+                    resolveTourName(operationPlanId),
+                    "người đi kèm / giáo viên",
+                    account.getId(),
+                    operationPlanId));
         }
 
-        return new FieldInvitationItemResult(
-                accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                row.getParticipantRole().name(), account.getId(),
-                invitationId, grant.getId(), outcome, null, null);
+        return itemResult(row, account.getId(), invitationId, grant.getId(), outcome, null, null);
     }
 
     private ParentInvitation doSendFieldInvitation(
             UUID actorAccountId, UUID operationPlanId, UUID accompanyingId,
-            Account account, UserProfile profile, String phone,
+            Account account, UserProfile profile, String phone, String email,
             TripFieldGrant grant, boolean forceResend) {
 
         if (forceResend) {
@@ -380,8 +352,8 @@ public class AccompanyingFieldInvitationService {
         invitationRepository.save(invitation);
 
         String url = properties.buildInvitationUrl(rawToken);
-        String smsMessage = properties.buildFieldSmsMessage(url);
-        eventPublisher.publishEvent(new SmsAfterCommitEvent(phone, smsMessage));
+        eventPublisher.publishEvent(new ParentInvitationService.InviteDeliveryAfterCommitEvent(
+                email, phone, url, "FIELD_ADULT"));
 
         return invitation;
     }
@@ -402,13 +374,19 @@ public class AccompanyingFieldInvitationService {
         return tripFieldGrantRepository.findActiveByAccompanyingId(accompanyingId)
                 .map(existing -> {
                     // Update vehicle scope if vehicle was assigned since last invite
+                    boolean changed = false;
                     if (vehicleId != null && existing.getOperationVehicleId() == null) {
                         existing.setOperationVehicleId(vehicleId);
                         existing.setVehicleScope(TripFieldGrant.SCOPE_ASSIGNED_VEHICLE);
-                        existing.setExpiresAt(expiresAt);
-                        return tripFieldGrantRepository.save(existing);
+                        changed = true;
                     }
-                    return existing;
+                    String capabilities = capabilitiesFor(role);
+                    if (!capabilities.equals(existing.getCapabilities())) {
+                        existing.setCapabilities(capabilities);
+                        changed = true;
+                    }
+                    existing.setExpiresAt(expiresAt);
+                    return changed ? tripFieldGrantRepository.save(existing) : existing;
                 })
                 .orElseGet(() -> {
                     TripFieldGrant grant = new TripFieldGrant();
@@ -420,12 +398,18 @@ public class AccompanyingFieldInvitationService {
                     grant.setVehicleScope(vehicleId != null
                             ? TripFieldGrant.SCOPE_ASSIGNED_VEHICLE
                             : TripFieldGrant.SCOPE_ALL_PLAN);
-                    grant.setCapabilities(DEFAULT_FIELD_CAPABILITIES);
+                    grant.setCapabilities(capabilitiesFor(role));
                     grant.setStatus(TripFieldGrant.STATUS_ACTIVE);
                     grant.setExpiresAt(expiresAt);
                     grant.setInvitationId(invitationId);
                     return tripFieldGrantRepository.save(grant);
                 });
+    }
+
+    private String capabilitiesFor(AccompanyingParticipantRole role) {
+        return role == AccompanyingParticipantRole.HOMEROOM_TEACHER
+                ? HOMEROOM_FIELD_CAPABILITIES
+                : DEFAULT_FIELD_CAPABILITIES;
     }
 
     private Instant fieldGrantExpiresAt(LocalDate tourDate) {
@@ -439,30 +423,139 @@ public class AccompanyingFieldInvitationService {
     }
 
     private LocalDate loadTourDate(UUID operationPlanId) {
-        List<LocalDate> rows = jdbcTemplate.query("""
-                SELECT b.desired_tour_date FROM operation_plans op
-                JOIN bookings b ON b.id = op.booking_id
-                WHERE op.id = ? LIMIT 1
-                """,
-                (rs, rowNum) -> rs.getDate("desired_tour_date") == null
-                        ? null : rs.getDate("desired_tour_date").toLocalDate(),
-                operationPlanId);
-        return rows.isEmpty() ? null : rows.get(0);
+        return invitationJdbcRepository.findTourDate(operationPlanId);
     }
 
     // =========================================================================
     // Account helpers
     // =========================================================================
 
-    private Account createAccount(String phone, AccountRole role, String maskedName) {
+    /**
+     * Resolve account by phone then email. If both hit different accounts (common when the same
+     * person is Track-A parent with email and a phone-only field provisional account), prefer the
+     * already-activated account and never copy a unique contact onto the other row.
+     */
+    private Account resolveOrCreateAccount(String phone, String email, AccountRole requiredRole,
+                                           String rosterFullName) {
+        Account byPhone = StringUtils.hasText(phone)
+                ? accountRepository.findByPhoneNumber(phone).orElse(null) : null;
+        Account byEmail = StringUtils.hasText(email)
+                ? accountRepository.findByEmailIgnoreCase(email).orElse(null) : null;
+
+        if (byPhone == null && byEmail == null) {
+            return createAccount(phone, email, requiredRole, rosterFullName);
+        }
+        if (byPhone != null && byEmail == null) {
+            attachMissingContactsIfFree(byPhone, phone, email);
+            return byPhone;
+        }
+        if (byEmail != null && byPhone == null) {
+            attachMissingContactsIfFree(byEmail, phone, email);
+            return byEmail;
+        }
+        if (byPhone.getId().equals(byEmail.getId())) {
+            return byPhone;
+        }
+
+        Account preferred;
+        if (!byEmail.isMustChangePassword() && byPhone.isMustChangePassword()) {
+            preferred = byEmail;
+        } else if (!byPhone.isMustChangePassword() && byEmail.isMustChangePassword()) {
+            preferred = byPhone;
+        } else {
+            preferred = byPhone;
+        }
+        log.info("Field invite contact maps to two accounts phoneId={} emailId={} — using {}",
+                byPhone.getId(), byEmail.getId(), preferred.getId());
+        attachMissingContactsIfFree(preferred, phone, email);
+        return preferred;
+    }
+
+    private void attachMissingContactsIfFree(Account account, String phone, String email) {
+        boolean dirty = false;
+        if (StringUtils.hasText(email) && !StringUtils.hasText(account.getEmail())) {
+            Account owner = accountRepository.findByEmailIgnoreCase(email).orElse(null);
+            if (owner == null || owner.getId().equals(account.getId())) {
+                account.setEmail(email);
+                dirty = true;
+            } else {
+                log.warn("Skip attaching email to account {} — already on account {}",
+                        account.getId(), owner.getId());
+            }
+        }
+        if (StringUtils.hasText(phone) && !StringUtils.hasText(account.getPhoneNumber())) {
+            Account owner = accountRepository.findByPhoneNumber(phone).orElse(null);
+            if (owner == null || owner.getId().equals(account.getId())) {
+                account.setPhoneNumber(phone);
+                dirty = true;
+            } else {
+                log.warn("Skip attaching phone to account {} — already on account {}",
+                        account.getId(), owner.getId());
+            }
+        }
+        if (dirty) {
+            accountRepository.save(account);
+        }
+    }
+
+    private Account createAccount(String phone, String email, AccountRole role, String rosterFullName) {
         Account account = new Account();
         account.setPhoneNumber(phone);
-        account.setFullName(role == AccountRole.TEACHER ? "Giáo viên" : "Phụ huynh đi cùng");
+        account.setEmail(email);
+        account.setFullName(resolveFieldDisplayName(rosterFullName, role));
         account.setPasswordHash(null);
         account.setAuthProvider(AuthProvider.LOCAL);
         account.setStatus(AccountStatus.ACTIVE);
         account.setMustChangePassword(true);
         return accountRepository.saveAndFlush(account);
+    }
+
+    private void applyRosterDisplayName(Account account, UserProfile profile, String rosterFullName) {
+        if (!StringUtils.hasText(rosterFullName)) {
+            return;
+        }
+        String trimmed = truncateName(rosterFullName.trim());
+        boolean updateAccount = account.isMustChangePassword()
+                || isProvisionalDisplayName(account.getFullName());
+        if (updateAccount && !trimmed.equals(account.getFullName())) {
+            account.setFullName(trimmed);
+            accountRepository.save(account);
+        }
+        if (profile != null && isProvisionalDisplayName(profile.getFullName())
+                && !trimmed.equals(profile.getFullName())) {
+            profile.setFullName(trimmed);
+            userProfileRepository.save(profile);
+        }
+    }
+
+    private static String resolveFieldDisplayName(String rosterFullName, AccountRole role) {
+        if (StringUtils.hasText(rosterFullName)) {
+            return truncateName(rosterFullName.trim());
+        }
+        return role == AccountRole.TEACHER ? "Giáo viên" : "Phụ huynh đi cùng";
+    }
+
+    private static boolean isProvisionalDisplayName(String name) {
+        if (!StringUtils.hasText(name)) {
+            return true;
+        }
+        String n = name.trim();
+        return "Phụ huynh".equalsIgnoreCase(n)
+                || "Giáo viên".equalsIgnoreCase(n)
+                || "Phụ huynh đi cùng".equalsIgnoreCase(n)
+                || "Phụ huynh đi kèm".equalsIgnoreCase(n);
+    }
+
+    private static String truncateName(String name) {
+        return name.length() <= 150 ? name : name.substring(0, 150);
+    }
+
+    private static String normalizeEmail(String email) {
+        if (!StringUtils.hasText(email)) {
+            return null;
+        }
+        String trimmed = email.trim().toLowerCase();
+        return trimmed.contains("@") ? trimmed : null;
     }
 
     private void assignRole(Account account, AccountRole role) {
@@ -511,14 +604,22 @@ public class AccompanyingFieldInvitationService {
     }
 
     private void assertPlanExists(UUID operationPlanId) {
-        List<UUID> rows = jdbcTemplate.query(
-                "SELECT id FROM operation_plans WHERE id = ? LIMIT 1",
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                operationPlanId);
-        if (rows.isEmpty()) {
+        if (!invitationJdbcRepository.existsOperationPlan(operationPlanId)) {
             throw new AppException("PAR_INVITE_PLAN_NOT_FOUND",
                     "Operation plan not found", HttpStatus.NOT_FOUND);
         }
+    }
+
+    private String resolveTourName(UUID operationPlanId) {
+        try {
+            String name = invitationJdbcRepository.findTourName(operationPlanId);
+            if (StringUtils.hasText(name)) {
+                return name;
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        return "Tour";
     }
 
     // =========================================================================
@@ -532,7 +633,7 @@ public class AccompanyingFieldInvitationService {
                 case "INVITED"        -> invited++;
                 case "RESENT"         -> resent++;
                 case "LINKED_EXISTING" -> linked++;
-                case "SKIPPED_NO_PHONE" -> skippedPhone++;
+                case "SKIPPED_NO_PHONE", "SKIPPED_NO_CONTACT" -> skippedPhone++;
                 case "SKIPPED_ROLE"   -> skippedRole++;
                 case "FAILED"         -> failed++;
                 default -> {}
@@ -543,11 +644,34 @@ public class AccompanyingFieldInvitationService {
                         invited, resent, linked, skippedPhone, skippedRole, failed));
     }
 
-    private static FieldInvitationItemResult failedResult(UUID accompanyingId, String fullNameMasked,
-                                                           String phoneMasked, String role,
+    private static FieldInvitationItemResult itemResult(
+            BookingRosterAccompanying row,
+            UUID accountId,
+            UUID invitationId,
+            UUID grantId,
+            String outcome,
+            String errorCode,
+            String errorMessage) {
+        return new FieldInvitationItemResult(
+                row.getId(),
+                row.getFullNameMasked(),
+                row.getPhoneMasked(),
+                row.getFullName(),
+                row.getPhone(),
+                row.getParticipantRole() == null ? null : row.getParticipantRole().name(),
+                accountId,
+                invitationId,
+                grantId,
+                outcome,
+                errorCode,
+                errorMessage);
+    }
+
+    private static FieldInvitationItemResult failedResult(UUID accompanyingId, String fullName,
+                                                           String phone, String role,
                                                            String code, String message) {
         return new FieldInvitationItemResult(
-                accompanyingId, fullNameMasked, phoneMasked, role,
+                accompanyingId, null, null, fullName, phone, role,
                 null, null, null, "FAILED", code, message);
     }
 }

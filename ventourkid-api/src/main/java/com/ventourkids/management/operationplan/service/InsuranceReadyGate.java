@@ -4,9 +4,9 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * G16 (EDS-002 §6) — ≥1 bảo hiểm VERIFIED phủ plannedDate + đủ sĩ số. Interface tách khỏi feature
- * bảo hiểm (operation_plan_insurances) chưa tồn tại — validator gọi qua đây để không phụ thuộc code
- * chưa có; test TC-145 mock interface này. Chỉ được gọi khi OperationReadyGateProperties.insuranceEnabled.
+ * G16 (EDS-002 §6) — ≥1 file bảo hiểm đã upload (operation_plans.insurance_documents, jsonb). Interface
+ * tách khỏi implementation để validator không phụ thuộc trực tiếp; test TC-145 mock interface này. Chỉ
+ * được gọi khi OperationReadyGateProperties.insuranceEnabled.
  */
 public interface InsuranceReadyGate {
     boolean isSatisfied(UUID operationPlanId, LocalDate plannedDate);

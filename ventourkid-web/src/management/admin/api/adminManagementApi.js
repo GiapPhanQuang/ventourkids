@@ -19,6 +19,9 @@ export const getAuditLogs = async (params) =>
 export const getSystemPolicies = async () =>
   unwrap(await axiosClient.get(`${BASE_URL}/system-policies`))
 
+export const getPublicAppDistribution = async () =>
+  unwrap(await axiosClient.get('/v1/public/app-distribution'))
+
 export const updateSystemPolicy = async (code, value, reason) =>
   unwrap(await axiosClient.put(`${BASE_URL}/system-policies/${code}`, { value, reason }))
 
@@ -32,11 +35,36 @@ export const updateRetentionPolicy = async (code, retentionDays, expirationActio
     reason,
   }))
 
+export const getDeveloperMode = async () =>
+  unwrap(await axiosClient.get(`${BASE_URL}/dev/mode`))
+
+export const setDeveloperMode = async (enabled) =>
+  unwrap(await axiosClient.put(`${BASE_URL}/dev/mode`, { enabled }))
+
+export const getManualJobs = async () =>
+  unwrap(await axiosClient.get(`${BASE_URL}/dev/manual-jobs`))
+
+export const getCompletedPlansForDev = async () =>
+  unwrap(await axiosClient.get(`${BASE_URL}/dev/completed-plans`))
+
+export const runManualJob = async (jobKey, operationPlanId) =>
+  unwrap(await axiosClient.post(`${BASE_URL}/dev/manual-jobs/${jobKey}`, null, {
+    params: operationPlanId ? { operationPlanId } : undefined,
+  }))
+
+export const runAllManualJobs = async (operationPlanId) =>
+  unwrap(await axiosClient.post(`${BASE_URL}/dev/manual-jobs/run-all`, null, {
+    params: operationPlanId ? { operationPlanId } : undefined,
+  }))
+
+export const getManualJobRun = async (runId) =>
+  unwrap(await axiosClient.get(`${BASE_URL}/dev/manual-jobs/runs/${runId}`))
+
 export const getSessions = async (params) =>
   unwrap(await axiosClient.get(`${BASE_URL}/sessions`, { params }))
 
 export const revokeSession = async (sessionId) =>
-  unwrap(await axiosClient.delete(`${BASE_URL}/sessions/${sessionId}`))
+  unwrap(await axiosClient.delete(`${BASE_URL}/sessions/${encodeURIComponent(sessionId)}`))
 
 export const getSchools = async (params) =>
   unwrap(await axiosClient.get(`${BASE_URL}/schools`, { params }))

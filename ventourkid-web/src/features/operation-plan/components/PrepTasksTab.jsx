@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AlertTriangle, ListChecks, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -7,6 +7,7 @@ import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import { createPrepTask, updatePrepTaskStatus } from '../api/operationPrepTaskApi'
 import { PREP_TASK_CATEGORY_LABELS } from '../constants'
+import { OP_PLAN_UI } from './opPlanUi'
 
 function isOverdue(task, plannedDate) {
   if (!plannedDate || task.dueOffsetDays == null) return false
@@ -88,6 +89,16 @@ function PrepTasksTab({ plan, reload }) {
   const [form, setForm] = useState({ title: '', category: '', quantity: '', important: false, dueOffsetDays: '' })
   const [creating, setCreating] = useState(false)
 
+  const stats = useMemo(() => {
+    const tasks = plan.prepTasks || []
+    const done = tasks.filter((t) => t.status === 'DONE' || t.status === 'NOT_APPLICABLE').length
+    const overdue = tasks.filter((t) => isOverdue(t, plan.plannedDate)).length
+    const importantPending = tasks.filter(
+      (t) => t.important && t.status !== 'DONE' && t.status !== 'NOT_APPLICABLE',
+    ).length
+    return { total: tasks.length, done, overdue, importantPending, pct: tasks.length ? Math.round((done / tasks.length) * 100) : 0 }
+  }, [plan.prepTasks, plan.plannedDate])
+
   const handleCreate = async () => {
     if (!form.title.trim()) return
     setCreating(true)
@@ -112,6 +123,39 @@ function PrepTasksTab({ plan, reload }) {
 
   return (
     <div className="space-y-4">
+      {stats.total > 0 ? (
+        <div className={`${OP_PLAN_UI.surface} p-4`}>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className={OP_PLAN_UI.label}>Tiến độ chuẩn bị</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">
+                {stats.done}/{stats.total}
+                <span className="ml-2 text-base font-normal text-slate-500">({stats.pct}%)</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              {stats.importantPending > 0 ? (
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">
+                  {stats.importantPending} việc quan trọng chưa xong
+                </span>
+              ) : null}
+              {stats.overdue > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 font-medium text-red-700">
+                  <AlertTriangle size={12} />
+                  {stats.overdue} quá hạn
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-blue-600 transition-all duration-300"
+              style={{ width: `${stats.pct}%` }}
+            />
+          </div>
+        </div>
+      ) : null}
+
       <div>
         {showForm ? (
             <Card className="grid gap-3 sm:grid-cols-2">
@@ -186,7 +230,7 @@ function PrepTasksTab({ plan, reload }) {
           ))}
         </Card>
       ) : (
-        <EmptyState icon={ListChecks} title="Chưa có việc chuẩn bị nào" description="Thêm việc bằng nút phía trên." />
+        <EmptyState icon={ListChecks} title="Chưa có việc thêm tay" description="Sĩ số, phân xe, HDV, tọa độ và đồng thuận hệ thống tự kiểm trên Tổng quan. Thêm việc ở đây chỉ khi cần theo dõi ngoài các cổng đó." />
       )}
     </div>
   )

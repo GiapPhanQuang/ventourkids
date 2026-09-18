@@ -88,11 +88,11 @@ function BlogPostEditorPage() {
   const onSubmit = async (values) => {
     setSaving(true)
     const payload = {
-      ...values,
       title: values.title.trim(),
       excerpt: values.excerpt.trim(),
       content: values.content.trim(),
       coverImageUrl: values.coverImageUrl.trim(),
+      category: values.category,
     }
     try {
       if (isNew) {
@@ -197,7 +197,7 @@ function BlogPostEditorPage() {
           <Field
             label="Nội dung"
             error={errors.content}
-            hint="Soạn thảo bằng TinyMCE. Ảnh/video trong nội dung được upload lên S3 và sanitize trước khi lưu."
+            hint="Ảnh trong bài hiện nguyên khung, rộng theo cột đọc. Ảnh rất cao sẽ được thu nhỏ cho vừa màn, không bị cắt. Ảnh/video được upload lên S3 và sanitize trước khi lưu."
           >
             <Controller
               control={control}

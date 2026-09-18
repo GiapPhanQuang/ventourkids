@@ -40,23 +40,8 @@ public class KafkaEventPublisher {
     @Value("${ventourkids.kafka.topics.notification-events:notification.events}")
     private String notificationEventsTopic;
 
-    @Value("${ventourkids.kafka.topics.audit-events:audit.events}")
-    private String auditEventsTopic;
-
-    @Value("${ventourkids.kafka.topics.incident-events:incident.events}")
-    private String incidentEventsTopic;
-
-    @Value("${ventourkids.kafka.topics.operation-events:operation.events}")
-    private String operationEventsTopic;
-
     @Value("${ventourkids.kafka.topics.elasticsearch-sync-events:elasticsearch.sync.events}")
     private String elasticsearchSyncEventsTopic;
-
-    @Value("${ventourkids.kafka.topics.parent-events:parent.events}")
-    private String parentEventsTopic;
-
-    @Value("${ventourkids.kafka.topics.tracking-events:tracking.telemetry.v1}")
-    private String trackingEventsTopic;
 
     public KafkaEventPublisher(KafkaTemplate<String, DomainEvent> kafkaTemplate,
                                MeterRegistry meterRegistry) {
@@ -84,32 +69,8 @@ public class KafkaEventPublisher {
         publish(notificationEventsTopic, eventType, "notification", payload).join();
     }
 
-    public void publishAuditEvent(String eventType, Object payload) {
-        publish(auditEventsTopic, eventType, "audit", payload);
-    }
-
-    public void publishIncidentEvent(String eventType, Object payload) {
-        publish(incidentEventsTopic, eventType, "incident", payload);
-    }
-
-    public void publishOperationEvent(String eventType, Object payload) {
-        publish(operationEventsTopic, eventType, "operation", payload);
-    }
-
     public void publishElasticsearchSyncEvent(String eventType, Object payload) {
         publish(elasticsearchSyncEventsTopic, eventType, "elasticsearch", payload);
-    }
-
-    public void publishParentEvent(String eventType, Object payload) {
-        publish(parentEventsTopic, eventType, "parent", payload);
-    }
-
-    public void publishTrackingEvent(String eventType, Object payload) {
-        publish(trackingEventsTopic, eventType, "tracking", payload);
-    }
-
-    public void publishTrackingEventAndWait(String eventType, Object payload) {
-        publish(trackingEventsTopic, eventType, "tracking", payload).join();
     }
 
     // -------------------------------------------------------------------------

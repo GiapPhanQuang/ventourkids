@@ -32,10 +32,14 @@ public class OperationCheckpointEvent {
     private UUID actorAccountId;
 
     @Column(name = "event_type", nullable = false, length = 40)
-    private String eventType; // ARRIVAL, DEPARTURE
+    private String eventType; // ARRIVAL, DEPARTURE, ACTIVITY_DONE
 
     @Column(name = "source", nullable = false, length = 20)
-    private String source; // GUIDE, GEOFENCE, SYSTEM
+    private String source; // GUIDE, GUIDE_MANUAL, GEOFENCE, SYSTEM
+
+    /** Mandatory only for source=GUIDE_MANUAL; never represents a GPS observation. */
+    @Column(name = "manual_reason", length = 500)
+    private String manualReason;
 
     @Column(name = "idempotency_key", length = 120)
     private String idempotencyKey;

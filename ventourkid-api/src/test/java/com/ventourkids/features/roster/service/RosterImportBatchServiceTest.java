@@ -1,8 +1,7 @@
 package com.ventourkids.features.roster.service;
 
-import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.repository.RosterImportBatchRepository;
@@ -14,13 +13,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,32 +44,28 @@ class RosterImportBatchServiceTest {
 
     @Test
     void createStartedBatch_Success() {
-        when(batchRepository.findByBookingIdAndSchoolIdAndFileHash(booking.getId(), schoolId, fileHash))
-                .thenReturn(Optional.empty());
-        
-        RosterImportBatch savedBatch = new RosterImportBatch(booking, schoolId, accountId, "file.xlsx", fileHash,
-                Instant.now());
-        when(batchRepository.save(any(RosterImportBatch.class))).thenReturn(savedBatch);
+        when(batchRepository.save(any(RosterImportBatch.class))).thenAnswer(i -> i.getArgument(0));
 
         RosterImportBatch result = rosterImportBatchService.createStartedBatch(booking, schoolId, accountId,
                 "file.xlsx", fileHash, Instant.now());
         
         assertThat(result).isNotNull();
+        assertThat(result.getFileHash()).startsWith(fileHash + ":");
         verify(batchRepository).save(any(RosterImportBatch.class));
     }
 
     @Test
-    void createStartedBatch_DuplicateHash_ThrowsException() {
-        RosterImportBatch existingBatch = new RosterImportBatch(booking, schoolId, accountId, "file.xlsx", fileHash,
-                Instant.now());
-        when(batchRepository.findByBookingIdAndSchoolIdAndFileHash(booking.getId(), schoolId, fileHash))
-                .thenReturn(Optional.of(existingBatch));
+    void createStartedBatch_SameFileCreatesIndependentBatches() {
+        when(batchRepository.save(any(RosterImportBatch.class))).thenAnswer(i -> i.getArgument(0));
 
-        assertThatThrownBy(() -> rosterImportBatchService.createStartedBatch(booking, schoolId, accountId,
-                "file.xlsx", fileHash, Instant.now()))
-                .isInstanceOf(AppException.class)
-                .hasMessageContaining("already processed")
-                .hasFieldOrPropertyWithValue("code", RosterErrorCode.ROSTER_IMPORT_ALREADY_EXISTS.name());
+        RosterImportBatch first = rosterImportBatchService.createStartedBatch(booking, schoolId, accountId,
+                "file.xlsx", fileHash, Instant.now());
+        RosterImportBatch second = rosterImportBatchService.createStartedBatch(booking, schoolId, accountId,
+                "file.xlsx", fileHash, Instant.now());
+
+        assertThat(second.getId()).isNotEqualTo(first.getId());
+        assertThat(second.getFileHash()).isNotEqualTo(first.getFileHash());
+        verify(batchRepository, org.mockito.Mockito.times(2)).save(any(RosterImportBatch.class));
     }
 
     @Test

@@ -54,31 +54,24 @@ public class BookingVersion {
     @Column(name = "number_of_students", nullable = false)
     private int numberOfStudents;
 
-    @Column(name = "number_of_tour_guides")
-    private int numberOfTourGuides;
+    @Column(name = "number_of_teachers", nullable = false)
+    private int numberOfTeachers;
 
-    @Column(name = "number_of_trackers")
-    private int numberOfTrackers;
-
-    /**
-     * @deprecated Từ ADR-BOOKING-multiple-vehicle-types-in-proposal: một chuyến có thể có nhiều loại xe —
-     *     dùng {@link #vehicles}. Cột này giữ lại để đọc dữ liệu cũ và cho template còn dùng
-     *     {{so_xe}}; khi tạo đề xuất mới nó = tổng số lượng các dòng xe (back-compat hiển thị).
-     */
-    @Deprecated
-    @Column(name = "number_of_vehicles", nullable = false)
-    @org.hibernate.annotations.ColumnDefault("0")
-    private int numberOfVehicles;
-
-    /** @deprecated xem {@link #vehicles}; = tóm tắt các loại xe cho template còn dùng {{loai_xe}}. */
-    @Deprecated
-    @Column(name = "vehicle_type", length = 100)
-    private String vehicleType;
+    @Column(name = "number_of_parents", nullable = false)
+    private int numberOfParents;
 
     @Column(name = "price_per_student", nullable = false, precision = 14, scale = 2)
     private BigDecimal pricePerStudent;
 
-    /** Deposit as a percentage of (pricePerStudent × numberOfStudents). See depositAmount for the snapshot value. */
+    /** Đơn giá / giáo viên. 0 = miễn phí (FOC). */
+    @Column(name = "price_per_teacher", nullable = false, precision = 14, scale = 2)
+    private BigDecimal pricePerTeacher = BigDecimal.ZERO;
+
+    /** Đơn giá / phụ huynh. 0 = miễn phí (FOC). */
+    @Column(name = "price_per_parent", nullable = false, precision = 14, scale = 2)
+    private BigDecimal pricePerParent = BigDecimal.ZERO;
+
+    /** Deposit as a percentage of expected total (HS+GV+PH). See depositAmount for the snapshot value. */
     @Column(name = "deposit_percent", precision = 5, scale = 2)
     private BigDecimal depositPercent;
 
@@ -220,36 +213,20 @@ public class BookingVersion {
         this.numberOfStudents = numberOfStudents;
     }
 
-    public int getNumberOfTourGuides() {
-        return numberOfTourGuides;
+    public int getNumberOfTeachers() {
+        return numberOfTeachers;
     }
 
-    public void setNumberOfTourGuides(int numberOfTourGuides) {
-        this.numberOfTourGuides = numberOfTourGuides;
+    public void setNumberOfTeachers(int numberOfTeachers) {
+        this.numberOfTeachers = numberOfTeachers;
     }
 
-    public int getNumberOfTrackers() {
-        return numberOfTrackers;
+    public int getNumberOfParents() {
+        return numberOfParents;
     }
 
-    public void setNumberOfTrackers(int numberOfTrackers) {
-        this.numberOfTrackers = numberOfTrackers;
-    }
-
-    public int getNumberOfVehicles() {
-        return numberOfVehicles;
-    }
-
-    public void setNumberOfVehicles(int numberOfVehicles) {
-        this.numberOfVehicles = numberOfVehicles;
-    }
-
-    public String getVehicleType() {
-        return vehicleType;
-    }
-
-    public void setVehicleType(String vehicleType) {
-        this.vehicleType = vehicleType;
+    public void setNumberOfParents(int numberOfParents) {
+        this.numberOfParents = numberOfParents;
     }
 
     public BigDecimal getPricePerStudent() {
@@ -258,6 +235,29 @@ public class BookingVersion {
 
     public void setPricePerStudent(BigDecimal pricePerStudent) {
         this.pricePerStudent = pricePerStudent;
+    }
+
+    public BigDecimal getPricePerTeacher() {
+        return pricePerTeacher;
+    }
+
+    public void setPricePerTeacher(BigDecimal pricePerTeacher) {
+        this.pricePerTeacher = pricePerTeacher;
+    }
+
+    public BigDecimal getPricePerParent() {
+        return pricePerParent;
+    }
+
+    public void setPricePerParent(BigDecimal pricePerParent) {
+        this.pricePerParent = pricePerParent;
+    }
+
+    public BigDecimal expectedTotalAmount() {
+        return com.ventourkids.features.booking.pricing.ProposalMoney.expectedTotal(
+                numberOfStudents, pricePerStudent,
+                numberOfTeachers, pricePerTeacher,
+                numberOfParents, pricePerParent);
     }
 
     public BigDecimal getDepositPercent() {

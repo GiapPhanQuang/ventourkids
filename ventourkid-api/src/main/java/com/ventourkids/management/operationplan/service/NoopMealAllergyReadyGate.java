@@ -1,11 +1,8 @@
 package com.ventourkids.management.operationplan.service;
 
-import org.springframework.stereotype.Component;
-
 import java.util.UUID;
 
-/** Default bean until the medical/meal-checklist feature exists — always satisfied. See NoopInsuranceReadyGate. */
-@Component
+/** Legacy always-pass stub — kept for reference; runtime uses {@link MealAllergyReadyGateImpl}. */
 public class NoopMealAllergyReadyGate implements MealAllergyReadyGate {
     @Override
     public boolean isSatisfied(UUID operationPlanId) {

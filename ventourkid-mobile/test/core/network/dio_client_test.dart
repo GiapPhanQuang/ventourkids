@@ -81,6 +81,41 @@ void main() {
       expect(storage.refreshToken, isNull);
     },
   );
+
+  test(
+    'AUTH-TC-MOB-004 refresh that cannot even reach the server keeps tokens',
+    () async {
+      final storage = _MemoryTokenStorage(
+        accessToken: 'expired-access-token',
+        refreshToken: 'still-good-refresh-token',
+      );
+      final protectedAdapter = _ProtectedResourceAdapter(
+        alwaysUnauthorized: true,
+      );
+      final refreshAdapter = _UnreachableAdapter();
+      final httpClient = Dio(BaseOptions(baseUrl: 'https://api.example.test'))
+        ..httpClientAdapter = protectedAdapter;
+      final refreshClient = Dio(
+        BaseOptions(baseUrl: 'https://api.example.test'),
+      )..httpClientAdapter = refreshAdapter;
+      final client = DioClient(
+        tokenStorage: storage,
+        httpClient: httpClient,
+        refreshHttpClient: refreshClient,
+      );
+
+      await expectLater(
+        client.dio.get<dynamic>('/protected/failure'),
+        throwsA(isA<DioException>()),
+      );
+
+      // A connectivity failure while refreshing is not evidence the refresh
+      // token itself is invalid — it must survive so the next attempt (once
+      // back online) can still succeed.
+      expect(storage.accessToken, 'expired-access-token');
+      expect(storage.refreshToken, 'still-good-refresh-token');
+    },
+  );
 }
 
 class _ProtectedResourceAdapter implements HttpClientAdapter {
@@ -141,6 +176,25 @@ class _RefreshAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// Simulates a refresh call that never even reaches the server — no HTTP
+/// response at all, the way a real connectivity drop behaves.
+class _UnreachableAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) {
+    throw DioException.connectionError(
+      requestOptions: options,
+      reason: 'Simulated connectivity failure',
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 ResponseBody _jsonResponse(int statusCode, Map<String, Object?> body) {
   return ResponseBody.fromString(
     jsonEncode(body),
@@ -171,6 +225,16 @@ class _MemoryTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getUserRole() async => null;
+
+  @override
+  Future<String?> getAccountId() async => null;
+
+  @override
+  Future<String?> getPhoneNumber() async => null;
+
+  @override
+  Future<bool> hasUsableSession() async =>
+      accessToken != null || refreshToken != null;
 
   @override
   Future<void> saveAccessToken(String token) async {

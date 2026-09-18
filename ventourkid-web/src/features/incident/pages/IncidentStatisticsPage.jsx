@@ -7,6 +7,7 @@ import {
   INCIDENT_STATUS_LABELS,
   INCIDENT_TYPE_LABELS,
 } from '../types/incident.types'
+import { incidentTheme as t } from '../incidentTheme'
 
 /**
  * W-INC-03 Incident Statistics Page (UC-INC-06).
@@ -38,9 +39,10 @@ export default function IncidentStatisticsPage() {
       {/* ── Header ──────────────────────────────────────────────────── */}
       <div style={styles.header}>
         <div>
+          <p style={styles.eyebrow}>Vận hành</p>
           <h1 style={styles.title}>Thống kê sự cố</h1>
           <p style={styles.subtitle}>
-            Tổng quan về các sự cố xảy ra trong chuyến tham quan (UC-INC-06)
+            Tổng quan về các sự cố xảy ra trong chuyến tham quan
           </p>
         </div>
       </div>
@@ -122,7 +124,7 @@ function BarChart({ title, data, labelMap, colorMap, defaultColor = '#6B7280' })
     <div style={styles.chartCard}>
       <p style={styles.chartTitle}>{title}</p>
       {entries.length === 0 ? (
-        <p style={{ color: '#6B7280', fontSize: '13px' }}>Không có dữ liệu</p>
+        <p style={{ color: t.text.secondary, fontSize: '13px' }}>Không có dữ liệu</p>
       ) : (
         <div style={styles.chartBars}>
           {entries.map(([key, count]) => {
@@ -155,42 +157,64 @@ function BarChart({ title, data, labelMap, colorMap, defaultColor = '#6B7280' })
 
 const styles = {
   root: {
-    padding: '24px', backgroundColor: '#0F1117',
-    minHeight: '100%', display: 'flex', flexDirection: 'column', gap: '24px',
+    ...t.page,
+    padding: '0',
   },
   center: {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    height: '100%', color: '#9CA3AF', fontSize: '14px',
+    height: '100%', color: t.text.secondary, fontSize: '14px',
   },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' },
-  title: { color: '#F9FAFB', fontSize: '24px', fontWeight: 800, margin: '0 0 4px 0' },
-  subtitle: { color: '#6B7280', fontSize: '14px', margin: 0 },
+  header: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    borderBottom: `1px solid ${t.border.default}`,
+    paddingBottom: '24px',
+  },
+  eyebrow: {
+    color: t.text.muted,
+    fontSize: '12px',
+    fontWeight: 600,
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
+    margin: '0 0 4px 0',
+  },
+  title: { color: t.text.primary, fontSize: '28px', fontWeight: 700, margin: '0 0 4px 0' },
+  subtitle: { color: t.text.secondary, fontSize: '14px', margin: 0 },
   kpiRow: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' },
   kpiCard: {
-    backgroundColor: '#1A1D27', border: '1px solid #2D3047',
-    borderRadius: '12px', padding: '20px',
-    display: 'flex', flexDirection: 'column', gap: '8px',
+    backgroundColor: t.surface.card,
+    border: `1px solid ${t.border.default}`,
+    borderRadius: '12px',
+    padding: '20px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
   },
   kpiValue: { fontSize: '40px', fontWeight: 800, lineHeight: 1 },
-  kpiLabel: { color: '#6B7280', fontSize: '12px', fontWeight: 600 },
+  kpiLabel: { color: t.text.secondary, fontSize: '12px', fontWeight: 600 },
   chartsRow: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' },
   chartCard: {
-    backgroundColor: '#1A1D27', border: '1px solid #2D3047',
-    borderRadius: '12px', padding: '20px',
+    backgroundColor: t.surface.card,
+    border: `1px solid ${t.border.default}`,
+    borderRadius: '12px',
+    padding: '20px',
+    boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
   },
   chartTitle: {
-    color: '#9CA3AF', fontSize: '12px', fontWeight: 700,
+    color: t.text.muted, fontSize: '12px', fontWeight: 700,
     textTransform: 'uppercase', letterSpacing: '0.05em',
     margin: '0 0 16px 0',
   },
   chartBars: { display: 'flex', flexDirection: 'column', gap: '12px' },
   barRow: { display: 'grid', gridTemplateColumns: '120px 1fr 40px', alignItems: 'center', gap: '10px' },
   barLabel: {
-    color: '#9CA3AF', fontSize: '12px',
+    color: t.text.secondary, fontSize: '12px',
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
   },
   barTrack: {
-    height: '8px', backgroundColor: '#2D3047', borderRadius: '4px', overflow: 'hidden',
+    height: '8px', backgroundColor: '#F3F4F6', borderRadius: '4px', overflow: 'hidden',
   },
   barFill: {
     height: '100%', borderRadius: '4px', transition: 'width 0.5s ease',

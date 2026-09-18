@@ -3,10 +3,10 @@ package com.ventourkids.features.roster.service;
 import com.ventourkids.features.identity.entity.ParentProfile;
 import com.ventourkids.features.identity.repository.ParentProfileRepository;
 import com.ventourkids.features.roster.entity.ParentChildLink;
+import com.ventourkids.features.roster.repository.ParentAssignedTourQueryRepository;
+import com.ventourkids.features.roster.repository.ParentAssignedTourQueryRepository.AssignedTourRow;
 import com.ventourkids.features.roster.repository.ParentChildLinkRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,7 +25,7 @@ public class ParentAssignedTourQueryService {
 
     private final ParentProfileRepository parentProfileRepository;
     private final ParentChildLinkRepository parentChildLinkRepository;
-    private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+    private final ParentAssignedTourQueryRepository parentAssignedTourQueryRepository;
 
     @Transactional(readOnly = true)
     public Optional<ParentAssignedTourSummary> listForAccount(UUID accountId) {
@@ -48,30 +48,22 @@ public class ParentAssignedTourQueryService {
                         (left, right) -> left,
                         LinkedHashMap::new
                 ));
-        List<AssignedTourFact> tours = namedParameterJdbcTemplate.query("""
-                        SELECT DISTINCT
-                            brs.student_id,
-                            COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
-                            b.status,
-                            b.desired_tour_date
-                        FROM booking_roster_students brs
-                        JOIN operation_plans op
-                            ON op.id = brs.operation_plan_id
-                        JOIN bookings b
-                            ON b.id = op.booking_id
-                        LEFT JOIN tour_packages tp
-                            ON tp.id = b.tour_package_id
-                        WHERE brs.student_id IN (:studentIds)
-                        ORDER BY b.desired_tour_date ASC, tour_name ASC
-                        """,
-                new MapSqlParameterSource("studentIds", studentNames.keySet()),
-                (rs, rowNum) -> new AssignedTourFact(
-                        studentNames.get(rs.getObject("student_id", UUID.class)),
-                        rs.getString("tour_name"),
-                        rs.getString("status"),
-                        rs.getObject("desired_tour_date", LocalDate.class)
-                ));
+        List<AssignedTourFact> tours = parentAssignedTourQueryRepository
+                .findAssignedTours(studentNames.keySet(), studentNames)
+                .stream()
+                .map(this::toFact)
+                .toList();
         return Optional.of(new ParentAssignedTourSummary(links.size(), List.copyOf(studentNames.values()), tours));
+    }
+
+    private AssignedTourFact toFact(AssignedTourRow row) {
+        return new AssignedTourFact(
+                row.childDisplayName(),
+                row.tourName(),
+                row.status(),
+                row.tourStartDate(),
+                row.tourPackageId(),
+                row.packageStatus());
     }
 
     public record ParentAssignedTourSummary(
@@ -85,7 +77,17 @@ public class ParentAssignedTourQueryService {
             String childDisplayName,
             String tourName,
             String status,
-            LocalDate tourStartDate
+            LocalDate tourStartDate,
+            UUID tourPackageId,
+            String packageStatus
     ) {
+        public Optional<UUID> publicTourPackageId() {
+            if (tourPackageId == null || packageStatus == null) {
+                return Optional.empty();
+            }
+            return "PUBLISHED".equalsIgnoreCase(packageStatus)
+                    ? Optional.of(tourPackageId)
+                    : Optional.empty();
+        }
     }
 }

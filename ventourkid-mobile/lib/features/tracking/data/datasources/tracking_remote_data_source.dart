@@ -6,7 +6,11 @@ import '../../../../core/network/dio_client.dart';
 import '../../domain/models/tracker_location_view_model.dart';
 
 class TrackingRealtimeMessage {
-  const TrackingRealtimeMessage({required this.type, required this.data, this.id});
+  const TrackingRealtimeMessage({
+    required this.type,
+    required this.data,
+    this.id,
+  });
 
   final String type;
   final Map<String, dynamic> data;
@@ -34,7 +38,11 @@ class TrackingRemoteDataSource {
     final content = data is Map ? data['content'] : null;
     return (content is List ? content : const [])
         .whereType<Map>()
-        .map((item) => TrackingOperationViewModel.fromJson(Map<String, dynamic>.from(item)))
+        .map(
+          (item) => TrackingOperationViewModel.fromJson(
+            Map<String, dynamic>.from(item),
+          ),
+        )
         .where((item) => item.operationPlanId.isNotEmpty)
         .toList(growable: false);
   }
@@ -55,14 +63,12 @@ class TrackingRemoteDataSource {
     );
   }
 
-  Future<Response<dynamic>> getTargetLocation(String assignmentId) {
-    return _dioClient.dio.get('/v1/tracking/locations/$assignmentId');
-  }
-
   Future<Response<dynamic>> getRawLocation() {
     return _dioClient.dio.get(
       '/v1/tracking/raw-telemetry',
-      options: Options(headers: {'X-Audit-Reason': 'tracking-dashboard-access'}),
+      options: Options(
+        headers: {'X-Audit-Reason': 'tracking-dashboard-access'},
+      ),
     );
   }
 
@@ -76,13 +82,16 @@ class TrackingRemoteDataSource {
     );
     final ticketData = _unwrap(ticketResponse.data);
     final ticket = ticketData is Map ? ticketData['ticket']?.toString() : null;
-    if (ticket == null || ticket.isEmpty) throw const FormatException('Invalid realtime ticket');
+    if (ticket == null || ticket.isEmpty) {
+      throw const FormatException('Invalid realtime ticket');
+    }
 
     final response = await _dioClient.dio.get<ResponseBody>(
       '/v1/tracking/stream',
       queryParameters: {
         'ticket': ticket,
-        if (lastEventId != null && lastEventId.isNotEmpty) 'lastEventId': lastEventId,
+        if (lastEventId != null && lastEventId.isNotEmpty)
+          'lastEventId': lastEventId,
       },
       options: Options(
         responseType: ResponseType.stream,
@@ -91,15 +100,18 @@ class TrackingRemoteDataSource {
       ),
     );
     final body = response.data;
-    if (body == null) throw const FormatException('Realtime stream has no body');
+    if (body == null) {
+      throw const FormatException('Realtime stream has no body');
+    }
 
     var eventType = 'message';
     String? eventId;
     final dataLines = <String>[];
-    await for (final line in body.stream
-        .cast<List<int>>()
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())) {
+    await for (final line
+        in body.stream
+            .cast<List<int>>()
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
       if (line.isEmpty) {
         if (dataLines.isNotEmpty) {
           final decoded = jsonDecode(dataLines.join('\n'));
@@ -124,60 +136,48 @@ class TrackingRemoteDataSource {
     }
   }
 
-  Future<Map<String, dynamic>> previewReplacement(
-    String assignmentId,
-    String qrPayload,
-  ) async {
-    final response = await _dioClient.dio.post(
-      '/v1/tracking/assignments/$assignmentId/replacement-preview',
-      data: {'newDeviceQrPayload': qrPayload},
-    );
-    final data = _unwrap(response.data);
-    if (data is! Map) throw const FormatException('Invalid replacement preview');
-    return Map<String, dynamic>.from(data);
-  }
-
-  Future<void> replaceDevice(
-    String assignmentId,
-    String qrPayload,
-    String reason,
-  ) async {
-    await _dioClient.dio.post(
-      '/v1/tracking/assignments/$assignmentId/replace-device',
-      data: {'newDeviceQrPayload': qrPayload, 'reason': reason},
-    );
-  }
-
-  Future<void> sendSos(String operationPlanId, String assignmentId, String message) async {
-    await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/sos',
-      data: {'assignmentId': assignmentId, 'message': message, 'confirmed': true},
-    );
-  }
-
   Future<void> acknowledgeAlert(String operationPlanId, String alertId) async {
     await _dioClient.dio.post(
       '/v1/tracking/operations/$operationPlanId/alerts/$alertId/acknowledge',
     );
   }
 
-  Future<void> createIncident(String operationPlanId, Map<String, dynamic> payload) async {
+  Future<void> postTelemetry(
+    String operationPlanId,
+    double lat,
+    double lng,
+    double accuracyMeters,
+    double batteryLevel, {
+    DateTime? recordedAt,
+  }) async {
     await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/incidents',
-      data: payload,
-      options: Options(headers: {'Idempotency-Key': payload['idempotencyKey']}),
+      '/v1/tracking/telemetry',
+      data: {
+        'operationPlanId': operationPlanId,
+        'latitude': lat,
+        'longitude': lng,
+        'accuracyMeters': accuracyMeters,
+        'batteryLevel': batteryLevel,
+        'eventType': 'POSITION',
+        'recordedAt': (recordedAt ?? DateTime.now()).toUtc().toIso8601String(),
+      },
     );
   }
 
-  Future<void> confirmDeparture(String operationPlanId, String vehicleId) async {
+  Future<void> postGpsGapReport({
+    required String operationPlanId,
+    required String reason,
+    required String action,
+    String? checkpointId,
+  }) async {
     await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/vehicles/$vehicleId/journeys/departure',
-    );
-  }
-
-  Future<void> confirmArrival(String operationPlanId, String vehicleId) async {
-    await _dioClient.dio.post(
-      '/v1/tracking/operations/$operationPlanId/vehicles/$vehicleId/journeys/arrival',
+      '/v1/tracking/operations/$operationPlanId/gps-gap-reports',
+      data: {
+        'reason': reason,
+        'action': action,
+        if (checkpointId != null && checkpointId.isNotEmpty)
+          'checkpointId': checkpointId,
+      },
     );
   }
 }

@@ -11,6 +11,8 @@ class IncidentReport {
     required this.id,
     required this.tourId,
     this.tourInstanceId,
+    this.tourName,
+    this.schoolName,
     required this.reporterId,
     required this.incidentType,
     required this.severity,
@@ -22,6 +24,7 @@ class IncidentReport {
     this.latitude,
     this.longitude,
     this.affectedStudentIds = const [],
+    this.affectedStudentNames = const {},
     this.lastCheckpointId,
     this.acknowledgedBy,
     this.acknowledgedAt,
@@ -37,6 +40,8 @@ class IncidentReport {
   final String id;
   final String tourId;
   final String? tourInstanceId;
+  final String? tourName;
+  final String? schoolName;
   final String reporterId;
   final IncidentType incidentType;
   final IncidentSeverity severity;
@@ -48,6 +53,7 @@ class IncidentReport {
   final double? latitude;
   final double? longitude;
   final List<String> affectedStudentIds;
+  final Map<String, String> affectedStudentNames;
   final String? lastCheckpointId;
   final String? acknowledgedBy;
   final DateTime? acknowledgedAt;

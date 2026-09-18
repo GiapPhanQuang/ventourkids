@@ -7,9 +7,11 @@ import 'api_exception.dart';
 class DioClient {
   DioClient({
     required TokenStorage tokenStorage,
+    String languageCode = 'vi',
     Dio? httpClient,
     Dio? refreshHttpClient,
-  }) : _tokenStorage = tokenStorage {
+  }) : _tokenStorage = tokenStorage,
+       _languageCode = languageCode {
     dio =
         httpClient ??
         Dio(
@@ -18,7 +20,10 @@ class DioClient {
             connectTimeout: const Duration(seconds: 15),
             receiveTimeout: const Duration(seconds: 15),
             sendTimeout: const Duration(seconds: 15),
-            headers: const {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept-Language': languageCode,
+            },
           ),
         );
     _refreshDio = refreshHttpClient ?? Dio(dio.options.copyWith());
@@ -27,6 +32,7 @@ class DioClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           final accessToken = await _tokenStorage.getAccessToken();
+          options.headers['Accept-Language'] = _languageCode;
 
           if (accessToken != null && accessToken.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $accessToken';
@@ -68,6 +74,7 @@ class DioClient {
   }
 
   final TokenStorage _tokenStorage;
+  final String _languageCode;
 
   late final Dio dio;
   late final Dio _refreshDio;
@@ -114,7 +121,20 @@ class DioClient {
       await _tokenStorage.saveAccessToken(accessToken);
       await _tokenStorage.saveRefreshToken(rotatedRefreshToken);
       return true;
+    } on DioException catch (error) {
+      if (error.response != null) {
+        // The refresh endpoint was actually reached and rejected the token
+        // (e.g. 400/401) — a real, trustworthy invalidation signal.
+        await _tokenStorage.clearTokens();
+      }
+      // No response at all (offline, timeout, DNS failure, ...) is not
+      // evidence the refresh token is invalid — just that it couldn't be
+      // confirmed right now. Keep it so the next attempt can succeed once
+      // connectivity returns.
+      return false;
     } on Object {
+      // Not even a Dio-level failure (e.g. malformed response body) — treat
+      // conservatively the same as a real rejection.
       await _tokenStorage.clearTokens();
       return false;
     }

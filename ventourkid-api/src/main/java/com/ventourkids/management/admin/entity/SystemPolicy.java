@@ -118,6 +118,10 @@ public class SystemPolicy {
         return description;
     }
 
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
     public UUID getUpdatedBy() {
         return updatedBy;
     }

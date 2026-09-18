@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS incident_reports (
     -- Offline sync flag (FR-21, BR-85)
     is_offline_created      BOOLEAN         NOT NULL DEFAULT FALSE,
 
+    -- Evidence attachments (UC-INC-02, BR-59) — append-only jsonb array
+    evidences               JSONB           NOT NULL DEFAULT '[]'::jsonb,
+
     created_at              TIMESTAMPTZ     NOT NULL,
     updated_at              TIMESTAMPTZ     NOT NULL
 );
@@ -67,26 +70,6 @@ CREATE INDEX IF NOT EXISTS idx_incident_reports_open_created
 CREATE INDEX IF NOT EXISTS idx_incident_reports_reporter
     ON incident_reports (reporter_id, created_at DESC);
 
--- ─── incident_evidences ───────────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS incident_evidences (
-    id              UUID PRIMARY KEY,
-
-    -- Soft reference to parent report (no FK — records are immutable — BR-58)
-    incident_id     UUID            NOT NULL,
-
-    evidence_type   VARCHAR(30)     NOT NULL,   -- EvidenceType enum
-    file_url        VARCHAR(1000),
-    note_content    TEXT,
-    description     VARCHAR(500),
-
-    uploaded_by     UUID            NOT NULL,
-    uploaded_at     TIMESTAMPTZ     NOT NULL
-);
-
--- Index: evidence list for a report
-CREATE INDEX IF NOT EXISTS idx_incident_evidences_incident_id
-    ON incident_evidences (incident_id, uploaded_at ASC);
-
 -- ─── Comments ─────────────────────────────────────────────────────────────────
 COMMENT ON TABLE incident_reports IS
     'Incident reports created during field operations (Epic 17). Records are never deleted (BR-58).';
@@ -100,5 +83,5 @@ COMMENT ON COLUMN incident_reports.last_tracker_snapshot IS
 COMMENT ON COLUMN incident_reports.is_offline_created IS
     'True when submitted from offline mode (FR-21, BR-85). Allows audit of sync delay.';
 
-COMMENT ON TABLE incident_evidences IS
-    'Evidence attachments for incident reports (UC-INC-02, BR-59). Never deleted.';
+COMMENT ON COLUMN incident_reports.evidences IS
+    'Append-only evidence list for UC-INC-02 (BR-59). Stored as jsonb array on the report.';

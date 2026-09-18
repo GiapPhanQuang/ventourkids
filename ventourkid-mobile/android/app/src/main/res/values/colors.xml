@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Match AppBootstrapSplash.skyTop for seamless cold-start → Flutter. -->
+    <color name="launch_background">#F0F9FF</color>
+    <!-- Match logo cream so adaptive icon has one unified fill -->
+    <color name="ic_launcher_background">#F8F5F0</color>
+</resources>

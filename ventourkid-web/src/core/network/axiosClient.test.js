@@ -5,6 +5,7 @@ const axiosState = vi.hoisted(() => ({}))
 vi.mock('axios', () => {
   const mainClient = vi.fn(async (request) => ({ data: { retried: true }, request }))
   mainClient.interceptors = {
+    request: { use: vi.fn() },
     response: {
       use: vi.fn((_successHandler, errorHandler) => {
         axiosState.errorHandler = errorHandler
@@ -14,6 +15,10 @@ vi.mock('axios', () => {
 
   const refreshClient = {
     post: vi.fn(),
+    interceptors: {
+      request: { use: vi.fn() },
+      response: { use: vi.fn() },
+    },
   }
   const create = vi.fn()
     .mockReturnValueOnce(mainClient)
@@ -28,6 +33,7 @@ vi.mock('axios', () => {
 vi.mock('../storage/userStorage', () => ({ clearUser: vi.fn() }))
 
 await import('./axiosClient')
+const { clearUser } = await import('../storage/userStorage')
 
 describe('axiosClient refresh coordination', () => {
   beforeEach(() => {
@@ -64,5 +70,40 @@ describe('axiosClient refresh coordination', () => {
     })
     expect(axiosState.refreshClient.post).not.toHaveBeenCalled()
     expect(axiosState.mainClient).not.toHaveBeenCalled()
+    expect(clearUser).not.toHaveBeenCalled()
+  })
+
+  it('does not logout when token refresh succeeds but retried request fails', async () => {
+    axiosState.mainClient.mockRejectedValueOnce({
+      response: { status: 500, data: { message: 'Export failed' } },
+      config: { url: '/v1/operation-plans/1/closing/report/export', headers: {} },
+    })
+
+    const originalError = {
+      response: { status: 401 },
+      config: { url: '/v1/operation-plans/1/closing/report/export', headers: {} },
+    }
+
+    await expect(axiosState.errorHandler(originalError)).rejects.toMatchObject({
+      response: { status: 500 },
+    })
+    expect(axiosState.refreshClient.post).toHaveBeenCalledTimes(1)
+    expect(clearUser).not.toHaveBeenCalled()
+  })
+
+  it('logs out only when token refresh itself fails', async () => {
+    axiosState.refreshClient.post.mockRejectedValueOnce({
+      response: { status: 401, data: { message: 'Refresh expired' } },
+    })
+
+    const originalError = {
+      response: { status: 401 },
+      config: { url: '/v1/operation-plans/1/closing/report/export', headers: {} },
+    }
+
+    await expect(axiosState.errorHandler(originalError)).rejects.toMatchObject({
+      status: 401,
+    })
+    expect(clearUser).toHaveBeenCalled()
   })
 })

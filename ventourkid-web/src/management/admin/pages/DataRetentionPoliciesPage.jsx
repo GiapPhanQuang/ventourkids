@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import {
+  Alert,
   Box,
   Button,
+  Chip,
   MenuItem,
   Paper,
   Table,
@@ -17,7 +19,19 @@ import { toast } from 'sonner'
 import { getRetentionPolicies, updateRetentionPolicy } from '../api/adminManagementApi'
 import AppLoading from '../../../shared/components/AppLoading'
 
-const ACTIONS = ['ARCHIVE', 'ANONYMIZE', 'HARD_DELETE']
+const ACTIONS = [
+  { value: 'ARCHIVE', label: 'Lưu trữ' },
+  { value: 'ANONYMIZE', label: 'Ẩn danh' },
+  { value: 'HARD_DELETE', label: 'Xóa vĩnh viễn' },
+]
+
+const POLICY_HINTS = {
+  FACE_ENROLLMENT: 'Mặc định 24 giờ (1 ngày), xóa vĩnh viễn sau khi tour hoàn thành',
+  MEDIA: 'Mặc định 30 ngày xóa vĩnh viễn — phụ huynh nhận nhắc D-7 / D-3 / D-1',
+  LOCATION_TELEMETRY: 'Mặc định 30 ngày xóa vĩnh viễn dữ liệu vị trí',
+  TOUR_HISTORY: 'Mặc định 1825 ngày (5 năm) lưu trữ lịch sử tour',
+  INCIDENT_RECORDS: 'Mặc định 1095 ngày (3 năm) lưu trữ — không xóa theo chính sách media',
+}
 
 function DataRetentionPoliciesPage() {
   const [policies, setPolicies] = useState([])
@@ -33,7 +47,7 @@ function DataRetentionPoliciesPage() {
           expirationAction: item.expirationAction,
         }])))
       })
-      .catch(() => toast.error('Khong the tai retention policies'))
+      .catch(() => toast.error('Không thể tải chính sách lưu trữ'))
       .finally(() => setLoading(false))
   }, [])
 
@@ -44,11 +58,16 @@ function DataRetentionPoliciesPage() {
   const save = async (policy) => {
     const draft = drafts[policy.code]
     try {
-      const updated = await updateRetentionPolicy(policy.code, Number(draft.retentionDays), draft.expirationAction, 'Updated from admin console')
+      const updated = await updateRetentionPolicy(
+        policy.code,
+        Number(draft.retentionDays),
+        draft.expirationAction,
+        'Cập nhật từ bảng điều khiển quản trị',
+      )
       setPolicies((current) => current.map((item) => (item.code === updated.code ? updated : item)))
-      toast.success('Da cap nhat retention policy')
+      toast.success('Đã cập nhật chính sách lưu trữ')
     } catch (error) {
-      toast.error(error.message || 'Khong the cap nhat retention policy')
+      toast.error(error.message || 'Không thể cập nhật chính sách lưu trữ')
     }
   }
 
@@ -57,18 +76,25 @@ function DataRetentionPoliciesPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" sx={{ fontWeight: 800 }}>Data Retention Policies</Typography>
-        <Typography color="text.secondary">Quan ly thoi gian luu tru va hanh dong khi het han theo tung loai du lieu.</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Chính sách lưu trữ dữ liệu</Typography>
+        <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+          Quản lý thời gian lưu trữ và hành động khi hết hạn theo từng loại dữ liệu (Luật BVDLCN 91/2025).
+        </Typography>
       </Box>
+
+      <Alert severity="info" sx={{ borderRadius: 2 }}>
+        Mặc định hiện tại: khuôn mặt 24 giờ; media / GPS 30 ngày (xóa vĩnh viễn);
+        lịch sử tour 5 năm (lưu trữ); hồ sơ sự cố 3 năm (lưu trữ). Không xóa nhật ký kiểm toán / hóa đơn.
+      </Alert>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Data category</TableCell>
-              <TableCell>Retention days</TableCell>
-              <TableCell>Expiration action</TableCell>
-              <TableCell align="right">Action</TableCell>
+              <TableCell>Loại dữ liệu</TableCell>
+              <TableCell>Số ngày lưu</TableCell>
+              <TableCell>Hành động hết hạn</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -76,7 +102,12 @@ function DataRetentionPoliciesPage() {
               <TableRow key={policy.policyId}>
                 <TableCell>
                   <Typography sx={{ fontWeight: 700 }}>{policy.name}</Typography>
-                  <Typography color="text.secondary" variant="caption">{policy.code}</Typography>
+                  <Chip label={policy.code} size="small" sx={{ mt: 0.5, fontWeight: 700 }} />
+                  {POLICY_HINTS[policy.code] ? (
+                    <Typography color="text.secondary" variant="caption" display="block" sx={{ mt: 0.75 }}>
+                      {POLICY_HINTS[policy.code]}
+                    </Typography>
+                  ) : null}
                 </TableCell>
                 <TableCell>
                   <TextField
@@ -85,6 +116,7 @@ function DataRetentionPoliciesPage() {
                     onChange={(event) => updateDraft(policy.code, { retentionDays: event.target.value })}
                     size="small"
                     inputProps={{ min: 1 }}
+                    helperText={policy.code === 'FACE_ENROLLMENT' ? '1 ngày ≈ 24 giờ' : undefined}
                   />
                 </TableCell>
                 <TableCell>
@@ -95,11 +127,13 @@ function DataRetentionPoliciesPage() {
                     size="small"
                     sx={{ minWidth: 180 }}
                   >
-                    {ACTIONS.map((action) => <MenuItem key={action} value={action}>{action}</MenuItem>)}
+                    {ACTIONS.map((action) => (
+                      <MenuItem key={action.value} value={action.value}>{action.label}</MenuItem>
+                    ))}
                   </TextField>
                 </TableCell>
                 <TableCell align="right">
-                  <Button onClick={() => save(policy)} variant="contained" size="small">Luu</Button>
+                  <Button onClick={() => save(policy)} variant="contained" size="small">Lưu</Button>
                 </TableCell>
               </TableRow>
             ))}

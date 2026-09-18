@@ -24,7 +24,6 @@ import com.ventourkids.features.identity.repository.AccountRoleAssignmentReposit
 import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.features.identity.repository.UserProfileRepository;
 import com.ventourkids.integration.email.EmailClient;
-import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
 import com.ventourkids.security.jwt.JwtTokenProvider;
 import com.ventourkids.security.jwt.GoogleTokenProvider;
@@ -42,14 +41,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-import com.ventourkids.common.exception.AppException;
 
 class AuthServiceTest {
     private AccountRepository accountRepository;
@@ -60,10 +58,10 @@ class AuthServiceTest {
     private PasswordEncoder passwordEncoder;
     private OtpService otpService;
     private EmailClient emailClient;
-    private SmsClient smsClient;
     private RateLimitService rateLimitService;
     private JwtTokenProvider jwtTokenProvider;
     private RefreshTokenService refreshTokenService;
+    private JwtBlacklistService jwtBlacklistService;
     private GoogleTokenProvider googleTokenProvider;
     private AuthService authService;
 
@@ -77,10 +75,10 @@ class AuthServiceTest {
         passwordEncoder = mock(PasswordEncoder.class);
         otpService = mock(OtpService.class);
         emailClient = mock(EmailClient.class);
-        smsClient = mock(SmsClient.class);
         rateLimitService = mock(RateLimitService.class);
         jwtTokenProvider = mock(JwtTokenProvider.class);
         refreshTokenService = mock(RefreshTokenService.class);
+        jwtBlacklistService = mock(JwtBlacklistService.class);
         googleTokenProvider = mock(GoogleTokenProvider.class);
 
         AuthProperties properties = new AuthProperties(
@@ -98,27 +96,26 @@ class AuthServiceTest {
                 passwordEncoder,
                 otpService,
                 emailClient,
-                smsClient,
                 rateLimitService,
                 properties,
                 jwtTokenProvider,
                 refreshTokenService,
-                mock(JwtBlacklistService.class),
+                jwtBlacklistService,
                 googleTokenProvider
         );
     }
 
     @Test
-    void sendsRegisterOtpUsingPhoneNumberOnly() {
-        when(otpService.createRegisterOtp("+84901234567")).thenReturn("123456");
+    void sendsRegisterOtpUsingEmail() {
+        when(otpService.createRegisterOtp("parent@example.com")).thenReturn("123456");
 
         authService.sendRegisterOtp(
-                new RegisterOtpSendRequest("0901234567", null),
+                new RegisterOtpSendRequest("parent@example.com", null),
                 new AuthRequestContext("127.0.0.1", "test")
         );
 
-        verify(otpService).createRegisterOtp("+84901234567");
-        verify(smsClient).sendOtp("+84901234567", "123456");
+        verify(otpService).createRegisterOtp("parent@example.com");
+        verify(emailClient).sendOtp("parent@example.com", "123456");
     }
 
     @Test
@@ -199,6 +196,7 @@ class AuthServiceTest {
                 " Parent@Example.com ",
                 "Parent User",
                 "P@ssw0rd123",
+                "P@ssw0rd123",
                 "123456",
                 true,
                 null));
@@ -223,12 +221,12 @@ class AuthServiceTest {
     }
 
     @Test
-    void registersPhoneOnlyAccountAfterSmsOtpVerification() {
+    void registersEmailAccountAfterEmailOtpVerification() {
         Role parentRole = new Role();
         parentRole.setId(UUID.randomUUID());
         parentRole.setCode("PARENT");
         parentRole.setName("Parent");
-        when(otpService.hasPendingRegistration("+84901234567")).thenReturn(true);
+        when(otpService.hasPendingRegistration("parent@example.com")).thenReturn(true);
         when(passwordEncoder.encode("P@ssw0rd123")).thenReturn("hash");
         when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> {
             Account account = invocation.getArgument(0);
@@ -240,8 +238,9 @@ class AuthServiceTest {
                 .thenReturn(Optional.empty());
 
         authService.register(new RegisterRequest(
-                "0901234567",
+                "parent@example.com",
                 "Parent User",
+                "P@ssw0rd123",
                 "P@ssw0rd123",
                 "123456",
                 true,
@@ -250,17 +249,35 @@ class AuthServiceTest {
         var accountCaptor = org.mockito.ArgumentCaptor.forClass(Account.class);
         verify(accountRepository).save(accountCaptor.capture());
         Account saved = accountCaptor.getValue();
-        assertEquals("+84901234567", saved.getPhoneNumber());
-        assertNull(saved.getEmail());
-        verify(otpService).verifyRegisterOtp("+84901234567", "123456");
+        assertNull(saved.getPhoneNumber());
+        assertEquals("parent@example.com", saved.getEmail());
+        verify(otpService).verifyRegisterOtp("parent@example.com", "123456");
 
         var profileCaptor = org.mockito.ArgumentCaptor.forClass(UserProfile.class);
         verify(userProfileRepository).save(profileCaptor.capture());
         UserProfile profile = profileCaptor.getValue();
         assertEquals(UserProfile.ROLE_PARENT, profile.getRoleType());
         assertEquals("Parent User", profile.getFullName());
-        assertEquals("+84901234567", profile.getContactPhone());
-        assertNull(profile.getContactEmail());
+        assertNull(profile.getContactPhone());
+        assertEquals("parent@example.com", profile.getContactEmail());
+    }
+
+    @Test
+    void rejectsRegistrationWhenPasswordConfirmationDoesNotMatch() {
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.register(new RegisterRequest(
+                        "parent@example.com",
+                        "Parent User",
+                        "P@ssw0rd123",
+                        "Different@123",
+                        "123456",
+                        true,
+                        null)));
+
+        assertEquals("AUTH_PASSWORD_CONFIRM_MISMATCH", exception.getCode());
+        verifyNoInteractions(otpService);
+        verify(accountRepository, never()).save(any(Account.class));
     }
 
     @Test
@@ -279,17 +296,29 @@ class AuthServiceTest {
     }
 
     @Test
-    void logsInWithNormalizedPhoneNumber() {
+    void logsInWithNormalizedVietnamPhoneNumber() {
         Account account = activeParent();
         when(accountRepository.findByPhoneNumber("+84901234567")).thenReturn(Optional.of(account));
         stubSuccessfulLogin(account);
 
-        authService.login(
-                new LoginRequest("0901234567", "P@ssw0rd123", "mobile"),
+        AuthTokensResponse response = authService.login(
+                new LoginRequest("090 123 4567", "P@ssw0rd123", "mobile"),
                 new AuthRequestContext("127.0.0.1", "test")
         );
 
+        assertEquals("access-token", response.accessToken());
         verify(accountRepository).findByPhoneNumber("+84901234567");
+    }
+
+    @Test
+    void rejectsInvalidLoginIdentifier() {
+        AppException exception = assertThrows(AppException.class, () -> authService.login(
+                new LoginRequest("abc", "P@ssw0rd123", "mobile"),
+                new AuthRequestContext("127.0.0.1", "test")));
+
+        assertEquals("AUTH_PHONE_INVALID", exception.getCode());
+        verify(accountRepository, never()).findByEmailIgnoreCase(any());
+        verify(accountRepository, never()).findByPhoneNumber(any());
     }
 
     @Test
@@ -381,6 +410,79 @@ class AuthServiceTest {
     }
 
     @Test
+    void getSessionRejectsLockedAccount() {
+        Account account = activeParent();
+        account.setStatus(AccountStatus.LOCKED);
+        when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.getSession(account.getId()));
+
+        assertEquals("AUTH_ACCOUNT_INACTIVE", exception.getCode());
+        verify(accountPermissionRepository, never()).findPermissionCodesByAccountId(any(UUID.class));
+        verify(accountRoleAssignmentRepository, never()).findRoleCodesByAccountId(any(UUID.class));
+    }
+
+    @Test
+    void refreshRotatesRefreshTokenIssuesClaimsFromLiveGrantsAndBlacklistsOldAccessToken() {
+        Account account = activeParent();
+        when(refreshTokenService.rotate("refresh-token"))
+                .thenReturn(new RefreshTokenService.RotatedRefreshToken(account, "rotated-refresh-token"));
+        when(accountRoleAssignmentRepository.findRoleCodesByAccountId(account.getId()))
+                .thenReturn(List.of("PARENT"));
+        when(accountPermissionRepository.findPermissionCodesByAccountId(account.getId()))
+                .thenReturn(List.of("TOUR_VIEW", "MEDIA_VIEW"));
+        when(jwtTokenProvider.generateAccessToken(
+                eq(account),
+                eq(List.of("PARENT")),
+                eq(List.of("TOUR_VIEW", "MEDIA_VIEW"))))
+                .thenReturn("new-access-token");
+        when(jwtTokenProvider.extractJti("old-access-token")).thenReturn(Optional.of("old-jti"));
+        when(jwtTokenProvider.getAccessTtlSeconds()).thenReturn(900L);
+
+        AuthTokensResponse response = authService.refresh(
+                "refresh-token",
+                "old-access-token",
+                new AuthRequestContext("192.0.2.10", "JUnit"));
+
+        assertEquals("new-access-token", response.accessToken());
+        assertEquals("rotated-refresh-token", response.refreshToken());
+        verify(jwtBlacklistService).blacklist("old-jti", 900L);
+    }
+
+    @Test
+    void refreshRejectsLockedAccountAndRevokesAllRefreshSessions() {
+        Account account = activeParent();
+        account.setStatus(AccountStatus.LOCKED);
+        when(refreshTokenService.rotate("refresh-token"))
+                .thenReturn(new RefreshTokenService.RotatedRefreshToken(account, "rotated-refresh-token"));
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.refresh(
+                        "refresh-token",
+                        "old-access-token",
+                        new AuthRequestContext("192.0.2.10", "JUnit")));
+
+        assertEquals("AUTH_ACCOUNT_INACTIVE", exception.getCode());
+        verify(refreshTokenService).revokeAll(account);
+        verify(jwtTokenProvider, never()).generateAccessToken(any(), any(), any());
+        verify(jwtBlacklistService, never()).blacklist(any(), anyLong());
+    }
+
+    @Test
+    void logoutBlacklistsAccessTokenAndRevokesRefreshToken() {
+        when(jwtTokenProvider.extractJti("access-token")).thenReturn(Optional.of("access-jti"));
+        when(jwtTokenProvider.getAccessTtlSeconds()).thenReturn(900L);
+
+        authService.logout("access-token", "refresh-token");
+
+        verify(jwtBlacklistService).blacklist("access-jti", 900L);
+        verify(refreshTokenService).revoke("refresh-token");
+    }
+
+    @Test
     void googleLoginCreatesParentProfileForNewParentAccount() {
         Role parentRole = new Role();
         parentRole.setId(UUID.randomUUID());
@@ -431,6 +533,7 @@ class AuthServiceTest {
                 () -> authService.register(new RegisterRequest(
                         "parent@example.com",
                         "Parent User",
+                        "P@ssw0rd123",
                         "P@ssw0rd123",
                         "123456",
                         true,

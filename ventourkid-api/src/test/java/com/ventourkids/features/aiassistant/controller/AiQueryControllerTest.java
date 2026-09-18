@@ -50,6 +50,12 @@ class AiQueryControllerTest {
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
 
     @MockitoBean
+    private com.ventourkids.features.identity.repository.AccountPermissionRepository accountPermissionRepository;
+
+    @MockitoBean
+    private com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+
+    @MockitoBean
     private com.ventourkids.common.exception.CustomErrorResponseWriter customErrorResponseWriter;
 
     @Test

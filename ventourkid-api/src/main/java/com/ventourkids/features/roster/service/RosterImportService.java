@@ -2,6 +2,7 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
@@ -21,10 +22,13 @@ import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.event.OperationPlanEvents;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import jakarta.annotation.PreDestroy;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,16 +46,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Orchestrates booking-scoped roster import validation, duplicate detection, persistence, and audit emission.
+ * Orchestrates booking-scoped roster import validation, persistence, and audit emission.
  */
 @Service
 public class RosterImportService {
@@ -64,7 +68,6 @@ public class RosterImportService {
     private final RosterImportBatchService batchService;
     private final RosterRowValidator rowValidator;
     private final AccompanyingRowValidator accompanyingRowValidator;
-    private final RosterDuplicateDetector duplicateDetector;
     private final AccompanyingDuplicateDetector accompanyingDuplicateDetector;
     private final ClassNameNormalizer classNameNormalizer;
     private final BookingRosterService bookingRosterService;
@@ -76,6 +79,9 @@ public class RosterImportService {
     private final BookingVersionRepository bookingVersionRepository;
     private final OperationPlanRepository operationPlanRepository;
     private final OperationPlanService operationPlanService;
+    private final RosterStudentMedicalService medicalService;
+    private final RosterVehicleAssignmentService vehicleAssignmentService;
+    private final ApplicationEventPublisher eventPublisher;
     private final ExecutorService asyncImportExecutor = Executors.newFixedThreadPool(2);
     private final Map<UUID, RosterImportResponse> asyncResults = new ConcurrentHashMap<>();
 
@@ -86,7 +92,6 @@ public class RosterImportService {
                                RosterImportBatchService batchService,
                                RosterRowValidator rowValidator,
                                AccompanyingRowValidator accompanyingRowValidator,
-                               RosterDuplicateDetector duplicateDetector,
                                AccompanyingDuplicateDetector accompanyingDuplicateDetector,
                                ClassNameNormalizer classNameNormalizer,
                                BookingRosterService bookingRosterService,
@@ -97,7 +102,10 @@ public class RosterImportService {
                                org.springframework.transaction.PlatformTransactionManager transactionManager,
                                BookingVersionRepository bookingVersionRepository,
                                OperationPlanRepository operationPlanRepository,
-                               OperationPlanService operationPlanService) {
+                               OperationPlanService operationPlanService,
+                               RosterStudentMedicalService medicalService,
+                               RosterVehicleAssignmentService vehicleAssignmentService,
+                               ApplicationEventPublisher eventPublisher) {
         this.fileUploadSecurityValidator = fileUploadSecurityValidator;
         this.rosterFileParser = rosterFileParser;
         this.identityService = identityService;
@@ -105,7 +113,6 @@ public class RosterImportService {
         this.batchService = batchService;
         this.rowValidator = rowValidator;
         this.accompanyingRowValidator = accompanyingRowValidator;
-        this.duplicateDetector = duplicateDetector;
         this.accompanyingDuplicateDetector = accompanyingDuplicateDetector;
         this.classNameNormalizer = classNameNormalizer;
         this.bookingRosterService = bookingRosterService;
@@ -117,6 +124,9 @@ public class RosterImportService {
         this.bookingVersionRepository = bookingVersionRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.operationPlanService = operationPlanService;
+        this.medicalService = medicalService;
+        this.vehicleAssignmentService = vehicleAssignmentService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(noRollbackFor = RosterImportException.class)
@@ -138,7 +148,7 @@ public class RosterImportService {
         RosterImportBatch batch = batchService.findById(batchId);
         if (!batch.getBookingId().equals(bookingId)) {
             throw new AppException(RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS.name(),
-                    "Roster import batch is not available for this booking", HttpStatus.FORBIDDEN);
+                    "Bạn không có quyền thao tác trên booking này", HttpStatus.FORBIDDEN);
         }
         RosterImportResponse cached = asyncResults.get(batchId);
         if (cached != null && cached.status() == RosterImportStatus.STARTED) {
@@ -169,20 +179,29 @@ public class RosterImportService {
             RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
                     0, 0, 0, List.of(), List.of(new RosterRowError(
                     0, "bookingId", RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS,
-                    "Booking is not available for roster import")));
-            throw new RosterImportException("Booking is not available for roster import", HttpStatus.FORBIDDEN, response);
+                    "Bạn không có quyền import danh sách cho booking này")));
+            throw new RosterImportException("Booking chưa sẵn sàng để nhận danh sách", HttpStatus.FORBIDDEN, response);
         }
         if (booking.getStatus() != BookingStatus.CONFIRMED) {
             auditService.recordDenied(booking, request.uploadedByUserId());
             RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
                     0, 0, 0, List.of(), List.of(new RosterRowError(
                     0, "bookingId", RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED,
-                    "Roster import is only allowed after booking confirmation")));
-            throw new RosterImportException("Roster import is only allowed after booking confirmation",
-                    HttpStatus.CONFLICT, response);
+                    "Chỉ được phép import danh sách sau khi booking đã được xác nhận")));
+            throw new RosterImportException("Chỉ cho phép import danh sách sau khi booking đã được xác nhận",
+                    HttpStatus.FORBIDDEN, response);
         }
 
         OperationPlan operationPlan = ensureOperationPlan(booking);
+        if (operationPlan.getRosterLockedAt() != null) {
+            auditService.recordDenied(booking, request.uploadedByUserId());
+            RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
+                    0, 0, 0, List.of(), List.of(new RosterRowError(
+                    0, "bookingId", RosterErrorCode.ROSTER_LOCKED,
+                    "Danh sách đã chốt và không thể import lại")));
+            throw new RosterImportException("Danh sách đã chốt và không thể import lại",
+                    HttpStatus.FORBIDDEN, response);
+        }
         UUID schoolId = booking.getSchoolId();
         Instant retentionExpiresAt = retentionDeadline(booking);
         byte[] fileBytes = readFileBytes(request);
@@ -234,7 +253,7 @@ public class RosterImportService {
                 RosterImportResponse failed = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
                         0, 0, 0, 0, 0, 0, List.of(), List.of(new RosterRowError(
                         0, "file", RosterErrorCode.ROSTER_TEMPLATE_MISMATCH,
-                        "Roster import failed while processing in background")));
+                        "Quá trình import danh sách thất bại")));
                 auditService.record(completed, failed);
                 return failed;
             });
@@ -279,10 +298,9 @@ public class RosterImportService {
         List<RosterRow> rows = workbook.students();
         List<AccompanyingRow> accompanyingRows = workbook.accompanying();
         List<RosterRowError> errors = new ArrayList<>();
+        List<String> softFieldWarnings = new ArrayList<>();
         Set<Integer> failedStudentRowNumbers = new HashSet<>();
         Set<Integer> failedAccompanyingRowNumbers = new HashSet<>();
-        Set<String> seenStudentKeys = new HashSet<>();
-        Set<String> seenAccompanyingKeys = new HashSet<>();
         Map<String, ClassImportSummary> classSummary = new LinkedHashMap<>();
         Map<String, RoleImportSummary> roleSummary = new LinkedHashMap<>();
         List<BookingRosterService.BookingRosterRow> rosterRows = new ArrayList<>();
@@ -292,51 +310,40 @@ public class RosterImportService {
         int skippedRows = 0;
         int accompanyingSkippedRows = 0;
         RosterReImportMode mode = request.reImportMode();
-        RosterDuplicateDetector.ExistingRosterIndex existingRosterIndex = mode == RosterReImportMode.REPLACE
-                ? RosterDuplicateDetector.ExistingRosterIndex.empty()
-                : duplicateDetector.loadExistingActive(operationPlan.getId());
-        AccompanyingDuplicateDetector.ExistingAccompanyingIndex existingAccompanyingIndex =
-                mode == RosterReImportMode.REPLACE
-                        ? AccompanyingDuplicateDetector.ExistingAccompanyingIndex.empty()
-                        : accompanyingDuplicateDetector.loadExistingActive(operationPlan.getId());
         long existingIndexLoadedNanos = System.nanoTime();
+
+        BookingVersion acceptedVersion = bookingVersionRepository.findByBooking_IdAndStatus(work.booking().getId(), BookingVersionStatus.ACCEPTED)
+                .stream().findFirst().orElse(null);
+        String targetGrade = work.booking().getTargetGrade();
+        if (acceptedVersion != null) {
+            List<RosterRowError> contractErrors = validateAcceptedContract(rows, targetGrade);
+            if (!contractErrors.isEmpty()) {
+                throwContractValidationFailure(work, rows.size(), accompanyingRows.size(), contractErrors);
+            }
+        }
 
         for (RosterRow row : rows) {
             List<RosterRowError> rowErrors = new ArrayList<>(rowValidator.validate(row));
+            String rosterIdentityHash = null;
             if (rowErrors.isEmpty()) {
-                duplicateDetector.duplicateInFile(operationPlan.getId(), schoolId, row, seenStudentKeys)
-                        .ifPresent(rowErrors::add);
+                rosterIdentityHash = identityService.rosterIdentityHash(operationPlan.getId(), schoolId, row);
             }
             if (!rowErrors.isEmpty()) {
                 errors.addAll(rowErrors);
                 failedStudentRowNumbers.add(row.rowNumber());
                 continue;
             }
+            collectSoftFieldWarnings(row, softFieldWarnings);
 
             String normalizedClassName = classNameNormalizer.normalize(row.className());
             String studentCodeHash = identityService.studentCodeHash(schoolId, row);
-            String rosterIdentityHash = identityService.rosterIdentityHash(operationPlan.getId(), schoolId, row);
             String parentPhoneHash = identityService.parentPhoneHash(schoolId, row.parentPhone());
+            String parentEmailHash = identityService.parentEmailHash(row.parentEmail());
             String identityNumberHash = identityService.identityNumberHash(schoolId, row);
             String fallbackKeyHash = identityService.fallbackKeyHash(operationPlan.getId(), row);
             BookingRosterService.BookingRosterRow rosterRow = new BookingRosterService.BookingRosterRow(
                     operationPlan, schoolId, batch, row, normalizedClassName, studentCodeHash, rosterIdentityHash,
-                    parentPhoneHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
-
-            if (mode != RosterReImportMode.REPLACE) {
-                var existing = existingRosterIndex.find(rosterIdentityHash, studentCodeHash);
-                if (existing.isPresent() && mode == RosterReImportMode.SKIP_EXISTING) {
-                    skippedRows++;
-                    incrementClassSummary(classSummary, row, normalizedClassName);
-                    continue;
-                }
-                if (existing.isPresent() && mode == RosterReImportMode.UPDATE_EXISTING) {
-                    rosterUpdates.add(new BookingRosterService.BookingRosterUpdate(
-                            bookingRosterService.referenceById(existing.get()), rosterRow));
-                    incrementClassSummary(classSummary, row, normalizedClassName);
-                    continue;
-                }
-            }
+                    parentPhoneHash, parentEmailHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
 
             rosterRows.add(rosterRow);
             incrementClassSummary(classSummary, row, normalizedClassName);
@@ -344,10 +351,6 @@ public class RosterImportService {
 
         for (AccompanyingRow row : accompanyingRows) {
             List<RosterRowError> rowErrors = new ArrayList<>(accompanyingRowValidator.validate(row));
-            if (rowErrors.isEmpty() && row.participantRole() != null) {
-                accompanyingDuplicateDetector.duplicateInFile(operationPlan.getId(), row, seenAccompanyingKeys)
-                        .ifPresent(rowErrors::add);
-            }
             if (!rowErrors.isEmpty()) {
                 errors.addAll(rowErrors);
                 failedAccompanyingRowNumbers.add(row.rowNumber());
@@ -361,47 +364,87 @@ public class RosterImportService {
                     new BookingRosterAccompanyingService.AccompanyingPersistRow(
                             operationPlan, schoolId, batch, row, phoneHash, accompanyingIdentityHash, retentionExpiresAt);
 
-            if (mode != RosterReImportMode.REPLACE) {
-                var existing = existingAccompanyingIndex.find(accompanyingIdentityHash);
-                if (existing.isPresent() && mode == RosterReImportMode.SKIP_EXISTING) {
-                    accompanyingSkippedRows++;
-                    incrementRoleSummary(roleSummary, row);
-                    continue;
-                }
-                if (existing.isPresent() && mode == RosterReImportMode.UPDATE_EXISTING) {
-                    accompanyingUpdates.add(new BookingRosterAccompanyingService.AccompanyingUpdate(
-                            accompanyingService.referenceById(existing.get()), persistRow));
-                    incrementRoleSummary(roleSummary, row);
-                    continue;
-                }
-            }
-
             accompanyingInserts.add(persistRow);
             incrementRoleSummary(roleSummary, row);
         }
         long rowsPreparedNanos = System.nanoTime();
 
         if (mode == RosterReImportMode.REPLACE) {
+            // Gộp 1 luồng import duy nhất (2026-07-24) — REPLACE không còn giới hạn theo scope,
+            // ghi đè cả 2 danh sách hễ file mới có ít nhất 1 dòng hợp lệ cho danh sách đó (không
+            // xoá danh sách mà file mới không đóng góp gì, tránh xoá nhầm khi file rỗng/lỗi).
             Instant deletedAt = Instant.now();
-            RosterImportScope scope = request.importScope();
-            boolean replaceStudents = scope == RosterImportScope.STUDENTS
-                    && (!rosterRows.isEmpty()
-                    || (!rows.isEmpty() && failedStudentRowNumbers.size() < rows.size()));
-            boolean replaceAccompanying = scope == RosterImportScope.ACCOMPANYING
-                    && (!accompanyingInserts.isEmpty()
-                    || (!accompanyingRows.isEmpty() && failedAccompanyingRowNumbers.size() < accompanyingRows.size()));
+            boolean replaceStudents = !rosterRows.isEmpty()
+                    || (!rows.isEmpty() && failedStudentRowNumbers.size() < rows.size());
+            boolean replaceAccompanying = !accompanyingInserts.isEmpty()
+                    || (!accompanyingRows.isEmpty() && failedAccompanyingRowNumbers.size() < accompanyingRows.size());
             if (replaceStudents) {
+                // Student IDs are recreated below. Old active vehicle-roster rows must be closed first;
+                // otherwise they continue to count toward a vehicle after the source student is soft-deleted.
+                vehicleAssignmentService.clearActiveStudentAssignments(operationPlan.getId(), deletedAt);
                 bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
             }
             if (replaceAccompanying) {
+                // REPLACE PH/GVCN/GV từ file trường — không xoá TOUR_GUIDE đã gán xe (Ops).
                 accompanyingService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
             }
         }
 
         bookingRosterService.updateRows(rosterUpdates);
-        bookingRosterService.createRows(rosterRows);
+        List<UUID> createdStudentIds = bookingRosterService.createRows(rosterRows);
         accompanyingService.updateRows(accompanyingUpdates);
-        accompanyingService.createRows(accompanyingInserts);
+        List<UUID> createdAccompanyingIds = accompanyingService.createRows(accompanyingInserts);
+        long rosterPersistedNanos = System.nanoTime();
+
+        UUID actorId = request.uploadedByUserId();
+        List<RosterStudentMedicalService.ImportMedicalRow> medicalRows = new ArrayList<>();
+        for (BookingRosterService.BookingRosterUpdate update : rosterUpdates) {
+            RosterRow source = update.row().rosterRow();
+            medicalRows.add(new RosterStudentMedicalService.ImportMedicalRow(
+                    update.existing().getId(),
+                    source.foodAllergies(),
+                    source.medicalSeverity(),
+                    source.dietaryRestrictions()));
+        }
+        for (int i = 0; i < rosterRows.size(); i++) {
+            RosterRow source = rosterRows.get(i).rosterRow();
+            medicalRows.add(new RosterStudentMedicalService.ImportMedicalRow(
+                    createdStudentIds.get(i),
+                    source.foodAllergies(),
+                    source.medicalSeverity(),
+                    source.dietaryRestrictions()));
+        }
+        medicalService.upsertBatchFromImport(medicalRows, actorId);
+        long medicalPersistedNanos = System.nanoTime();
+
+        List<RosterVehicleAssignmentService.LabeledPerson> labeledStudents = new ArrayList<>();
+        for (BookingRosterService.BookingRosterUpdate update : rosterUpdates) {
+            RosterRow source = update.row().rosterRow();
+            labeledStudents.add(new RosterVehicleAssignmentService.LabeledPerson(
+                    update.existing().getId(), source.vehicleLabel(), source.vehicleType()));
+        }
+        for (int i = 0; i < rosterRows.size(); i++) {
+            RosterRow source = rosterRows.get(i).rosterRow();
+            labeledStudents.add(new RosterVehicleAssignmentService.LabeledPerson(
+                    createdStudentIds.get(i), source.vehicleLabel(), source.vehicleType()));
+        }
+        List<RosterVehicleAssignmentService.LabeledPerson> labeledAdults = new ArrayList<>();
+        for (BookingRosterAccompanyingService.AccompanyingUpdate update : accompanyingUpdates) {
+            labeledAdults.add(new RosterVehicleAssignmentService.LabeledPerson(
+                    update.existing().getId(), update.row().row().vehicleLabel(), null));
+        }
+        for (int i = 0; i < accompanyingInserts.size(); i++) {
+            labeledAdults.add(new RosterVehicleAssignmentService.LabeledPerson(
+                    createdAccompanyingIds.get(i), accompanyingInserts.get(i).row().vehicleLabel(), null));
+        }
+        List<RosterVehicleAssignmentService.ClassVehicleMapping> classMappings = workbook.classVehicleMappings()
+                .stream()
+                .map(m -> new RosterVehicleAssignmentService.ClassVehicleMapping(
+                        m.classNames(), m.vehicleLabel(), m.vehicleType()))
+                .toList();
+        RosterVehicleAssignmentService.AssignmentResult vehicleResult = vehicleAssignmentService.applyFromImport(
+                operationPlan.getId(), actorId, labeledStudents, labeledAdults, classMappings);
+
         long rowsPersistedNanos = System.nanoTime();
 
         int insertedRows = rosterRows.size();
@@ -413,7 +456,17 @@ public class RosterImportService {
         int successRows = studentSuccess + accompanyingSuccess;
         int failedRows = failedStudentRowNumbers.size() + failedAccompanyingRowNumbers.size();
         int totalRows = workbook.totalRows();
-        RosterImportStatus status = resolveStatus(totalRows, successRows);
+        RosterImportStatus status;
+        if (totalRows == 0 && !workbook.classVehicleMappings().isEmpty()) {
+            status = vehicleResult.vehicleAssignmentsApplied() > 0 || vehicleResult.vehiclesCreated() > 0
+                    ? RosterImportStatus.SUCCESS
+                    : RosterImportStatus.FAILED;
+            if (status == RosterImportStatus.SUCCESS) {
+                successRows = 1;
+            }
+        } else {
+            status = resolveStatus(totalRows, successRows);
+        }
         String failureCode = status == RosterImportStatus.FAILED ? RosterErrorCode.ROSTER_ALL_ROWS_INVALID.name() : null;
         RosterImportBatch completed = batchService.complete(batch, status, totalRows, successRows, failedRows,
                 failureCode);
@@ -432,24 +485,55 @@ public class RosterImportService {
                 accompanyingInserted,
                 accompanyingUpdated,
                 accompanyingSkippedRows,
+                vehicleResult.vehiclesCreated(),
+                vehicleResult.vehicleAssignmentsApplied(),
                 List.copyOf(classSummary.values()),
                 List.copyOf(roleSummary.values()),
                 List.copyOf(errors),
-                List.of());
+                List.of(),
+                vehicleResult.vehicleLabelWarnings(),
+                List.copyOf(softFieldWarnings));
         auditService.record(completed, response);
-        LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} totalRows={} successRows={} failedRows={} insertRows={} updateRows={} skipRows={} accompanyingInsert={} accompanyingUpdate={} accompanyingSkip={} parseMs={} existingIndexMs={} prepareMs={} persistMs={} totalMs={}",
+        LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} totalRows={} successRows={} failedRows={} insertRows={} updateRows={} skipRows={} accompanyingInsert={} accompanyingUpdate={} accompanyingSkip={} parseMs={} existingIndexMs={} prepareMs={} rosterPersistMs={} medicalMs={} vehicleMs={} persistMs={} totalMs={}",
                 completed.getId(), work.bookingId(), operationPlan.getId(), mode, status, totalRows, successRows,
                 failedRows, insertedRows, updatedRows, skippedRows, accompanyingInserted, accompanyingUpdated,
                 accompanyingSkippedRows,
                 elapsedMillis(importStartedNanos, parsedNanos),
                 elapsedMillis(parsedNanos, existingIndexLoadedNanos),
                 elapsedMillis(existingIndexLoadedNanos, rowsPreparedNanos),
+                elapsedMillis(rowsPreparedNanos, rosterPersistedNanos),
+                elapsedMillis(rosterPersistedNanos, medicalPersistedNanos),
+                elapsedMillis(medicalPersistedNanos, rowsPersistedNanos),
                 elapsedMillis(rowsPreparedNanos, rowsPersistedNanos),
                 elapsedMillis(importStartedNanos, System.nanoTime()));
         if (status == RosterImportStatus.FAILED) {
-            throw new RosterImportException("All roster rows are invalid", HttpStatus.BAD_REQUEST, response);
+            throw new RosterImportException("Tất cả các dòng dữ liệu đều không hợp lệ", HttpStatus.BAD_REQUEST, response);
         }
+        maybePublishRosterConfirmRequested(work, operationPlan, status);
         return response;
+    }
+
+    private void maybePublishRosterConfirmRequested(
+            RosterImportWork work, OperationPlan operationPlan, RosterImportStatus status) {
+        if (status != RosterImportStatus.SUCCESS && status != RosterImportStatus.PARTIAL_SUCCESS) {
+            return;
+        }
+        Booking booking = work.booking();
+        if (booking == null || booking.getChannel() != BookingChannel.ONLINE) {
+            return;
+        }
+        if (operationPlan.getSchoolRosterConfirmedAt() != null) {
+            return;
+        }
+        // School-rep importing their own roster does not need a "please confirm" push.
+        boolean opsImporter = work.authorities().contains("OPERATIONPLAN_MANAGE")
+                || work.authorities().contains("BOOKING_MANAGE")
+                || work.authorities().contains("OPERATIONPLAN_APPROVE");
+        if (!opsImporter) {
+            return;
+        }
+        eventPublisher.publishEvent(new OperationPlanEvents.RosterConfirmRequested(
+                operationPlan.getId(), booking.getId(), work.uploadedByUserId(), Instant.now()));
     }
 
     private OperationPlan ensureOperationPlan(Booking booking) {
@@ -477,6 +561,58 @@ public class RosterImportService {
                     : existing.incrementStudentCount());
     }
 
+    // 2026-08-21: student/teacher/parent count checks were restored here (regression — the grade
+    // check survived an unrelated GPS-removal commit but these 3 didn't) to match
+    // RosterImportServiceTest's then-current coverage of "reject whole import when the file's
+    // counts exceed the accepted contract's" with ROSTER_CONTRACT_{STUDENT,TEACHER,PARENT}_COUNT_MISMATCH.
+    //
+    // 2026-08-22 — SUPERSEDED, removed again: the very next upstream commit (adult-pricing
+    // feature — see ProposalMoney, V104__booking_version_adult_unit_prices.sql) deliberately
+    // renamed RosterImportServiceTest's rejectsWholeImportWhenAcceptedContractCountIsExceeded to
+    // allowsImportWhenAcceptedContractCountIsExceeded and inverted its assertions (now expects
+    // SUCCESS, not a thrown exception). Exceeding the accepted headcount is apparently now a
+    // billing concern (extra adult-unit pricing), not an import-blocking one. Only the grade
+    // check remains authoritative — see rejectsWholeImportWhenStudentClassIsOutsideBookedGrade,
+    // still present and still asserting a hard block.
+    private List<RosterRowError> validateAcceptedContract(List<RosterRow> rows,
+                                                            String targetGrade) {
+        List<RosterRowError> errors = new ArrayList<>();
+        if (targetGrade != null && !targetGrade.isBlank()) {
+            rows.stream()
+                    .filter(row -> !belongsToTargetGrade(row.className(), targetGrade))
+                    .forEach(row -> errors.add(new RosterRowError(row.rowNumber(), "className",
+                            RosterErrorCode.ROSTER_CONTRACT_GRADE_MISMATCH,
+                            "Lớp không thuộc khối đã đăng ký cho booking này")));
+        }
+        return errors;
+    }
+
+    private boolean belongsToTargetGrade(String className, String targetGrade) {
+        String rowGrade = classNameNormalizer.extractGrade(className);
+        if (rowGrade == null) {
+            return false;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\\d+").matcher(targetGrade);
+        while (matcher.find()) {
+            if (rowGrade.equals(matcher.group())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void throwContractValidationFailure(RosterImportWork work, int studentRows, int accompanyingRows,
+                                                List<RosterRowError> errors) {
+        RosterImportBatch completed = batchService.complete(work.batch(), RosterImportStatus.FAILED,
+                studentRows, 0, studentRows, errors.get(0).code().name());
+        RosterImportResponse response = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
+                studentRows, 0, studentRows, 0, 0, 0,
+                accompanyingRows, 0, accompanyingRows, 0, 0, 0,
+                List.of(), List.of(), errors, List.of());
+        auditService.record(completed, response);
+        throw new RosterImportException("Danh sách học sinh không khớp khối lớp đã đăng ký", HttpStatus.CONFLICT, response);
+    }
+
     private void incrementRoleSummary(Map<String, RoleImportSummary> roleSummary, AccompanyingRow row) {
         String role = row.participantRole().name();
         roleSummary.compute(role, (key, existing) -> existing == null
@@ -498,6 +634,24 @@ public class RosterImportService {
                     0, "file", rosterErrorCode(exception), exception.getMessage())), missingHeaders);
             auditService.record(completed, response);
             throw new RosterImportException(exception.getMessage(), exception.getStatus(), response);
+        }
+    }
+
+    private void collectSoftFieldWarnings(RosterRow row, List<String> softFieldWarnings) {
+        List<String> missing = new ArrayList<>();
+        if (row.studentCode() == null || row.studentCode().isBlank()) {
+            missing.add("mã HS");
+        }
+        // Mã định danh là cột bắt buộc trên template; vẫn soft-warn nếu ô trống trên dòng HS.
+        if (row.identityNumber() == null || row.identityNumber().isBlank()) {
+            missing.add("mã định danh (ô trống)");
+        }
+        if (row.gender() == null || row.gender().isBlank()) {
+            missing.add("giới tính");
+        }
+        if (!missing.isEmpty()) {
+            softFieldWarnings.add("Dòng " + row.rowNumber() + ": thiếu " + String.join(", ", missing)
+                    + " (vẫn import được)");
         }
     }
 
@@ -524,7 +678,7 @@ public class RosterImportService {
             return request.file().getBytes();
         } catch (Exception exception) {
             throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                    "Roster file could not be read", HttpStatus.BAD_REQUEST);
+                    "Không thể đọc dữ liệu file", HttpStatus.BAD_REQUEST);
         }
     }
 

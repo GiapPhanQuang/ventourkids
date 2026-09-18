@@ -1,3 +1,5 @@
+import { env } from '../../core/config/env'
+
 export const BLOG_CATEGORIES = Object.freeze({
   NEWS: 'Tin tức',
   ANNOUNCEMENT: 'Thông báo',
@@ -23,8 +25,22 @@ export function formatBlogDate(value) {
 export function resolveBlogMediaUrl(url = '') {
   if (!url) return ''
   if (/^https?:\/\//i.test(url)) return url
-  if (url.startsWith('/')) return `${window.location.origin}${url}`
+  if (url.startsWith('/')) {
+    if (typeof window === 'undefined') return url
+    // BlogMediaService stores a stable API-relative redirect URL. In production
+    // the web app and API use separate hostnames, so resolving it against the
+    // current web hostname sends <img> to a non-existent /api route.
+    const apiBase = new URL(env.apiBaseUrl, window.location.origin)
+    return new URL(url, apiBase.origin).toString()
+  }
   return url
+}
+
+export function resolveBlogContentMediaUrls(html = '') {
+  if (!html) return ''
+  return html.replace(/\b(src|poster)=(['"])([^'"]+)\2/gi, (_match, attribute, quote, url) =>
+    `${attribute}=${quote}${resolveBlogMediaUrl(url)}${quote}`,
+  )
 }
 
 export function readingMinutes(content = '') {

@@ -3,12 +3,16 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.event.BookingStatusChangedEvent;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -29,7 +33,7 @@ public class BookingStateMachineImpl implements BookingStateMachine {
             new TransitionRule(BookingStatus.DRAFT, BookingTransitionEvent.SUBMIT, BookingStatus.PENDING,
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF")),
             new TransitionRule(BookingStatus.PENDING, BookingTransitionEvent.CLAIM, BookingStatus.IN_CONSULTATION,
-                    Set.of("SALES_STAFF")),
+                    Set.of("SALES_STAFF", "TOUR_MANAGER", "ADMIN", "SYSTEM")),
             new TransitionRule(BookingStatus.IN_CONSULTATION, BookingTransitionEvent.PROPOSAL_CREATED,
                     BookingStatus.PROPOSAL_SENT, Set.of("SALES_STAFF")),
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_ACCEPTED,
@@ -38,14 +42,7 @@ public class BookingStateMachineImpl implements BookingStateMachine {
                     BookingStatus.IN_CONSULTATION, Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF")),
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_EXPIRED,
                     BookingStatus.IN_CONSULTATION, Set.of("SYSTEM")),
-            new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.CONTRACT_UPLOADED,
-                    BookingStatus.CONTRACT_UPLOADED, Set.of("SALES_STAFF")),
-            new TransitionRule(BookingStatus.CONTRACT_UPLOADED, BookingTransitionEvent.CONTRACT_APPROVED,
-                    BookingStatus.CONTRACT_APPROVED, Set.of("TOUR_MANAGER")),
-            new TransitionRule(BookingStatus.CONTRACT_UPLOADED, BookingTransitionEvent.CONTRACT_REJECTED,
-                    BookingStatus.ACCEPTED, Set.of("TOUR_MANAGER")),
-            new TransitionRule(BookingStatus.CONTRACT_APPROVED, BookingTransitionEvent.TOUR_CONFIRMED,
-                    BookingStatus.CONFIRMED, Set.of("TOUR_MANAGER")),
+            // Contract lifecycle is on contracts.status; booking confirms directly after signed finalize.
             new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.TOUR_CONFIRMED,
                     BookingStatus.CONFIRMED, Set.of("SALES_STAFF")),
             // Đồng bộ ngược từ OperationPlan (ADR-OPPLAN-state-machine-and-seed §D1) — actor là
@@ -60,17 +57,30 @@ public class BookingStateMachineImpl implements BookingStateMachine {
             new TransitionRule(BookingStatus.PENDING, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")),
             new TransitionRule(BookingStatus.IN_CONSULTATION, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
-                    Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")));
+                    Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")),
+            new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.TOUR_CANCELLED, BookingStatus.CANCELLED,
+                    Set.of("TOUR_MANAGER", "ADMIN")),
+            new TransitionRule(BookingStatus.CONFIRMED, BookingTransitionEvent.TOUR_CANCELLED, BookingStatus.CANCELLED,
+                    Set.of("TOUR_MANAGER", "ADMIN")));
 
     private final AuditLogRepository auditLogRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public BookingStateMachineImpl(AuditLogRepository auditLogRepository) {
+    public BookingStateMachineImpl(AuditLogRepository auditLogRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.auditLogRepository = auditLogRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
     public void transition(Booking booking, BookingTransitionEvent event, Set<String> actorRoles,
             UUID actorAccountId, String reason) {
+        transition(booking, event, actorRoles, actorAccountId, reason, Map.of());
+    }
+
+    @Override
+    public void transition(Booking booking, BookingTransitionEvent event, Set<String> actorRoles,
+            UUID actorAccountId, String reason, Map<String, Object> auditPayload) {
         TransitionRule rule = RULES.stream()
                 .filter(r -> r.from() == booking.getStatus() && r.event() == event)
                 .findFirst()
@@ -94,6 +104,9 @@ public class BookingStateMachineImpl implements BookingStateMachine {
         log.setFromStatus(fromStatus.name());
         log.setToStatus(rule.to().name());
         log.setReason(reason);
+        log.setPayload(auditPayload == null ? Map.of() : Map.copyOf(auditPayload));
         auditLogRepository.save(log);
+        eventPublisher.publishEvent(new BookingStatusChangedEvent(
+                booking.getId(), fromStatus, rule.to(), event, actorAccountId, Instant.now(), reason));
     }
 }

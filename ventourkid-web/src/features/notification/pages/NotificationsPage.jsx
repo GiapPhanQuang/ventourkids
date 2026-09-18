@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Box,
   Button,
@@ -17,11 +17,15 @@ import AppEmptyView from '../../../shared/components/AppEmptyView'
 import AppPageHeader from '../../../shared/components/AppPageHeader'
 import {
   createDemoNotification,
+  getUnreadNotificationCount,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
 } from '../api/notificationApi'
-import { connectNotificationStream } from '../api/notificationStream'
+import { useNotificationBadgeStore } from '../store/notificationBadgeStore'
+import { parseUnreadCount } from '../utils/parseUnreadCount'
+import { resolveNotificationActionPath } from '../utils/resolveNotificationActionPath'
+import { navigateFromNotification } from '../utils/navigateFromNotification'
 
 const FILTERS = [
   { value: 'ALL', label: 'Tất cả' },
@@ -56,62 +60,113 @@ function NotificationsPage() {
   const [loading, setLoading] = useState(true)
   const [markingAll, setMarkingAll] = useState(false)
   const [creatingDemo, setCreatingDemo] = useState(false)
+  const loadSeqRef = useRef(0)
+  const filterRef = useRef(filter)
 
-  const broadcastUnread = useCallback((count) => {
-    window.dispatchEvent(new CustomEvent('notifications-unread-updated', {
-      detail: { unreadCount: Math.max(0, Number(count) || 0) },
-    }))
-  }, [])
+  const badgeUnread = useNotificationBadgeStore((s) => s.unreadCount)
+  const bumpUnreadCount = useNotificationBadgeStore((s) => s.bumpUnreadCount)
+  const setUnreadCount = useNotificationBadgeStore((s) => s.setUnreadCount)
+  const decrementUnread = useNotificationBadgeStore((s) => s.decrementUnread)
+  const resetUnread = useNotificationBadgeStore((s) => s.resetUnread)
+  const badgeUnreadRef = useRef(badgeUnread)
 
-  const load = useCallback(() => {
-    setLoading(true)
-    listNotifications({ filter, page: 0, size: 30 })
+  useEffect(() => {
+    filterRef.current = filter
+  }, [filter])
+
+  useEffect(() => {
+    badgeUnreadRef.current = badgeUnread
+  }, [badgeUnread])
+
+  // Keep page chip in sync with the global badge store.
+  useEffect(() => {
+    setPage((prev) => (
+      prev.unreadCount === badgeUnread ? prev : { ...prev, unreadCount: badgeUnread }
+    ))
+  }, [badgeUnread])
+
+  const load = useCallback((options = {}) => {
+    const { showSpinner = true } = options
+    const seq = ++loadSeqRef.current
+    if (showSpinner) setLoading(true)
+    return listNotifications({ filter: filterRef.current, page: 0, size: 30 })
       .then((nextPage) => {
-        setPage(nextPage)
-        broadcastUnread(nextPage?.unreadCount ?? 0)
+        if (seq !== loadSeqRef.current) return
+        setPage((prev) => ({
+          ...nextPage,
+          // Badge store owns unread; don't let list REST clobber it downward.
+          unreadCount: Math.max(
+            prev.unreadCount ?? 0,
+            badgeUnreadRef.current,
+            parseUnreadCount(nextPage?.unreadCount) ?? 0,
+          ),
+        }))
       })
       .catch((error) => toast.error(error?.message || 'Không tải được thông báo.'))
-      .finally(() => setLoading(false))
-  }, [broadcastUnread, filter])
+      .finally(() => {
+        if (seq === loadSeqRef.current && showSpinner) setLoading(false)
+      })
+  }, [])
 
   useEffect(() => {
-    load()
-  }, [load])
+    load({ showSpinner: true })
+  }, [filter, load])
 
+  // Inbox listens to the layout SSE fan-out — no second EventSource.
   useEffect(() => {
-    const stream = connectNotificationStream((message) => {
-      if (typeof message?.unreadCount === 'number') {
-        broadcastUnread(message.unreadCount)
+    const onCreated = (event) => {
+      const message = event?.detail
+      const created = message?.notification
+      const sseUnread = parseUnreadCount(message?.unreadCount)
+      if (sseUnread != null) bumpUnreadCount(sseUnread)
+      if (created) {
+        setPage((prev) => {
+          const exists = prev.items.some((row) => row.recipientId === created.recipientId)
+          if (exists) return prev
+          return {
+            ...prev,
+            items: [created, ...prev.items],
+            unreadCount: Math.max(
+              prev.unreadCount ?? 0,
+              sseUnread ?? 0,
+              badgeUnreadRef.current,
+            ),
+          }
+        })
       }
-      if (message?.type === 'NOTIFICATION_CREATED' && message.notification) {
-        load()
-      }
-    })
-    return () => stream.disconnect()
-  }, [broadcastUnread, load])
+      load({ showSpinner: false })
+    }
+    const onUnread = (event) => {
+      const next = parseUnreadCount(event?.detail?.unreadCount)
+      if (next != null) setUnreadCount(next)
+    }
+    window.addEventListener('notifications-created', onCreated)
+    window.addEventListener('notifications-unread-updated', onUnread)
+    return () => {
+      window.removeEventListener('notifications-created', onCreated)
+      window.removeEventListener('notifications-unread-updated', onUnread)
+    }
+  }, [bumpUnreadCount, load, setUnreadCount])
 
   const handleOpen = async (item) => {
     if (!item.read) {
       try {
         await markNotificationRead(item.recipientId)
-        setPage((prev) => {
-          const nextUnread = Math.max(0, (prev.unreadCount ?? 0) - 1)
-          broadcastUnread(nextUnread)
-          return {
-            ...prev,
-            unreadCount: nextUnread,
-            items: prev.items.map((row) =>
-              row.recipientId === item.recipientId ? { ...row, read: true } : row,
-            ),
-          }
-        })
+        decrementUnread()
+        setPage((prev) => ({
+          ...prev,
+          unreadCount: Math.max(0, (prev.unreadCount ?? 0) - 1),
+          items: prev.items.map((row) =>
+            row.recipientId === item.recipientId ? { ...row, read: true } : row,
+          ),
+        }))
       } catch (error) {
         toast.error(error?.message || 'Không đánh dấu đã đọc được.')
       }
     }
-    const actionPath = item.payload?.actionPath
-    if (actionPath) {
-      navigate(actionPath)
+    const actionPath = resolveNotificationActionPath(item.payload)
+    if (actionPath && actionPath !== '/notifications') {
+      navigateFromNotification(navigate, actionPath)
     }
   }
 
@@ -119,12 +174,12 @@ function NotificationsPage() {
     setMarkingAll(true)
     try {
       await markAllNotificationsRead()
+      resetUnread()
       setPage((prev) => ({
         ...prev,
         unreadCount: 0,
         items: prev.items.map((row) => ({ ...row, read: true })),
       }))
-      broadcastUnread(0)
       toast.success('Đã đánh dấu tất cả là đã đọc.')
     } catch (error) {
       toast.error(error?.message || 'Không đánh dấu hết thông báo được.')
@@ -136,6 +191,7 @@ function NotificationsPage() {
   const handleCreateDemo = async () => {
     setCreatingDemo(true)
     try {
+      const before = useNotificationBadgeStore.getState().unreadCount
       await createDemoNotification({
         title: 'Demo thông báo',
         body: 'Skeleton SSE notification — kiểm tra badge realtime.',
@@ -144,7 +200,13 @@ function NotificationsPage() {
         actionPath: '/notifications',
       })
       toast.success('Đã tạo demo notification.')
-      load()
+
+      const countData = await getUnreadNotificationCount().catch(() => null)
+      const server = parseUnreadCount(countData?.unreadCount) ?? 0
+      // Guaranteed +1 even if SSE/REST under-reports; never double-count.
+      bumpUnreadCount(Math.max(before + 1, server))
+
+      await load({ showSpinner: false })
     } catch (error) {
       toast.error(error?.message || 'Không tạo demo được.')
     } finally {

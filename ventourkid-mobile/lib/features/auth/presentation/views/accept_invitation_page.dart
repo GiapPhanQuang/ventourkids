@@ -94,6 +94,8 @@ class _AcceptInvitationPageState extends ConsumerState<AcceptInvitationPage> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return AuthMediaScaffold(
       child: AuthViewport(
         child: Padding(
@@ -103,20 +105,19 @@ class _AcceptInvitationPageState extends ConsumerState<AcceptInvitationPage> {
             children: [
               const AuthBrandHero(subtitle: 'Kích hoạt tài khoản'),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(20),
-                ),
+              AuthVerificationCard(
                 child: _loading
-                    ? const Column(
+                    ? Column(
                         children: [
-                          CircularProgressIndicator(),
-                          SizedBox(height: 16),
+                          const CircularProgressIndicator(),
+                          const SizedBox(height: 16),
                           Text(
                             'Đang xác thực lời mời…',
                             textAlign: TextAlign.center,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: AppTheme.neutral950,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ],
                       )
@@ -125,25 +126,29 @@ class _AcceptInvitationPageState extends ConsumerState<AcceptInvitationPage> {
                         children: [
                           Text(
                             _friendlyTitle,
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w800),
+                            style: textTheme.titleLarge?.copyWith(
+                              color: AppTheme.neutral950,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(
                             _errorMessage ??
                                 'Vui lòng liên hệ nhà trường để được gửi lại lời mời.',
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: AppTheme.neutral700),
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: AppTheme.onSurfaceVariant,
+                            ),
                           ),
                           const SizedBox(height: 20),
-                          FilledButton(
+                          AuthActionButton(
+                            label: 'Thử lại',
                             onPressed: _accept,
-                            child: const Text('Thử lại'),
                           ),
                           const SizedBox(height: 8),
-                          TextButton(
+                          AuthActionButton(
+                            label: 'Về đăng nhập',
                             onPressed: () => context.go('/login'),
-                            child: const Text('Về đăng nhập'),
+                            filled: false,
                           ),
                         ],
                       ),

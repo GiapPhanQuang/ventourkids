@@ -3,30 +3,42 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
+import com.ventourkids.features.booking.dto.BookingTransferHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
+import com.ventourkids.features.booking.dto.SalesStaffOptionResponse;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingTransferHistory;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.BookingTransferHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
-import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.features.identity.repository.TourOperatorStaffProfileRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,30 +50,42 @@ import java.util.stream.Collectors;
 public class BookingServiceImpl implements BookingService {
 
     private final BookingRepository bookingRepository;
+    private final BookingTransferHistoryRepository bookingTransferHistoryRepository;
     private final BookingVersionRepository bookingVersionRepository;
     private final BookingStateMachine bookingStateMachine;
     private final AuditLogRepository auditLogRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final SalesStaffProfileRepository salesStaffProfileRepository;
+    private final TourOperatorStaffProfileRepository tourOperatorStaffProfileRepository;
+    private final OperationPlanRepository operationPlanRepository;
     private final ActivityRepository activityRepository;
     private final TourPackageRepository tourPackageRepository;
+    private final BookingAssignmentService bookingAssignmentService;
 
     public BookingServiceImpl(BookingRepository bookingRepository,
+            BookingTransferHistoryRepository bookingTransferHistoryRepository,
             BookingVersionRepository bookingVersionRepository,
             BookingStateMachine bookingStateMachine,
             AuditLogRepository auditLogRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             SalesStaffProfileRepository salesStaffProfileRepository,
+            TourOperatorStaffProfileRepository tourOperatorStaffProfileRepository,
+            OperationPlanRepository operationPlanRepository,
             ActivityRepository activityRepository,
-            TourPackageRepository tourPackageRepository) {
+            TourPackageRepository tourPackageRepository,
+            BookingAssignmentService bookingAssignmentService) {
         this.bookingRepository = bookingRepository;
+        this.bookingTransferHistoryRepository = bookingTransferHistoryRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingStateMachine = bookingStateMachine;
         this.auditLogRepository = auditLogRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.salesStaffProfileRepository = salesStaffProfileRepository;
+        this.tourOperatorStaffProfileRepository = tourOperatorStaffProfileRepository;
+        this.operationPlanRepository = operationPlanRepository;
         this.activityRepository = activityRepository;
         this.tourPackageRepository = tourPackageRepository;
+        this.bookingAssignmentService = bookingAssignmentService;
     }
 
     @Override
@@ -93,22 +117,25 @@ public class BookingServiceImpl implements BookingService {
         booking.setChannel(channel);
         booking.setTourPackageId(req.getTourPackageId());
         booking.setExpectedStudentCount(req.getExpectedStudentCount());
+        booking.setExpectedTeacherCount(req.getExpectedTeacherCount());
+        booking.setExpectedParentCount(req.getExpectedParentCount());
         booking.setTargetGrade(req.getTargetGrade());
         booking.setDesiredTourDate(req.getDesiredTourDate());
         booking.setSpecialRequirements(req.getSpecialRequirements());
 
         if ("SCHOOL_REPRESENTATIVE".equals(actorRole)) {
             booking.setSchoolRepresentativeProfileId(actorProfileId);
-            // TEMPORARY (2026-07-08, user decision): no real assignment/routing rule exists yet, so a
-            // school-rep-created booking is round-robin assigned to a Sales Staff at submission. This
-            // lands the request in exactly one Sales Staff's queue (BookingRepository.findBySalesStaffProfileId)
-            // instead of a shared unclaimed pool, so a Sales Staff never accidentally works a booking that
-            // isn't theirs. May be null if no Sales Staff exists yet — then it stays unassigned.
-            booking.setSalesStaffProfileId(nextSalesStaffRoundRobin());
+            // Booking ONLINE do Trường tạo: auto-assign ngay cho Sale rảnh nhất (ADR-ALT-ASSIGN)
+            // rồi CLAIM → IN_CONSULTATION (đã nhận xử lý).
+            booking.setSalesStaffProfileId(null);
         } else {
-            // Sale tạo (cả ONLINE tạo hộ lẫn OFFLINE): sale tạo là sale sở hữu — không round-robin.
+            // Sale tạo (ONLINE hộ / OFFLINE): sale tạo là sale sở hữu — không vào hàng đợi chung.
             booking.setSalesStaffProfileId(actorProfileId);
             booking.setSchoolRepresentativeProfileId(req.getSchoolRepresentativeProfileId());
+            // Ghi nhận người tạo gốc cho booking OFFLINE (không thay đổi khi chuyển giao).
+            if (channel == BookingChannel.OFFLINE) {
+                booking.setCreatedBySalesProfileId(actorProfileId);
+            }
         }
 
         // Seat+snapshot (ADR-BOOKING roster/op-plan + thảo luận 2026-07-12): booking mang school_id
@@ -124,6 +151,13 @@ public class BookingServiceImpl implements BookingService {
         Booking saved = bookingRepository.save(booking);
         bookingStateMachine.transition(saved, BookingTransitionEvent.SUBMIT, Set.of(actorRole), actorAccountId, null);
         Booking submitted = bookingRepository.save(saved);
+
+        // ADR-ALT-ASSIGN: Booking ONLINE do Trường tạo — auto-assign + CLAIM ngay sau khi SUBMIT.
+        if ("SCHOOL_REPRESENTATIVE".equals(actorRole)) {
+            bookingAssignmentService.autoAssign(submitted);
+            submitted = bookingRepository.save(submitted);
+        }
+
         return toResponse(submitted);
     }
 
@@ -132,23 +166,12 @@ public class BookingServiceImpl implements BookingService {
             return;
         }
 
-        TourPackage tourPackage = tourPackageRepository
+        // Chỉ xác nhận gói PUBLISHED còn tồn tại. Không ép sĩ số theo min/maxCapacity
+        // (giữ cột DB làm tham khảo; tránh hard-limit gây kẹt nghiệp vụ).
+        tourPackageRepository
                 .findByIdAndStatus(req.getTourPackageId(), TourPackageStatus.PUBLISHED)
                 .orElseThrow(() -> new AppException("PKG_TOURPACKAGE_NOT_FOUND",
                         "Tour package not found or is not published", HttpStatus.NOT_FOUND));
-
-        int studentCount = req.getExpectedStudentCount();
-        Integer minCapacity = tourPackage.getMinCapacity();
-        Integer maxCapacity = tourPackage.getMaxCapacity();
-        if ((minCapacity != null && studentCount < minCapacity)
-                || (maxCapacity != null && studentCount > maxCapacity)) {
-            String range = minCapacity != null && maxCapacity != null
-                    ? minCapacity + "-" + maxCapacity
-                    : minCapacity != null ? "at least " + minCapacity : "at most " + maxCapacity;
-            throw new AppException("BKG_PACKAGE_CAPACITY_MISMATCH",
-                    "Expected student count must be " + range + " for the selected tour package",
-                    HttpStatus.BAD_REQUEST);
-        }
     }
 
     @Override
@@ -163,12 +186,20 @@ public class BookingServiceImpl implements BookingService {
     @Transactional(readOnly = true)
     public List<BookingResponse> findAll(UUID actorProfileId, Set<String> actorRoles) {
         List<Booking> bookings;
-        if (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")) {
+        if (actorRoles.contains("TOUR_MANAGER")
+                || actorRoles.contains("ADMIN")
+                || actorRoles.contains("TOUR_OPERATOR_STAFF")) {
+            // Operator staff share the cross-school roster matrix (RosterAuthorizationService) and
+            // pick bookings on /students — BookingActorResolver does not resolve an operator
+            // profileId, so this must not fall through to findById(null) on school-rep profiles.
             bookings = bookingRepository.findAll();
         } else if (actorRoles.contains("SALES_STAFF")) {
-            // Only bookings round-robin assigned to me (no shared unclaimed pool anymore).
-            bookings = bookingRepository.findBySalesStaffProfileId(actorProfileId);
-        } else {
+            List<Booking> queue = bookingRepository.findBySalesStaffProfileIdIsNullAndStatus(BookingStatus.PENDING);
+            List<Booking> mine = bookingRepository.findBySalesStaffProfileId(actorProfileId);
+            bookings = new ArrayList<>(queue.size() + mine.size());
+            bookings.addAll(queue);
+            bookings.addAll(mine);
+        } else if (actorRoles.contains("SCHOOL_REPRESENTATIVE") && actorProfileId != null) {
             // Seat+snapshot: danh sách theo TRƯỜNG (mọi booking của trường, kể cả do seat cũ tạo) —
             // fallback theo profileId khi actor chưa resolve được trường hoặc booking cũ chưa backfill.
             UUID actorSchoolId = schoolRepresentativeProfileRepository.findById(actorProfileId)
@@ -177,6 +208,8 @@ public class BookingServiceImpl implements BookingService {
             bookings = actorSchoolId != null
                     ? bookingRepository.findBySchoolIdOrSchoolRepresentativeProfileId(actorSchoolId, actorProfileId)
                     : bookingRepository.findBySchoolRepresentativeProfileId(actorProfileId);
+        } else {
+            bookings = List.of();
         }
         return bookings.stream().map(this::toResponse).toList();
     }
@@ -185,9 +218,141 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public BookingResponse claim(UUID id, UUID salesProfileId, UUID actorAccountId) {
         Booking booking = getOrThrow(id);
+        if (booking.getSalesStaffProfileId() != null) {
+            throw new AppException("BKG_ALREADY_CLAIMED",
+                    "This booking already has a sales owner", HttpStatus.CONFLICT);
+        }
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new AppException("BKG_INVALID_STATUS_TRANSITION",
+                    "Only a PENDING unclaimed booking can be claimed", HttpStatus.CONFLICT);
+        }
         booking.setSalesStaffProfileId(salesProfileId);
-        bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("SALES_STAFF"), actorAccountId, null);
+        try {
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("SALES_STAFF"), actorAccountId, null);
+            return toResponse(bookingRepository.save(booking));
+        } catch (org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
+            throw new AppException("BKG_ALREADY_CLAIMED",
+                    "This booking already has a sales owner", HttpStatus.CONFLICT);
+        }
+    }
+
+    @Override
+    @Transactional
+    public BookingResponse assign(UUID id, UUID salesStaffProfileId, Set<String> actorRoles, UUID actorAccountId) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may assign a booking to sales staff", HttpStatus.FORBIDDEN);
+        }
+        SalesStaffProfile sales = requireActiveSalesStaff(salesStaffProfileId);
+        Booking booking = getOrThrow(id);
+        if (booking.getSalesStaffProfileId() != null) {
+            throw new AppException("BKG_ALREADY_CLAIMED",
+                    "This booking already has a sales owner", HttpStatus.CONFLICT);
+        }
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new AppException("BKG_INVALID_STATUS_TRANSITION",
+                    "Only a PENDING unclaimed booking can be assigned", HttpStatus.CONFLICT);
+        }
+        booking.setSalesStaffProfileId(sales.getId());
+        try {
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM, actorRoles, actorAccountId, null);
+            return toResponse(bookingRepository.save(booking));
+        } catch (org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
+            throw new AppException("BKG_ALREADY_CLAIMED",
+                    "This booking already has a sales owner", HttpStatus.CONFLICT);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SalesStaffOptionResponse> listAssignableSalesStaff(Set<String> actorRoles) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may list assignable sales staff", HttpStatus.FORBIDDEN);
+        }
+        return salesStaffProfileRepository.findAllByAccountStatusOrderByName(AccountStatus.ACTIVE).stream()
+                .map(sales -> {
+                    String fullName = sales.getAccount() != null ? sales.getAccount().getFullName() : null;
+                    String email = sales.getAccount() != null ? sales.getAccount().getEmail() : null;
+                    return new SalesStaffOptionResponse(sales.getId(),
+                            StringUtils.hasText(fullName) ? fullName : "Sales",
+                            email);
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SalesStaffOptionResponse> listAssignableOperators(Set<String> actorRoles) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may list assignable operators", HttpStatus.FORBIDDEN);
+        }
+        return tourOperatorStaffProfileRepository.findAllByAccountStatusOrderByName(AccountStatus.ACTIVE).stream()
+                .map(operator -> {
+                    String fullName = operator.getAccount() != null ? operator.getAccount().getFullName() : null;
+                    String email = operator.getAccount() != null ? operator.getAccount().getEmail() : null;
+                    return new SalesStaffOptionResponse(operator.getId(),
+                            StringUtils.hasText(fullName) ? fullName : "Operator",
+                            email);
+                })
+                .toList();
+    }
+
+    private static boolean canAssignSales(Set<String> actorRoles) {
+        return actorRoles != null
+                && (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN"));
+    }
+
+    @Override
+    @Transactional
+    public BookingResponse reassign(UUID bookingId, UUID toSalesProfileId, UUID managerAccountId,
+            String reason, Set<String> actorRoles) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may reassign a booking", HttpStatus.FORBIDDEN);
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new AppException("BKG_REASON_REQUIRED",
+                    "A reason is required when reassigning a booking", HttpStatus.BAD_REQUEST);
+        }
+        Booking booking = getOrThrow(bookingId);
+        requireSalesChangeAllowed(booking);
+        bookingAssignmentService.managerReassign(booking, toSalesProfileId, managerAccountId, reason);
         return toResponse(bookingRepository.save(booking));
+    }
+
+    private void requireSalesChangeAllowed(Booking booking) {
+        if (booking.getStatus() == BookingStatus.CANCELLED
+                || booking.getStatus() == BookingStatus.COMPLETED) {
+            throw new AppException("BKG_SALES_LOCKED",
+                    "Cannot change sales staff when the booking is "
+                            + booking.getStatus().name(),
+                    HttpStatus.CONFLICT);
+        }
+        operationPlanRepository.findByBookingId(booking.getId()).ifPresent(plan -> {
+            if (plan.getStatus() == OperationPlanStatus.COMPLETED
+                    || plan.getStatus() == OperationPlanStatus.CANCELLED) {
+                throw new AppException("BKG_SALES_LOCKED",
+                        "Cannot change sales staff when the operation plan is "
+                                + plan.getStatus().name(),
+                        HttpStatus.CONFLICT);
+            }
+        });
+    }
+
+    private SalesStaffProfile requireActiveSalesStaff(UUID salesStaffProfileId) {
+        if (salesStaffProfileId == null) {
+            throw new AppException("BKG_SALES_REQUIRED", "A sales staff profile is required", HttpStatus.BAD_REQUEST);
+        }
+        SalesStaffProfile sales = salesStaffProfileRepository.findById(salesStaffProfileId)
+                .orElseThrow(() -> new AppException("BKG_SALES_NOT_FOUND",
+                        "Sales staff not found", HttpStatus.NOT_FOUND));
+        if (sales.getAccount() == null || sales.getAccount().getStatus() != AccountStatus.ACTIVE) {
+            throw new AppException("BKG_SALES_INACTIVE",
+                    "Sales staff account is not active", HttpStatus.CONFLICT);
+        }
+        return sales;
     }
 
     /**
@@ -230,30 +395,67 @@ public class BookingServiceImpl implements BookingService {
 
     @Override
     @Transactional
-    public BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId) {
+    public BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId, String reason) {
         Booking booking = getOrThrow(id);
         if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
             throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
         }
-        // Chỉ từ chối được booking chưa bắt đầu xử lý (còn PENDING); tạo đề xuất là đã "nhận" booking.
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new AppException("BKG_INVALID_STATUS_TRANSITION",
-                    "Only a not-yet-handled (PENDING) booking can be declined", HttpStatus.CONFLICT);
+        if (reason == null || reason.isBlank()) {
+            throw new AppException("BKG_REASON_REQUIRED",
+                    "A reason is required when declining a booking", HttpStatus.BAD_REQUEST);
         }
-        UUID next = nextSalesStaffAfter(salesProfileId);
-        if (next == null) {
-            throw new AppException("BKG_NO_OTHER_SALES",
-                    "No other sales staff to reassign this booking to", HttpStatus.CONFLICT);
-        }
-        booking.setSalesStaffProfileId(next);
+        requireSalesChangeAllowed(booking);
+        // ADR-ALT-ASSIGN: Sale từ chối → ghi nhận vào danh sách loại trừ, rồi auto-assign sang người tiếp theo.
+        // Không giới hạn trạng thái PENDING — Sale có thể bận khi đang IN_CONSULTATION.
+        bookingAssignmentService.reassignOnDecline(booking, salesProfileId, actorAccountId, reason.trim());
         return toResponse(bookingRepository.save(booking));
     }
 
     @Override
     @Transactional
     public BookingResponse cancel(UUID id, String reason, Set<String> actorRoles, UUID actorAccountId) {
+        return cancelInternal(id, reason, null, null, actorRoles, actorAccountId, false);
+    }
+
+    @Override
+    @Transactional
+    public BookingResponse cancel(UUID id, String reason, String requestedBy, String requestChannel,
+            Set<String> actorRoles, UUID actorAccountId) {
+        return cancelInternal(id, reason, requestedBy, requestChannel, actorRoles, actorAccountId, true);
+    }
+
+    private BookingResponse cancelInternal(UUID id, String reason, String requestedBy, String requestChannel,
+            Set<String> actorRoles, UUID actorAccountId, boolean apiRequest) {
         Booking booking = getOrThrow(id);
-        bookingStateMachine.transition(booking, BookingTransitionEvent.CANCEL, actorRoles, actorAccountId, reason);
+        // ADR-ALT-01: booking OFFLINE do sale sở hữu — school rep (kể cả sau khi trường onboard)
+        // không được hủy trên portal; Sales / Tour Manager vẫn hủy được.
+        if (booking.getChannel() == BookingChannel.OFFLINE
+                && actorRoles.contains("SCHOOL_REPRESENTATIVE")
+                && !actorRoles.contains("SALES_STAFF")
+                && !actorRoles.contains("TOUR_MANAGER")
+                && !actorRoles.contains("ADMIN")) {
+            throw new AppException("BKG_CHANNEL_INVALID",
+                    "OFFLINE bookings are managed by Sales — school cannot cancel via the portal",
+                    HttpStatus.CONFLICT);
+        }
+        boolean staffCancellingOnBehalf = actorRoles.contains("SALES_STAFF") || actorRoles.contains("TOUR_MANAGER");
+        if (apiRequest && staffCancellingOnBehalf
+                && (!StringUtils.hasText(requestedBy) || !StringUtils.hasText(requestChannel))) {
+            throw new AppException("BKG_CANCELLATION_REQUEST_REQUIRED",
+                    "Sales/Tour Manager must record the school requester and request channel",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        if (apiRequest && staffCancellingOnBehalf) {
+            Map<String, Object> auditPayload = Map.of(
+                    "cancelledOnBehalfOfSchool", true,
+                    "requestedBy", requestedBy.trim(),
+                    "requestChannel", requestChannel.trim());
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CANCEL, actorRoles, actorAccountId,
+                    reason, auditPayload);
+        } else {
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CANCEL, actorRoles, actorAccountId, reason);
+        }
         return toResponse(bookingRepository.save(booking));
     }
 
@@ -268,7 +470,55 @@ public class BookingServiceImpl implements BookingService {
                         log.getToStatus() != null ? BookingStatus.valueOf(log.getToStatus()) : null,
                         log.getActorAccountId(),
                         log.getReason(),
-                        log.getCreatedAt()))
+                        log.getCreatedAt(),
+                        log.getPayload()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookingTransferHistoryResponse> findTransferHistory(Set<String> actorRoles) {
+        if (!canAssignSales(actorRoles)) {
+            throw new AppException("BKG_ACCESS_DENIED",
+                    "Only Tour Manager or Admin may view sales assignment history", HttpStatus.FORBIDDEN);
+        }
+
+        List<BookingTransferHistory> histories = bookingTransferHistoryRepository.findAllByOrderByCreatedAtDesc();
+        Map<UUID, Booking> bookingsById = bookingRepository.findAllById(histories.stream()
+                        .map(BookingTransferHistory::getBookingId)
+                        .filter(java.util.Objects::nonNull)
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(Booking::getId, booking -> booking));
+        Map<UUID, String> salesNames = salesStaffProfileRepository.findAllById(histories.stream()
+                        .flatMap(history -> java.util.stream.Stream.of(
+                                history.getFromSalesProfileId(),
+                                history.getToSalesProfileId()))
+                        .filter(java.util.Objects::nonNull)
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(
+                        SalesStaffProfile::getId,
+                        sales -> sales.getAccount() != null && StringUtils.hasText(sales.getAccount().getFullName())
+                                ? sales.getAccount().getFullName()
+                                : "Sales"));
+
+        return histories.stream()
+                .map(history -> {
+                    Booking booking = bookingsById.get(history.getBookingId());
+                    return new BookingTransferHistoryResponse(
+                            history.getId(),
+                            history.getBookingId(),
+                            booking != null ? computeDisplayName(booking) : null,
+                            history.getFromSalesProfileId(),
+                            salesNames.get(history.getFromSalesProfileId()),
+                            history.getToSalesProfileId(),
+                            salesNames.get(history.getToSalesProfileId()),
+                            history.getAssignmentType(),
+                            history.getTriggeredByAccountId(),
+                            history.getReason(),
+                            history.getCreatedAt());
+                })
                 .toList();
     }
 
@@ -279,16 +529,21 @@ public class BookingServiceImpl implements BookingService {
 
     /**
      * BR-49 — Sales Staff / School Rep may only access their own bookings; Tour Manager/Admin see all.
-     * Since bookings are round-robin assigned to a single Sales Staff at submission, a Sales Staff owns
-     * a booking only when they are the assigned owner — no shared unclaimed pool is visible anymore.
+     * Sales may also open unclaimed PENDING bookings in the shared request queue in order to claim.
      */
     private void assertOwnership(Booking booking, UUID actorProfileId, Set<String> actorRoles) {
-        if (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")) {
+        if (actorRoles.contains("TOUR_MANAGER")
+                || actorRoles.contains("ADMIN")
+                || actorRoles.contains("TOUR_OPERATOR_STAFF")) {
+            // Operator cần đọc booking summary trên workspace kế hoạch vận hành (trường, sĩ số, ngày đi).
             return;
         }
         boolean owns;
         if (actorRoles.contains("SALES_STAFF")) {
-            owns = actorProfileId != null && actorProfileId.equals(booking.getSalesStaffProfileId());
+            boolean assignedToMe = actorProfileId != null && actorProfileId.equals(booking.getSalesStaffProfileId());
+            boolean unclaimedQueue = booking.getSalesStaffProfileId() == null
+                    && booking.getStatus() == BookingStatus.PENDING;
+            owns = assignedToMe || unclaimedQueue;
         } else if (actorRoles.contains("SCHOOL_REPRESENTATIVE")) {
             // Seat+snapshot: quyền là CỦA TRƯỜNG, không của cá nhân seat — trường bàn giao người đại
             // diện thì seat mới vẫn phải mở được booking cũ của trường mình. So profileId trước
@@ -315,40 +570,6 @@ public class BookingServiceImpl implements BookingService {
                 .orElse(false);
     }
 
-    /**
-     * Picks the next Sales Staff in a stateless round-robin: the rotation index is the running count of
-     * already-assigned bookings modulo the number of Sales Staff (ordered deterministically by creation).
-     * Returns {@code null} when there is no Sales Staff to assign to — the booking then stays unassigned.
-     */
-    private UUID nextSalesStaffRoundRobin() {
-        List<SalesStaffProfile> staff = salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc();
-        if (staff.isEmpty()) {
-            return null;
-        }
-        long assignedSoFar = bookingRepository.countBySalesStaffProfileIdNotNull();
-        int index = (int) (assignedSoFar % staff.size());
-        return staff.get(index).getId();
-    }
-
-    /**
-     * The Sales Staff immediately after {@code currentSalesId} in the rotation — used when a Sales Staff
-     * declines a booking. Returns {@code null} when there is no one else to hand it to (0 or 1 Sales Staff).
-     */
-    private UUID nextSalesStaffAfter(UUID currentSalesId) {
-        List<SalesStaffProfile> staff = salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc();
-        if (staff.size() <= 1) {
-            return null;
-        }
-        int currentIndex = 0;
-        for (int i = 0; i < staff.size(); i++) {
-            if (staff.get(i).getId().equals(currentSalesId)) {
-                currentIndex = i;
-                break;
-            }
-        }
-        return staff.get((currentIndex + 1) % staff.size()).getId();
-    }
-
     private BookingResponse toResponse(Booking booking) {
         // Người liên hệ (seat) + trường (party) — sale cần xem đủ khi mở booking. Chạy trong
         // read transaction (School/Account lazy). Snapshot người đứng tên NẰM ở booking_versions;
@@ -361,6 +582,20 @@ public class BookingServiceImpl implements BookingService {
                 : salesStaffProfileRepository.findById(booking.getSalesStaffProfileId())
                         .map(s -> s.getAccount() != null ? s.getAccount().getFullName() : null)
                         .orElse(null);
+
+        var operationPlan = operationPlanRepository.findByBookingId(booking.getId()).orElse(null);
+        UUID operationPlanId = operationPlan != null ? operationPlan.getId() : null;
+        UUID operatorStaffProfileId = operationPlan != null ? operationPlan.getLeadOperatorStaffProfileId() : null;
+        String operatorStaffName = operatorStaffProfileId == null ? null
+                : tourOperatorStaffProfileRepository.findById(operatorStaffProfileId)
+                        .map(operator -> operator.getAccount() != null ? operator.getAccount().getFullName() : null)
+                        .orElse(null);
+        String operationPlanStatus = operationPlan != null && operationPlan.getStatus() != null
+                ? operationPlan.getStatus().name()
+                : null;
+        Instant schoolRosterConfirmedAt = operationPlan != null
+                ? operationPlan.getSchoolRosterConfirmedAt()
+                : null;
 
         return new BookingResponse(
                 booking.getId(),
@@ -381,11 +616,18 @@ public class BookingServiceImpl implements BookingService {
                 profile != null ? profile.getContactEmail() : null,
                 profile != null && profile.getAccount() != null,
                 salesStaffName,
+                operationPlanId,
+                operatorStaffProfileId,
+                operatorStaffName,
+                operationPlanStatus,
+                schoolRosterConfirmedAt,
                 null,
                 school != null ? "Đón học sinh tại " + school.getName() : "Đón học sinh tại trường",
                 null,
                 school != null ? "Trả học sinh tại " + school.getName() : "Trả học sinh tại trường",
                 booking.getExpectedStudentCount(),
+                booking.getExpectedTeacherCount(),
+                booking.getExpectedParentCount(),
                 booking.getTargetGrade(),
                 booking.getDesiredTourDate(),
                 booking.getSpecialRequirements(),

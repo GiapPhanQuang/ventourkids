@@ -8,10 +8,8 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.Contract;
-import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.entity.ContractTemplate;
-import com.ventourkids.features.booking.entity.ContractTemplateClause;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
@@ -51,7 +49,6 @@ class ContractServiceImplTest {
     private static final UUID BOOKING_VERSION_ID = UUID.randomUUID();
     private static final UUID CONTRACT_ID = UUID.randomUUID();
     private static final UUID SALES_STAFF_PROFILE_ID = UUID.randomUUID();
-    private static final UUID TOUR_MANAGER_PROFILE_ID = UUID.randomUUID();
     private static final UUID ACTOR_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID DOCUMENT_ID = UUID.randomUUID();
     private static final UUID TEMPLATE_ID = UUID.randomUUID();
@@ -77,6 +74,12 @@ class ContractServiceImplTest {
     private ContractExportService contractExportService;
     @Mock
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @Mock
+    private com.ventourkids.management.admin.service.SystemPolicyJsonService systemPolicyJsonService;
+    @Mock
+    private com.ventourkids.features.booking.repository.TourCancellationRepository tourCancellationRepository;
 
     private ContractService contractService;
 
@@ -85,6 +88,7 @@ class ContractServiceImplTest {
         contractService = new ContractServiceImpl(bookingVersionRepository, contractRepository,
                 contractTemplateRepository, bookingRepository, contractStorageService, bookingStateMachine,
                 operationPlanService, contractTemplateService, contractExportService, schoolRepresentativeProfileRepository,
+                eventPublisher, systemPolicyJsonService, tourCancellationRepository,
                 REVIEW_THRESHOLD);
     }
 
@@ -117,33 +121,19 @@ class ContractServiceImplTest {
         template.setId(TEMPLATE_ID);
         template.setName("Mặc định");
         template.setVersion(1);
+        template.setContent("<p>Số học sinh: {{so_hoc_sinh}}</p>");
         return template;
     }
 
-    private ContractTemplateClause templateClause(ContractTemplate template) {
-        ContractTemplateClause clause = new ContractTemplateClause();
-        clause.setTemplate(template);
-        clause.setSortOrder(0);
-        clause.setHeading("NỘI DUNG CHUYẾN THAM QUAN");
-        clause.setBody("Số học sinh: {{so_hoc_sinh}}");
-        clause.setRequired(true);
-        return clause;
-    }
-
-    /** Contract DRAFT snapshot y nguyên template (khớp chuẩn). */
     private Contract draftMatchingTemplate(BookingVersion version) {
-        ContractTemplate template = templateV1();
         Contract contract = new Contract();
         contract.setId(CONTRACT_ID);
         contract.setBookingVersion(version);
         contract.setStatus(ContractStatus.DRAFT);
-        contract.setContractTemplate(template);
+        contract.setContractTemplate(templateV1());
         contract.setTemplateVersion(1);
-        contract.setClauses(List.of(new ContractClauseSnapshot(0, "NỘI DUNG CHUYẾN THAM QUAN",
-                "Số học sinh: {{so_hoc_sinh}}", false, true)));
         contract.setVariables(Map.of("so_hoc_sinh", "80"));
-        lenient().when(contractTemplateService.getClauses(TEMPLATE_ID))
-                .thenReturn(List.of(templateClause(template)));
+        contract.setContent("<p>Số học sinh: 80</p>");
         return contract;
     }
 
@@ -179,51 +169,52 @@ class ContractServiceImplTest {
 
         assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
         assertThat(response.content()).isEqualTo("Nội dung tuỳ chỉnh");
-        assertThat(response.clauses()).isNull(); // tự soạn — không snapshot → submitReview sẽ bắt buộc duyệt
     }
 
-    /** UT-ALT-TPL-05 — đường chuẩn: snapshot template ACTIVE mới nhất + resolve biến số. */
+    /** Đường chuẩn: không content / template → shell sẵn upload bản ký. */
     @Test
-    void createDraft_withoutContent_shouldSnapshotActiveTemplateAndResolveVariables() {
+    void createDraft_withoutContent_shouldCreateUploadReadyShell() {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = versionOf(booking);
         ContractTemplate template = templateV1();
-        List<ContractClauseSnapshot> snapshot = List.of(new ContractClauseSnapshot(0, "NỘI DUNG CHUYẾN THAM QUAN",
-                "Số học sinh: {{so_hoc_sinh}}", false, true));
+        Map<String, String> vars = Map.of("so_hoc_sinh", "80");
         when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
         when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
         when(contractTemplateService.getActiveTemplateOrThrow()).thenReturn(template);
-        when(contractTemplateService.snapshotClauses(template)).thenReturn(snapshot);
-        when(contractTemplateService.resolveVariables(version)).thenReturn(Map.of("so_hoc_sinh", "80"));
-        when(contractTemplateService.renderPlainText(snapshot, Map.of("so_hoc_sinh", "80")))
-                .thenReturn("HỢP ĐỒNG... Số học sinh: 80");
-        when(contractTemplateService.getClauses(TEMPLATE_ID)).thenReturn(List.of(templateClause(template)));
+        when(contractTemplateService.resolveVariables(version)).thenReturn(vars);
+        when(contractTemplateService.renderHtml(template.getContent(), vars)).thenReturn("<p>Số học sinh: 80</p>");
         when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, null, null,
                 SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
-        assertThat(response.templateVersion()).isEqualTo(1);
-        assertThat(response.clauses()).hasSize(1);
+        assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
         assertThat(response.content()).contains("80");
-        assertThat(response.deviatedClauseIndexes()).isEmpty(); // snapshot y nguyên template
+        assertThat(response.templateVersion()).isEqualTo(1);
+        verify(contractTemplateService).getActiveTemplateOrThrow();
     }
 
-    /** UT-ALT-CTR-12 — không còn nhánh sinh nội dung trong code: thiếu template ACTIVE → lỗi cấu hình. */
+    /** Legacy — sinh từ template khi truyền contractTemplateId tường minh. */
     @Test
-    void createDraft_whenNoActiveTemplate_shouldThrow() {
+    void createDraft_withTemplateId_shouldSnapshotTemplateAndResolveVariables() {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = versionOf(booking);
+        ContractTemplate template = templateV1();
+        Map<String, String> vars = Map.of("so_hoc_sinh", "80");
         when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
         when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
-        when(contractTemplateService.getActiveTemplateOrThrow())
-                .thenThrow(new AppException("BKG_TEMPLATE_NOT_ACTIVE", "No ACTIVE contract template exists",
-                        org.springframework.http.HttpStatus.CONFLICT));
+        when(contractTemplateRepository.findById(TEMPLATE_ID)).thenReturn(Optional.of(template));
+        when(contractTemplateService.resolveVariables(version)).thenReturn(vars);
+        when(contractTemplateService.renderHtml(template.getContent(), vars))
+                .thenReturn("HỢP ĐỒNG... Số học sinh: 80");
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        AppException ex = assertThrows(AppException.class, () -> contractService.createDraft(BOOKING_VERSION_ID,
-                null, null, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+        ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, TEMPLATE_ID, null,
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
-        assertThat(ex.getCode()).isEqualTo("BKG_TEMPLATE_NOT_ACTIVE");
+        assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
+        assertThat(response.templateVersion()).isEqualTo(1);
+        assertThat(response.content()).contains("80");
     }
 
     // === submitReview() — routing có điều kiện (UT-ALT-CTR-01..04) ===
@@ -242,22 +233,6 @@ class ContractServiceImplTest {
 
         assertThat(response.status()).isEqualTo(ContractStatus.APPROVED_FOR_SIGNING);
         assertThat(response.submittedAt()).isNotNull();
-    }
-
-    @Test
-    void submitReview_withEditedClause_shouldRequireReview() {
-        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
-        BookingVersion version = versionOf(booking);
-        Contract contract = draftMatchingTemplate(version);
-        contract.getClauses().get(0).setBody("Điều khoản đã bị sale sửa tay");
-        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
-        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        ContractResponse response = contractService.submitReview(CONTRACT_ID, SALES_STAFF_PROFILE_ID,
-                ACTOR_ACCOUNT_ID);
-
-        assertThat(response.status()).isEqualTo(ContractStatus.PENDING_REVIEW);
-        assertThat(response.deviatedClauseIndexes()).contains(0);
     }
 
     @Test
@@ -304,7 +279,7 @@ class ContractServiceImplTest {
         assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_NOT_DRAFT");
     }
 
-    // === attachSignedFile() — BR-ALT-05: chỉ khi APPROVED_FOR_SIGNING (UT-ALT-CTR-07/08) ===
+    // === attachSignedFile() — cho phép DRAFT / PENDING_REVIEW / APPROVED_FOR_SIGNING ===
     @Test
     void attachSignedFile_withNonPdfFile_shouldThrowInvalidFileType() {
         Contract contract = contractWithStatus(ContractStatus.APPROVED_FOR_SIGNING);
@@ -322,8 +297,25 @@ class ContractServiceImplTest {
     }
 
     @Test
-    void attachSignedFile_whenStillDraft_shouldThrowNotApprovedForSigning() {
+    void attachSignedFile_whenDraft_shouldStoreFileAndBecomeSigned() {
         Contract contract = contractWithStatus(ContractStatus.DRAFT);
+        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setId(DOCUMENT_ID);
+        when(contractStorageService.uploadSignedContract(any())).thenReturn(metadata);
+        when(contractStorageService.generatePresignedGetUrl(DOCUMENT_ID)).thenReturn("https://s3/presigned");
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        ContractResponse response = contractService.attachSignedFile(CONTRACT_ID, pdfFile(), SALES_STAFF_PROFILE_ID,
+                Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID);
+
+        assertThat(response.signedDocumentId()).isEqualTo(DOCUMENT_ID);
+        assertThat(response.status()).isEqualTo(ContractStatus.SIGNED);
+    }
+
+    @Test
+    void attachSignedFile_whenAlreadySigned_shouldThrow() {
+        Contract contract = contractWithStatus(ContractStatus.SIGNED);
         when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
 
         AppException ex = assertThrows(AppException.class, () ->
@@ -351,6 +343,14 @@ class ContractServiceImplTest {
         assertThat(response.status()).isEqualTo(ContractStatus.SIGNED);
     }
 
+    private void withConfirmedAmounts(Contract contract) {
+        contract.setConfirmedTotalAmount(BigDecimal.valueOf(15_000_000));
+        contract.setConfirmedDepositAmount(BigDecimal.valueOf(4_500_000));
+        contract.setConfirmedCurrency("VND");
+        contract.setAmountsConfirmedAt(java.time.Instant.now());
+        contract.setAmountsConfirmedBy(ACTOR_ACCOUNT_ID);
+    }
+
     // === finalizeSignedContract() — UT-ALT-CTR-09/10/11 ===
     /** Kênh OFFLINE: bản ký = trường chấp nhận → PROPOSAL_ACCEPTED rồi TOUR_CONFIRMED (2 history). */
     @Test
@@ -363,7 +363,9 @@ class ContractServiceImplTest {
         contract.setBookingVersion(version);
         contract.setStatus(ContractStatus.SIGNED);
         contract.setSignedDocumentId(DOCUMENT_ID);
+        withConfirmedAmounts(contract);
         when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(contractStorageService.generatePresignedGetUrl(DOCUMENT_ID)).thenReturn("https://s3/presigned");
         when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -372,6 +374,7 @@ class ContractServiceImplTest {
 
         assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.ACCEPTED);
         assertThat(version.getDecisionSource()).isEqualTo(ProposalDecisionSource.CONTRACT_SIGNED);
+        assertThat(contract.getRevenueRecognizedAt()).isNotNull();
         InOrder inOrder = Mockito.inOrder(bookingStateMachine);
         inOrder.verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
                 Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
@@ -391,7 +394,9 @@ class ContractServiceImplTest {
         contract.setBookingVersion(version);
         contract.setStatus(ContractStatus.SIGNED);
         contract.setSignedDocumentId(DOCUMENT_ID);
+        withConfirmedAmounts(contract);
         when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(contractStorageService.generatePresignedGetUrl(DOCUMENT_ID)).thenReturn("https://s3/presigned");
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
@@ -419,50 +424,43 @@ class ContractServiceImplTest {
         verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
-    // === approve()/reject() — duyệt NỘI DUNG trước ký (UT-ALT-CTR-05/06) ===
     @Test
-    void approve_whenPendingReview_shouldBecomeApprovedForSigning() {
+    void finalize_whenAmountsNotConfirmed_shouldThrow() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         Contract contract = new Contract();
         contract.setId(CONTRACT_ID);
-        contract.setStatus(ContractStatus.PENDING_REVIEW);
-        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
-        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        ContractResponse response = contractService.approve(CONTRACT_ID, TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID);
-
-        assertThat(response.status()).isEqualTo(ContractStatus.APPROVED_FOR_SIGNING);
-        assertThat(contract.getReviewedByTourManagerProfileId()).isEqualTo(TOUR_MANAGER_PROFILE_ID);
-        // Duyệt nội dung trước ký KHÔNG chuyển trạng thái booking.
-        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void reject_whenPendingReview_shouldReturnToDraftWithReason() {
-        Contract contract = new Contract();
-        contract.setId(CONTRACT_ID);
-        contract.setStatus(ContractStatus.PENDING_REVIEW);
-        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
-        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        ContractResponse response = contractService.reject(CONTRACT_ID, "Giá lệch chính sách",
-                TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID);
-
-        assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
-        assertThat(response.rejectionReason()).isEqualTo("Giá lệch chính sách");
-        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void approve_whenNotPendingReview_shouldThrow() {
-        Contract contract = new Contract();
-        contract.setId(CONTRACT_ID);
-        contract.setStatus(ContractStatus.DRAFT);
+        contract.setBookingVersion(versionOf(booking));
+        contract.setStatus(ContractStatus.SIGNED);
+        contract.setSignedDocumentId(DOCUMENT_ID);
         when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
 
         AppException ex = assertThrows(AppException.class, () ->
-                contractService.approve(CONTRACT_ID, TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID));
+                contractService.finalizeSignedContract(CONTRACT_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
-        assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_NOT_PENDING_REVIEW");
+        assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_AMOUNTS_REQUIRED");
+    }
+
+    /** Retry sau khi booking đã CONFIRMED (vd. notification after-commit lỗi nhưng TX chính ok). */
+    @Test
+    void finalize_whenBookingAlreadyConfirmed_shouldBeIdempotent() {
+        Booking booking = bookingWithStatus(BookingStatus.CONFIRMED);
+        BookingVersion version = versionOf(booking);
+        version.setStatus(BookingVersionStatus.ACCEPTED);
+        Contract contract = new Contract();
+        contract.setId(CONTRACT_ID);
+        contract.setBookingVersion(version);
+        contract.setStatus(ContractStatus.SIGNED);
+        contract.setSignedDocumentId(DOCUMENT_ID);
+        withConfirmedAmounts(contract);
+        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(contractStorageService.generatePresignedGetUrl(DOCUMENT_ID)).thenReturn("https://s3/presigned");
+
+        contractService.finalizeSignedContract(CONTRACT_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
+        verify(operationPlanService).ensureForConfirmedBooking(booking.getId(), BOOKING_VERSION_ID);
+        assertThat(contract.getRevenueRecognizedAt()).isNotNull();
     }
 
     // === findActiveByBookingVersion() ===
@@ -494,5 +492,40 @@ class ContractServiceImplTest {
 
         assertThat(contractService.findActiveByBookingVersion(BOOKING_VERSION_ID, SALES_STAFF_PROFILE_ID,
                 Set.of("SALES_STAFF"))).isNull();
+    }
+
+    // Operator xem lại hợp đồng khi vận hành chuyến — read-only, không scoped theo "sở hữu"
+    // booking (operator không tạo/nắm booking) (2026-07-24).
+    @Test
+    void findActiveByBookingVersion_whenTourOperatorStaff_returnsContractUnconditionally() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        BookingVersion version = versionOf(booking);
+        Contract active = new Contract();
+        active.setId(CONTRACT_ID);
+        active.setBookingVersion(version);
+        active.setStatus(ContractStatus.DRAFT);
+        when(contractRepository.findByBookingVersion_Id(BOOKING_VERSION_ID)).thenReturn(List.of(active));
+
+        ContractResponse response = contractService.findActiveByBookingVersion(BOOKING_VERSION_ID,
+                UUID.randomUUID(), Set.of("TOUR_OPERATOR_STAFF"));
+
+        assertThat(response).isNotNull();
+        assertThat(response.id()).isEqualTo(CONTRACT_ID);
+    }
+
+    @Test
+    void findActiveByBookingVersion_whenUnrelatedRole_throwsAccessDenied() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        BookingVersion version = versionOf(booking);
+        Contract active = new Contract();
+        active.setId(CONTRACT_ID);
+        active.setBookingVersion(version);
+        active.setStatus(ContractStatus.DRAFT);
+        when(contractRepository.findByBookingVersion_Id(BOOKING_VERSION_ID)).thenReturn(List.of(active));
+
+        AppException ex = assertThrows(AppException.class, () -> contractService.findActiveByBookingVersion(
+                BOOKING_VERSION_ID, UUID.randomUUID(), Set.of("PARENT")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
     }
 }

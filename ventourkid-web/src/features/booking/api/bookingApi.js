@@ -13,6 +13,7 @@ function unwrap(response, fallback) {
   if (!body?.success) {
     throw {
       status: body?.status,
+      code: body?.code,
       message: body?.message || 'Yêu cầu không thành công.',
       details: body,
     }
@@ -40,14 +41,39 @@ export async function getBookingHistory(bookingId) {
   return unwrap(response, [])
 }
 
+export async function listBookingTransferHistory() {
+  const response = await axiosClient.get('/v1/bookings/transfer-history')
+  return unwrap(response, [])
+}
+
 export async function claimBooking(bookingId) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/claim`)
   return unwrap(response)
 }
 
-// Sale từ chối booking được phân cho mình → hệ thống chuyển cho sale kế tiếp trong round-robin.
-export async function declineBooking(bookingId) {
-  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`)
+export async function listAssignableSalesStaff() {
+  const response = await axiosClient.get('/v1/bookings/assignable-sales')
+  return unwrap(response, [])
+}
+
+export async function listAssignableOperators() {
+  const response = await axiosClient.get('/v1/bookings/assignable-operators')
+  return unwrap(response, [])
+}
+
+export async function assignBooking(bookingId, salesStaffProfileId) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/assign`, { salesStaffProfileId })
+  return unwrap(response)
+}
+
+export async function reassignBooking(bookingId, toSalesProfileId, reason) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/reassign`, { toSalesProfileId, reason })
+  return unwrap(response)
+}
+
+// Sale báo bận/từ chối phụ trách booking; backend tự gán sang sale phù hợp tiếp theo.
+export async function declineBooking(bookingId, reason) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`, { reason })
   return unwrap(response)
 }
 
@@ -58,8 +84,41 @@ export async function recordRejection(bookingId, reason) {
   return unwrap(response)
 }
 
-export async function cancelBooking(bookingId, reason) {
-  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/cancel`, { reason })
+export async function cancelBooking(bookingId, cancellation) {
+  const payload = typeof cancellation === 'string' ? { reason: cancellation } : cancellation
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/cancel`, payload)
+  return unwrap(response)
+}
+
+export async function getTourCancellationQuote(bookingId, params = {}) {
+  const response = await axiosClient.get(`/v1/bookings/${bookingId}/tour-cancellation/quote`, { params })
+  return unwrap(response)
+}
+
+export async function listTourCancellations(bookingId) {
+  const response = await axiosClient.get(`/v1/bookings/${bookingId}/tour-cancellations`)
+  return unwrap(response, [])
+}
+
+export async function listOpenTourCancellationRequests() {
+  const response = await axiosClient.get(`/v1/tour-cancellations/requests`)
+  return unwrap(response, [])
+}
+
+export async function requestTourCancellation(bookingId, payload) {
+  const response = await axiosClient.post(`/v1/bookings/${bookingId}/tour-cancellation/request`, payload)
+  return unwrap(response)
+}
+
+export async function rejectTourCancellation(bookingId, rejectionReason) {
+  const response = await axiosClient.post(`/v1/bookings/${bookingId}/tour-cancellation/reject`, {
+    rejectionReason,
+  })
+  return unwrap(response)
+}
+
+export async function executeTourCancellation(bookingId, payload) {
+  const response = await axiosClient.post(`/v1/bookings/${bookingId}/tour-cancellation`, payload)
   return unwrap(response)
 }
 
@@ -104,6 +163,32 @@ export async function createContractDraft(bookingVersionId, { contractTemplateId
   return unwrap(response)
 }
 
+export async function getActiveContractTemplate() {
+  const response = await axiosClient.get('/v1/contract-templates/active')
+  return unwrap(response)
+}
+
+export async function regenerateContractFromActiveTemplate(contractId) {
+  const response = await axiosClient.post(`/v1/contracts/${contractId}/regenerate-from-active-template`)
+  return unwrap(response)
+}
+
+export async function listContractTemplates() {
+  const response = await axiosClient.get('/v1/contract-templates')
+  return unwrap(response, [])
+}
+
+/** Bản HTML chuẩn từ seeder (Điều 12 khớp policy). Không ghi DB — chỉ để nạp editor rồi phát hành. */
+export async function getCanonicalContractTemplate() {
+  const response = await axiosClient.get('/v1/contract-templates/canonical')
+  return unwrap(response)
+}
+
+export async function publishContractTemplate(payload) {
+  const response = await axiosClient.post('/v1/contract-templates', payload)
+  return unwrap(response)
+}
+
 export async function attachSignedFile(contractId, file) {
   const formData = new FormData()
   formData.append('file', file)
@@ -111,12 +196,6 @@ export async function attachSignedFile(contractId, file) {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
   return unwrap(response)
-}
-
-// Mặc định PENDING_REVIEW — hàng chờ TM duyệt NỘI DUNG trước khi ký (vòng đời mới).
-export async function listContracts(status = 'PENDING_REVIEW') {
-  const response = await axiosClient.get('/v1/contracts', { params: { status } })
-  return unwrap(response, [])
 }
 
 // Hợp đồng đang có (không REJECTED) của một BookingVersion — null nếu chưa tạo.
@@ -132,39 +211,38 @@ export async function submitContractReview(contractId) {
   return unwrap(response)
 }
 
-// Sửa câu chữ điều khoản khi hợp đồng còn DRAFT (chỉ clause editable=true) — thay tải Word về sửa
-// tay rồi upload lại; clauseBodies khớp thứ tự với contract.clauses hiện có.
-export async function updateContractClauses(contractId, clauseBodies) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/clauses`, { clauseBodies })
-  return unwrap(response)
-}
-
 // Hoàn tất hợp đồng ĐÃ KÝ (SIGNED). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
 // (contract-as-acceptance) → booking ACCEPTED rồi CONFIRMED + tạo operation plan.
+// Yêu cầu Sales đã xác nhận số tiền trên đề xuất/HĐ.
 export async function finalizeContract(contractId) {
   const response = await axiosClient.patch(`/v1/contracts/${contractId}/finalize`)
   return unwrap(response)
 }
 
-// Tải file Word (.doc) render server-side — trả blob, tự kích hoạt download.
+/** Sales xác nhận số tiền trước finalize — nguồn sự thật doanh thu. */
+export async function confirmContractAmounts(contractId, { confirmedTotalAmount, confirmedDepositAmount, currency = 'VND' }) {
+  const response = await axiosClient.patch(`/v1/contracts/${contractId}/confirm-amounts`, {
+    confirmedTotalAmount,
+    confirmedDepositAmount,
+    currency,
+  })
+  return unwrap(response)
+}
+
+export async function listContractRevenue() {
+  const response = await axiosClient.get('/v1/contracts/revenue')
+  return unwrap(response, [])
+}
+
+// Tải file Word (.docx) render server-side từ chính snapshot TinyMCE — trả blob, tự kích hoạt download.
 export async function exportContractDoc(contractId) {
   const response = await axiosClient.get(`/v1/contracts/${contractId}/export`, { responseType: 'blob' })
   const url = URL.createObjectURL(response.data)
   const link = document.createElement('a')
   link.href = url
-  link.download = `hop-dong-${contractId.slice(0, 8)}.doc`
+  link.download = `hop-dong-${contractId.slice(0, 8)}.docx`
   link.click()
   URL.revokeObjectURL(url)
-}
-
-export async function approveContract(contractId) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/approve`)
-  return unwrap(response)
-}
-
-export async function rejectContract(contractId, reason) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/reject`, { reason })
-  return unwrap(response)
 }
 
 export async function getContract(contractId) {

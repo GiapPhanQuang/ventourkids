@@ -19,7 +19,16 @@ import { toast } from 'sonner'
 
 import { getSchools } from '../api/adminManagementApi'
 
-const SCHOOL_STATUSES = ['PENDING_VERIFICATION', 'ACTIVE', 'SUSPENDED', 'INACTIVE', 'MERGED_DUPLICATE']
+const SCHOOL_STATUSES = [
+  { value: 'PENDING_VERIFICATION', label: 'Chờ xác minh' },
+  { value: 'ACTIVE', label: 'Đang hoạt động' },
+  { value: 'SUSPENDED', label: 'Tạm khóa' },
+  { value: 'INACTIVE', label: 'Ngừng hoạt động' },
+  { value: 'MERGED_DUPLICATE', label: 'Đã gộp trùng' },
+]
+
+const statusLabel = (status) =>
+  SCHOOL_STATUSES.find((item) => item.value === status)?.label || status
 
 function RegisteredSchoolsPage() {
   const [rows, setRows] = useState([])
@@ -42,14 +51,14 @@ function RegisteredSchoolsPage() {
       setRows(data.content)
       setTotal(data.totalElements)
     } catch (error) {
-      toast.error(error.message || 'Khong the tai schools')
+      toast.error(error.message || 'Không thể tải danh sách trường')
     } finally {
       setLoading(false)
     }
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, size])
@@ -57,31 +66,33 @@ function RegisteredSchoolsPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" sx={{ fontWeight: 800 }}>Registered Schools</Typography>
-        <Typography color="text.secondary">Danh sach truong hoc da dang ky tren he thong.</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Trường học đã đăng ký</Typography>
+        <Typography color="text.secondary">Danh sách trường học đã đăng ký trên hệ thống.</Typography>
       </Box>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
           <TextField
             fullWidth
-            label="Keyword"
+            label="Từ khóa"
             value={filters.keyword}
             onChange={(event) => setFilters((current) => ({ ...current, keyword: event.target.value }))}
             size="small"
           />
           <TextField
             select
-            label="Status"
+            label="Trạng thái"
             value={filters.status}
             onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}
             size="small"
             sx={{ minWidth: 220 }}
           >
-            <MenuItem value="">Tat ca</MenuItem>
-            {SCHOOL_STATUSES.map((status) => <MenuItem key={status} value={status}>{status}</MenuItem>)}
+            <MenuItem value="">Tất cả</MenuItem>
+            {SCHOOL_STATUSES.map((status) => (
+              <MenuItem key={status.value} value={status.value}>{status.label}</MenuItem>
+            ))}
           </TextField>
-          <Button onClick={() => { setPage(0); load() }} variant="contained">Tim</Button>
+          <Button onClick={() => { setPage(0); load() }} variant="contained">Tìm</Button>
         </Stack>
       </Paper>
 
@@ -89,16 +100,16 @@ function RegisteredSchoolsPage() {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>School</TableCell>
-              <TableCell>Contact</TableCell>
-              <TableCell>Address</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell>Updated</TableCell>
+              <TableCell>Trường</TableCell>
+              <TableCell>Liên hệ</TableCell>
+              <TableCell>Địa chỉ</TableCell>
+              <TableCell>Trạng thái</TableCell>
+              <TableCell>Cập nhật</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {loading ? (
-              <TableRow><TableCell colSpan={5}>Dang tai...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5}>Đang tải...</TableCell></TableRow>
             ) : rows.length ? rows.map((row) => (
               <TableRow key={row.schoolId} hover>
                 <TableCell>
@@ -110,11 +121,17 @@ function RegisteredSchoolsPage() {
                   <Typography color="text.secondary" variant="caption">{row.phone}</Typography>
                 </TableCell>
                 <TableCell>{row.addressLine}</TableCell>
-                <TableCell><Chip label={row.status} size="small" color={row.status === 'ACTIVE' ? 'success' : 'default'} /></TableCell>
-                <TableCell>{new Date(row.updatedAt).toLocaleDateString()}</TableCell>
+                <TableCell>
+                  <Chip
+                    label={statusLabel(row.status)}
+                    size="small"
+                    color={row.status === 'ACTIVE' ? 'success' : 'default'}
+                  />
+                </TableCell>
+                <TableCell>{new Date(row.updatedAt).toLocaleDateString('vi-VN')}</TableCell>
               </TableRow>
             )) : (
-              <TableRow><TableCell colSpan={5}>Khong co truong hoc.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5}>Không có trường học.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
@@ -125,6 +142,7 @@ function RegisteredSchoolsPage() {
           rowsPerPage={size}
           onPageChange={(event, nextPage) => setPage(nextPage)}
           onRowsPerPageChange={(event) => { setSize(Number(event.target.value)); setPage(0) }}
+          labelRowsPerPage="Số dòng mỗi trang"
         />
       </Paper>
     </Box>

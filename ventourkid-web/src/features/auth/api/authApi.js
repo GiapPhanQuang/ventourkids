@@ -22,7 +22,7 @@ export async function login({ identifier, password }) {
     throw new Error('Phản hồi đăng nhập không hợp lệ.')
   }
 
-  return { ...tokens, user: await getSession() }
+  return { ...tokens, user: await getSession({ accessToken: tokens.accessToken, skipAuthRefresh: true }) }
 }
 
 export async function googleLogin({ googleToken }) {
@@ -36,11 +36,14 @@ export async function googleLogin({ googleToken }) {
     throw new Error('Phản hồi đăng nhập không hợp lệ.')
   }
 
-  return { ...tokens, user: await getSession() }
+  return { ...tokens, user: await getSession({ accessToken: tokens.accessToken, skipAuthRefresh: true }) }
 }
 
-export async function getSession({ skipAuthRefresh = false } = {}) {
-  const response = await axiosClient.get('/v1/auth/session', { skipAuthRefresh })
+export async function getSession({ skipAuthRefresh = false, accessToken } = {}) {
+  const response = await axiosClient.get('/v1/auth/session', {
+    skipAuthRefresh,
+    ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
+  })
   const session = response.data?.data
   const role = session?.role ?? session?.roles?.[0]
   if (!session?.accountId || !role || !Array.isArray(session.permissions)) {
@@ -54,6 +57,9 @@ export async function getSession({ skipAuthRefresh = false } = {}) {
     role,
     roles: session.roles ?? [role],
     permissions: session.permissions,
+    schoolId: session.schoolId ?? null,
+    schoolName: session.schoolName ?? null,
+    positionTitle: session.positionTitle ?? null,
   }
 }
 
@@ -69,11 +75,12 @@ export async function sendPasswordResetOtp({ email }) {
   }, { skipAuthRefresh: true })
 }
 
-export async function registerParent({ identifier, fullName, password, otpCode, termsAccepted }) {
+export async function registerParent({ identifier, fullName, password, confirmPassword, otpCode, termsAccepted }) {
   const response = await axiosClient.post('/v1/auth/register', {
     identifier: identifier.trim(),
     fullName: fullName.trim(),
     password,
+    confirmPassword,
     otpCode: otpCode.trim(),
     termsAccepted,
   }, { skipAuthRefresh: true })

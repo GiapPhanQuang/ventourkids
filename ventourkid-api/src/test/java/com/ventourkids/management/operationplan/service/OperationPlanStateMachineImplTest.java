@@ -11,6 +11,8 @@ import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.entity.InsuranceDocument;
+import com.ventourkids.management.operationplan.entity.InsuranceStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,8 +21,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,12 +49,16 @@ class OperationPlanStateMachineImplTest {
     @Mock
     private TripFieldGrantService tripFieldGrantService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private OperationPlanStateMachine stateMachine;
 
     @BeforeEach
     void setUp() {
         stateMachine = new OperationPlanStateMachineImpl(
-                auditLogRepository, bookingRepository, bookingStateMachine, tripFieldGrantService);
+                auditLogRepository, bookingRepository, bookingStateMachine, tripFieldGrantService,
+                eventPublisher);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -82,6 +90,27 @@ class OperationPlanStateMachineImplTest {
         assertThat(captor.getValue().getFromStatus()).isEqualTo(from.name());
         assertThat(captor.getValue().getToStatus()).isEqualTo(to.name());
         assertThat(captor.getValue().getActorAccountId()).isEqualTo(actorAccountId);
+    }
+
+    @Test
+    void transition_approve_verifiesPendingInsuranceDocumentsWithManagerAsVerifier() {
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_REVIEW);
+        InsuranceDocument pending = new InsuranceDocument();
+        pending.setStatus(InsuranceStatus.PENDING);
+        InsuranceDocument verified = new InsuranceDocument();
+        verified.setStatus(InsuranceStatus.VERIFIED);
+        UUID originalVerifier = UUID.randomUUID();
+        verified.setVerifiedByAccountId(originalVerifier);
+        plan.setInsuranceDocuments(List.of(pending, verified));
+        UUID managerAccountId = UUID.randomUUID();
+
+        stateMachine.transition(plan, OperationPlanTransitionEvent.APPROVE, managerAccountId, null);
+
+        assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.APPROVED);
+        assertThat(pending.getStatus()).isEqualTo(InsuranceStatus.VERIFIED);
+        assertThat(pending.getVerifiedByAccountId()).isEqualTo(managerAccountId);
+        assertThat(pending.getVerifiedAt()).isNotNull();
+        assertThat(verified.getVerifiedByAccountId()).isEqualTo(originalVerifier);
     }
 
     // OPPLAN-TC-112 — transition ngoài bảng (vd PENDING_PLANNING→READY) → 409, không ghi history.
@@ -130,6 +159,32 @@ class OperationPlanStateMachineImplTest {
         assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.COMPLETED);
         verify(bookingStateMachine).transition(eq(booking), eq(BookingTransitionEvent.TOUR_COMPLETED),
                 eq(Set.of("SYSTEM")), eq(actorAccountId), any());
+        verify(bookingStateMachine, never()).transition(eq(booking), eq(BookingTransitionEvent.TOUR_STARTED),
+                any(), any(), any());
+    }
+
+    @Test
+    void transition_complete_healsConfirmedBookingThenCompletes() {
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_PROGRESS);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setStatus(BookingStatus.CONFIRMED);
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+        UUID actorAccountId = UUID.randomUUID();
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+            booking.setStatus(BookingStatus.ONGOING);
+            return null;
+        }).when(bookingStateMachine).transition(
+                eq(booking), eq(BookingTransitionEvent.TOUR_STARTED), any(), any(), any());
+
+        stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, null);
+
+        assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.COMPLETED);
+        verify(bookingStateMachine).transition(eq(booking), eq(BookingTransitionEvent.TOUR_STARTED),
+                eq(Set.of("SYSTEM")), eq(actorAccountId), eq("HEAL_BOOKING_BEFORE_TOUR_COMPLETED"));
+        verify(bookingStateMachine).transition(eq(booking), eq(BookingTransitionEvent.TOUR_COMPLETED),
+                eq(Set.of("SYSTEM")), eq(actorAccountId), any());
     }
 
     @Test
@@ -140,6 +195,15 @@ class OperationPlanStateMachineImplTest {
 
         verify(bookingRepository, never()).findById(any());
         verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void transition_cancelReadyPlan_succeedsWithoutHardwareTrackerRelease() {
+        OperationPlan plan = makePlan(OperationPlanStatus.READY);
+
+        stateMachine.transition(plan, OperationPlanTransitionEvent.CANCEL, UUID.randomUUID(), "Huỷ kế hoạch");
+
+        assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.CANCELLED);
     }
 
     @Test

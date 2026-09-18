@@ -1,409 +1,330 @@
+import { useEffect, useMemo, useState } from 'react'
 import {
-  Box,
-  Button,
-  Chip,
-  Grid,
-  LinearProgress,
-  Paper,
-  Stack,
-  Typography,
-} from '@mui/material'
-import AddIcon from '@mui/icons-material/Add'
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
-import AssignmentLateOutlinedIcon from '@mui/icons-material/AssignmentLateOutlined'
-import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
-import EventOutlinedIcon from '@mui/icons-material/EventOutlined'
-import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
-import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined'
-import { useNavigate } from 'react-router-dom'
+  Bell,
+  CalendarCheck2,
+  ClipboardList,
+  MapPin,
+  PlusCircle,
+  Star,
+} from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 
 import { useAuthStore } from '../../auth/store/authStore'
+import { listBookings } from '../../booking/api/bookingApi'
+import { bookingStatusLabel } from '../../booking/constants'
+import Button from '../../../shared/components/ui/Button'
+import Card from '../../../shared/components/ui/Card'
+import PageHeader from '../../../shared/components/ui/PageHeader'
+import StatusPill from '../../../shared/components/ui/StatusPill'
 
-const metrics = [
-  {
-    label: 'Tour đang diễn ra',
-    value: 2,
-    helper: '1 tour đang theo dõi trực tiếp',
-    color: '#2B6CB0',
-    tint: '#EBF8FF',
-    icon: DirectionsBusOutlinedIcon,
-  },
-  {
-    label: 'Cần xử lý',
-    value: 5,
-    helper: '2 việc hết hạn trong 48 giờ',
-    color: '#C05621',
-    tint: '#FFFAF0',
-    icon: AssignmentLateOutlinedIcon,
-  },
-  {
-    label: 'HS chưa hoàn tất hồ sơ',
-    value: 12,
-    helper: 'Trên tổng số 142 học sinh',
-    color: '#C53030',
-    tint: '#FFF5F5',
-    icon: PersonOffOutlinedIcon,
-  },
-  {
-    label: 'Hạn chót sắp tới',
-    value: 3,
-    helper: 'Gần nhất vào ngày 18/06',
-    color: '#2C7A7B',
-    tint: '#E6FFFA',
-    icon: EventOutlinedIcon,
-  },
-]
+function formatDate(value) {
+  if (!value) return 'Chưa xếp ngày'
+  if (typeof value === 'string' && value.match(/^\d{4}-\d{2}-\d{2}$/)) {
+    const [y, m, d] = value.split('-')
+    return `${d}/${m}/${y}`
+  }
+  return value
+}
 
-const actionItems = [
-  {
-    title: 'Duyệt đề xuất: Bảo tàng Dân tộc học',
-    meta: 'Đề xuất PRO-045 • Tour khối 5',
-    due: 'Hạn 18/06',
-    status: 'Khẩn',
-    color: 'warning',
-    action: 'Xem đề xuất',
-  },
-  {
-    title: 'Xác nhận danh sách cuối: Tour Trang trại',
-    meta: '45 học sinh • Đã cập nhật 2 thay đổi',
-    due: 'Hạn 20/06',
-    status: 'Chờ xác nhận',
-    color: 'info',
-    action: 'Xác nhận',
-  },
-  {
-    title: 'Hồ sơ phụ huynh cần duyệt',
-    meta: '8 hồ sơ mới • Tour TK-892',
-    due: 'Cập nhật 25 phút trước',
-    status: '8 hồ sơ',
-    color: 'warning',
-    action: 'Kiểm tra',
-  },
-  {
-    title: 'Thiếu chấp thuận Face / Media',
-    meta: '4 học sinh chưa đủ điều kiện tham gia',
-    due: 'Nhắc phụ huynh trước 21/06',
-    status: 'Cần bổ sung',
-    color: 'error',
-    action: 'Xem chi tiết',
-  },
-]
+function StatCard({ icon: Icon, label, value, hint, tone = 'neutral' }) {
+  const toneClass =
+    tone === 'warning'
+      ? 'bg-amber-50 text-amber-700'
+      : tone === 'success'
+        ? 'bg-emerald-50 text-emerald-700'
+        : 'bg-blue-50 text-blue-700'
 
-function SectionHeader({ title, action }) {
   return (
-    <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-      <Typography variant="h6">{title}</Typography>
-      {action}
-    </Stack>
+    <Card>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">{label}</p>
+          <p className="mt-2 text-3xl font-semibold text-neutral-900">{value}</p>
+          {hint ? <p className="mt-1 text-xs text-neutral-500">{hint}</p> : null}
+        </div>
+        <div className={`rounded-xl p-2.5 ${toneClass}`}>
+          <Icon size={20} />
+        </div>
+      </div>
+    </Card>
   )
 }
 
-function MetricCard({ metric }) {
-  const Icon = metric.icon
+function buildActionItems(bookings) {
+  const items = []
 
-  return (
-    <Paper
-      component="button"
-      type="button"
-      elevation={0}
-      sx={{
-        width: '100%',
-        border: '1px solid',
-        borderColor: 'divider',
-        bgcolor: 'background.paper',
-        p: 2.25,
-        textAlign: 'left',
-        cursor: 'pointer',
-        transition: 'transform 180ms ease, box-shadow 180ms ease',
-        '&:hover': { boxShadow: '0 6px 18px rgba(13,27,42,.09)', transform: 'translateY(-2px)' },
-        '&:focus-visible': { outline: '3px solid #90CDF4', outlineOffset: 2 },
-      }}
-    >
-      <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between' }}>
-        <Box>
-          <Typography color="text.secondary" variant="body2" sx={{ fontWeight: 600 }}>
-            {metric.label}
-          </Typography>
-          <Typography variant="h4" sx={{ mt: 0.75 }}>{metric.value}</Typography>
-        </Box>
-        <Box sx={{ bgcolor: metric.tint, color: metric.color, borderRadius: 2, p: 1.25, height: 48 }}>
-          <Icon />
-        </Box>
-      </Stack>
-      <Typography color="text.secondary" variant="caption">{metric.helper}</Typography>
-    </Paper>
-  )
+  for (const booking of bookings) {
+    if (booking.channel === 'OFFLINE') continue
+
+    if (booking.status === 'PROPOSAL_SENT') {
+      items.push({
+        key: `${booking.id}-proposal`,
+        title: `Phản hồi đề xuất: ${booking.displayName || booking.id.slice(0, 8)}`,
+        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH · Ngày tour ${formatDate(booking.desiredTourDate)}`,
+        status: 'Cần phản hồi',
+        tone: 'warning',
+        actionLabel: 'Xem đề xuất',
+        to: `/school-rep/bookings/${booking.id}/proposal`,
+      })
+    }
+
+    // Booking CONFIRMED = đã xác nhận chuyến; việc còn lại là xác nhận sĩ số trên kế hoạch vận hành.
+    if (booking.status === 'CONFIRMED' && !booking.schoolRosterConfirmedAt) {
+      items.push({
+        key: `${booking.id}-roster`,
+        title: `Xác nhận sĩ số: ${booking.displayName || booking.id.slice(0, 8)}`,
+        meta: `${booking.expectedStudentCount} HS / ${booking.expectedTeacherCount ?? 0} GV / ${booking.expectedParentCount ?? 0} PH`,
+        status: 'Chờ xác nhận sĩ số',
+        tone: 'info',
+        actionLabel: 'Mở booking',
+        to: `/school-rep/bookings/${booking.id}`,
+      })
+    }
+
+    if (booking.status === 'COMPLETED') {
+      items.push({
+        key: `${booking.id}-feedback`,
+        title: `Đánh giá sau tour: ${booking.displayName || booking.id.slice(0, 8)}`,
+        meta: `Ngày tour ${formatDate(booking.desiredTourDate)}`,
+        status: 'Có thể gửi',
+        tone: 'success',
+        actionLabel: 'Gửi đánh giá',
+        to: `/school-rep/bookings/${booking.id}`,
+      })
+    }
+  }
+
+  return items.slice(0, 6)
 }
 
-const tours = [
-  {
-    id: 'TK-892',
-    name: 'Khám phá Bảo tàng Dân tộc học',
-    date: '15/06/2026',
-    destination: 'Hà Nội',
-    students: '42/45',
-    status: 'Đang diễn ra',
-    statusColor: 'success',
-    readiness: 95,
-    live: true,
-  },
-  {
-    id: 'TK-910',
-    name: 'Một ngày làm nông dân',
-    date: '24/06/2026',
-    destination: 'Ba Vì',
-    students: '45/45',
-    status: 'Đang chuẩn bị',
-    statusColor: 'info',
-    readiness: 82,
-  },
-  {
-    id: 'TK-926',
-    name: 'Trải nghiệm khoa học VNSC',
-    date: '02/07/2026',
-    destination: 'Hòa Lạc',
-    students: '38/40',
-    status: 'Chờ hồ sơ',
-    statusColor: 'warning',
-    readiness: 64,
-  },
-]
-
-const activities = [
-  { time: '10:30', title: 'Đã nhập danh sách Tour Trang trại', meta: '45 học sinh • bởi cô Minh Thư' },
-  { time: '10:15', title: 'Phụ huynh Nguyễn Văn An đã nộp hồ sơ', meta: 'Học sinh Nguyễn Gia Bảo • Lớp 5A' },
-  { time: '09:45', title: 'Đề xuất vận chuyển đã được cập nhật', meta: 'Tour TK-910 • bởi VentourKids' },
-  { time: 'Hôm qua', title: 'Nhận đề xuất thương mại PRO-045', meta: 'Đang chờ nhà trường xem xét' },
-]
-
-const readinessItems = [
-  { label: 'Hồ sơ bắt buộc', value: 92, detail: '131/142 hoàn tất', color: 'success' },
-  { label: 'Điểm danh khuôn mặt', value: 86, detail: '122 granted • 8 paper', color: 'info' },
-  { label: 'Media / Live Stream', value: 79, detail: '112 granted • 18 pending', color: 'warning' },
-  { label: 'Selected Tracker', value: 100, detail: '12 granted • 130 N/A', color: 'secondary' },
-]
-
-function ActionList() {
-  return (
-    <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
-      {actionItems.map((item, index) => (
-        <Box
-          key={item.title}
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) auto auto' },
-            gap: { xs: 1.25, md: 2 },
-            alignItems: 'center',
-            p: 2,
-            borderBottom: index === actionItems.length - 1 ? 0 : '1px solid',
-            borderColor: 'divider',
-            '&:hover': { bgcolor: '#F7FAFC' },
-          }}
-        >
-          <Box>
-            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <Typography sx={{ fontWeight: 700 }}>{item.title}</Typography>
-              <Chip color={item.color} label={item.status} size="small" variant="outlined" />
-            </Stack>
-            <Typography color="text.secondary" variant="body2" sx={{ mt: 0.5 }}>{item.meta}</Typography>
-          </Box>
-          <Typography color="text.secondary" variant="caption" sx={{ whiteSpace: 'nowrap' }}>
-            {item.due}
-          </Typography>
-          <Button endIcon={<ArrowForwardIcon />} size="small" sx={{ justifySelf: { xs: 'start', md: 'end' } }}>
-            {item.action}
-          </Button>
-        </Box>
-      ))}
-    </Paper>
-  )
-}
-
-function TourList() {
-  return (
-    <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
-      {tours.map((tour, index) => (
-        <Box
-          key={tour.id}
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', lg: 'minmax(230px,1.4fr) 120px 105px minmax(150px,1fr) auto' },
-            alignItems: 'center',
-            gap: { xs: 1.5, lg: 2 },
-            p: 2,
-            borderBottom: index === tours.length - 1 ? 0 : '1px solid',
-            borderColor: 'divider',
-          }}
-        >
-          <Box>
-            <Typography sx={{ fontWeight: 700 }}>{tour.name}</Typography>
-            <Typography color="text.secondary" variant="caption">{tour.id} • {tour.destination}</Typography>
-          </Box>
-          <Box>
-            <Typography color="text.secondary" variant="caption">Ngày khởi hành</Typography>
-            <Typography variant="body2">{tour.date}</Typography>
-          </Box>
-          <Box>
-            <Typography color="text.secondary" variant="caption">Học sinh</Typography>
-            <Typography variant="body2">{tour.students}</Typography>
-          </Box>
-          <Box>
-            <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', mb: 0.75 }}>
-              <Chip color={tour.statusColor} label={tour.status} size="small" />
-              <Typography color="text.secondary" variant="caption">{tour.readiness}%</Typography>
-            </Stack>
-            <LinearProgress color={tour.readiness < 70 ? 'warning' : 'success'} value={tour.readiness} variant="determinate" />
-          </Box>
-          <Button color={tour.live ? 'error' : 'primary'} size="small" variant={tour.live ? 'contained' : 'outlined'}>
-            {tour.live ? 'Theo dõi Live' : 'Xem chi tiết'}
-          </Button>
-        </Box>
-      ))}
-    </Paper>
-  )
-}
-
-function ActivityCard() {
-  return (
-    <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', p: 2.25, height: '100%' }}>
-      <SectionHeader
-        title="Hoạt động gần đây"
-        action={<Button size="small">Xem tất cả</Button>}
-      />
-      <Stack spacing={0} sx={{ mt: 1.25 }}>
-        {activities.map((activity, index) => (
-          <Stack
-            key={`${activity.time}-${activity.title}`}
-            direction="row"
-            spacing={1.5}
-            sx={{ py: 1.5, borderBottom: index === activities.length - 1 ? 0 : '1px solid', borderColor: 'divider' }}
-          >
-            <Box
-              sx={{
-                bgcolor: '#EBF8FF',
-                color: 'primary.main',
-                borderRadius: '50%',
-                display: 'grid',
-                flex: '0 0 auto',
-                height: 36,
-                placeItems: 'center',
-                width: 36,
-              }}
-            >
-              <FactCheckOutlinedIcon fontSize="small" />
-            </Box>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>{activity.title}</Typography>
-              <Typography color="text.secondary" variant="caption">{activity.meta}</Typography>
-              <Typography color="primary.main" variant="caption" sx={{ display: 'block' }}>{activity.time}</Typography>
-            </Box>
-          </Stack>
-        ))}
-      </Stack>
-    </Paper>
-  )
-}
-
-function ReadinessCard() {
-  return (
-    <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', p: 2.25, height: '100%' }}>
-      <SectionHeader
-        title="Tiến độ sẵn sàng của học sinh"
-        action={<Button size="small">Xem roster</Button>}
-      />
-      <Stack spacing={2.25} sx={{ mt: 2 }}>
-        {readinessItems.map((item) => (
-          <Box key={item.label}>
-            <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between' }}>
-              <Box>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{item.label}</Typography>
-                <Typography color="text.secondary" variant="caption">{item.detail}</Typography>
-              </Box>
-              <Typography color={`${item.color}.main`} sx={{ fontWeight: 700 }}>{item.value}%</Typography>
-            </Stack>
-            <LinearProgress
-              color={item.color}
-              value={item.value}
-              variant="determinate"
-              sx={{ borderRadius: 4, height: 7, mt: 0.75 }}
-            />
-          </Box>
-        ))}
-      </Stack>
-      <Box sx={{ bgcolor: '#F7FAFC', borderRadius: 2, mt: 2.5, p: 1.5 }}>
-        <Typography color="text.secondary" variant="caption">
-          Trạng thái chấp thuận được theo dõi riêng theo từng phạm vi: Granted, Paper, Pending, Denied và N/A.
-        </Typography>
-      </Box>
-    </Paper>
-  )
+function isUpcomingTour(booking) {
+  if (!['CONFIRMED', 'ONGOING'].includes(booking.status)) return false
+  if (!booking.desiredTourDate) return false
+  const tourDate = new Date(booking.desiredTourDate)
+  const now = new Date()
+  const in30Days = new Date()
+  in30Days.setDate(in30Days.getDate() + 30)
+  return tourDate >= now && tourDate <= in30Days
 }
 
 function SchoolDashboardPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
-  const schoolName = user?.schoolName || 'Trường Tiểu học Nguyễn Du'
-  const displayName = user?.name || 'Minh Thư'
-  const today = new Intl.DateTimeFormat('vi-VN', {
-    weekday: 'long',
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date())
+  const [bookings, setBookings] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const loadBookings = () =>
+    listBookings()
+      .then(setBookings)
+      .catch((error) => {
+        toast.error(error?.message || 'Không tải được danh sách booking.')
+      })
+
+  useEffect(() => {
+    loadBookings().finally(() => setLoading(false))
+  }, [])
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await loadBookings()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const stats = useMemo(() => {
+    const active = bookings.filter((b) => !['COMPLETED', 'CANCELLED'].includes(b.status))
+    const pendingAction = bookings.filter(
+      (b) => b.status === 'PROPOSAL_SENT' || b.status === 'PENDING',
+    )
+    const upcoming = bookings.filter(isUpcomingTour)
+    return {
+      active: active.length,
+      pendingAction: pendingAction.length,
+      upcoming: upcoming.length,
+      total: bookings.length,
+    }
+  }, [bookings])
+
+  const recentBookings = useMemo(
+    () => bookings.slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5),
+    [bookings],
+  )
+
+  const actionItems = useMemo(() => buildActionItems(bookings), [bookings])
+
+  const schoolName = user?.schoolName || 'Nhà trường'
+  const displayName = user?.name || 'Đại diện trường'
+
+  if (loading) {
+    return (
+      <Card>
+        <p className="text-sm text-neutral-500">Đang tải dashboard…</p>
+      </Card>
+    )
+  }
 
   return (
-    <Stack spacing={3}>
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={2}
-        sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
-      >
-        <Box>
-          <Typography variant="h4">School Dashboard</Typography>
-          <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-            {schoolName} • Chào buổi sáng, {displayName}
-          </Typography>
-          <Typography color="text.secondary" variant="caption" sx={{ textTransform: 'capitalize' }}>{today}</Typography>
-        </Box>
-        <Button
-          onClick={() => navigate('/tour-requests/new')}
-          startIcon={<AddIcon />}
-          variant="contained"
-          sx={{ minHeight: 48, width: { xs: '100%', sm: 'auto' } }}
-        >
-          Tạo yêu cầu tham quan
-        </Button>
-      </Stack>
+    <>
+      <PageHeader
+        eyebrow={schoolName}
+        title={`Xin chào, ${displayName}`}
+        description="Tổng quan booking hiện tại của trường và các việc cần xử lý."
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button icon={<PlusCircle size={16} />} onClick={() => navigate('/school-rep/bookings/new')}>
+              Tạo yêu cầu
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/tracking')}>
+              Theo dõi HDV
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/school-rep/media')}>
+              Ảnh tour
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/school-rep/incidents')}>
+              Sự cố
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/attendance/history')}>
+              Điểm danh
+            </Button>
+          </div>
+        }
+      />
 
-      <Grid container spacing={2}>
-        {metrics.map((metric) => (
-          <Grid key={metric.label} size={{ xs: 12, sm: 6, lg: 3 }}>
-            <MetricCard metric={metric} />
-          </Grid>
-        ))}
-      </Grid>
-
-      <Stack spacing={1.5}>
-        <SectionHeader
-          title="Cần xử lý ngay"
-          action={<Button endIcon={<ArrowForwardIcon />} size="small">Xem tất cả công việc</Button>}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          icon={ClipboardList}
+          label="Booking đang xử lý"
+          value={String(stats.active)}
+          hint="Chưa hoàn thành / huỷ"
         />
-        <ActionList />
-      </Stack>
-
-      <Stack spacing={1.5}>
-        <SectionHeader
-          title="Tour đang hoạt động & sắp tới"
-          action={<Button endIcon={<ArrowForwardIcon />} onClick={() => navigate('/tours')} size="small">Tất cả tour</Button>}
+        <StatCard
+          icon={Bell}
+          label="Cần phản hồi"
+          value={String(stats.pendingAction)}
+          hint="Đề xuất hoặc yêu cầu mới"
+          tone="warning"
         />
-        <TourList />
-      </Stack>
+        <StatCard
+          icon={CalendarCheck2}
+          label="Tour sắp diễn ra"
+          value={String(stats.upcoming)}
+          hint="Trong 30 ngày tới"
+          tone="success"
+        />
+        <StatCard
+          icon={MapPin}
+          label="Tổng booking"
+          value={String(stats.total)}
+          hint="Từ trước tới nay"
+        />
+      </div>
 
-      <Grid container spacing={2}>
-        <Grid size={{ xs: 12, lg: 7 }}><ActivityCard /></Grid>
-        <Grid size={{ xs: 12, lg: 5 }}><ReadinessCard /></Grid>
-      </Grid>
-    </Stack>
+      {actionItems.length > 0 ? (
+        <div className="mt-8">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-neutral-900">Cần xử lý</h2>
+            <Link to="/school-rep/bookings" className="text-xs font-medium text-neutral-500 hover:text-neutral-950">
+              Xem tất cả booking
+            </Link>
+          </div>
+          <Card padded={false}>
+            <div className="divide-y divide-neutral-100">
+              {actionItems.map((item) => (
+                <div
+                  key={item.key}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-neutral-50"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-neutral-900">{item.title}</p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          item.tone === 'warning'
+                            ? 'bg-amber-50 text-amber-800'
+                            : item.tone === 'success'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-blue-50 text-blue-700'
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-neutral-400">{item.meta}</p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => navigate(item.to)}>
+                    {item.actionLabel}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      ) : null}
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-[1.6fr_1fr]">
+        <Card padded={false}>
+          <div className="flex items-center justify-between border-b border-neutral-100 p-5">
+            <p className="text-sm font-semibold text-neutral-900">Booking gần đây</p>
+            <Link to="/school-rep/bookings" className="text-xs font-medium text-neutral-500 hover:text-neutral-950">
+              Xem tất cả
+            </Link>
+          </div>
+          {recentBookings.length === 0 ? (
+            <p className="p-5 text-sm text-neutral-500">Trường bạn chưa có booking nào.</p>
+          ) : (
+            <div className="divide-y divide-neutral-100">
+              {recentBookings.map((booking) => (
+                <Link
+                  key={booking.id}
+                  to={`/school-rep/bookings/${booking.id}`}
+                  className="flex items-center justify-between px-5 py-4 hover:bg-neutral-50"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-neutral-900">
+                      {booking.displayName || 'Chưa có tên'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-neutral-400">
+                      {booking.id.slice(0, 8)} · {booking.expectedStudentCount} HS / {booking.expectedTeacherCount ?? 0} GV / {booking.expectedParentCount ?? 0} PH · Ngày tour {formatDate(booking.desiredTourDate)}
+                    </p>
+                  </div>
+                  <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} />
+                </Link>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card>
+          <p className="text-sm font-semibold text-neutral-900">Khám phá VentourKids</p>
+          <p className="mt-1 text-xs text-neutral-500">Xem gói tour, tin tức và liên hệ tư vấn.</p>
+          <div className="mt-4 space-y-2">
+            {[
+              { label: 'Trang chủ', href: '/home' },
+              { label: 'Gói tour', href: '/tour-packages' },
+              { label: 'Tin tức', href: '/blog' },
+              { label: 'Liên hệ', href: '/contact' },
+            ].map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between rounded-lg border border-neutral-200 px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50"
+              >
+                {link.label}
+                <Star size={14} className="text-neutral-300" />
+              </a>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </>
   )
 }
 

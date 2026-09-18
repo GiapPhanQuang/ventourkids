@@ -8,8 +8,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -112,6 +118,11 @@ public class IncidentReport {
     @Column(name = "last_tracker_snapshot", columnDefinition = "TEXT")
     private String lastTrackerSnapshot;
 
+    /** Immutable operational context captured when a LOST_STUDENT incident is raised. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "operational_context_snapshot", columnDefinition = "jsonb")
+    private Map<String, Object> operationalContextSnapshot = new LinkedHashMap<>();
+
     /**
      * Account ID of the Tour Manager who acknowledged the incident (UC-INC-03).
      * Null until acknowledged.
@@ -141,6 +152,13 @@ public class IncidentReport {
      */
     @Column(name = "is_offline_created", nullable = false)
     private boolean offlineCreated = false;
+
+    /**
+     * Append-only evidence list (UC-INC-02, BR-59). Stored as jsonb on the report row.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "evidences", columnDefinition = "jsonb", nullable = false)
+    private List<IncidentEvidenceItem> evidences = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -215,6 +233,10 @@ public class IncidentReport {
 
     public String getLastTrackerSnapshot() { return lastTrackerSnapshot; }
     public void setLastTrackerSnapshot(String lastTrackerSnapshot) { this.lastTrackerSnapshot = lastTrackerSnapshot; }
+    public Map<String, Object> getOperationalContextSnapshot() { return operationalContextSnapshot; }
+    public void setOperationalContextSnapshot(Map<String, Object> value) {
+        this.operationalContextSnapshot = value == null ? new LinkedHashMap<>() : new LinkedHashMap<>(value);
+    }
 
     public UUID getAcknowledgedBy() { return acknowledgedBy; }
     public void setAcknowledgedBy(UUID acknowledgedBy) { this.acknowledgedBy = acknowledgedBy; }
@@ -233,6 +255,11 @@ public class IncidentReport {
 
     public boolean isOfflineCreated() { return offlineCreated; }
     public void setOfflineCreated(boolean offlineCreated) { this.offlineCreated = offlineCreated; }
+
+    public List<IncidentEvidenceItem> getEvidences() { return evidences; }
+    public void setEvidences(List<IncidentEvidenceItem> evidences) {
+        this.evidences = evidences == null ? new ArrayList<>() : evidences;
+    }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

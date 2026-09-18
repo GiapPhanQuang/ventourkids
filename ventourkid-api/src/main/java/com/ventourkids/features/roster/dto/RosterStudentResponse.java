@@ -22,10 +22,16 @@ public record RosterStudentResponse(
         String parentName,
         String parentPhone,
         String parentPhoneMasked,
+        String parentEmail,
         String notes,
         RosterStatus rosterStatus,
         Instant createdAt,
         Instant updatedAt,
         /** Active vehicle assignment from operation_vehicle_rosters; null if unassigned. */
-        UUID operationVehicleId) {
+        UUID operationVehicleId,
+        /**
+         * Face enrollment completeness: {@code ACTIVE}, {@code ENROLLING},
+         * {@code NEEDS_RECAPTURE}, or {@code NOT_ENROLLED}.
+         */
+        String faceEnrollmentStatus) {
 }

@@ -1,5 +1,6 @@
 package com.ventourkids.common.exception;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ConstraintViolation;
@@ -15,6 +16,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+
+import java.io.IOException;
 import java.util.Locale;
 /**
  * A global exception handler that intercepts exceptions thrown by controllers and provides
@@ -40,7 +43,7 @@ public class GlobalExceptionHandler {
         String message = resolve(exception.getCode(), exception.getMessage(), locale);
         return ResponseEntity
                 .status(responseStatus(exception.getStatus()))
-                .body(ErrorResponse.of(exception.getCode(), message, exception.getStatus()));
+                .body(ErrorResponse.of(exception.getCode(), message, exception.getStatus(), exception.getDetails()));
     }
     /**
      * Handles validation errors and returns a structured error response.
@@ -49,8 +52,17 @@ public class GlobalExceptionHandler {
      * @return
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException exception, Locale locale) {
+    public ResponseEntity<ErrorResponse> handleValidation(
+            MethodArgumentNotValidException exception, Locale locale, HttpServletRequest request) {
         FieldError fieldError = exception.getBindingResult().getFieldErrors().stream().findFirst().orElse(null);
+        // No log at all here previously — a 400 VALIDATION_FAILED gave zero server-side trail to
+        // find which field/value actually failed (unlike handleUnknown()'s log.error). Field-level
+        // detail only, never the full request body (may carry PII/roster data).
+        log.warn("Validation failed on {} {}: field={}, rejectedValue={}, message={}",
+                request.getMethod(), request.getRequestURI(),
+                fieldError == null ? null : fieldError.getField(),
+                fieldError == null ? null : fieldError.getRejectedValue(),
+                fieldError == null ? "no field errors" : fieldError.getDefaultMessage());
         String message = fieldError == null
                 ? resolve("VALIDATION_FAILED", "Validation failed", locale)
                 : resolve(fieldError.getDefaultMessage(), fieldError.getDefaultMessage(), locale);
@@ -66,7 +78,14 @@ public class GlobalExceptionHandler {
      * @return
      */
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException exception, Locale locale) {
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(
+            ConstraintViolationException exception, Locale locale, HttpServletRequest request) {
+        log.warn("Constraint violation on {} {}: {}",
+                request.getMethod(), request.getRequestURI(),
+                exception.getConstraintViolations().stream()
+                        .map(v -> v.getPropertyPath() + "=" + v.getInvalidValue() + " (" + v.getMessage() + ")")
+                        .reduce((a, b) -> a + "; " + b)
+                        .orElse("no violations"));
         String message = exception.getConstraintViolations().stream()
                 .findFirst()
                 .map(ConstraintViolation::getMessage)
@@ -149,7 +168,15 @@ public class GlobalExceptionHandler {
      * @return
      */
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(org.springframework.http.converter.HttpMessageNotReadableException exception, Locale locale) {
+    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(
+            org.springframework.http.converter.HttpMessageNotReadableException exception,
+            Locale locale,
+            HttpServletRequest request) {
+        // getMostSpecificCause() surfaces the actual Jackson complaint (bad enum value, wrong
+        // type for a field, malformed UUID string, ...) instead of the generic wrapper message.
+        log.warn("Malformed request body on {} {}: {}",
+                request.getMethod(), request.getRequestURI(),
+                exception.getMostSpecificCause().getMessage());
         return ResponseEntity
                 .badRequest()
                 .body(ErrorResponse.of("VALIDATION_FAILED", resolve("VALIDATION_FAILED", "Malformed JSON request or invalid values", locale), HttpStatus.BAD_REQUEST));
@@ -165,6 +192,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Client closed the socket mid-response (tab refresh, navigation, SSE disconnect).
+     * Common on Windows: "An established connection was aborted by the software in your host machine".
+     */
+    @ExceptionHandler(IOException.class)
+    public void handleIOException(IOException exception, HttpServletResponse response) {
+        if (isBenignClientDisconnect(exception) || response.isCommitted()) {
+            log.debug("Client disconnected before response completed: {}", exception.getMessage());
+            return;
+        }
+        log.warn("IO error before response committed: {}", exception.getMessage());
+    }
+
+    /**
      * Handles unknown exceptions and returns a structured error response.
      * @param exception
      * @param locale
@@ -172,7 +212,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale, HttpServletResponse response) {
-        if (response.isCommitted()) {
+        if (isBenignClientDisconnect(exception) || response.isCommitted()) {
             // Streaming response (e.g. text/event-stream) already started — a JSON error body
             // can no longer be written. Typical for SSE connections aborted by the browser.
             log.debug("Exception after response committed (likely client disconnect): {}", exception.toString());
@@ -204,5 +244,25 @@ public class GlobalExceptionHandler {
             return value.substring(1, value.length() - 1);
         }
         return value;
+    }
+
+    static boolean isBenignClientDisconnect(Throwable throwable) {
+        for (Throwable current = throwable; current != null; current = current.getCause()) {
+            if (current instanceof AsyncRequestNotUsableException) {
+                return true;
+            }
+            String message = current.getMessage();
+            if (message == null) {
+                continue;
+            }
+            String lower = message.toLowerCase(Locale.ROOT);
+            if (lower.contains("connection reset")
+                    || lower.contains("connection was aborted")
+                    || lower.contains("broken pipe")
+                    || lower.contains("forcibly closed")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

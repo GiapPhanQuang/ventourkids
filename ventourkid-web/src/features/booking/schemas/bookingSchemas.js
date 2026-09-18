@@ -8,8 +8,9 @@ export const createBookingRequestSchema = z.object({
   expectedStudentCount: z
     .coerce.number({ invalid_type_error: 'Vui lòng nhập số học sinh dự kiến' })
     .int()
-    .min(1, 'Số học sinh phải lớn hơn 0')
-    .max(1000, 'Số học sinh tối đa 1000'),
+    .min(0, 'Số học sinh không được âm'),
+  expectedTeacherCount: z.coerce.number().int().min(0).optional().default(0),
+  expectedParentCount: z.coerce.number().int().min(0).optional().default(0),
   targetGrade: z.string().min(1, 'Vui lòng chọn khối lớp mục tiêu'),
   desiredTourDate: z
     .string()
@@ -18,15 +19,15 @@ export const createBookingRequestSchema = z.object({
   specialRequirements: z.string().max(2000, 'Tối đa 2000 ký tự').optional().or(z.literal('')),
 })
 
-// UC-SAL-04 — CreateProposalPage. Redesign 2026-07-06: đặt cọc theo %, thêm xe, bỏ hạn
-// thanh toán/hiệu lực (không có trong erd_v1), đổi "điều khoản thanh toán" → "thông tin khác".
-// 2026-07-13: nhiều loại xe/chuyến — danh sách `vehicles` quản lý bằng state riêng (không qua RHF),
-// nên schema không còn numberOfVehicles/vehicleType.
+// UC-SAL-04 — CreateProposalPage. Chỉ giữ các trường cốt lõi cho báo giá: số HS, giá, đặt cọc,
+// thông tin khác. Xe/HDV/tracker được xử lý về sau ở operation plan / roster import.
 export const createProposalSchema = z.object({
-  numberOfStudents: z.coerce.number().int().min(1, 'Số học sinh phải lớn hơn 0'),
-  numberOfTourGuides: z.coerce.number().int().min(0).optional().default(0),
-  numberOfTrackers: z.coerce.number().int().min(0).optional().default(0),
+  numberOfStudents: z.coerce.number().int().min(0, 'Số học sinh không được âm'),
+  numberOfTeachers: z.coerce.number().int().min(0).optional().default(0),
+  numberOfParents: z.coerce.number().int().min(0).optional().default(0),
   pricePerStudent: z.coerce.number().positive('Giá/học sinh phải lớn hơn 0'),
+  pricePerTeacher: z.coerce.number().min(0, 'Giá/giáo viên không được âm').optional().default(0),
+  pricePerParent: z.coerce.number().min(0, 'Giá/phụ huynh không được âm').optional().default(0),
   depositPercent: z.coerce
     .number({ invalid_type_error: 'Vui lòng nhập % đặt cọc' })
     .positive('% đặt cọc phải lớn hơn 0')
@@ -36,7 +37,7 @@ export const createProposalSchema = z.object({
 
 // UC-SCH-04 — ProposalReviewPage (reject branch, inline)
 export const rejectProposalSchema = z.object({
-  reason: z.string().min(1, 'Lý do từ chối là bắt buộc'), // khắc phục gap so với ui_prototype
+  reason: z.string().min(1, 'Vui lòng ghi lý do từ chối hoặc yêu cầu chỉnh sửa'), // khắc phục gap so với ui_prototype
 })
 
 // UC-TM-07 — ContractReviewPage (reject branch)

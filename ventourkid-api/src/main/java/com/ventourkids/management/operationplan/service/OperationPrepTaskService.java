@@ -15,4 +15,9 @@ public interface OperationPrepTaskService {
 
     OperationPrepTaskResponse updateStatus(UUID planId, UUID taskId, UpdatePrepTaskStatusRequest req,
             UUID actorAccountId);
+
+    /**
+     * No-op: system READY gates cover roster/vehicles/guides/coords/consent. Returns 0.
+     */
+    int seedDefaultPrepTasksIfEmpty(UUID planId);
 }

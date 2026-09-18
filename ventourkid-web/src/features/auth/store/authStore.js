@@ -5,6 +5,13 @@ import { getSession, logout as revokeSession } from '../api/authApi'
 
 const initialUser = getUser()
 
+async function hydrateFromCookieSession(set) {
+  const user = await getSession({ skipAuthRefresh: true })
+  persistUser(user, isUserRemembered())
+  set({ user, isAuthenticated: true, isInitialized: true })
+  return user
+}
+
 export const useAuthStore = create((set) => ({
   user: initialUser,
   isAuthenticated: Boolean(initialUser),
@@ -18,19 +25,21 @@ export const useAuthStore = create((set) => ({
     set({ user, isAuthenticated: Boolean(user), isInitialized: true })
   },
   initialize: async () => {
-    const cachedUser = getUser()
-    if (!cachedUser) {
-      set({ user: null, isAuthenticated: false, isInitialized: true })
-      return
-    }
-
     try {
-      const user = await getSession({ skipAuthRefresh: true })
-      persistUser(user, isUserRemembered())
-      set({ user, isAuthenticated: true, isInitialized: true })
+      // Always probe cookie session so a new tab without sessionStorage user
+      // still hydrates when HttpOnly auth cookies are present.
+      await hydrateFromCookieSession(set)
     } catch {
       clearUser()
       set({ user: null, isAuthenticated: false, isInitialized: true })
+    }
+  },
+  /** Re-read effective permissions from DB-backed /auth/session (menu/RBAC UI). */
+  refreshSession: async () => {
+    try {
+      return await hydrateFromCookieSession(set)
+    } catch {
+      return null
     }
   },
   logout: async () => {

@@ -27,6 +27,8 @@ public class ParentAssignedToursDataTool implements AiDataTool {
             "(tour|di\\s+tour).*(con\\s+toi|cua\\s+con|be\\s+toi|duoc\\s+gan|duoc\\s+phan)"
                     + "|(con\\s+toi|cua\\s+con|be\\s+toi).*(tour|di\\s+tour|duoc\\s+gan|duoc\\s+phan)"
                     + "|(gan|phan)\\s+tour.*(con|be)"
+                    + "|tour\\s+cua\\s+con\\s+toi"
+                    + "|con\\s+toi\\s+dang\\s+(di\\s+)?tour"
                     + "|which\\s+tours?.*(my\\s+child|children|kid)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
@@ -57,7 +59,7 @@ public class ParentAssignedToursDataTool implements AiDataTool {
     }
 
     @Override
-    public AiDataToolResult execute(AiQueryClientContext context) {
+    public AiDataToolResult execute(String question, AiQueryClientContext context) {
         return assignedTourQueryService.listForAccount(context.accountId())
                 .map(this::toResult)
                 .orElseGet(this::profileMissingResult);
@@ -75,6 +77,7 @@ public class ParentAssignedToursDataTool implements AiDataTool {
             if (tour.tourStartDate() != null) {
                 row.put("tourStartDate", tour.tourStartDate().toString());
             }
+            tour.publicTourPackageId().ifPresent(id -> row.put("publicTourId", id.toString()));
             tours.add(row);
         }
         facts.put("assignedTours", tours);

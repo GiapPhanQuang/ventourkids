@@ -13,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
 import java.util.Set;
@@ -36,11 +37,14 @@ class BookingStateMachineImplTest {
     @Mock
     private AuditLogRepository auditLogRepository;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private BookingStateMachine stateMachine;
 
     @BeforeEach
     void setUp() {
-        stateMachine = new BookingStateMachineImpl(auditLogRepository);
+        stateMachine = new BookingStateMachineImpl(auditLogRepository, eventPublisher);
     }
 
     private Booking bookingWithStatus(BookingStatus status) {
@@ -92,18 +96,18 @@ class BookingStateMachineImplTest {
         verify(auditLogRepository, never()).save(any());
     }
 
-    // === BKG-TC-003 ===
+    // === BKG-TC-003 — contract approve is not a booking transition (lives on Contract entity) ===
     @Test
-    void transition_approveContract_withSalesStaffRole_shouldThrowAccessDenied() {
-        Booking booking = bookingWithStatus(BookingStatus.CONTRACT_UPLOADED);
+    void transition_contractApprovedEvent_fromAccepted_shouldThrowInvalidTransition() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
 
         AppException ex = assertThrows(AppException.class, () ->
-                stateMachine.transition(booking, BookingTransitionEvent.CONTRACT_APPROVED,
-                        Set.of("SALES_STAFF"), ACTOR_ID, null));
+                stateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
+                        Set.of("TOUR_MANAGER"), ACTOR_ID, null));
 
         assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONTRACT_UPLOADED);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.ACCEPTED);
         verify(auditLogRepository, never()).save(any());
     }
 
@@ -130,25 +134,33 @@ class BookingStateMachineImplTest {
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.IN_CONSULTATION);
     }
 
-    // === BKG-TC-005 — reject contract is a valid "backward" transition ===
-    @Test
-    void transition_contractUploadedToAccepted_onTmReject_shouldSucceed() {
-        Booking booking = bookingWithStatus(BookingStatus.CONTRACT_UPLOADED);
-        when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        stateMachine.transition(booking, BookingTransitionEvent.CONTRACT_REJECTED,
-                Set.of("TOUR_MANAGER"), ACTOR_ID, "Thiếu chữ ký trang 2");
-
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.ACCEPTED);
-    }
-
-    // === BKG-TC-006~012 — remaining forward transitions in the ADR-03 §4 table ===
+    // === BKG-TC-006~012 — remaining forward transitions ===
     @Test
     void transition_pendingToInConsultation_withSalesStaff_shouldSucceed() {
         Booking booking = bookingWithStatus(BookingStatus.PENDING);
         when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         stateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("SALES_STAFF"), ACTOR_ID, null);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.IN_CONSULTATION);
+    }
+
+    @Test
+    void transition_pendingToInConsultation_withTourManager_shouldSucceed() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        stateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("TOUR_MANAGER"), ACTOR_ID, null);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.IN_CONSULTATION);
+    }
+
+    @Test
+    void transition_pendingToInConsultation_withSystem_shouldSucceed() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        stateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("SYSTEM"), ACTOR_ID, "AUTO_ASSIGN");
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.IN_CONSULTATION);
     }
@@ -175,31 +187,11 @@ class BookingStateMachineImplTest {
     }
 
     @Test
-    void transition_acceptedToContractUploaded_withSalesStaff_shouldSucceed() {
+    void transition_acceptedToConfirmed_withSalesStaff_shouldSucceed() {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        stateMachine.transition(booking, BookingTransitionEvent.CONTRACT_UPLOADED, Set.of("SALES_STAFF"), ACTOR_ID, null);
-
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONTRACT_UPLOADED);
-    }
-
-    @Test
-    void transition_contractUploadedToContractApproved_withTourManager_shouldSucceed() {
-        Booking booking = bookingWithStatus(BookingStatus.CONTRACT_UPLOADED);
-        when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        stateMachine.transition(booking, BookingTransitionEvent.CONTRACT_APPROVED, Set.of("TOUR_MANAGER"), ACTOR_ID, null);
-
-        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONTRACT_APPROVED);
-    }
-
-    @Test
-    void transition_contractApprovedToConfirmed_withTourManager_shouldSucceed() {
-        Booking booking = bookingWithStatus(BookingStatus.CONTRACT_APPROVED);
-        when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        stateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED, Set.of("TOUR_MANAGER"), ACTOR_ID, null);
+        stateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED, Set.of("SALES_STAFF"), ACTOR_ID, null);
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
     }
@@ -217,7 +209,7 @@ class BookingStateMachineImplTest {
     }
 
     @Test
-    void transition_toCancelled_fromConfirmed_shouldThrowInvalidTransition() {
+    void transition_toCancelled_fromConfirmed_withCancelEvent_shouldThrowInvalidTransition() {
         Booking booking = bookingWithStatus(BookingStatus.CONFIRMED);
 
         AppException ex = assertThrows(AppException.class, () ->
@@ -225,5 +217,28 @@ class BookingStateMachineImplTest {
                         Set.of("TOUR_MANAGER"), ACTOR_ID, null));
 
         assertThat(ex.getCode()).isEqualTo("BKG_INVALID_STATUS_TRANSITION");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = BookingStatus.class, names = {"ACCEPTED", "CONFIRMED"})
+    void transition_tourCancelled_fromAcceptedOrConfirmed_withTourManager_shouldSucceed(BookingStatus from) {
+        Booking booking = bookingWithStatus(from);
+        when(auditLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        stateMachine.transition(booking, BookingTransitionEvent.TOUR_CANCELLED,
+                Set.of("TOUR_MANAGER"), ACTOR_ID, "Trường hủy sát ngày");
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+    }
+
+    @Test
+    void transition_tourCancelled_withSalesStaff_shouldThrowAccessDenied() {
+        Booking booking = bookingWithStatus(BookingStatus.CONFIRMED);
+
+        AppException ex = assertThrows(AppException.class, () ->
+                stateMachine.transition(booking, BookingTransitionEvent.TOUR_CANCELLED,
+                        Set.of("SALES_STAFF"), ACTOR_ID, null));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
     }
 }

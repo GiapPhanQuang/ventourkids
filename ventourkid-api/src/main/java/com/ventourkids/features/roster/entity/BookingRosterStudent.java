@@ -89,6 +89,13 @@ public class BookingRosterStudent implements Persistable<UUID> {
     @Column(name = "parent_phone_hash", length = 128)
     private String parentPhoneHash;
 
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "parent_email_encrypted", length = 512)
+    private String parentEmailEncrypted;
+
+    @Column(name = "parent_email_hash", length = 128)
+    private String parentEmailHash;
+
     @Column(name = "identity_number_hash", length = 128)
     private String identityNumberHash;
 
@@ -108,10 +115,6 @@ public class BookingRosterStudent implements Persistable<UUID> {
 
     @Column(name = "anonymized_at")
     private Instant anonymizedAt;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    private List<Map<String, Object>> consents = new ArrayList<>();
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "face_samples", columnDefinition = "jsonb")
@@ -143,6 +146,8 @@ public class BookingRosterStudent implements Persistable<UUID> {
                                 String parentName,
                                 String parentPhone,
                                 String parentPhoneHash,
+                                String parentEmail,
+                                String parentEmailHash,
                                 String identityNumberHash,
                                 String fallbackKeyHash,
                                 String notes,
@@ -164,6 +169,8 @@ public class BookingRosterStudent implements Persistable<UUID> {
         this.parentPhoneEncrypted = blankToNull(parentPhone);
         this.parentPhoneMasked = maskPhone(parentPhone);
         this.parentPhoneHash = blankToNull(parentPhoneHash);
+        this.parentEmailEncrypted = blankToNull(parentEmail);
+        this.parentEmailHash = blankToNull(parentEmailHash);
         this.identityNumberHash = blankToNull(identityNumberHash);
         this.fallbackKeyHash = blankToNull(fallbackKeyHash);
         this.notesEncrypted = blankToNull(notes);
@@ -186,7 +193,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
                                 String notes,
                                 Instant retentionExpiresAt) {
         this(operationPlan, schoolId, importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash,
-                rosterIdentityHash, className, normalizedClassName, parentName, parentPhone, null, null, null, notes,
+                rosterIdentityHash, className, normalizedClassName, parentName, parentPhone, null, null, null, null, null, notes,
                 retentionExpiresAt);
     }
 
@@ -200,6 +207,8 @@ public class BookingRosterStudent implements Persistable<UUID> {
         this.parentPhoneEncrypted = null;
         this.parentPhoneMasked = null;
         this.parentPhoneHash = null;
+        this.parentEmailEncrypted = null;
+        this.parentEmailHash = null;
         this.identityNumberHash = null;
         this.fallbackKeyHash = null;
         this.notesEncrypted = null;
@@ -225,6 +234,8 @@ public class BookingRosterStudent implements Persistable<UUID> {
                                  String parentName,
                                  String parentPhone,
                                  String parentPhoneHash,
+                                 String parentEmail,
+                                 String parentEmailHash,
                                  String identityNumberHash,
                                  String fallbackKeyHash,
                                  String notes,
@@ -243,6 +254,8 @@ public class BookingRosterStudent implements Persistable<UUID> {
         this.parentPhoneEncrypted = blankToNull(parentPhone);
         this.parentPhoneMasked = maskPhone(parentPhone);
         this.parentPhoneHash = blankToNull(parentPhoneHash);
+        this.parentEmailEncrypted = blankToNull(parentEmail);
+        this.parentEmailHash = blankToNull(parentEmailHash);
         this.identityNumberHash = blankToNull(identityNumberHash);
         this.fallbackKeyHash = blankToNull(fallbackKeyHash);
         this.notesEncrypted = blankToNull(notes);
@@ -264,7 +277,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
                                  String notes,
                                  Instant retentionExpiresAt) {
         updateFromImport(importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash, rosterIdentityHash,
-                className, normalizedClassName, parentName, parentPhone, null, null, null, notes, retentionExpiresAt);
+                className, normalizedClassName, parentName, parentPhone, null, null, null, null, null, notes, retentionExpiresAt);
     }
 
     public UUID getId() {
@@ -354,6 +367,14 @@ public class BookingRosterStudent implements Persistable<UUID> {
         return parentPhoneHash;
     }
 
+    public String getParentEmail() {
+        return parentEmailEncrypted;
+    }
+
+    public String getParentEmailHash() {
+        return parentEmailHash;
+    }
+
     public String getIdentityNumberHash() {
         return identityNumberHash;
     }
@@ -364,6 +385,15 @@ public class BookingRosterStudent implements Persistable<UUID> {
 
     public String getNotes() {
         return notesEncrypted;
+    }
+
+    /**
+     * Parent-authored medical note update ({@code notes_encrypted}). AES encryption is applied by the
+     * {@link AesStringConverter} on persist. Staff initialise this at import and never overwrite it.
+     */
+    public void updateNotes(String notes) {
+        this.notesEncrypted = blankToNull(notes);
+        this.updatedAt = Instant.now();
     }
 
     public Instant getCreatedAt() {
@@ -394,14 +424,6 @@ public class BookingRosterStudent implements Persistable<UUID> {
             return "****";
         }
         return "*".repeat(Math.max(0, digits.length() - 4)) + digits.substring(digits.length() - 4);
-    }
-
-    public List<Map<String, Object>> getConsents() {
-        return consents;
-    }
-
-    public void setConsents(List<Map<String, Object>> consents) {
-        this.consents = consents != null ? consents : new ArrayList<>();
     }
 
     public List<Map<String, Object>> getFaceSamples() {

@@ -20,10 +20,12 @@ public record AccompanyingAdultResponse(
         String fullNameMasked,
         String phone,
         String phoneMasked,
+        String email,
         String assignedClassName,
         UUID operationVehicleId,
         AccompanyingRosterStatus rosterStatus,
         AccompanyingProvisionStatus accountProvisionStatus,
+        UUID userProfileId,
         Instant createdAt,
         Instant updatedAt) {
 }

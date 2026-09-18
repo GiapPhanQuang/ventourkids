@@ -5,14 +5,52 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "email")
 public record EmailProperties(
         Otp otp,
-        Sendgrid sendgrid
+        Smtp smtp,
+        Async async
 ) {
     public Otp otp() {
         return otp == null ? new Otp("", "", "", "", "", "", "", "", "", "", "") : otp;
     }
 
-    public Sendgrid sendgrid() {
-        return sendgrid == null ? new Sendgrid("", "") : sendgrid;
+    public Smtp smtp() {
+        return smtp == null ? new Smtp(2_000, 3, 30_000) : smtp;
+    }
+
+    public Async async() {
+        return async == null ? new Async(1, 2, 1_000) : async;
+    }
+
+    public record Async(int corePoolSize, int maxPoolSize, int queueCapacity) {
+        public int resolvedCorePoolSize() {
+            return corePoolSize > 0 ? corePoolSize : 1;
+        }
+
+        public int resolvedMaxPoolSize() {
+            int max = maxPoolSize > 0 ? maxPoolSize : 2;
+            return Math.max(max, resolvedCorePoolSize());
+        }
+
+        public int resolvedQueueCapacity() {
+            return queueCapacity > 0 ? queueCapacity : 1_000;
+        }
+    }
+
+    public record Smtp(
+            long minSendIntervalMs,
+            int consentMaxRetries,
+            long consentRetryBackoffMs) {
+
+        public long resolvedMinSendIntervalMs() {
+            return Math.max(0, minSendIntervalMs);
+        }
+
+        public int resolvedConsentMaxRetries() {
+            return consentMaxRetries > 0 ? consentMaxRetries : 3;
+        }
+
+        public long resolvedConsentRetryBackoffMs() {
+            return consentRetryBackoffMs > 0 ? consentRetryBackoffMs : 30_000L;
+        }
     }
 
     public record Otp(
@@ -89,15 +127,4 @@ public record EmailProperties(
         }
     }
 
-    public record Sendgrid(
-            String apiKey,
-            String dataResidency
-    ) {
-        public String resolvedDataResidency() {
-            if (dataResidency == null || dataResidency.isBlank()) {
-                return "";
-            }
-            return dataResidency.trim().toLowerCase();
-        }
-    }
 }

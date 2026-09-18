@@ -17,7 +17,7 @@ const ACCOUNT_ROLES = [
   { value: 'SCHOOL_REPRESENTATIVE', label: 'Đại diện trường' },
   { value: 'SALES_STAFF', label: 'Nhân viên kinh doanh' },
   { value: 'TOUR_MANAGER', label: 'Quản lý tour' },
-  { value: 'TOUR_OPERATOR_STAFF', label: 'Điều hành tour' },
+  { value: 'TOUR_OPERATOR_STAFF', label: 'Vận hành tour' },
   { value: 'TEACHER', label: 'Giáo viên' },
   { value: 'TOUR_GUIDE', label: 'Hướng dẫn viên' }
 ]
@@ -35,7 +35,7 @@ export default function ChangeRoleDialog({
     if (open && account) {
       // Set to current role or first role in list if multiple
       const currentRole = account.roles && account.roles.length > 0 ? account.roles[0] : ''
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       setSelectedRole(currentRole)
     }
   }, [open, account])

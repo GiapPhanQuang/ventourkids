@@ -11,6 +11,8 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -51,6 +53,21 @@ public class Booking {
     @Column(name = "sales_staff_profile_id")
     private UUID salesStaffProfileId;
 
+    /**
+     * ADR-ALT-ASSIGN: Sale gốc tạo booking OFFLINE. Cố định sau khi tạo — không bao giờ
+     * thay đổi khi chuyển giao. Dùng để tính hoa hồng / KPI cho người khai thác khách hàng.
+     */
+    @Column(name = "created_by_sales_profile_id")
+    private UUID createdBySalesProfileId;
+
+    /**
+     * ADR-ALT-ASSIGN: Danh sách ID Sales Staff đã từ chối booking này.
+     * Thuật toán auto-assign loại trừ những người này khi tìm người tiếp theo.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "declined_by_sales_ids", columnDefinition = "jsonb")
+    private List<UUID> declinedBySalesIds = new ArrayList<>();
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private BookingStatus status = BookingStatus.DRAFT;
@@ -63,6 +80,12 @@ public class Booking {
 
     @Column(name = "expected_student_count", nullable = false)
     private int expectedStudentCount;
+
+    @Column(name = "expected_teacher_count", nullable = false)
+    private int expectedTeacherCount;
+
+    @Column(name = "expected_parent_count", nullable = false)
+    private int expectedParentCount;
 
     @Column(name = "target_grade", length = 40)
     private String targetGrade;
@@ -207,6 +230,22 @@ public class Booking {
         this.expectedStudentCount = expectedStudentCount;
     }
 
+    public int getExpectedTeacherCount() {
+        return expectedTeacherCount;
+    }
+
+    public void setExpectedTeacherCount(int expectedTeacherCount) {
+        this.expectedTeacherCount = expectedTeacherCount;
+    }
+
+    public int getExpectedParentCount() {
+        return expectedParentCount;
+    }
+
+    public void setExpectedParentCount(int expectedParentCount) {
+        this.expectedParentCount = expectedParentCount;
+    }
+
     public String getTargetGrade() {
         return targetGrade;
     }
@@ -245,5 +284,24 @@ public class Booking {
 
     public List<BookingVersion> getVersions() {
         return versions;
+    }
+
+    public UUID getCreatedBySalesProfileId() {
+        return createdBySalesProfileId;
+    }
+
+    public void setCreatedBySalesProfileId(UUID createdBySalesProfileId) {
+        this.createdBySalesProfileId = createdBySalesProfileId;
+    }
+
+    public List<UUID> getDeclinedBySalesIds() {
+        if (declinedBySalesIds == null) {
+            declinedBySalesIds = new ArrayList<>();
+        }
+        return declinedBySalesIds;
+    }
+
+    public void setDeclinedBySalesIds(List<UUID> declinedBySalesIds) {
+        this.declinedBySalesIds = declinedBySalesIds != null ? declinedBySalesIds : new ArrayList<>();
     }
 }

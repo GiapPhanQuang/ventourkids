@@ -4,11 +4,11 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingVersion;
-import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import com.ventourkids.features.booking.entity.ContractTemplate;
-import com.ventourkids.features.booking.entity.ContractTemplateClause;
 import com.ventourkids.features.booking.entity.ContractTemplateStatus;
-import com.ventourkids.features.booking.entity.BookingVersionVehicle;
+import com.ventourkids.features.booking.dto.ContractTemplateResponse;
+import com.ventourkids.features.booking.dto.PublishContractTemplateRequest;
+import com.ventourkids.features.booking.pricing.ProposalMoney;
 import com.ventourkids.features.booking.repository.ContractTemplateRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
@@ -16,6 +16,7 @@ import com.ventourkids.management.activity.repository.ActivityRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.text.NumberFormat;
@@ -35,16 +36,21 @@ import java.util.stream.Collectors;
 public class ContractTemplateService {
 
     public static final Set<String> PLACEHOLDER_CATALOG = Set.of(
-            "ten_truong", "nguoi_lien_he", "khoi_lop", "so_hoc_sinh", "so_hdv", "so_tracker",
-            "so_xe", "loai_xe", "danh_sach_xe", "ngay_tham_quan", "don_gia", "tong_gia_tri", "phan_tram_coc",
-            "tien_coc", "danh_sach_hoat_dong", "thong_tin_khac");
+            "ten_truong", "nguoi_lien_he", "chuc_vu_a", "dien_thoai_a",
+            "ten_cong_ty", "dai_dien_b", "chuc_vu_b", "dien_thoai_b", "mst_b", "dia_chi_b",
+            "khoi_lop", "so_hoc_sinh", "so_giao_vien", "so_phu_huynh",
+            "ngay_tham_quan", "don_gia", "don_gia_gv", "don_gia_ph",
+            "thanh_tien_hs", "thanh_tien_gv", "thanh_tien_ph",
+            "tong_gia_tri", "phan_tram_coc",
+            "tien_coc", "danh_sach_hoat_dong", "thong_tin_khac",
+            "tom_tat_chinh_sach_huy");
 
-    /** Chỉ dùng trong khung "hai bên" cố định (renderPlainText/ContractExportService), KHÔNG thuộc
-     * PLACEHOLDER_CATALOG vì không xuất hiện trong body clause soạn qua template. */
+    /** Tên pháp nhân mặc định cho {{ten_cong_ty}}. */
     static final String COMPANY_NAME = "CÔNG TY VENTOURKIDS";
 
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-z_]+)}}");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([\\s\\S]*?)}}");
     private static final String BLANK = "................";
+    private static final Pattern HTML_TAG = Pattern.compile("(?i)<[^>]*>");
 
     private final ContractTemplateRepository contractTemplateRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
@@ -83,34 +89,77 @@ public class ContractTemplateService {
                         "No ACTIVE contract template exists — seed data missing", HttpStatus.CONFLICT));
     }
 
-    public List<ContractTemplateClause> getClauses(UUID templateId) {
-        ContractTemplate template = contractTemplateRepository.findById(templateId)
-                .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND", "Template not found", HttpStatus.NOT_FOUND));
-        return template.getClauses() != null ? template.getClauses() : List.of();
+    @Transactional(readOnly = true)
+    public List<ContractTemplateResponse> listTemplates() {
+        return contractTemplateRepository.findAllByOrderByCreatedAtDesc().stream()
+                .map(this::toResponse)
+                .toList();
     }
 
-    public List<ContractClauseSnapshot> snapshotClauses(ContractTemplate template) {
-        List<ContractTemplateClause> clauses = template.getClauses() != null ? template.getClauses() : List.of();
-        return clauses.stream()
-                .sorted(Comparator.comparingInt(ContractTemplateClause::getSortOrder))
-                .map(c -> new ContractClauseSnapshot(c.getSortOrder(), c.getHeading(), c.getBody(),
-                        c.isEditable(), c.isRequired()))
-                .toList();
+    @Transactional(readOnly = true)
+    public ContractTemplateResponse activeTemplate() {
+        return toResponse(getActiveTemplateOrThrow());
+    }
+
+    /**
+     * Canonical HTML from {@link ContractTemplateSeeder} (Điều 12 synced with TOUR_CANCELLATION).
+     * Does not touch DB — TM loads this into the editor then publishes a new version.
+     */
+    @Transactional(readOnly = true)
+    public ContractTemplateResponse canonicalDraft() {
+        return new ContractTemplateResponse(
+                null,
+                ContractTemplateSeeder.DEFAULT_TEMPLATE_NAME,
+                0,
+                null,
+                ContractTemplateSeeder.DEFAULT_RICH_CONTENT,
+                null,
+                null);
+    }
+
+    /** Tour Manager publishes a new version; existing contracts retain their own snapshot. */
+    @Transactional
+    public ContractTemplateResponse publishTemplate(PublishContractTemplateRequest request) {
+        String name = request.getName().trim();
+        String content = request.getContent().trim();
+        assertPlaceholdersKnown(content);
+
+        contractTemplateRepository.findFirstByStatusOrderByVersionDescCreatedAtDesc(ContractTemplateStatus.ACTIVE)
+                .ifPresent(active -> {
+                    active.setStatus(ContractTemplateStatus.RETIRED);
+                    contractTemplateRepository.save(active);
+                });
+
+        int nextVersion = contractTemplateRepository.findFirstByNameOrderByVersionDesc(name)
+                .map(template -> template.getVersion() + 1)
+                .orElse(1);
+        ContractTemplate template = new ContractTemplate();
+        template.setName(name);
+        template.setVersion(nextVersion);
+        template.setStatus(ContractTemplateStatus.ACTIVE);
+        template.setContent(content);
+        return toResponse(contractTemplateRepository.save(template));
+    }
+
+    public String renderHtml(String content, Map<String, String> variables) {
+        return resolvePlaceholders(content, variables);
     }
 
     public Map<String, String> resolveVariables(BookingVersion version) {
         Booking booking = version.getBooking();
         Map<String, String> vars = new HashMap<>();
 
-        schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
-                .ifPresent(profile -> {
-                    if (profile.getSchool() != null) {
-                        vars.put("ten_truong", profile.getSchool().getName());
-                    }
-                    vars.put("nguoi_lien_he", profile.getFullName());
-                    putIfNotNull(vars, "chuc_vu_a", profile.getPositionTitle());
-                    putIfNotNull(vars, "dien_thoai_a", profile.getContactPhone());
-                });
+        if (booking.getSchoolRepresentativeProfileId() != null) {
+            schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
+                    .ifPresent(profile -> {
+                        if (profile.getSchool() != null) {
+                            vars.put("ten_truong", profile.getSchool().getName());
+                        }
+                        vars.put("nguoi_lien_he", profile.getFullName());
+                        putIfNotNull(vars, "chuc_vu_a", profile.getPositionTitle());
+                        putIfNotNull(vars, "dien_thoai_a", profile.getContactPhone());
+                    });
+        }
 
         vars.put("ten_cong_ty", COMPANY_NAME);
         vars.put("dai_dien_b", companyRepName);
@@ -121,18 +170,22 @@ public class ContractTemplateService {
 
         putIfNotNull(vars, "khoi_lop", booking.getTargetGrade());
         vars.put("so_hoc_sinh", String.valueOf(version.getNumberOfStudents()));
-        vars.put("so_hdv", String.valueOf(version.getNumberOfTourGuides()));
-        vars.put("so_tracker", String.valueOf(version.getNumberOfTrackers()));
-        vars.put("so_xe", String.valueOf(version.getNumberOfVehicles()));
-        putIfNotNull(vars, "loai_xe", version.getVehicleType());
-        putIfNotNull(vars, "danh_sach_xe", vehicleSummary(version));
+        vars.put("so_giao_vien", String.valueOf(version.getNumberOfTeachers()));
+        vars.put("so_phu_huynh", String.valueOf(version.getNumberOfParents()));
         if (booking.getDesiredTourDate() != null) {
             vars.put("ngay_tham_quan", booking.getDesiredTourDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
         }
 
-        BigDecimal price = version.getPricePerStudent() != null ? version.getPricePerStudent() : BigDecimal.ZERO;
-        vars.put("don_gia", formatMoney(price));
-        vars.put("tong_gia_tri", formatMoney(price.multiply(BigDecimal.valueOf(version.getNumberOfStudents()))));
+        vars.put("don_gia", formatMoney(ProposalMoney.nz(version.getPricePerStudent())));
+        vars.put("don_gia_gv", formatMoney(ProposalMoney.nz(version.getPricePerTeacher())));
+        vars.put("don_gia_ph", formatMoney(ProposalMoney.nz(version.getPricePerParent())));
+        vars.put("thanh_tien_hs", formatMoney(ProposalMoney.line(
+                version.getNumberOfStudents(), version.getPricePerStudent())));
+        vars.put("thanh_tien_gv", formatMoney(ProposalMoney.line(
+                version.getNumberOfTeachers(), version.getPricePerTeacher())));
+        vars.put("thanh_tien_ph", formatMoney(ProposalMoney.line(
+                version.getNumberOfParents(), version.getPricePerParent())));
+        vars.put("tong_gia_tri", formatMoney(version.expectedTotalAmount()));
         if (version.getDepositPercent() != null) {
             vars.put("phan_tram_coc", version.getDepositPercent().stripTrailingZeros().toPlainString());
         }
@@ -145,19 +198,10 @@ public class ContractTemplateService {
             vars.put("danh_sach_hoat_dong", activities);
         }
         putIfNotNull(vars, "thong_tin_khac", version.getOtherInfo());
+        vars.put("tom_tat_chinh_sach_huy",
+                "Tóm tắt: ≥14 ngày hoàn gần như toàn bộ (trừ phí cố định); 7–13 ngày giữ 50% cọc; "
+                        + "3–6 ngày giữ 100% cọc; dưới 3 ngày không hoàn. Lỗi Bên B / bất khả kháng: hoàn số đã thu trừ chi phí bắt buộc.");
         return vars;
-    }
-
-    private String vehicleSummary(BookingVersion version) {
-        List<BookingVersionVehicle> vehicles = version.getVehicles() != null ? version.getVehicles() : List.of();
-        if (vehicles.isEmpty()) {
-            return null;
-        }
-        return vehicles.stream()
-                .sorted(Comparator.comparingInt(BookingVersionVehicle::getSortOrder))
-                .map(v -> v.getQuantity() + " " + v.getVehicleType()
-                        + (v.getNote() != null && !v.getNote().isBlank() ? " (" + v.getNote() + ")" : ""))
-                .collect(Collectors.joining("; "));
     }
 
     private String itinerarySummary(BookingVersion version) {
@@ -193,75 +237,44 @@ public class ContractTemplateService {
         Matcher m = PLACEHOLDER.matcher(text);
         StringBuilder sb = new StringBuilder();
         while (m.find()) {
-            String value = variables != null ? variables.get(m.group(1)) : null;
+            String key = placeholderName(m.group(1));
+            String value = key != null && variables != null ? variables.get(key) : null;
             m.appendReplacement(sb, Matcher.quoteReplacement(value != null && !value.isBlank() ? value : BLANK));
         }
         m.appendTail(sb);
         return sb.toString();
     }
 
-    public void assertPlaceholdersKnown(List<ContractTemplateClause> clauses) {
-        for (ContractTemplateClause clause : clauses) {
-            Matcher m = PLACEHOLDER.matcher(clause.getBody());
-            while (m.find()) {
-                if (!PLACEHOLDER_CATALOG.contains(m.group(1))) {
-                    throw new AppException("BKG_PLACEHOLDER_UNKNOWN",
-                            "Unknown placeholder {{" + m.group(1) + "}} in clause \"" + clause.getHeading() + "\"",
-                            HttpStatus.BAD_REQUEST);
-                }
+    public void assertPlaceholdersKnown(String content) {
+        Matcher matcher = PLACEHOLDER.matcher(content == null ? "" : content);
+        while (matcher.find()) {
+            String key = placeholderName(matcher.group(1));
+            if (key == null) {
+                continue;
+            }
+            if (!PLACEHOLDER_CATALOG.contains(key)) {
+                throw new AppException("BKG_PLACEHOLDER_UNKNOWN",
+                        "Unknown placeholder {{" + key + "}} in contract template",
+                        HttpStatus.BAD_REQUEST);
             }
         }
     }
 
-    public String renderPlainText(List<ContractClauseSnapshot> clauses, Map<String, String> variables) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("""
-                CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
-                Độc lập - Tự do - Hạnh phúc
-                --------------------
-
-                HỢP ĐỒNG DỊCH VỤ TỔ CHỨC CHUYẾN THAM QUAN
-                Số: ......../HĐDV-VTK
-
-                BÊN A (BÊN SỬ DỤNG DỊCH VỤ) - NHÀ TRƯỜNG
-                - Đơn vị: %s
-                - Đại diện: %s
-                - Chức vụ: %s
-                - Điện thoại: %s
-
-                BÊN B (BÊN CUNG CẤP DỊCH VỤ)
-                - Đơn vị: %s
-                - Đại diện: %s
-                - Chức vụ: %s
-                - Điện thoại: %s
-                - Mã số thuế: %s
-                - Địa chỉ: %s
-
-                Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:
-                """.formatted(
-                variables.getOrDefault("ten_truong", BLANK),
-                variables.getOrDefault("nguoi_lien_he", BLANK),
-                variables.getOrDefault("chuc_vu_a", BLANK),
-                variables.getOrDefault("dien_thoai_a", BLANK),
-                variables.getOrDefault("ten_cong_ty", COMPANY_NAME),
-                variables.getOrDefault("dai_dien_b", BLANK),
-                variables.getOrDefault("chuc_vu_b", BLANK),
-                variables.getOrDefault("dien_thoai_b", BLANK),
-                variables.getOrDefault("mst_b", BLANK),
-                variables.getOrDefault("dia_chi_b", BLANK)));
-
-        int index = 1;
-        for (ContractClauseSnapshot clause : clauses) {
-            sb.append('\n').append("ĐIỀU ").append(index++).append(". ").append(clause.getHeading()).append('\n');
-            sb.append(resolvePlaceholders(clause.getBody(), variables)).append('\n');
+    /** TinyMCE hay bọc {{thanh_tien_gv}} bằng span — lấy đúng tên biến. */
+    static String placeholderName(String inner) {
+        if (inner == null) {
+            return null;
         }
+        String key = HTML_TAG.matcher(inner).replaceAll("")
+                .replace("&nbsp;", "")
+                .replace('\u00a0', ' ')
+                .trim();
+        return key.matches("[a-z_]+") ? key : null;
+    }
 
-        sb.append("""
-
-                        ĐẠI DIỆN BÊN A                                  ĐẠI DIỆN BÊN B
-                     (Ký, ghi rõ họ tên)                            (Ký, ghi rõ họ tên)
-                """);
-        return sb.toString();
+    private ContractTemplateResponse toResponse(ContractTemplate template) {
+        return new ContractTemplateResponse(template.getId(), template.getName(), template.getVersion(),
+                template.getStatus(), template.getContent(), template.getCreatedAt(), template.getUpdatedAt());
     }
 
     private static void putIfNotNull(Map<String, String> vars, String key, String value) {

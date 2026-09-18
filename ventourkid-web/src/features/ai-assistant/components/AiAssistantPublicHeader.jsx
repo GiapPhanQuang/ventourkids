@@ -3,7 +3,15 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import LoginOutlinedIcon from '@mui/icons-material/LoginOutlined'
 import { Link as RouterLink } from 'react-router-dom'
 
+import { useAuthStore } from '../../auth/store/authStore'
+import { BRAND_MARK_SRC } from '../../../shared/branding/brandAssets'
+
 function AiAssistantPublicHeader() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const actionHref = isAuthenticated ? '/dashboard' : '/login'
+  const actionLabel = isAuthenticated ? 'Vào bảng điều khiển' : 'Đăng nhập'
+  const portalLabel = isAuthenticated ? 'Bảng điều khiển' : 'Cổng thông tin'
+
   return (
     <Box
       component="header"
@@ -28,21 +36,22 @@ function AiAssistantPublicHeader() {
               Trang chủ
             </Button>
             <Typography color="#0D1B2A" variant="h6" sx={{ fontWeight: 800 }}>
-              VentourKids
+              <Box component="span" sx={{ alignItems: 'center', display: 'inline-flex', gap: 1 }}>
+                <Box component="img" src={BRAND_MARK_SRC} alt="" aria-hidden="true" sx={{ borderRadius: '50%', height: 32, objectFit: 'contain', width: 32 }} />
+                VentourKids
+              </Box>
             </Typography>
           </Stack>
-          <Stack direction="row" spacing={1}>
-            <MuiLink component={RouterLink} to="/login" underline="hover" variant="body2">
-              Đăng nhập
-            </MuiLink>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <MuiLink component={RouterLink} to={actionHref} underline="hover" variant="body2">{actionLabel}</MuiLink>
             <Button
               component={RouterLink}
               size="small"
               startIcon={<LoginOutlinedIcon />}
-              to="/login"
+              to={actionHref}
               variant="outlined"
             >
-              Cổng thông tin
+              {portalLabel}
             </Button>
           </Stack>
         </Stack>

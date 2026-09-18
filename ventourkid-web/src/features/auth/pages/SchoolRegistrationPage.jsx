@@ -1,42 +1,72 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Circle, Eye, EyeOff, UploadCloud, Building2, User, FileText, Smartphone } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Building2,
+  CheckCircle2,
+  Circle,
+  Eye,
+  EyeOff,
+  MapPin,
+  Smartphone,
+  User,
+} from 'lucide-react'
 import { motion, AnimatePresence } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link as RouterLink, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Autocomplete, TextField } from '@mui/material'
-import { searchActiveSchools, submitSchoolRegistration, verifySchoolRegistrationPhone } from '../api/schoolRegistrationApi'
+import {
+  autocompleteSchoolPlaces,
+  extractSchoolDuplicate,
+  getSchoolPlaceDetail,
+  searchActiveSchools,
+  submitSchoolRegistration,
+  verifySchoolRegistrationEmail,
+  resendSchoolRegistrationOtp,
+} from '../api/schoolRegistrationApi'
+import { AuthCardBrand, AuthCornerBrand } from '../components/AuthBrandMark'
 
 const heroVideo = '/videos/home-banner.mp4'
 const SPECIAL_CHARACTERS = '-!@#$%^&*()+?'
 
 const initialForm = {
-  // Representative
   fullName: '',
-  positionTitle: '',
-  department: '',
   phone: '',
   email: '',
   password: '',
-  reason: '',
+  confirmPassword: '',
   agreeToTerms: false,
-  // School
   existingSchoolId: null,
   schoolName: '',
   schoolAddressLine: '',
   schoolPhone: '',
   schoolEmail: '',
-  schoolWebsiteUrl: '',
-  // File
-  proofDocument: null,
-  // OTP
-  otpCode: ''
+  schoolLatitude: null,
+  schoolLongitude: null,
+  otpCode: '',
 }
 
 const passwordRules = [
-  { id: 'length', label: 'Contain 8 to 30 characters', test: (value) => value.length >= 8 && value.length <= 30 },
-  { id: 'case', label: 'Contain both lower and uppercase letters', test: (value) => /[a-z]/.test(value) && /[A-Z]/.test(value) },
-  { id: 'number', label: 'Contain 1 number', test: (value) => /\d/.test(value) },
-  { id: 'special', label: `Contain 1 special character ${SPECIAL_CHARACTERS}`, test: (value) => /[-!@#$%^&*()+?]/.test(value) },
+  {
+    id: 'length',
+    label: 'Từ 8 đến 30 ký tự',
+    test: (value) => value.length >= 8 && value.length <= 30,
+  },
+  {
+    id: 'case',
+    label: 'Có chữ thường và chữ hoa',
+    test: (value) => /[a-z]/.test(value) && /[A-Z]/.test(value),
+  },
+  {
+    id: 'number',
+    label: 'Có ít nhất 1 chữ số',
+    test: (value) => /\d/.test(value),
+  },
+  {
+    id: 'special',
+    label: `Có ít nhất 1 ký tự đặc biệt ${SPECIAL_CHARACTERS}`,
+    test: (value) => /[-!@#$%^&*()+?]/.test(value),
+  },
 ]
 
 function normalizePhoneNumber(value) {
@@ -53,31 +83,73 @@ function isEmail(value) {
 }
 
 const steps = [
-  { id: 'representative', title: 'Your Info', icon: User },
-  { id: 'school', title: 'School Info', icon: Building2 },
-  { id: 'document', title: 'Proof Document', icon: FileText },
-  { id: 'otp', title: 'Verification', icon: Smartphone }
+  { id: 'account', title: 'Thông tin', icon: User },
+  { id: 'school', title: 'Trường học', icon: Building2 },
+  { id: 'otp', title: 'OTP', icon: Smartphone },
 ]
 
 const containerMotion = {
   hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { duration: 0.5, ease: 'easeOut', staggerChildren: 0.1 } },
+  show: {
+    opacity: 1,
+    transition: { duration: 0.35, ease: 'easeOut', staggerChildren: 0.08 },
+  },
 }
 
 const fadeUpMotion = {
-  hidden: { opacity: 0, y: 24 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.65, ease: 'easeOut' } },
+  hidden: { opacity: 0, y: 16 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: 'easeOut' } },
 }
 
 const videoMotion = {
-  hidden: { opacity: 0, scale: 1.04 },
-  show: { opacity: 1, scale: 1, transition: { duration: 1.2, ease: 'easeOut' } },
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { duration: 0.6, ease: 'easeOut' } },
 }
 
 const stepSlide = {
-  hidden: { opacity: 0, x: 32 },
-  show: { opacity: 1, x: 0, transition: { duration: 0.42, ease: 'easeOut' } },
-  exit: { opacity: 0, x: -32, transition: { duration: 0.28, ease: 'easeIn' } },
+  hidden: { opacity: 0, x: 24 },
+  show: { opacity: 1, x: 0, transition: { duration: 0.3, ease: 'easeOut' } },
+  exit: { opacity: 0, x: -24, transition: { duration: 0.22, ease: 'easeIn' } },
+}
+
+const fieldBase =
+  'h-14 w-full rounded-xl border bg-neutral-50 px-4 text-base text-neutral-900 placeholder-neutral-400 outline-none transition focus:bg-white focus:ring-2 focus:ring-amber-500/40'
+
+const autocompleteSx = {
+  '& .MuiOutlinedInput-root': {
+    minHeight: 56,
+    borderRadius: '0.75rem',
+    backgroundColor: '#fafafa',
+    fontSize: '1rem',
+    '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#d4d4d4' },
+    '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+      borderColor: '#f59e0b',
+      borderWidth: 1,
+    },
+    '&.Mui-focused': {
+      backgroundColor: '#fff',
+      boxShadow: '0 0 0 2px rgba(245, 158, 11, 0.4)',
+    },
+  },
+  '& .MuiOutlinedInput-notchedOutline': { borderColor: '#d4d4d4' },
+  '& .MuiInputBase-input': { color: '#171717', padding: '14px 14px' },
+  '& .MuiInputBase-input::placeholder': { color: '#a3a3a3', opacity: 1 },
+  '& .MuiSvgIcon-root': { color: '#737373' },
+}
+
+function PrimaryButton({ children, disabled, type = 'button', onClick }) {
+  return (
+    <motion.button
+      className="flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-neutral-900 text-base font-semibold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+      disabled={disabled}
+      onClick={onClick}
+      type={type}
+      whileHover={disabled ? {} : { scale: 1.01 }}
+      whileTap={disabled ? {} : { scale: 0.99 }}
+    >
+      {children}
+    </motion.button>
+  )
 }
 
 function SchoolRegistrationPage() {
@@ -85,15 +157,15 @@ function SchoolRegistrationPage() {
   const [stepIndex, setStepIndex] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [, setShowTerms] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [requestId, setRequestId] = useState(null)
+  const [schoolSource, setSchoolSource] = useState('db')
   const [selectedSchool, setSelectedSchool] = useState(null)
+  const [selectedPlace, setSelectedPlace] = useState(null)
   const [schoolSearchInput, setSchoolSearchInput] = useState('')
   const [schoolOptions, setSchoolOptions] = useState([])
+  const [placeOptions, setPlaceOptions] = useState([])
   const [schoolSearchLoading, setSchoolSearchLoading] = useState(false)
-  const [creatingNewSchool, setCreatingNewSchool] = useState(false)
-  
-  const fileInputRef = useRef(null)
   const navigate = useNavigate()
 
   const step = steps[stepIndex].id
@@ -103,15 +175,26 @@ function SchoolRegistrationPage() {
     isMet: rule.test(form.password),
   }))
   const isPasswordValid = evaluatedPasswordRules.every((rule) => rule.isMet)
+  const isPasswordConfirmed = form.confirmPassword.length > 0 && form.confirmPassword === form.password
   const isPhoneValid = isVietnamPhoneNumber(form.phone)
   const isEmailValid = isEmail(form.email)
-  const isSchoolPhoneValid = isVietnamPhoneNumber(form.schoolPhone) || form.schoolPhone.length >= 9
+  const shouldShowPhoneError = form.phone.trim().length > 0 && !isPhoneValid
+  const shouldShowEmailError = form.email.trim().length > 0 && !isEmailValid
+  const shouldShowConfirmPasswordError =
+    form.confirmPassword.length > 0 && form.confirmPassword !== form.password
+  const canContinueAccount =
+    form.fullName.trim() &&
+    isEmailValid &&
+    isPhoneValid &&
+    isPasswordValid &&
+    isPasswordConfirmed &&
+    form.agreeToTerms
 
   const updateField = (field) => (event) => setForm((v) => ({ ...v, [field]: event.target.value }))
   const updateCheckbox = (field) => (event) => setForm((v) => ({ ...v, [field]: event.target.checked }))
 
   useEffect(() => {
-    if (step !== 'school' || creatingNewSchool) return undefined
+    if (step !== 'school' || schoolSource !== 'db') return undefined
 
     const timeout = window.setTimeout(async () => {
       setSchoolSearchLoading(true)
@@ -126,79 +209,207 @@ function SchoolRegistrationPage() {
     }, 300)
 
     return () => window.clearTimeout(timeout)
-  }, [creatingNewSchool, schoolSearchInput, step])
+  }, [schoolSearchInput, schoolSource, step])
 
-  const handleNextStep = () => {
-    if (step === 'representative') {
-      if (!form.fullName || !form.positionTitle || !form.email || !form.phone) {
-        toast.error('Please fill in all required fields.')
-        return
-      }
-      if (!isEmailValid) return toast.error('Invalid email address.')
-      if (!isPhoneValid) return toast.error('Invalid phone number.')
-      if (!isPasswordValid) return toast.error('Password does not meet requirements.')
-      if (!form.agreeToTerms) return toast.error('Please accept the Terms & Conditions.')
+  useEffect(() => {
+    if (step !== 'school' || schoolSource !== 'map') return undefined
+    if (!schoolSearchInput.trim() || schoolSearchInput.trim().length < 2) {
+      setPlaceOptions([])
+      return undefined
     }
-    if (step === 'school') {
-      if (!creatingNewSchool && !selectedSchool) {
-        toast.error('Please select an existing school or create a new school.')
-        return
+
+    const controller = new AbortController()
+    const timeout = window.setTimeout(async () => {
+      setSchoolSearchLoading(true)
+      try {
+        const places = await autocompleteSchoolPlaces(schoolSearchInput, { signal: controller.signal })
+        setPlaceOptions(places)
+      } catch (error) {
+        if (error?.name !== 'AbortError') setPlaceOptions([])
+      } finally {
+        setSchoolSearchLoading(false)
       }
-      if (creatingNewSchool && (!form.schoolName || !form.schoolAddressLine || !form.schoolPhone)) {
-        toast.error('Please fill in all required fields.')
-        return
-      }
-      if (creatingNewSchool && !isSchoolPhoneValid) return toast.error('Invalid school phone number.')
-      if (creatingNewSchool && form.schoolEmail && !isEmail(form.schoolEmail)) return toast.error('Invalid school email.')
+    }, 350)
+
+    return () => {
+      controller.abort()
+      window.clearTimeout(timeout)
     }
-    setStepIndex(v => v + 1)
+  }, [schoolSearchInput, schoolSource, step])
+
+  const clearSchoolSelection = () => {
+    setSelectedSchool(null)
+    setSelectedPlace(null)
+    setForm((current) => ({
+      ...current,
+      existingSchoolId: null,
+      schoolName: '',
+      schoolAddressLine: '',
+      schoolPhone: '',
+      schoolEmail: '',
+      schoolLatitude: null,
+      schoolLongitude: null,
+    }))
   }
 
-  const handlePrevStep = () => setStepIndex(v => v - 1)
+  const handleNextFromAccount = () => {
+    if (!form.fullName || !form.email || !form.phone) {
+      toast.error('Vui lòng điền đầy đủ thông tin bắt buộc.')
+      return
+    }
+    if (!isEmailValid) return toast.error('Email không hợp lệ.')
+    if (!isPhoneValid) return toast.error('Số điện thoại không hợp lệ.')
+    if (!isPasswordValid) return toast.error('Mật khẩu chưa đủ điều kiện.')
+    if (!isPasswordConfirmed) return toast.error('Vui lòng nhập lại mật khẩu trùng khớp.')
+    if (!form.agreeToTerms) return toast.error('Vui lòng đồng ý điều khoản.')
+    setStepIndex(1)
+  }
 
-  const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0]
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error('File is too large. Maximum size is 10MB.')
+  const handleSelectDbSchool = (value) => {
+    setSelectedSchool(value)
+    setSelectedPlace(null)
+    setForm((current) => ({
+      ...current,
+      existingSchoolId: value?.id || null,
+      schoolName: '',
+      schoolAddressLine: '',
+      schoolPhone: '',
+      schoolEmail: '',
+      schoolLatitude: null,
+      schoolLongitude: null,
+    }))
+  }
+
+  const handleSelectMapPlace = async (prediction) => {
+    if (!prediction?.place_id) {
+      setSelectedPlace(null)
+      return
+    }
+    setSchoolSearchLoading(true)
+    try {
+      const detail = await getSchoolPlaceDetail(prediction.place_id)
+      const location = detail?.geometry?.location || {}
+      const name = detail?.name || prediction.description || prediction.structured_formatting?.main_text || ''
+      const address =
+        detail?.formatted_address ||
+        detail?.address ||
+        prediction.description ||
+        name
+
+      if (!name || !address) {
+        toast.error('Không lấy được thông tin địa điểm từ Map4D.')
         return
       }
-      setForm(v => ({ ...v, proofDocument: file }))
+      if (location.lat == null || location.lng == null) {
+        toast.error('Địa điểm thiếu tọa độ. Vui lòng chọn địa điểm khác.')
+        return
+      }
+
+      setSelectedPlace(prediction)
+      setSelectedSchool(null)
+      setForm((current) => ({
+        ...current,
+        existingSchoolId: null,
+        schoolName: name,
+        schoolAddressLine: address,
+        schoolLatitude: Number(location.lat),
+        schoolLongitude: Number(location.lng),
+      }))
+    } catch (error) {
+      toast.error(error.message || 'Không thể lấy chi tiết địa điểm.')
+    } finally {
+      setSchoolSearchLoading(false)
     }
   }
 
   const submitRegistration = async (e) => {
     e.preventDefault()
-    if (!form.proofDocument) {
-      toast.error('Please upload a proof document.')
+
+    const hasDbSchool = schoolSource === 'db' && selectedSchool?.id
+    const hasMapSchool =
+      schoolSource === 'map' &&
+      form.schoolName &&
+      form.schoolAddressLine &&
+      form.schoolLatitude != null &&
+      form.schoolLongitude != null
+
+    if (!hasDbSchool && !hasMapSchool) {
+      toast.error(
+        schoolSource === 'db'
+          ? 'Vui lòng chọn trường trong danh sách, hoặc tìm trên bản đồ.'
+          : 'Vui lòng chọn trường từ Map4D.',
+      )
       return
     }
-    
+
+    if (hasMapSchool) {
+      const schoolPhone = normalizePhoneNumber(form.schoolPhone)
+      if (!schoolPhone || schoolPhone.length < 9) {
+        toast.error('Vui lòng nhập số điện thoại cơ quan của trường.')
+        return
+      }
+      if (form.schoolEmail && !isEmail(form.schoolEmail)) {
+        toast.error('Email cơ quan không hợp lệ.')
+        return
+      }
+    }
+
     setIsSubmitting(true)
     try {
       const payload = {
-        fullName: form.fullName,
-        email: form.email,
+        fullName: form.fullName.trim(),
+        email: form.email.trim(),
         phone: normalizePhoneNumber(form.phone),
         password: form.password,
-        existingSchoolId: creatingNewSchool ? undefined : selectedSchool?.id,
-        schoolName: creatingNewSchool ? form.schoolName : undefined,
-        schoolAddressLine: creatingNewSchool ? form.schoolAddressLine : undefined,
-        schoolPhone: creatingNewSchool ? normalizePhoneNumber(form.schoolPhone) : undefined,
-        schoolEmail: creatingNewSchool ? form.schoolEmail || undefined : undefined,
-        schoolWebsiteUrl: creatingNewSchool ? form.schoolWebsiteUrl || undefined : undefined,
-        positionTitle: form.positionTitle,
-        department: form.department || undefined,
-        reason: form.reason || undefined,
-        agreeToTerms: form.agreeToTerms
+        confirmPassword: form.confirmPassword,
+        agreeToTerms: form.agreeToTerms,
+        ...(hasDbSchool
+          ? { existingSchoolId: selectedSchool.id }
+          : {
+              schoolName: form.schoolName,
+              schoolAddressLine: form.schoolAddressLine,
+              schoolPhone: normalizePhoneNumber(form.schoolPhone),
+              schoolEmail: form.schoolEmail.trim() || undefined,
+              schoolLatitude: form.schoolLatitude,
+              schoolLongitude: form.schoolLongitude,
+            }),
       }
-      
-      const res = await submitSchoolRegistration(payload, form.proofDocument)
+
+      const res = await submitSchoolRegistration(payload)
       setRequestId(res.requestId)
-      toast.success('Registration submitted! OTP sent to your phone.')
-      setStepIndex(3) // move to OTP step
+      toast.success('Đã gửi mã OTP tới email của bạn.')
+      setStepIndex(2)
     } catch (err) {
-      toast.error(err.message || 'Failed to submit registration')
+      const dup = extractSchoolDuplicate(err)
+      if (dup) {
+        setSchoolSource('db')
+        setSchoolSearchInput(dup.name || '')
+        setSelectedPlace(null)
+        setForm((current) => ({
+          ...current,
+          existingSchoolId: null,
+          schoolName: '',
+          schoolAddressLine: '',
+          schoolPhone: '',
+          schoolEmail: '',
+          schoolLatitude: null,
+          schoolLongitude: null,
+        }))
+        try {
+          const schools = await searchActiveSchools(dup.name || '')
+          setSchoolOptions(schools)
+          const matched = schools.find((s) => s.id === dup.schoolId)
+          if (matched) {
+            setSelectedSchool(matched)
+            setForm((current) => ({ ...current, existingSchoolId: matched.id }))
+          }
+        } catch {
+          /* ignore */
+        }
+        toast.error(err.message || `Trường "${dup.name}" đã tồn tại — hãy chọn từ danh sách.`)
+      } else {
+        toast.error(err.message || 'Không thể gửi đăng ký.')
+      }
     } finally {
       setIsSubmitting(false)
     }
@@ -207,20 +418,42 @@ function SchoolRegistrationPage() {
   const submitOtp = async (e) => {
     e.preventDefault()
     if (!form.otpCode || form.otpCode.length < 6) {
-      toast.error('Please enter a valid 6-digit OTP code.')
+      toast.error('Vui lòng nhập mã OTP 6 số.')
       return
     }
     setIsSubmitting(true)
     try {
-      await verifySchoolRegistrationPhone(requestId, normalizePhoneNumber(form.phone), form.otpCode)
-      toast.success('Registration verified! Pending admin approval.')
+      await verifySchoolRegistrationEmail(requestId, form.email.trim().toLowerCase(), form.otpCode)
+      toast.success('Đăng ký thành công! Bạn có thể đăng nhập.')
       navigate('/login', { replace: true })
     } catch (err) {
-      toast.error(err.message || 'Failed to verify OTP')
+      toast.error(err.message || 'Xác minh OTP thất bại.')
     } finally {
       setIsSubmitting(false)
     }
   }
+
+  const resendOtp = async () => {
+    if (!requestId) {
+      toast.error('Không tìm thấy phiên đăng ký. Vui lòng gửi lại từ bước trước.')
+      return
+    }
+    setIsSubmitting(true)
+    try {
+      await resendSchoolRegistrationOtp(requestId, form.email.trim().toLowerCase())
+      toast.success('Đã gửi lại mã OTP tới email của bạn.')
+    } catch (err) {
+      toast.error(err.message || 'Không thể gửi lại mã OTP.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const stepSubtitles = [
+    'Tạo tài khoản đại diện — bước 1/3.',
+    'Chọn trường có sẵn hoặc tìm trên bản đồ — bước 2/3.',
+    `Nhập mã 6 số đã gửi tới ${form.email || 'email'} — bước 3/3.`,
+  ]
 
   return (
     <motion.div
@@ -229,285 +462,448 @@ function SchoolRegistrationPage() {
       initial="hidden"
       variants={containerMotion}
     >
-      {/* ── Background ── */}
       <motion.video
+        aria-label="VentourKids travel banner"
         autoPlay
         className="absolute inset-0 size-full object-cover object-center"
         loop
         muted
         playsInline
+        preload="auto"
         variants={videoMotion}
       >
         <source src={heroVideo} type="video/mp4" />
       </motion.video>
-      <motion.div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/30 to-black/60" variants={videoMotion} />
-      
-      {/* ── Brand logo ── */}
-      <motion.a
-        aria-label="Home"
-        className="absolute left-6 top-6 z-20 flex items-center gap-3 text-white sm:left-8 sm:top-8"
-        href="/"
-        variants={fadeUpMotion}
-        whileHover={{ y: -2 }}
-      >
-        <span className="grid size-11 place-items-center rounded-full border-2 border-white">
-          <Building2 size={20} strokeWidth={2.5} />
-        </span>
-        <span className="text-[22px] font-semibold leading-none">VentourKids</span>
-      </motion.a>
 
-      {/* ── Card ── */}
-      <motion.div
-        className="relative z-10 mx-auto w-full max-w-[500px] rounded-[28px] border border-white/20 bg-white/10 p-8 shadow-[0_32px_80px_rgba(0,0,0,0.38)] backdrop-blur-xl sm:p-10"
+      <div className="absolute inset-0 bg-neutral-950/55" />
+
+      <AuthCornerBrand />
+
+      <motion.main
+        className="relative z-10 mx-auto w-full max-w-[520px] rounded-3xl border border-neutral-200 bg-white p-8 shadow-[0_24px_64px_rgba(0,0,0,0.35)] sm:p-10"
         variants={fadeUpMotion}
       >
-        {/* Back link */}
         <motion.button
-          className="mb-6 flex items-center gap-2 text-sm font-medium text-white/60 transition hover:text-white"
-          onClick={() => stepIndex === 0 ? navigate('/login') : handlePrevStep()}
+          className="mb-6 flex cursor-pointer items-center gap-2 text-base font-semibold text-neutral-600 transition hover:text-neutral-900"
+          onClick={() => (stepIndex === 0 ? navigate('/login') : setStepIndex((v) => v - 1))}
           type="button"
+          whileHover={{ x: -3 }}
         >
-          <ArrowLeft size={16} />
-          {stepIndex === 0 ? 'Back to login' : 'Previous step'}
+          <ArrowLeft size={18} />
+          {stepIndex === 0 ? 'Quay lại đăng nhập' : 'Bước trước'}
         </motion.button>
 
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold text-white">School Registration</h1>
-          <p className="mt-2 text-sm leading-6 text-white/65">
-            Partner with VentourKids to manage and monitor school tours efficiently.
-          </p>
+        <div className="mb-7 text-center">
+          <AuthCardBrand />
+          <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Đăng ký đại diện trường</h1>
+          <p className="mt-3 text-base leading-7 text-neutral-600">{stepSubtitles[stepIndex]}</p>
         </div>
 
-        {/* Progress Stepper */}
-        <div className="mb-8 flex items-center justify-between gap-2">
-          {steps.map((s, i) => (
-            <div key={s.id} className="flex flex-1 flex-col items-center gap-2">
-              <div 
-                className={`flex h-8 w-8 items-center justify-center rounded-full transition-all duration-300 ${
-                  i === stepIndex ? 'bg-white text-neutral-900 ring-4 ring-white/20' : 
-                  i < stepIndex ? 'bg-white/40 text-white' : 'bg-white/10 text-white/40'
+        <div className="mb-7">
+          <div className="mb-3 flex items-center gap-2">
+            {steps.map((s, i) => (
+              <div
+                key={s.id}
+                className={`h-2 flex-1 rounded-full transition-all duration-500 ${
+                  i < stepIndex ? 'bg-neutral-900' : i === stepIndex ? 'bg-amber-400' : 'bg-neutral-200'
                 }`}
-              >
-                {i < stepIndex ? <CheckCircle2 size={16} /> : <s.icon size={14} strokeWidth={2.5} />}
-              </div>
-            </div>
-          ))}
+              />
+            ))}
+          </div>
+          <div className="flex justify-between gap-2">
+            {steps.map((s, i) => {
+              const Icon = s.icon
+              const active = i === stepIndex
+              const done = i < stepIndex
+              return (
+                <div
+                  key={s.id}
+                  className={`flex flex-1 items-center gap-1.5 text-xs font-semibold sm:text-sm ${
+                    active ? 'text-amber-700' : done ? 'text-neutral-800' : 'text-neutral-400'
+                  }`}
+                >
+                  {done ? <CheckCircle2 size={14} className="shrink-0 text-emerald-600" /> : <Icon size={14} className="shrink-0" />}
+                  <span className="truncate">{s.title}</span>
+                </div>
+              )
+            })}
+          </div>
         </div>
 
         <AnimatePresence mode="wait">
-          {/* STEP 1: Representative */}
-          {step === 'representative' && (
-            <motion.form key="step1" variants={stepSlide} initial="hidden" animate="show" exit="exit" className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">Full Name *</label>
-                  <input className="input-field" onChange={updateField('fullName')} value={form.fullName} placeholder="Nguyen Van A" required />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">Job Title *</label>
-                  <input className="input-field" onChange={updateField('positionTitle')} value={form.positionTitle} placeholder="Vice Principal" required />
-                </div>
+          {step === 'account' && (
+            <motion.form
+              key="step1"
+              variants={stepSlide}
+              initial="hidden"
+              animate="show"
+              exit="exit"
+              className="space-y-5"
+            >
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-reg-fullName">
+                  Họ và tên *
+                </label>
+                <input
+                  className={`${fieldBase} border-neutral-300 focus:border-amber-500`}
+                  id="school-reg-fullName"
+                  onChange={updateField('fullName')}
+                  placeholder="Nguyễn Văn A"
+                  required
+                  value={form.fullName}
+                />
               </div>
-              
-              <div className="grid grid-cols-2 gap-4">
+
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">Email *</label>
-                  <input className="input-field" type="email" onChange={updateField('email')} value={form.email} placeholder="contact@school.edu.vn" required />
+                  <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-reg-email">
+                    Email *
+                  </label>
+                  <input
+                    aria-invalid={shouldShowEmailError}
+                    className={`${fieldBase} ${
+                      shouldShowEmailError
+                        ? 'border-red-400 focus:border-red-500 focus:ring-red-400/30'
+                        : 'border-neutral-300 focus:border-amber-500'
+                    }`}
+                    id="school-reg-email"
+                    onChange={updateField('email')}
+                    placeholder="ban@truong.edu.vn"
+                    required
+                    type="email"
+                    value={form.email}
+                  />
+                  {shouldShowEmailError ? (
+                    <p className="mt-2 text-sm text-red-600">Email không hợp lệ.</p>
+                  ) : null}
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">Phone *</label>
-                  <input className="input-field" type="tel" onChange={updateField('phone')} value={form.phone} placeholder="0912345678" required />
+                  <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-reg-phone">
+                    Số điện thoại *
+                  </label>
+                  <input
+                    aria-invalid={shouldShowPhoneError}
+                    className={`${fieldBase} ${
+                      shouldShowPhoneError
+                        ? 'border-red-400 focus:border-red-500 focus:ring-red-400/30'
+                        : 'border-neutral-300 focus:border-amber-500'
+                    }`}
+                    id="school-reg-phone"
+                    inputMode="tel"
+                    onChange={updateField('phone')}
+                    placeholder="0912345678"
+                    required
+                    type="tel"
+                    value={form.phone}
+                  />
+                  {shouldShowPhoneError ? (
+                    <p className="mt-2 text-sm text-red-600">Số điện thoại Việt Nam không hợp lệ.</p>
+                  ) : null}
                 </div>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">Department (Optional)</label>
-                <input className="input-field" onChange={updateField('department')} value={form.department} placeholder="Administration" />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">Password *</label>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-reg-password">
+                  Mật khẩu *
+                </label>
                 <div className="relative">
                   <input
-                    className="input-field pr-12"
+                    className={`${fieldBase} border-neutral-300 pr-12 focus:border-amber-500`}
+                    id="school-reg-password"
                     onChange={updateField('password')}
-                    placeholder="Create a strong password"
+                    placeholder="Tạo mật khẩu mạnh"
                     required
                     type={showPassword ? 'text' : 'password'}
                     value={form.password}
                   />
                   <button
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/70"
-                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-800"
+                    onClick={() => setShowPassword((v) => !v)}
                     type="button"
                   >
-                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
                 </div>
-                <ul className="mt-3 space-y-1">
-                  {evaluatedPasswordRules.map(rule => (
-                    <li className="flex items-center gap-2 text-[11px]" key={rule.id}>
-                      {rule.isMet ? <CheckCircle2 className="text-emerald-400" size={13} /> : <Circle className="text-white/30" size={13} />}
-                      <span className={rule.isMet ? 'text-white/70' : 'text-white/40'}>{rule.label}</span>
-                    </li>
-                  ))}
-                </ul>
               </div>
 
-              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-white/15 bg-white/5 p-4 text-sm text-white/70">
-                <input checked={form.agreeToTerms} className="mt-0.5 h-4 w-4 accent-white" onChange={updateCheckbox('agreeToTerms')} type="checkbox" />
-                <span>I agree to the <button className="font-semibold text-white underline" onClick={() => setShowTerms(true)} type="button">Terms & Conditions</button>.</span>
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-reg-confirm-password">
+                  Xác nhận mật khẩu *
+                </label>
+                <div className="relative">
+                  <input
+                    aria-invalid={shouldShowConfirmPasswordError}
+                    className={`${fieldBase} ${
+                      shouldShowConfirmPasswordError
+                        ? 'border-red-400 pr-12 focus:border-red-500 focus:ring-red-400/30'
+                        : 'border-neutral-300 pr-12 focus:border-amber-500'
+                    }`}
+                    id="school-reg-confirm-password"
+                    onChange={updateField('confirmPassword')}
+                    placeholder="Nhập lại mật khẩu"
+                    required
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={form.confirmPassword}
+                  />
+                  <button
+                    aria-label={showConfirmPassword ? 'Ẩn xác nhận mật khẩu' : 'Hiện xác nhận mật khẩu'}
+                    className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-800"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    type="button"
+                  >
+                    {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
+                {shouldShowConfirmPasswordError ? (
+                  <p className="mt-2 text-sm text-red-600">Mật khẩu xác nhận không khớp.</p>
+                ) : null}
+              </div>
+
+              <ul className="space-y-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3.5">
+                {evaluatedPasswordRules.map((rule) => (
+                  <li className="flex items-center gap-2.5 text-sm leading-5" key={rule.id}>
+                    {rule.isMet ? (
+                      <CheckCircle2 className="shrink-0 text-emerald-600" size={18} />
+                    ) : (
+                      <Circle className="shrink-0 text-neutral-300" size={18} />
+                    )}
+                    <span className={rule.isMet ? 'font-medium text-neutral-800' : 'text-neutral-500'}>
+                      {rule.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-base leading-6 text-neutral-700">
+                <input
+                  checked={form.agreeToTerms}
+                  className="mt-1 h-5 w-5 shrink-0 accent-amber-500"
+                  onChange={updateCheckbox('agreeToTerms')}
+                  type="checkbox"
+                />
+                <span>
+                  Tôi đồng ý với{' '}
+                  <RouterLink
+                    className="font-semibold text-amber-700 underline underline-offset-2 transition hover:text-amber-800"
+                    to="/terms-of-service"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    điều khoản sử dụng
+                  </RouterLink>{' '}
+                  của VentourKids.
+                </span>
               </label>
 
-              <button className="btn-primary mt-2" type="button" onClick={handleNextStep}>
-                Next Step <ArrowRight size={16} />
-              </button>
+              <PrimaryButton disabled={!canContinueAccount} onClick={handleNextFromAccount} type="button">
+                Tiếp tục
+                <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
+                  <ArrowUpRight size={18} strokeWidth={2.4} />
+                </span>
+              </PrimaryButton>
             </motion.form>
           )}
 
-          {/* STEP 2: School */}
           {step === 'school' && (
-            <motion.form key="step2" variants={stepSlide} initial="hidden" animate="show" exit="exit" className="space-y-4">
-              {!creatingNewSchool && (
+            <motion.form
+              key="step2"
+              variants={stepSlide}
+              initial="hidden"
+              animate="show"
+              exit="exit"
+              className="space-y-5"
+              onSubmit={submitRegistration}
+            >
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800">Nguồn trường</label>
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-neutral-300 bg-neutral-100 p-1">
+                  <button
+                    className={`h-11 cursor-pointer rounded-lg text-sm font-semibold transition sm:text-base ${
+                      schoolSource === 'db'
+                        ? 'bg-white text-neutral-900 shadow-sm'
+                        : 'text-neutral-500 hover:text-neutral-800'
+                    }`}
+                    onClick={() => {
+                      setSchoolSource('db')
+                      setSchoolSearchInput('')
+                      clearSchoolSelection()
+                    }}
+                    type="button"
+                  >
+                    Trường có sẵn
+                  </button>
+                  <button
+                    className={`h-11 cursor-pointer rounded-lg text-sm font-semibold transition sm:text-base ${
+                      schoolSource === 'map'
+                        ? 'bg-white text-neutral-900 shadow-sm'
+                        : 'text-neutral-500 hover:text-neutral-800'
+                    }`}
+                    onClick={() => {
+                      setSchoolSource('map')
+                      setSchoolSearchInput('')
+                      clearSchoolSelection()
+                    }}
+                    type="button"
+                  >
+                    Tìm trên bản đồ
+                  </button>
+                </div>
+              </div>
+
+              {schoolSource === 'db' ? (
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">Find existing school *</label>
+                  <label className="mb-2 block text-sm font-semibold text-neutral-800">
+                    Chọn trường trong hệ thống *
+                  </label>
                   <Autocomplete
                     filterOptions={(options) => options}
                     getOptionLabel={(option) => option?.name || ''}
                     isOptionEqualToValue={(option, value) => option.id === value.id}
                     loading={schoolSearchLoading}
-                    noOptionsText="No active school found"
-                    onChange={(_, value) => {
-                      setSelectedSchool(value)
-                      setForm((current) => ({ ...current, existingSchoolId: value?.id || null }))
-                    }}
+                    noOptionsText="Không tìm thấy trường. Thử tìm trên bản đồ."
+                    onChange={(_, value) => handleSelectDbSchool(value)}
                     onInputChange={(_, value) => setSchoolSearchInput(value)}
                     options={schoolOptions}
                     renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        placeholder="Type school name..."
-                        variant="outlined"
-                        sx={{
-                          '& .MuiOutlinedInput-root': {
-                            borderRadius: '0.75rem',
-                            backgroundColor: 'rgba(255,255,255,0.10)',
-                            color: 'white',
-                          },
-                          '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.20)' },
-                          '& .MuiInputBase-input': { color: 'white' },
-                        }}
-                      />
+                      <TextField {...params} placeholder="Gõ tên trường..." variant="outlined" sx={autocompleteSx} />
                     )}
                     renderOption={(props, option) => (
                       <li {...props} key={option.id}>
                         <div>
-                          <div className="font-medium">{option.name}</div>
+                          <div className="font-medium text-neutral-900">{option.name}</div>
                           <div className="text-xs text-neutral-500">{option.addressLine}</div>
                         </div>
                       </li>
                     )}
                     value={selectedSchool}
                   />
+                </div>
+              ) : (
+                <div>
+                  <label className="mb-2 block text-sm font-semibold text-neutral-800">
+                    Tìm trường trên Map4D *
+                  </label>
+                  <Autocomplete
+                    filterOptions={(options) => options}
+                    getOptionLabel={(option) =>
+                      option?.description || option?.structured_formatting?.main_text || ''
+                    }
+                    isOptionEqualToValue={(option, value) => option.place_id === value.place_id}
+                    loading={schoolSearchLoading}
+                    noOptionsText="Không có kết quả Map4D"
+                    onChange={(_, value) => handleSelectMapPlace(value)}
+                    onInputChange={(_, value) => setSchoolSearchInput(value)}
+                    options={placeOptions}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        placeholder="VD: THCS Nguyễn Du..."
+                        variant="outlined"
+                        sx={autocompleteSx}
+                      />
+                    )}
+                    renderOption={(props, option) => (
+                      <li {...props} key={option.place_id}>
+                        <div className="flex items-start gap-2">
+                          <MapPin size={14} className="mt-1 shrink-0 text-neutral-400" />
+                          <div>
+                            <div className="font-medium text-neutral-900">
+                              {option.structured_formatting?.main_text || option.description}
+                            </div>
+                            <div className="text-xs text-neutral-500">
+                              {option.structured_formatting?.secondary_text || option.description}
+                            </div>
+                          </div>
+                        </div>
+                      </li>
+                    )}
+                    value={selectedPlace}
+                  />
+                </div>
+              )}
+
+              {(selectedSchool || form.schoolName) && (
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm leading-6 text-neutral-600">
+                  <p className="font-semibold text-neutral-900">{selectedSchool?.name || form.schoolName}</p>
+                  <p className="mt-1">{selectedSchool?.addressLine || form.schoolAddressLine}</p>
+                  {form.schoolLatitude != null && form.schoolLongitude != null && (
+                    <p className="mt-1 text-xs text-neutral-500">
+                      Tọa độ: {form.schoolLatitude.toFixed(5)}, {form.schoolLongitude.toFixed(5)}
+                    </p>
+                  )}
                   {selectedSchool && (
-                    <div className="mt-3 rounded-2xl border border-white/15 bg-white/5 p-4 text-sm text-white/70">
-                      <p className="font-semibold text-white">{selectedSchool.name}</p>
-                      <p>{selectedSchool.addressLine}</p>
-                      <p>{selectedSchool.phone}</p>
+                    <>
+                      {selectedSchool.phone && <p className="mt-1">{selectedSchool.phone}</p>}
                       {selectedSchool.email && <p>{selectedSchool.email}</p>}
-                    </div>
+                    </>
                   )}
                 </div>
               )}
 
-              {creatingNewSchool && (
-                <>
+              {schoolSource === 'map' && form.schoolName && (
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1.5 block text-xs font-medium text-white/70">School Name *</label>
-                    <input className="input-field" onChange={updateField('schoolName')} value={form.schoolName} placeholder="E.g. Greenfield High School" required />
+                    <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-org-phone">
+                      SĐT cơ quan *
+                    </label>
+                    <input
+                      className={`${fieldBase} border-neutral-300 focus:border-amber-500`}
+                      id="school-org-phone"
+                      onChange={updateField('schoolPhone')}
+                      placeholder="0241234567"
+                      required
+                      value={form.schoolPhone}
+                    />
                   </div>
-                  
                   <div>
-                    <label className="mb-1.5 block text-xs font-medium text-white/70">School Address *</label>
-                    <input className="input-field" onChange={updateField('schoolAddressLine')} value={form.schoolAddressLine} placeholder="123 Main St, City" required />
+                    <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-org-email">
+                      Email cơ quan
+                    </label>
+                    <input
+                      className={`${fieldBase} border-neutral-300 focus:border-amber-500`}
+                      id="school-org-email"
+                      onChange={updateField('schoolEmail')}
+                      placeholder="vanphong@truong.edu.vn"
+                      type="email"
+                      value={form.schoolEmail}
+                    />
                   </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-white/70">School Phone *</label>
-                      <input className="input-field" onChange={updateField('schoolPhone')} value={form.schoolPhone} placeholder="0241234567" required />
-                    </div>
-                    <div>
-                      <label className="mb-1.5 block text-xs font-medium text-white/70">School Email</label>
-                      <input className="input-field" type="email" onChange={updateField('schoolEmail')} value={form.schoolEmail} placeholder="info@school.edu.vn" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-white/70">Website URL (Optional)</label>
-                    <input className="input-field" onChange={updateField('schoolWebsiteUrl')} value={form.schoolWebsiteUrl} placeholder="https://school.edu.vn" />
-                  </div>
-                </>
+                </div>
               )}
 
-              <button
-                className="text-sm font-semibold text-white/80 underline"
-                onClick={() => {
-                  setCreatingNewSchool((value) => !value)
-                  setSelectedSchool(null)
-                  setForm((current) => ({ ...current, existingSchoolId: null }))
-                }}
-                type="button"
-              >
-                {creatingNewSchool ? 'Back to existing school search' : 'School not found? Create new school'}
-              </button>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">Reason for registering</label>
-                <textarea className="input-field h-20 resize-none py-3" onChange={updateField('reason')} value={form.reason} placeholder="To organize and monitor summer tours..." />
-              </div>
-
-              <button className="btn-primary mt-2" type="button" onClick={handleNextStep}>
-                Next Step <ArrowRight size={16} />
-              </button>
-            </motion.form>
-          )}
-
-          {/* STEP 3: Document */}
-          {step === 'document' && (
-            <motion.form key="step3" variants={stepSlide} initial="hidden" animate="show" exit="exit" className="space-y-4" onSubmit={submitRegistration}>
-              <div className="rounded-2xl border-2 border-dashed border-white/20 bg-white/5 p-8 text-center transition hover:bg-white/10">
-                <input type="file" ref={fileInputRef} className="hidden" accept=".pdf,.png,.jpg,.jpeg" onChange={handleFileChange} />
-                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-white/10 text-white">
-                  <UploadCloud size={28} />
-                </div>
-                <h3 className="mb-1 text-base font-medium text-white">Upload Proof Document</h3>
-                <p className="mb-4 text-xs text-white/60">Letter of Authorization, School ID, or Official Request Letter (PDF, JPG, PNG up to 10MB)</p>
-                <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-full bg-white/20 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-white/30">
-                  {form.proofDocument ? 'Change File' : 'Select File'}
-                </button>
-                {form.proofDocument && (
-                  <div className="mt-4 flex items-center justify-center gap-2 text-sm text-emerald-400">
-                    <CheckCircle2 size={16} />
-                    <span className="truncate max-w-[200px]">{form.proofDocument.name}</span>
-                  </div>
+              <PrimaryButton disabled={isSubmitting} type="submit">
+                {isSubmitting ? (
+                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                ) : (
+                  <>
+                    Gửi mã OTP
+                    <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
+                      <ArrowUpRight size={18} strokeWidth={2.4} />
+                    </span>
+                  </>
                 )}
-              </div>
-
-              <button className="btn-primary" disabled={isSubmitting || !form.proofDocument} type="submit">
-                {isSubmitting ? <span className="spinner" /> : <>Submit Registration <ArrowUpRight size={17} /></>}
-              </button>
+              </PrimaryButton>
             </motion.form>
           )}
 
-          {/* STEP 4: OTP */}
           {step === 'otp' && (
-            <motion.form key="step4" variants={stepSlide} initial="hidden" animate="show" exit="exit" className="space-y-4" onSubmit={submitOtp}>
+            <motion.form
+              key="step3"
+              variants={stepSlide}
+              initial="hidden"
+              animate="show"
+              exit="exit"
+              className="space-y-5"
+              onSubmit={submitOtp}
+            >
               <div>
-                <label className="mb-1.5 block text-center text-sm font-medium text-white/80">Enter the 6-digit code sent to {form.phone}</label>
+                <label className="mb-2 block text-sm font-semibold text-neutral-800" htmlFor="school-reg-otp">
+                  Mã xác minh
+                </label>
                 <input
-                  className="mt-4 h-14 w-full rounded-xl border border-white/20 bg-white/10 px-4 text-center text-3xl tracking-[0.45em] text-white placeholder-white/25 outline-none backdrop-blur-sm transition focus:border-white/50 focus:bg-white/15"
+                  className={`${fieldBase} border-neutral-300 text-center text-2xl tracking-[0.4em] focus:border-amber-500`}
+                  id="school-reg-otp"
                   inputMode="numeric"
                   maxLength={6}
                   onChange={updateField('otpCode')}
@@ -517,25 +913,47 @@ function SchoolRegistrationPage() {
                 />
               </div>
 
-              <button className="btn-primary mt-4" disabled={isSubmitting || form.otpCode.length < 6} type="submit">
-                {isSubmitting ? <span className="spinner" /> : <>Verify & Complete <CheckCircle2 size={17} /></>}
+              <PrimaryButton disabled={isSubmitting || form.otpCode.length < 6} type="submit">
+                {isSubmitting ? (
+                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                ) : (
+                  <>
+                    Xác minh & hoàn tất
+                    <span className="grid size-9 place-items-center rounded-full bg-amber-400 text-neutral-950">
+                      <CheckCircle2 size={18} strokeWidth={2.4} />
+                    </span>
+                  </>
+                )}
+              </PrimaryButton>
+
+              <button
+                className="flex h-14 w-full cursor-pointer items-center justify-center rounded-xl border border-neutral-300 bg-white text-base font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isSubmitting}
+                onClick={resendOtp}
+                type="button"
+              >
+                Gửi lại mã OTP
               </button>
             </motion.form>
           )}
         </AnimatePresence>
-      </motion.div>
 
-      <style>{`
-        .input-field {
-          @apply h-12 w-full rounded-xl border border-white/20 bg-white/10 px-4 text-sm text-white placeholder-white/35 outline-none backdrop-blur-sm transition focus:border-white/50 focus:bg-white/15;
-        }
-        .btn-primary {
-          @apply flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/25 bg-white/15 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-sm transition hover:bg-white/20 disabled:opacity-50;
-        }
-        .spinner {
-          @apply h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white;
-        }
-      `}</style>
+        <div className="mt-8 flex items-center justify-center gap-3 text-sm text-neutral-500">
+          <RouterLink
+            className="underline-offset-2 transition hover:text-neutral-800 hover:underline"
+            to="/privacy-policy"
+          >
+            Chính sách bảo mật
+          </RouterLink>
+          <span>•</span>
+          <RouterLink
+            className="underline-offset-2 transition hover:text-neutral-800 hover:underline"
+            to="/terms-of-service"
+          >
+            Điều khoản sử dụng
+          </RouterLink>
+        </div>
+      </motion.main>
     </motion.div>
   )
 }

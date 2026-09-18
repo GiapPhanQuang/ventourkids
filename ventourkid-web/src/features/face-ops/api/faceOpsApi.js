@@ -11,6 +11,12 @@ export const listActiveAttendanceTours = async () =>
 export const listActiveAttendanceTourStudents = async (tourId) =>
   unwrap(await axiosClient.get(`/v1/attendance/active-tours/${tourId}/students`))
 
+export const listActiveAttendanceTourCheckpoints = async (tourId) =>
+  unwrap(await axiosClient.get(`/v1/attendance/active-tours/${tourId}/checkpoints`))
+
+export const listActiveAttendanceTourSessions = async (tourId) =>
+  unwrap(await axiosClient.get(`/v1/attendance/active-tours/${tourId}/sessions`))
+
 export const getAttendanceResults = async (sessionId) =>
   unwrap(await axiosClient.get(`/v1/attendance/sessions/${sessionId}/results`))
 
@@ -56,8 +62,24 @@ export const uploadTripMedia = async (payload, file) => {
 export const listTripMedia = async (tourId, params = {}) =>
   unwrap(await axiosClient.get(`/v1/media/tours/${tourId}`, { params }))
 
+export const deleteTripMedia = async (mediaId) =>
+  unwrap(await axiosClient.delete(`/v1/media/${mediaId}`))
+
 export const getTripMedia = async (mediaId) =>
   unwrap(await axiosClient.get(`/v1/media/${mediaId}`))
+
+/** Authenticated blob download (backend proxies S3 so the browser can save the file). */
+export const downloadTripMediaFile = async (mediaId) => {
+  const response = await axiosClient.get(`/v1/media/${mediaId}/download`, {
+    responseType: 'blob',
+  })
+  const disposition = response.headers?.['content-disposition'] || response.headers?.['Content-Disposition'] || ''
+  const match = /filename\*?=(?:UTF-8''|")?([^";]+)"?/i.exec(disposition)
+  const filename = match
+    ? decodeURIComponent(match[1].replace(/"/g, '').trim())
+    : `tour-media-${String(mediaId).slice(0, 8)}.jpg`
+  return { blob: response.data, filename }
+}
 
 export const moderateTripMedia = async (mediaId, payload) =>
   unwrap(await axiosClient.post(`/v1/media/${mediaId}/moderation`, payload))

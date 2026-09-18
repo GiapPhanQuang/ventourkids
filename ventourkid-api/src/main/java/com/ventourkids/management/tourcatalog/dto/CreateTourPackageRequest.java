@@ -1,13 +1,14 @@
 package com.ventourkids.management.tourcatalog.dto;
 
 import com.ventourkids.management.activity.entity.ActivityKind;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
-import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -102,7 +103,9 @@ public class CreateTourPackageRequest {
     public static class ItineraryLine {
         /** Defaults to NORMAL when omitted. */
         private ActivityKind kind;
-        private Instant startTime;
+        @Min(1)
+        private Integer dayNo = 1;
+        private LocalTime timeOfDay;
         @Size(max = 200)
         private String title;
         private String description;
@@ -120,12 +123,20 @@ public class CreateTourPackageRequest {
             this.kind = kind;
         }
 
-        public Instant getStartTime() {
-            return startTime;
+        public Integer getDayNo() {
+            return dayNo;
         }
 
-        public void setStartTime(Instant startTime) {
-            this.startTime = startTime;
+        public void setDayNo(Integer dayNo) {
+            this.dayNo = dayNo;
+        }
+
+        public LocalTime getTimeOfDay() {
+            return timeOfDay;
+        }
+
+        public void setTimeOfDay(LocalTime timeOfDay) {
+            this.timeOfDay = timeOfDay;
         }
 
         public String getTitle() {

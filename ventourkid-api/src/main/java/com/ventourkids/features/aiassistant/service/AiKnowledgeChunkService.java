@@ -10,6 +10,7 @@ import com.ventourkids.features.aiassistant.event.AiKnowledgeReindexEvent;
 import com.ventourkids.features.aiassistant.model.AiKnowledgeChunkSourceType;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
 import com.ventourkids.features.aiassistant.repository.AiKnowledgeChunkRepository;
+import com.ventourkids.features.identity.entity.DocumentMetadata;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -115,6 +116,16 @@ public class AiKnowledgeChunkService {
             String sectionOverride,
             String sourceRef,
             UUID actorId) {
+        return importFromMarkdown(lines, sectionOverride, sourceRef, actorId, null);
+    }
+
+    @Transactional
+    public int importFromMarkdown(
+            List<String> lines,
+            String sectionOverride,
+            String sourceRef,
+            UUID actorId,
+            DocumentMetadata documentMetadata) {
         if (!StringUtils.hasText(sourceRef)) {
             throw new AppException("AI_KB_SOURCE_REF_REQUIRED", "sourceRef is required for markdown import",
                     HttpStatus.BAD_REQUEST);
@@ -126,6 +137,8 @@ public class AiKnowledgeChunkService {
                 .map(AiKnowledgeChunk::getChunkKey)
                 .toList();
         chunkRepository.deleteBySourceRef(normalizedSourceRef);
+        // Ensure deletes are flushed before inserts — avoids unique collisions on re-import.
+        chunkRepository.flush();
 
         int imported = 0;
         for (KnowledgeChunk parsedChunk : parsed) {
@@ -145,6 +158,7 @@ public class AiKnowledgeChunkService {
                     ),
                     AiKnowledgeChunkSourceType.IMPORT,
                     normalizedSourceRef,
+                    documentMetadata,
                     actorId
             );
             chunkRepository.save(entity);
@@ -168,6 +182,18 @@ public class AiKnowledgeChunkService {
         triggerSourceReindex(normalizedSourceRef, removedKeys);
     }
 
+    @Transactional
+    public void deleteImportedChunksByDocumentMetadataId(UUID documentMetadataId) {
+        if (documentMetadataId == null) {
+            return;
+        }
+        List<String> removedKeys = chunkRepository.findByDocumentMetadata_Id(documentMetadataId).stream()
+                .map(AiKnowledgeChunk::getChunkKey)
+                .toList();
+        chunkRepository.deleteByDocumentMetadata_Id(documentMetadataId);
+        removedKeys.forEach(this::triggerChunkRemove);
+    }
+
     @Transactional(readOnly = true)
     public List<KnowledgeChunk> loadApprovedKnowledgeChunks() {
         return chunkRepository.findAllByEnabledTrueOrderBySortOrderAscSectionAscQuestionAsc().stream()
@@ -186,6 +212,17 @@ public class AiKnowledgeChunkService {
     @Transactional(readOnly = true)
     public List<KnowledgeChunk> loadIndexableChunksBySourceRef(String sourceRef) {
         return chunkRepository.findBySourceRef(normalizeSourceRef(sourceRef)).stream()
+                .filter(chunk -> chunk.isEnabled() && isIndexable(chunk))
+                .map(this::toKnowledgeChunk)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<KnowledgeChunk> loadIndexableChunksByDocumentMetadataId(UUID documentMetadataId) {
+        if (documentMetadataId == null) {
+            return List.of();
+        }
+        return chunkRepository.findByDocumentMetadata_Id(documentMetadataId).stream()
                 .filter(chunk -> chunk.isEnabled() && isIndexable(chunk))
                 .map(this::toKnowledgeChunk)
                 .toList();
@@ -245,6 +282,15 @@ public class AiKnowledgeChunkService {
             String sourceType,
             String sourceRef,
             UUID actorId) {
+        return fromKnowledgeChunk(parsedChunk, sourceType, sourceRef, null, actorId);
+    }
+
+    private AiKnowledgeChunk fromKnowledgeChunk(
+            KnowledgeChunk parsedChunk,
+            String sourceType,
+            String sourceRef,
+            DocumentMetadata documentMetadata,
+            UUID actorId) {
         AiKnowledgeChunk entity = new AiKnowledgeChunk();
         entity.setChunkKey(parsedChunk.chunkId());
         entity.setSection(parsedChunk.section());
@@ -256,6 +302,7 @@ public class AiKnowledgeChunkService {
         entity.setSortOrder(0);
         entity.setSourceType(sourceType);
         entity.setSourceRef(sourceRef);
+        entity.setDocumentMetadata(documentMetadata);
         entity.setUpdatedBy(actorId);
         return entity;
     }
@@ -290,17 +337,39 @@ public class AiKnowledgeChunkService {
         return candidate;
     }
 
+    /**
+     * Build a unique {@code chunk_key} within the 64-char DB limit.
+     * When {@code import-{sourceRef}-{originalChunkId}} is too long, keep the
+     * <em>end</em> of {@code originalChunkId} (contains {@code -001}/{@code -002}…)
+     * so sequential chunks from the same long section do not collide.
+     */
     private String buildImportChunkKey(String sourceRef, String originalChunkId) {
+        String safeOriginal = StringUtils.hasText(originalChunkId) ? originalChunkId : "chunk";
         String prefix = "import-" + sourceRef + "-";
-        String key = prefix + originalChunkId;
+        String key = prefix + safeOriginal;
         if (key.length() <= 64) {
             return key;
         }
-        int maxOriginal = Math.max(8, 64 - prefix.length());
-        String trimmedOriginal = originalChunkId.length() <= maxOriginal
-                ? originalChunkId
-                : originalChunkId.substring(0, maxOriginal);
-        return prefix + trimmedOriginal;
+
+        int maxOriginal = 64 - prefix.length();
+        if (maxOriginal < 8) {
+            // sourceRef itself is very long: fall back to hashed compact key
+            String compact = "i-" + shortHash(sourceRef) + "-" + shortHash(safeOriginal);
+            return compact.length() <= 64 ? compact : compact.substring(0, 64);
+        }
+
+        String trimmedOriginal = safeOriginal.length() <= maxOriginal
+                ? safeOriginal
+                : safeOriginal.substring(safeOriginal.length() - maxOriginal).replaceFirst("^-+", "");
+        if (!StringUtils.hasText(trimmedOriginal)) {
+            trimmedOriginal = shortHash(safeOriginal);
+        }
+        String candidate = prefix + trimmedOriginal;
+        return candidate.length() <= 64 ? candidate : candidate.substring(0, 64);
+    }
+
+    private static String shortHash(String value) {
+        return String.format("%08x", value.hashCode());
     }
 
     private String slugify(String value) {
@@ -313,6 +382,9 @@ public class AiKnowledgeChunkService {
     }
 
     private AiKnowledgeChunkResponse toResponse(AiKnowledgeChunk entity) {
+        UUID documentMetadataId = entity.getDocumentMetadata() != null
+                ? entity.getDocumentMetadata().getId()
+                : null;
         return new AiKnowledgeChunkResponse(
                 entity.getId(),
                 entity.getChunkKey(),
@@ -325,6 +397,7 @@ public class AiKnowledgeChunkService {
                 entity.getSortOrder(),
                 entity.getSourceType(),
                 entity.getSourceRef(),
+                documentMetadataId,
                 entity.getUpdatedAt()
         );
     }

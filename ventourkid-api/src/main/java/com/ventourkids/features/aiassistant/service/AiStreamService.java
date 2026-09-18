@@ -1,8 +1,8 @@
 package com.ventourkids.features.aiassistant.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
+import com.ventourkids.features.aiassistant.dto.AiSuggestedTour;
 import com.ventourkids.features.aiassistant.entity.AiConversation;
 import com.ventourkids.features.aiassistant.model.AiChatResponseType;
 import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
@@ -11,6 +11,7 @@ import com.ventourkids.integration.openai.OpenAiChatClient;
 import com.ventourkids.integration.openai.OpenAiChatModels;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -66,24 +67,47 @@ public class AiStreamService {
 
             AiQueryPipelineResult.Llm llm = (AiQueryPipelineResult.Llm) pipelineResult;
             StringBuilder answerBuilder = new StringBuilder();
-            openAiChatClient.streamGenerate(
-                    llm.systemPrompt(),
-                    llm.history(),
-                    llm.userPrompt(),
-                    token -> {
-                        if (!StringUtils.hasText(token)) {
-                            return;
+            try {
+                openAiChatClient.streamGenerate(
+                        llm.systemPrompt(),
+                        llm.history(),
+                        llm.userPrompt(),
+                        token -> {
+                            if (!StringUtils.hasText(token)) {
+                                return;
+                            }
+                            answerBuilder.append(token);
+                            sendEvent(emitter, "token", Map.of("text", token));
                         }
-                        answerBuilder.append(token);
-                        sendEvent(emitter, "token", Map.of("text", token));
-                    }
-            );
+                );
+            } catch (AppException exception) {
+                if (isRecoverableAiInfrastructureError(exception)) {
+                    emitInstant(
+                            conversationId,
+                            question,
+                            context,
+                            emitter,
+                            new AiQueryPipelineResult.Instant(
+                                    aiQueryService.finalizeLlmAnswer(
+                                            question,
+                                            chatbotConfigService.getFallbackMessage(),
+                                            List.of()
+                                    ).response(),
+                                    AiChatResponseType.FALLBACK
+                            ),
+                            startedAt
+                    );
+                    return;
+                }
+                throw exception;
+            }
 
             AiQueryService.QueryResult finalized = aiQueryService.finalizeLlmAnswer(
                     question,
                     answerBuilder.toString(),
                     llm.scoredChunks(),
-                    llm.responseType()
+                    llm.responseType(),
+                    llm.suggestedTours()
             );
             conversationService.saveAssistantMessage(
                     conversationId,
@@ -130,6 +154,12 @@ public class AiStreamService {
                 instant.responseType(),
                 System.currentTimeMillis() - startedAt
         );
+        // Emit full answer as a token so UI still renders if "done" parsing fails mid-stream.
+        // Prefer a single event (not char-by-char) to avoid UI truncation under React batching.
+        String answer = instant.response().answer();
+        if (StringUtils.hasText(answer)) {
+            sendEvent(emitter, "token", Map.of("text", answer));
+        }
         sendDone(emitter, instant.response());
         emitter.complete();
     }
@@ -139,14 +169,48 @@ public class AiStreamService {
         payload.put("answer", response.answer());
         payload.put("grounded", response.grounded());
         payload.put("disclaimer", chatbotConfigService.getDisclaimer());
+        List<Map<String, Object>> suggestedTours = toSuggestedTourPayload(response.suggestedTours());
+        if (!suggestedTours.isEmpty()) {
+            payload.put("suggestedTours", suggestedTours);
+        }
         sendEvent(emitter, "done", payload);
+    }
+
+    private List<Map<String, Object>> toSuggestedTourPayload(List<AiSuggestedTour> tours) {
+        if (tours == null || tours.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        for (AiSuggestedTour tour : tours) {
+            if (tour == null || tour.id() == null || tour.name() == null) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", tour.id());
+            row.put("name", tour.name());
+            row.put("path", tour.path() != null ? tour.path() : "/tour-packages/" + tour.id());
+            if (tour.priceFrom() != null) {
+                row.put("priceFrom", tour.priceFrom());
+            }
+            if (tour.destination() != null) {
+                row.put("destination", tour.destination());
+            }
+            rows.add(row);
+        }
+        return rows;
     }
 
     private void sendEvent(SseEmitter emitter, String eventName, Map<String, Object> payload) {
         try {
-            emitter.send(SseEmitter.event().name(eventName).data(payload));
+            // Explicit JSON media type — default text/plain can break Map payloads and frontend parsers.
+            emitter.send(SseEmitter.event().name(eventName).data(payload, MediaType.APPLICATION_JSON));
         } catch (IOException exception) {
             throw new AppException("AI_STREAM_FAILED", "Failed to send stream event", HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private boolean isRecoverableAiInfrastructureError(AppException exception) {
+        return "AI_KB_NOT_LOADED".equals(exception.getCode())
+                || "AI_SERVICE_UNAVAILABLE".equals(exception.getCode());
     }
 }

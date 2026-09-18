@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,8 +30,11 @@ class RosterRetentionServiceTest {
             mock(BookingRosterAccompanyingRepository.class);
     private final RosterImportBatchRepository batchRepository = mock(RosterImportBatchRepository.class);
     private final RosterAuditService auditService = mock(RosterAuditService.class);
+    private final com.ventourkids.features.roster.repository.RosterStudentMedicalRepository medicalRepository =
+            mock(com.ventourkids.features.roster.repository.RosterStudentMedicalRepository.class);
     private final RosterRetentionService service =
-            new RosterRetentionService(rosterStudentRepository, accompanyingRepository, batchRepository, auditService);
+            new RosterRetentionService(rosterStudentRepository, accompanyingRepository, batchRepository, auditService,
+                    medicalRepository);
 
     @Test
     void anonymizesExpiredActiveRosterRowsAndBatches() {
@@ -62,8 +66,13 @@ class RosterRetentionServiceTest {
 
         when(rosterStudentRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
                 now, RosterStatus.ACTIVE)).thenReturn(List.of(row));
+        when(rosterStudentRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
+                now, RosterStatus.DELETED)).thenReturn(List.of());
+        when(medicalRepository.findByRosterStudentIdIn(any())).thenReturn(List.of());
         when(accompanyingRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
                 now, AccompanyingRosterStatus.ACTIVE)).thenReturn(List.of());
+        when(accompanyingRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
+                now, AccompanyingRosterStatus.DELETED)).thenReturn(List.of());
         when(batchRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndStatusNot(
                 now, RosterImportStatus.ANONYMIZED)).thenReturn(List.of(batch));
 
@@ -76,5 +85,63 @@ class RosterRetentionServiceTest {
         verify(accompanyingRepository).saveAll(List.of());
         verify(batchRepository).saveAll(List.of(batch));
         verify(auditService).recordRetention(batch, 1, RosterAuditAction.ROSTER_ANONYMIZED);
+    }
+
+    @Test
+    void anonymizeForOperationPlanIncludesSoftDeletedRows() {
+        Instant now = Instant.now();
+        UUID schoolId = UUID.randomUUID();
+        UUID planId = UUID.randomUUID();
+        OperationPlan operationPlan = new OperationPlan();
+        operationPlan.setId(planId);
+        operationPlan.setBookingId(UUID.randomUUID());
+        operationPlan.setBookingVersionId(UUID.randomUUID());
+
+        BookingRosterStudent active = new BookingRosterStudent(
+                operationPlan,
+                schoolId,
+                null,
+                1,
+                "Active Student",
+                LocalDate.of(2015, 1, 1).toString(),
+                "MALE",
+                "code-a",
+                "identity-a",
+                "6A1",
+                "6a1",
+                "Parent A",
+                "0901111111",
+                "notes",
+                now.minusSeconds(10));
+        BookingRosterStudent deleted = new BookingRosterStudent(
+                operationPlan,
+                schoolId,
+                null,
+                2,
+                "Deleted Student",
+                LocalDate.of(2015, 2, 2).toString(),
+                "FEMALE",
+                "code-d",
+                "identity-d",
+                "6A1",
+                "6a1",
+                "Parent D",
+                "0902222222",
+                "notes",
+                now.minusSeconds(10));
+        deleted.markDeleted(now.minusSeconds(5));
+
+        when(rosterStudentRepository.findByOperationPlan_Id(planId)).thenReturn(List.of(active, deleted));
+        when(medicalRepository.findByRosterStudentIdIn(any())).thenReturn(List.of());
+        when(accompanyingRepository.findByOperationPlan_Id(planId)).thenReturn(List.of());
+
+        int count = service.anonymizeForOperationPlan(planId, now);
+
+        assertThat(count).isEqualTo(2);
+        assertThat(active.getRosterStatus()).isEqualTo(RosterStatus.ANONYMIZED);
+        assertThat(deleted.getRosterStatus()).isEqualTo(RosterStatus.ANONYMIZED);
+        assertThat(active.getFullName()).isEqualTo("ANONYMIZED");
+        assertThat(deleted.getFullName()).isEqualTo("ANONYMIZED");
+        verify(rosterStudentRepository).saveAll(List.of(active, deleted));
     }
 }

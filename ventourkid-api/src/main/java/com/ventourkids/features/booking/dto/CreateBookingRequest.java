@@ -2,7 +2,6 @@ package com.ventourkids.features.booking.dto;
 
 import com.ventourkids.features.booking.entity.BookingChannel;
 import jakarta.validation.constraints.Future;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -17,9 +16,14 @@ public class CreateBookingRequest {
     /** Optional — Tour Package Management module chưa tồn tại; booking có thể tạo trước khi gắn gói tour. */
     private UUID tourPackageId;
 
-    @Min(1)
-    @Max(1000)
+    @Min(0)
     private int expectedStudentCount;
+
+    @Min(0)
+    private int expectedTeacherCount;
+
+    @Min(0)
+    private int expectedParentCount;
 
     @NotBlank
     private String targetGrade;
@@ -64,6 +68,22 @@ public class CreateBookingRequest {
 
     public void setExpectedStudentCount(int expectedStudentCount) {
         this.expectedStudentCount = expectedStudentCount;
+    }
+
+    public int getExpectedTeacherCount() {
+        return expectedTeacherCount;
+    }
+
+    public void setExpectedTeacherCount(int expectedTeacherCount) {
+        this.expectedTeacherCount = expectedTeacherCount;
+    }
+
+    public int getExpectedParentCount() {
+        return expectedParentCount;
+    }
+
+    public void setExpectedParentCount(int expectedParentCount) {
+        this.expectedParentCount = expectedParentCount;
     }
 
     public String getTargetGrade() {

@@ -33,8 +33,10 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
     @Column(name = "school_id", nullable = false)
     private UUID schoolId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "import_batch_id", nullable = false)
+    // Nullable (V55, 2026-07-24) — dòng nhập tay (operator tự thêm HDV không thuộc biên chế công
+    // ty, không qua Excel) không có batch import thật; null nghĩa là "tự thêm", không phải lỗi dữ liệu.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "import_batch_id")
     private RosterImportBatch importBatch;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -64,6 +66,10 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
 
     @Column(name = "phone_hash", length = 128)
     private String phoneHash;
+
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "email_encrypted", length = 512)
+    private String emailEncrypted;
 
     @Column(name = "accompanying_identity_hash", nullable = false, length = 128)
     private String accompanyingIdentityHash;
@@ -117,6 +123,22 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
                                      String accompanyingIdentityHash,
                                      String assignedClassName,
                                      Instant retentionExpiresAt) {
+        this(operationPlan, schoolId, importBatch, rowNumber, participantRole, fullName, phone, null,
+                phoneHash, accompanyingIdentityHash, assignedClassName, retentionExpiresAt);
+    }
+
+    public BookingRosterAccompanying(OperationPlan operationPlan,
+                                     UUID schoolId,
+                                     RosterImportBatch importBatch,
+                                     Integer rowNumber,
+                                     AccompanyingParticipantRole participantRole,
+                                     String fullName,
+                                     String phone,
+                                     String email,
+                                     String phoneHash,
+                                     String accompanyingIdentityHash,
+                                     String assignedClassName,
+                                     Instant retentionExpiresAt) {
         this.id = UUID.randomUUID();
         this.operationPlan = operationPlan;
         this.schoolId = schoolId;
@@ -128,6 +150,7 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         this.phoneEncrypted = blankToNull(phone);
         this.phoneMasked = maskPhone(phone);
         this.phoneHash = blankToNull(phoneHash);
+        this.emailEncrypted = blankToNull(email);
         this.accompanyingIdentityHash = accompanyingIdentityHash;
         this.assignedClassName = blankToNull(assignedClassName);
         this.retentionExpiresAt = retentionExpiresAt;
@@ -142,6 +165,20 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
                                  String accompanyingIdentityHash,
                                  String assignedClassName,
                                  Instant retentionExpiresAt) {
+        updateFromImport(importBatch, rowNumber, participantRole, fullName, phone, null, phoneHash,
+                accompanyingIdentityHash, assignedClassName, retentionExpiresAt);
+    }
+
+    public void updateFromImport(RosterImportBatch importBatch,
+                                 Integer rowNumber,
+                                 AccompanyingParticipantRole participantRole,
+                                 String fullName,
+                                 String phone,
+                                 String email,
+                                 String phoneHash,
+                                 String accompanyingIdentityHash,
+                                 String assignedClassName,
+                                 Instant retentionExpiresAt) {
         this.importBatch = importBatch;
         this.rowNumber = rowNumber;
         this.participantRole = participantRole;
@@ -150,10 +187,41 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         this.phoneEncrypted = blankToNull(phone);
         this.phoneMasked = maskPhone(phone);
         this.phoneHash = blankToNull(phoneHash);
+        this.emailEncrypted = blankToNull(email);
         this.accompanyingIdentityHash = accompanyingIdentityHash;
         this.assignedClassName = blankToNull(assignedClassName);
         this.retentionExpiresAt = retentionExpiresAt;
         this.rosterStatus = AccompanyingRosterStatus.ACTIVE;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Updates roster-owned fields without changing account linkage, vehicle assignment, or import provenance. */
+    public void updateManualDetails(AccompanyingParticipantRole participantRole,
+                                    String fullName,
+                                    String phone,
+                                    String phoneHash,
+                                    String accompanyingIdentityHash,
+                                    String assignedClassName) {
+        updateManualDetails(participantRole, fullName, phone, null, phoneHash, accompanyingIdentityHash,
+                assignedClassName);
+    }
+
+    public void updateManualDetails(AccompanyingParticipantRole participantRole,
+                                    String fullName,
+                                    String phone,
+                                    String email,
+                                    String phoneHash,
+                                    String accompanyingIdentityHash,
+                                    String assignedClassName) {
+        this.participantRole = participantRole;
+        this.fullNameEncrypted = fullName;
+        this.fullNameMasked = maskName(fullName);
+        this.phoneEncrypted = blankToNull(phone);
+        this.phoneMasked = maskPhone(phone);
+        this.phoneHash = blankToNull(phoneHash);
+        this.emailEncrypted = blankToNull(email);
+        this.accompanyingIdentityHash = accompanyingIdentityHash;
+        this.assignedClassName = blankToNull(assignedClassName);
         this.updatedAt = Instant.now();
     }
 
@@ -163,6 +231,7 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         this.phoneEncrypted = null;
         this.phoneMasked = null;
         this.phoneHash = null;
+        this.emailEncrypted = null;
         this.assignedClassName = null;
         this.rosterStatus = AccompanyingRosterStatus.ANONYMIZED;
         this.anonymizedAt = anonymizedAt;
@@ -172,6 +241,18 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
     public void markDeleted(Instant deletedAt) {
         this.rosterStatus = AccompanyingRosterStatus.DELETED;
         this.updatedAt = deletedAt;
+    }
+
+    /**
+     * Links this row to a registry {@code TourGuideProfile} (either an existing one the operator
+     * picked, or one just auto-provisioned for a brand-new guide) — see
+     * {@code BookingRosterAccompanyingService.addGuideToPlan} (2026-07-24).
+     */
+    public void linkAccount(UUID accountId, UUID userProfileId, AccompanyingProvisionStatus provisionStatus) {
+        this.accountId = accountId;
+        this.userProfileId = userProfileId;
+        this.accountProvisionStatus = provisionStatus;
+        this.updatedAt = Instant.now();
     }
 
     @Override
@@ -234,6 +315,10 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         return phoneHash;
     }
 
+    public String getEmail() {
+        return emailEncrypted;
+    }
+
     public String getAccompanyingIdentityHash() {
         return accompanyingIdentityHash;
     }
@@ -246,12 +331,24 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         return operationVehicleId;
     }
 
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
+    }
+
     public AccompanyingRosterStatus getRosterStatus() {
         return rosterStatus;
     }
 
     public AccompanyingProvisionStatus getAccountProvisionStatus() {
         return accountProvisionStatus;
+    }
+
+    public UUID getAccountId() {
+        return accountId;
+    }
+
+    public UUID getUserProfileId() {
+        return userProfileId;
     }
 
     public Instant getCreatedAt() {

@@ -3,9 +3,11 @@ package com.ventourkids.features.roster.controller;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.service.AccompanyingQueryService;
+import com.ventourkids.features.roster.service.BookingRosterAccompanyingService;
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.features.roster.service.RosterImportService;
 import com.ventourkids.features.roster.service.RosterStudentQueryService;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.repository.AccountRepository;
@@ -13,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,34 +39,52 @@ class RosterControllerSecurityTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private RosterImportService rosterImportService;
 
-    @MockBean
+    @MockitoBean
     private RosterAuthorizationService authorizationService;
 
-    @MockBean
+    @MockitoBean
     private RosterStudentQueryService rosterStudentQueryService;
 
-    @MockBean
+    @MockitoBean
+    private com.ventourkids.features.roster.service.RosterStudentCommandService rosterStudentCommandService;
+
+    @MockitoBean
+    private com.ventourkids.features.roster.service.RosterTemplateDownloadService rosterTemplateDownloadService;
+
+    @MockitoBean
     private AccompanyingQueryService accompanyingQueryService;
 
-    @MockBean
+    @MockitoBean
+    private BookingRosterAccompanyingService accompanyingService;
+
+    @MockitoBean
+    private com.ventourkids.features.roster.service.RosterStudentMedicalService rosterStudentMedicalService;
+
+    @MockitoBean
+    private OperationPlanRepository operationPlanRepository;
+
+    @MockitoBean
     private BookingRepository bookingRepository;
 
-    @MockBean
-    private com.ventourkids.management.operationplan.repository.OperationPlanRepository operationPlanRepository;
-
-    @MockBean
+    @MockitoBean
     private AccountRepository accountRepository;
 
-    @MockBean
+    @MockitoBean
     private com.ventourkids.security.jwt.JwtTokenProvider jwtTokenProvider;
 
-    @MockBean
+    @MockitoBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
 
-    @MockBean
+    @MockitoBean
+    private com.ventourkids.features.identity.repository.AccountPermissionRepository accountPermissionRepository;
+
+    @MockitoBean
+    private com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+
+    @MockitoBean
     private CustomErrorResponseWriter customErrorResponseWriter;
 
     @Test

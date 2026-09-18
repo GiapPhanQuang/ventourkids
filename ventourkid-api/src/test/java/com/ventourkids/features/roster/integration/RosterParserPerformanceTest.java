@@ -19,10 +19,10 @@ class RosterParserPerformanceTest {
 
     @Test
     void parse_1500RowsCsv_SuccessfullyAndQuickly() {
-        StringBuilder csv = new StringBuilder("fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender\n");
+        StringBuilder csv = new StringBuilder("fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender,parentEmail\n");
         for (int i = 0; i < 1500; i++) {
             csv.append("Student").append(i).append(",0901234567,2015-01-01,ClassA,,S")
-                    .append(i).append(",Nam\n");
+                    .append(i).append(",Nam,parent@example.com\n");
         }
         
         MockMultipartFile file = new MockMultipartFile("file", "test.csv", "text/csv", csv.toString().getBytes(StandardCharsets.UTF_8));
@@ -38,16 +38,16 @@ class RosterParserPerformanceTest {
 
     @Test
     void parse_ExceedsMaxRows_ThrowsException() {
-        StringBuilder csv = new StringBuilder("fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender\n");
+        StringBuilder csv = new StringBuilder("fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender,parentEmail\n");
         for (int i = 0; i < 2001; i++) {
             csv.append("Student").append(i).append(",0901234567,2015-01-01,ClassA,,S")
-                    .append(i).append(",Nam\n");
+                    .append(i).append(",Nam,parent@example.com\n");
         }
 
-        MockMultipartFile file = new MockMultipartFile("file", "test.csv", "text/csv", csv.toString().getBytes(StandardCharsets.UTF_8));
+        String content = csv.toString();
 
-        assertThatThrownBy(() -> parser.parse(file))
+        assertThatThrownBy(() -> parser.parse(new MockMultipartFile("file", "file.csv", "text/csv", content.getBytes())))
                 .isInstanceOf(AppException.class)
-                .hasMessageContaining("limit exceeded");
+                .hasMessageContaining("vượt quá giới hạn");
     }
 }

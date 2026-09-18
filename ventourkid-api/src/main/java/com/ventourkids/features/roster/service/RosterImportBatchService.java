@@ -1,8 +1,8 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.repository.RosterImportBatchRepository;
@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Manages import batch creation, idempotency, and final status transitions.
+ * Manages import batch creation and final status transitions.
  */
 @Service
 public class RosterImportBatchService {
@@ -29,7 +29,8 @@ public class RosterImportBatchService {
     }
 
     /**
-     * Creates a new batch after checking the duplicate file hash constraint.
+     * Creates a new batch for every upload. The persisted fingerprint retains the file hash and adds an
+     * upload-attempt suffix so the legacy unique constraint does not turn a repeated import into a conflict.
      *
      * @param booking             booking context
      * @param schoolId            school identifier
@@ -40,13 +41,9 @@ public class RosterImportBatchService {
      */
     public RosterImportBatch createStartedBatch(Booking booking, UUID schoolId, UUID uploadedByAccountId,
                                                 String fileName, String fileHash, Instant retentionExpiresAt) {
-        batchRepository.findByBookingIdAndSchoolIdAndFileHash(booking.getId(), schoolId, fileHash)
-                .ifPresent(existing -> {
-                    throw new AppException(RosterErrorCode.ROSTER_IMPORT_ALREADY_EXISTS.name(),
-                            "Roster import file was already processed", HttpStatus.CONFLICT);
-                });
+        String uploadFingerprint = fileHash + ":" + UUID.randomUUID();
         return batchRepository.save(new RosterImportBatch(
-                booking, schoolId, uploadedByAccountId, fileName, fileHash, retentionExpiresAt));
+                booking, schoolId, uploadedByAccountId, fileName, uploadFingerprint, retentionExpiresAt));
     }
 
     /**

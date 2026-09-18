@@ -31,22 +31,27 @@ const OUTCOME_CONFIG = {
   INVITED: {
     label: 'Đã gửi lời mời',
     color: 'success',
-    description: 'SMS mời đã được gửi thành công',
+    description: 'Đã gửi qua email (ưu tiên) hoặc SMS',
   },
   RESENT: {
     label: 'Gửi lại',
     color: 'info',
-    description: 'SMS mời đã được gửi lại',
+    description: 'Đã gửi lại lời mời qua email/SMS',
   },
   LINKED_EXISTING: {
     label: 'Đã liên kết',
     color: 'default',
-    description: 'Tài khoản đã tồn tại',
+    description: 'Đã gắn với tài khoản sẵn có (không gửi lời mời mới)',
   },
   SKIPPED_NO_PHONE: {
     label: 'Bỏ qua — Thiếu SĐT',
     color: 'warning',
     description: 'Không tìm thấy SĐT trong hồ sơ',
+  },
+  SKIPPED_NO_CONTACT: {
+    label: 'Bỏ qua — Thiếu email/SĐT',
+    color: 'warning',
+    description: 'Cần ít nhất email hoặc SĐT để gửi lời mời',
   },
   SKIPPED_ROLE: {
     label: 'Bỏ qua — Sai vai trò',
@@ -116,7 +121,7 @@ export function InviteFieldAdultDialog({
         { label: `${s.invited} mời mới`, color: 'success' },
         { label: `${s.resent} gửi lại`, color: 'info' },
         { label: `${s.linkedExisting} đã liên kết`, color: 'default' },
-        s.skippedNoPhone > 0 && { label: `${s.skippedNoPhone} thiếu SĐT`, color: 'warning' },
+        s.skippedNoPhone > 0 && { label: `${s.skippedNoPhone} thiếu liên hệ`, color: 'warning' },
         s.skippedRole > 0 && { label: `${s.skippedRole} sai vai trò`, color: 'warning' },
         s.failed > 0 && { label: `${s.failed} thất bại`, color: 'error' },
       ].filter(Boolean)
@@ -141,14 +146,14 @@ export function InviteFieldAdultDialog({
         {!result && (
           <>
             <DialogContentText sx={{ mb: 2 }}>
-              Hệ thống sẽ gửi SMS mời cài đặt ứng dụng cho{' '}
+              Hệ thống sẽ gửi lời mời cài đặt ứng dụng (ưu tiên email, thiếu/lỗi email thì SMS) cho{' '}
               <b>{selectedAdults.length}</b> giáo viên/phụ huynh đã chọn.
               {!isResend && (
-                <> SMS chứa link kích hoạt có hiệu lực <b>72 giờ</b>.</>
+                <> Link kích hoạt có hiệu lực <b>72 giờ</b>.</>
               )}
             </DialogContentText>
             <Alert severity="info" icon={<PhoneOutlinedIcon />} sx={{ mb: 2 }}>
-              Chỉ gửi SMS cho người có SĐT hợp lệ và thuộc vai trò Giáo viên hoặc Phụ huynh đi kèm.
+              Cần ít nhất email hoặc SĐT hợp lệ; chỉ mời vai trò Giáo viên hoặc Phụ huynh đi kèm.
             </Alert>
             <Box sx={{ mt: 2 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
@@ -221,15 +226,27 @@ export function InviteFieldAdultDialog({
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {result.results.map((r) => (
+                  {result.results.map((r) => {
+                    const selected = selectedAdults.find((a) => a.id === r.accompanyingId)
+                    const displayName =
+                      selected?.fullName
+                      || r.fullName
+                      || r.fullNameMasked
+                      || '—'
+                    const displayPhone =
+                      selected?.phone
+                      || r.phone
+                      || r.phoneMasked
+                      || '—'
+                    return (
                     <TableRow key={r.accompanyingId}>
                       <TableCell sx={{ pl: 2 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {r.adultDisplayName || r.accompanyingId}
+                          {displayName}
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2">{r.phoneMasked ?? '—'}</Typography>
+                        <Typography variant="body2">{displayPhone}</Typography>
                       </TableCell>
                       <TableCell>
                         <OutcomeChip outcome={r.outcome} />
@@ -240,7 +257,8 @@ export function InviteFieldAdultDialog({
                         </Typography>
                       </TableCell>
                     </TableRow>
-                  ))}
+                    )
+                  })}
                 </TableBody>
               </Table>
             </TableContainer>
@@ -271,7 +289,7 @@ export function InviteFieldAdultDialog({
               startIcon={loading ? <CircularProgress size={16} /> : <SendIcon />}
               color="primary"
             >
-              {loading ? 'Đang gửi...' : isResend ? 'Gửi lại SMS mời' : `Gửi SMS mời (${selectedAdults.length})`}
+              {loading ? 'Đang gửi...' : isResend ? 'Gửi lại lời mời' : `Gửi lời mời (${selectedAdults.length})`}
             </Button>
           </>
         ) : (

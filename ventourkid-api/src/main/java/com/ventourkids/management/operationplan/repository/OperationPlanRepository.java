@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,4 +29,10 @@ public interface OperationPlanRepository extends JpaRepository<OperationPlan, UU
     List<OperationPlan> findByLeadOperatorStaffProfileIdOrderByPlannedDateAsc(UUID leadOperatorStaffProfileId);
 
     List<OperationPlan> findByStatusOrderByPlannedDateAsc(OperationPlanStatus status);
+
+    /**
+     * Completed plans whose {@code updatedAt} is at/before the retention cutoff.
+     * For COMPLETED plans, {@code updatedAt} is treated as completion time (set on COMPLETE transition).
+     */
+    List<OperationPlan> findByStatusAndUpdatedAtLessThanEqual(OperationPlanStatus status, Instant updatedAtBefore);
 }

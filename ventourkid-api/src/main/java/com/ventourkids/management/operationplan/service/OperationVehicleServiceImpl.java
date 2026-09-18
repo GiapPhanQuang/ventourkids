@@ -1,19 +1,29 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.validation.PhoneNumberValidator;
+import com.ventourkids.features.attendance.event.VehicleReplacedAfterInspectionFailEvent;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
+import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.notification.service.GuideTourAssignmentNotifier;
+import com.ventourkids.features.roster.dto.AddPlanGuideRequest;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
+import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
-import com.ventourkids.management.gpsdevice.entity.Tracker;
-import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
-import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
+import com.ventourkids.features.roster.service.BookingRosterAccompanyingService;
+
+import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
-import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
-import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
+import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.UpdateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -22,10 +32,9 @@ import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
-import com.ventourkids.management.transportsupplier.entity.Vehicle;
-import com.ventourkids.management.transportsupplier.entity.VehicleStatus;
-import com.ventourkids.management.transportsupplier.repository.VehicleRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +44,7 @@ import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -48,25 +58,43 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final OperationVehicleRepository vehicleRepository;
     private final OperationVehicleRosterRepository vehicleRosterRepository;
     private final OperationPlanRepository planRepository;
-    private final VehicleRepository registryVehicleRepository;
     private final BookingRosterStudentRepository rosterStudentRepository;
+    private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
-    private final TrackerRepository trackerRepository;
+    private final OperationResourceAvailabilityService resourceAvailabilityService;
+    private final BookingRosterAccompanyingService accompanyingService;
+    private final BookingRepository bookingRepository;
+    private final PhoneNumberValidator phoneNumberValidator;
+    private final GuideTourAssignmentNotifier guideTourAssignmentNotifier;
+    private final VehicleInspectionService vehicleInspectionService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public OperationVehicleServiceImpl(OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
             OperationPlanRepository planRepository,
-            VehicleRepository registryVehicleRepository,
             BookingRosterStudentRepository rosterStudentRepository,
+            BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
-            TrackerRepository trackerRepository) {
+            OperationResourceAvailabilityService resourceAvailabilityService,
+            BookingRosterAccompanyingService accompanyingService,
+            BookingRepository bookingRepository,
+            PhoneNumberValidator phoneNumberValidator,
+            GuideTourAssignmentNotifier guideTourAssignmentNotifier,
+            VehicleInspectionService vehicleInspectionService,
+            ApplicationEventPublisher eventPublisher) {
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.planRepository = planRepository;
-        this.registryVehicleRepository = registryVehicleRepository;
         this.rosterStudentRepository = rosterStudentRepository;
+        this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
-        this.trackerRepository = trackerRepository;
+        this.resourceAvailabilityService = resourceAvailabilityService;
+        this.accompanyingService = accompanyingService;
+        this.bookingRepository = bookingRepository;
+        this.phoneNumberValidator = phoneNumberValidator;
+        this.guideTourAssignmentNotifier = guideTourAssignmentNotifier;
+        this.vehicleInspectionService = vehicleInspectionService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -92,22 +120,58 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     @Override
     @Transactional
     public OperationVehicleResponse update(UUID planId, UUID vehicleRowId, UpdateOperationVehicleRequest req,
-            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
+            UUID actorAccountId, boolean actorIsManagerOrAdmin, UUID actorOperatorProfileId) {
+        OperationPlan plan = getPlanOrThrow(planId);
+        requireNotLocked(plan, actorIsManagerOrAdmin, actorOperatorProfileId);
         OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
+        String previousPlate = vehicle.getPlateNumber();
+        String previousDriver = vehicle.getDriverName();
+        String previousPhone = vehicle.getDriverPhone();
         if (req.getSeatCapacity() != null) {
             vehicle.setSeatCapacity(req.getSeatCapacity());
         }
         if (req.getPlateNumber() != null) {
-            vehicle.setPlateNumber(req.getPlateNumber().trim());
+            String plate = req.getPlateNumber().trim();
+            vehicle.setPlateNumber(plate.isEmpty() ? null : plate);
+            resourceAvailabilityService.validatePlate(planId, vehicle.getPlateNumber(), vehicle.getId());
         }
         if (req.getDriverName() != null) {
             vehicle.setDriverName(req.getDriverName().trim());
         }
         if (req.getDriverPhone() != null) {
-            vehicle.setDriverPhone(req.getDriverPhone().trim());
+            if (!StringUtils.hasText(req.getDriverPhone())) {
+                throw new AppException(
+                        "PHONE_REQUIRED",
+                        "Số điện thoại tài xế là bắt buộc",
+                        HttpStatus.BAD_REQUEST);
+            }
+            vehicle.setDriverPhone(phoneNumberValidator.requireVietnameseMobile(req.getDriverPhone()));
         }
-        return toResponse(vehicleRepository.save(vehicle));
+        OperationVehicle saved = vehicleRepository.save(vehicle);
+
+        boolean identityChanged = !Objects.equals(normalize(previousPlate), normalize(saved.getPlateNumber()))
+                || !Objects.equals(normalize(previousDriver), normalize(saved.getDriverName()))
+                || !Objects.equals(normalize(previousPhone), normalize(saved.getDriverPhone()));
+        if (identityChanged && vehicleInspectionService.hasFailureForVehicle(planId, saved.getId())) {
+            vehicleInspectionService.recordVehicleReplacementAfterFail(
+                    planId,
+                    saved.getId(),
+                    actorAccountId,
+                    saved.getPlateNumber(),
+                    saved.getDriverName(),
+                    saved.getDriverPhone());
+            eventPublisher.publishEvent(new VehicleReplacedAfterInspectionFailEvent(
+                    planId,
+                    saved.getId(),
+                    actorAccountId,
+                    previousPlate,
+                    previousDriver,
+                    previousPhone,
+                    saved.getPlateNumber(),
+                    saved.getDriverName(),
+                    saved.getDriverPhone()));
+        }
+        return toResponse(saved);
     }
 
     @Override
@@ -119,28 +183,10 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
 
     @Override
     @Transactional
-    public OperationVehicleResponse link(UUID planId, UUID vehicleRowId, LinkVehicleRequest req,
-            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
-        OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
-        Vehicle registryVehicle = registryVehicleRepository.findById(req.getVehicleId())
-                .orElseThrow(() -> new AppException("VHC_VEHICLE_NOT_FOUND",
-                        "Vehicle not found", HttpStatus.NOT_FOUND));
-        if (registryVehicle.getStatus() != VehicleStatus.ACTIVE) {
-            throw new AppException("VHC_VEHICLE_NOT_ACTIVE",
-                    "Cannot link an inactive vehicle", HttpStatus.UNPROCESSABLE_ENTITY);
-        }
-        vehicle.setVehicleId(registryVehicle.getId());
-        vehicle.setPlateNumber(registryVehicle.getPlateNumber());
-        vehicle.setSeatCapacity(registryVehicle.getSeatCapacity());
-        return toResponse(vehicleRepository.save(vehicle));
-    }
-
-    @Override
-    @Transactional
     public OperationVehicleResponse assignGuide(UUID planId, UUID vehicleRowId, AssignVehicleGuideRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin) {
-        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
+        OperationPlan plan = getPlanOrThrow(planId);
+        requireNotLocked(plan, actorIsManagerOrAdmin);
         OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
         if (req.getTourGuideProfileId() != null) {
             TourGuideProfile guide = tourGuideProfileRepository.findById(req.getTourGuideProfileId())
@@ -150,30 +196,115 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
                 throw new AppException("TGD_GUIDE_NOT_ACTIVE",
                         "Cannot assign an inactive tour guide", HttpStatus.UNPROCESSABLE_ENTITY);
             }
+            rejectIfGuideAlreadyOnOtherVehicle(planId, vehicle.getId(), req.getTourGuideProfileId(), null);
+            rejectIfVehicleGuideSlotOccupied(vehicle, req.getTourGuideProfileId(), null);
+            resourceAvailabilityService.validateGuide(planId, req.getTourGuideProfileId());
         }
         vehicle.setTourGuideProfileId(req.getTourGuideProfileId());
-        return toResponse(vehicleRepository.save(vehicle));
+        OperationVehicle saved = vehicleRepository.save(vehicle);
+        if (req.getTourGuideProfileId() != null) {
+            guideTourAssignmentNotifier.notifyIfPlanReady(plan, req.getTourGuideProfileId());
+        }
+        return toResponse(saved);
     }
 
     @Override
     @Transactional
-    public OperationVehicleResponse assignTracker(UUID planId, UUID vehicleRowId, AssignVehicleTrackerRequest req,
+    public OperationVehicleResponse placeGuide(UUID planId, UUID vehicleRowId, PlaceVehicleGuideRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
+        OperationPlan plan = getPlanOrThrow(planId);
+        requireNotLocked(plan, actorIsManagerOrAdmin);
+        OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
+        if (req == null
+                || (req.getAccompanyingId() == null && req.getRegistryGuideId() == null)
+                || (req.getAccompanyingId() != null && req.getRegistryGuideId() != null)) {
+            throw new AppException("OPPLAN_GUIDE_PLACEMENT_INVALID",
+                    "Provide exactly one of accompanyingId or registryGuideId", HttpStatus.BAD_REQUEST);
+        }
+
+        BookingRosterAccompanying accompanying = resolveAccompanyingForPlacement(planId, req, actorAccountId);
+        if (accompanying.getParticipantRole() != AccompanyingParticipantRole.TOUR_GUIDE) {
+            throw new AppException("OPPLAN_GUIDE_PLACEMENT_INVALID",
+                    "Accompanying row is not a tour guide", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+
+        UUID previousVehicleId = accompanying.getOperationVehicleId();
+        if (!Objects.equals(previousVehicleId, vehicle.getId())) {
+            enforceTourGuideVehiclePlacement(planId, vehicle, accompanying);
+        }
+        accompanying.setOperationVehicleId(vehicle.getId());
+        accompanyingRepository.save(accompanying);
+        if (!Objects.equals(previousVehicleId, vehicle.getId())) {
+            syncPrimaryGuideAfterUnassign(planId, previousVehicleId, accompanying);
+        }
+        syncPrimaryGuideAfterAssign(vehicle, accompanying);
+        if (accompanying.getUserProfileId() != null) {
+            guideTourAssignmentNotifier.notifyIfPlanReady(plan, accompanying.getUserProfileId());
+        } else if (accompanying.getAccountId() != null) {
+            guideTourAssignmentNotifier.notifyAccountIfPlanReady(plan, accompanying.getAccountId());
+        }
+        return toResponse(getVehicleOrThrow(planId, vehicleRowId));
+    }
+
+    @Override
+    @Transactional
+    public OperationVehicleResponse clearGuidePlacement(UUID planId, UUID vehicleRowId,
             UUID actorAccountId, boolean actorIsManagerOrAdmin) {
         requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
         OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
-        String code = StringUtils.hasText(req.getDeviceCode())
-                ? req.getDeviceCode().trim().toUpperCase(Locale.ROOT) : null;
-        if (code != null) {
-            Tracker tracker = trackerRepository.findByDeviceCode(code)
-                    .orElseThrow(() -> new AppException("TRK_DEVICE_NOT_FOUND",
-                            "Tracker not found", HttpStatus.NOT_FOUND));
-            if (tracker.getStatus() != TrackerStatus.AVAILABLE) {
-                throw new AppException("TRK_DEVICE_NOT_AVAILABLE",
-                        "Cannot assign a tracker that is not AVAILABLE", HttpStatus.UNPROCESSABLE_ENTITY);
-            }
+        List<BookingRosterAccompanying> guidesOnVehicle = accompanyingRepository
+                .findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                        vehicle.getId(),
+                        AccompanyingParticipantRole.TOUR_GUIDE,
+                        AccompanyingRosterStatus.ACTIVE);
+        for (BookingRosterAccompanying guide : guidesOnVehicle) {
+            UUID previousVehicleId = guide.getOperationVehicleId();
+            guide.setOperationVehicleId(null);
+            accompanyingRepository.save(guide);
+            syncPrimaryGuideAfterUnassign(planId, previousVehicleId, guide);
         }
-        vehicle.setTrackerDeviceCode(code);
-        return toResponse(vehicleRepository.save(vehicle));
+        if (vehicle.getTourGuideProfileId() != null && guidesOnVehicle.isEmpty()) {
+            vehicle.setTourGuideProfileId(null);
+            vehicleRepository.save(vehicle);
+        }
+        return toResponse(getVehicleOrThrow(planId, vehicleRowId));
+    }
+
+    private BookingRosterAccompanying resolveAccompanyingForPlacement(
+            UUID planId, PlaceVehicleGuideRequest req, UUID actorAccountId) {
+        if (req.getAccompanyingId() != null) {
+            BookingRosterAccompanying accompanying = accompanyingRepository.findById(req.getAccompanyingId())
+                    .orElseThrow(() -> new AppException("ACCOMPANYING_NOT_FOUND",
+                            "Accompanying adult not found", HttpStatus.NOT_FOUND));
+            if (!accompanying.getOperationPlanId().equals(planId)) {
+                throw new AppException("ACCOMPANYING_NOT_FOUND",
+                        "Accompanying adult does not belong to this plan", HttpStatus.NOT_FOUND);
+            }
+            return accompanying;
+        }
+
+        UUID registryGuideId = req.getRegistryGuideId();
+        BookingRosterAccompanying existing = accompanyingRepository
+                .findByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                        planId,
+                        AccompanyingParticipantRole.TOUR_GUIDE,
+                        AccompanyingRosterStatus.ACTIVE)
+                .stream()
+                .filter(row -> registryGuideId.equals(row.getUserProfileId()))
+                .findFirst()
+                .orElse(null);
+        if (existing != null) {
+            return existing;
+        }
+
+        OperationPlan plan = getPlanOrThrow(planId);
+        Booking booking = bookingRepository.findById(plan.getBookingId())
+                .orElseThrow(() -> new AppException("BOOKING_NOT_FOUND",
+                        "Booking not found for operation plan", HttpStatus.NOT_FOUND));
+        AddPlanGuideRequest addReq = new AddPlanGuideRequest();
+        addReq.setRegistryGuideId(registryGuideId);
+        return accompanyingService.addGuideToPlan(
+                plan, booking.getSchoolId(), booking.getDesiredTourDate(), addReq, actorAccountId);
     }
 
     @Override
@@ -216,12 +347,170 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         }
     }
 
-    private void requireNotLocked(OperationPlan plan, boolean actorIsManagerOrAdmin) {
-        if (LOCKED_STATUSES.contains(plan.getStatus()) && !actorIsManagerOrAdmin) {
-            throw new AppException("OPPLAN_LOCKED_CHANGE_FORBIDDEN",
-                    "Operation plan is locked — only a Tour Manager/Admin may change it now (BR-36)",
+    @Override
+    @Transactional
+    public void assignAccompanying(UUID planId, UUID accompanyingId, AssignAccompanyingVehicleRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
+        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
+        BookingRosterAccompanying accompanying = accompanyingRepository.findById(accompanyingId)
+                .orElseThrow(() -> new AppException("ACCOMPANYING_NOT_FOUND",
+                        "Accompanying adult not found", HttpStatus.NOT_FOUND));
+        if (!accompanying.getOperationPlanId().equals(planId)) {
+            throw new AppException("ACCOMPANYING_NOT_FOUND",
+                    "Accompanying adult does not belong to this plan", HttpStatus.NOT_FOUND);
+        }
+        UUID previousVehicleId = accompanying.getOperationVehicleId();
+        if (req.getOperationVehicleId() == null) {
+            accompanying.setOperationVehicleId(null);
+            accompanyingRepository.save(accompanying);
+            syncPrimaryGuideAfterUnassign(planId, previousVehicleId, accompanying);
+            return;
+        }
+
+        OperationVehicle vehicle = getVehicleOrThrow(planId, req.getOperationVehicleId());
+        if (accompanying.getParticipantRole() == AccompanyingParticipantRole.TOUR_GUIDE
+                && !Objects.equals(previousVehicleId, vehicle.getId())) {
+            enforceTourGuideVehiclePlacement(planId, vehicle, accompanying);
+        }
+        accompanying.setOperationVehicleId(vehicle.getId());
+        accompanyingRepository.save(accompanying);
+        if (!Objects.equals(previousVehicleId, vehicle.getId())) {
+            syncPrimaryGuideAfterUnassign(planId, previousVehicleId, accompanying);
+        }
+        syncPrimaryGuideAfterAssign(vehicle, accompanying);
+    }
+
+    /**
+     * Soft-reserve HDV (cross-plan APPROVED+) and hard-enforce 1 HDV / 1 xe within the plan.
+     */
+    private void enforceTourGuideVehiclePlacement(
+            UUID planId, OperationVehicle vehicle, BookingRosterAccompanying accompanying) {
+        UUID guideProfileId = accompanying.getUserProfileId();
+        rejectIfVehicleGuideSlotOccupied(vehicle, guideProfileId, accompanying.getId());
+        if (guideProfileId != null) {
+            rejectIfGuideAlreadyOnOtherVehicle(planId, vehicle.getId(), guideProfileId, accompanying.getId());
+            TourGuideProfile guide = tourGuideProfileRepository.findById(guideProfileId).orElse(null);
+            if (guide != null && guide.getStatus() == TourGuideStatus.ACTIVE) {
+                resourceAvailabilityService.validateGuide(planId, guideProfileId);
+            }
+        }
+    }
+
+    private void rejectIfVehicleGuideSlotOccupied(
+            OperationVehicle vehicle, UUID incomingGuideProfileId, UUID accompanyingIdToIgnore) {
+        List<BookingRosterAccompanying> guidesOnVehicle = accompanyingRepository
+                .findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                        vehicle.getId(),
+                        AccompanyingParticipantRole.TOUR_GUIDE,
+                        AccompanyingRosterStatus.ACTIVE)
+                .stream()
+                .filter(g -> accompanyingIdToIgnore == null || !g.getId().equals(accompanyingIdToIgnore))
+                .toList();
+        if (!guidesOnVehicle.isEmpty()) {
+            throw new AppException("OPPLAN_GUIDE_SLOT_OCCUPIED",
+                    "This vehicle already has a tour guide assigned. Unassign them first (1 guide per vehicle).",
                     HttpStatus.CONFLICT);
         }
+        if (vehicle.getTourGuideProfileId() != null
+                && (incomingGuideProfileId == null
+                        || !vehicle.getTourGuideProfileId().equals(incomingGuideProfileId))) {
+            throw new AppException("OPPLAN_GUIDE_SLOT_OCCUPIED",
+                    "This vehicle already has a primary tour guide assigned. Unassign them first (1 guide per vehicle).",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private void rejectIfGuideAlreadyOnOtherVehicle(
+            UUID planId, UUID targetVehicleId, UUID guideProfileId, UUID accompanyingIdToIgnore) {
+        if (guideProfileId == null) {
+            return;
+        }
+        if (vehicleRepository.existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
+                planId, guideProfileId, targetVehicleId)) {
+            throw new AppException("OPPLAN_GUIDE_ALREADY_ON_VEHICLE",
+                    "This tour guide is already assigned to another vehicle in this operation plan",
+                    HttpStatus.CONFLICT);
+        }
+        boolean onOtherAccompanying = accompanyingRepository
+                .findByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                        planId,
+                        AccompanyingParticipantRole.TOUR_GUIDE,
+                        AccompanyingRosterStatus.ACTIVE)
+                .stream()
+                .filter(g -> accompanyingIdToIgnore == null || !g.getId().equals(accompanyingIdToIgnore))
+                .filter(g -> Objects.equals(g.getUserProfileId(), guideProfileId))
+                .anyMatch(g -> g.getOperationVehicleId() != null
+                        && !g.getOperationVehicleId().equals(targetVehicleId));
+        if (onOtherAccompanying) {
+            throw new AppException("OPPLAN_GUIDE_ALREADY_ON_VEHICLE",
+                    "This tour guide is already assigned to another vehicle in this operation plan",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    /** Set tour_guide_profile_id when a TOUR_GUIDE is placed on a vehicle (livestream / READY gate). */
+    private void syncPrimaryGuideAfterAssign(OperationVehicle vehicle, BookingRosterAccompanying accompanying) {
+        if (accompanying.getParticipantRole() != AccompanyingParticipantRole.TOUR_GUIDE) {
+            return;
+        }
+        if (accompanying.getUserProfileId() == null) {
+            return;
+        }
+        TourGuideProfile guide = tourGuideProfileRepository.findById(accompanying.getUserProfileId()).orElse(null);
+        if (guide == null || guide.getStatus() != TourGuideStatus.ACTIVE) {
+            return;
+        }
+        vehicle.setTourGuideProfileId(guide.getId());
+        vehicleRepository.save(vehicle);
+    }
+
+    /** Clear primary guide slot when the TOUR_GUIDE leaves the vehicle (1 guide / vehicle). */
+    private void syncPrimaryGuideAfterUnassign(
+            UUID planId, UUID previousVehicleId, BookingRosterAccompanying accompanying) {
+        if (previousVehicleId == null) {
+            return;
+        }
+        if (accompanying.getParticipantRole() != AccompanyingParticipantRole.TOUR_GUIDE) {
+            return;
+        }
+        OperationVehicle vehicle = getVehicleOrThrow(planId, previousVehicleId);
+        if (!Objects.equals(vehicle.getTourGuideProfileId(), accompanying.getUserProfileId())) {
+            return;
+        }
+        vehicle.setTourGuideProfileId(null);
+        vehicleRepository.save(vehicle);
+    }
+
+    private void requireNotLocked(OperationPlan plan, boolean actorIsManagerOrAdmin) {
+        requireNotLocked(plan, actorIsManagerOrAdmin, null);
+    }
+
+    private void requireNotLocked(
+            OperationPlan plan, boolean actorIsManagerOrAdmin, UUID actorOperatorProfileId) {
+        if (!LOCKED_STATUSES.contains(plan.getStatus())) {
+            return;
+        }
+        if (actorIsManagerOrAdmin) {
+            return;
+        }
+        boolean fieldReplaceWindow = plan.getStatus() == OperationPlanStatus.READY
+                || plan.getStatus() == OperationPlanStatus.IN_PROGRESS;
+        boolean isLead = actorOperatorProfileId != null
+                && actorOperatorProfileId.equals(plan.getLeadOperatorStaffProfileId());
+        if (fieldReplaceWindow && isLead) {
+            return;
+        }
+        throw new AppException("OPPLAN_LOCKED_CHANGE_FORBIDDEN",
+                "Operation plan is locked — only a Tour Manager/Admin or the lead operator may change it now (BR-36)",
+                HttpStatus.CONFLICT);
+    }
+
+    private static String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private OperationVehicle getVehicleOrThrow(UUID planId, UUID vehicleRowId) {
@@ -246,11 +535,11 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         String guideName = null;
         if (v.getTourGuideProfileId() != null) {
             guideName = tourGuideProfileRepository.findById(v.getTourGuideProfileId())
-                    .map(p -> p.getAccount().getFullName())
+                    .map(p -> p.getAccount() != null ? p.getAccount().getFullName() : null)
                     .orElse(null);
         }
-        return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getVehicleId(), v.getSeatCapacity(),
+        return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getSeatCapacity(),
                 v.getPlateNumber(), v.getDriverName(), v.getDriverPhone(), v.getTourGuideProfileId(), guideName,
-                v.getTrackerDeviceCode(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
+                v.getExternalLabel(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
     }
 }

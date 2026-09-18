@@ -1,32 +1,29 @@
 package com.ventourkids.features.media.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.service.SchoolTourAccessService;
+import com.ventourkids.features.media.entity.MediaStatus;
+import com.ventourkids.features.media.entity.TourMedia;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.Collections;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Media access checks against RBAC permission authorities only (roles.permissions jsonb),
+ * plus school-scoped ownership for school representatives.
+ */
 @Service
 public class MediaAccessPolicyService {
-    private static final Set<String> UPLOAD_ROLES = Set.of("PARENT", "TEACHER", "TOUR_GUIDE");
-    private static final Set<String> VIEW_ROLES = Set.of(
-            "PARENT",
-            "TEACHER",
-            "TOUR_GUIDE",
-            "TOUR_OPERATOR_STAFF",
-            "TOUR_MANAGER",
-            "OBSERVER",
-            "ADMIN");
-    private static final Set<String> MODERATION_ROLES = Set.of(
-            "TOUR_GUIDE",
-            "TOUR_OPERATOR_STAFF",
-            "TOUR_MANAGER",
-            "ADMIN");
-    private static final Set<String> POLICY_DELETE_ROLES = Set.of("TOUR_MANAGER", "ADMIN");
+
+    private final SchoolTourAccessService schoolTourAccessService;
+
+    public MediaAccessPolicyService(SchoolTourAccessService schoolTourAccessService) {
+        this.schoolTourAccessService = schoolTourAccessService;
+    }
 
     public void assertCanUploadAsAccompanyingParent(UUID actorId, UUID tourId) {
         requireContext(actorId, tourId);
@@ -38,20 +35,24 @@ public class MediaAccessPolicyService {
             Set<String> authorities,
             UUID tourId) {
         requireContext(actorId, tourId);
-        if (!hasAuthority(authorities, "MEDIA_UPLOAD")
-                && !UPLOAD_ROLES.contains(normalizeRole(actorRole))
-                && !hasAnyRole(authorities, UPLOAD_ROLES)) {
+        if (!hasAuthority(authorities, "MEDIA_UPLOAD")) {
             throw new AppException("MED-009", "Actor is not allowed to upload tour media", HttpStatus.FORBIDDEN);
         }
     }
 
     public void assertCanViewTourMedia(UUID actorId, UUID tourId) {
         requireContext(actorId, tourId);
+        schoolTourAccessService.assertTourAccessibleIfSchoolRep(actorId, tourId);
     }
 
     public void assertCanViewTourMedia(UUID actorId, Set<String> authorities, UUID tourId) {
         requireContext(actorId, tourId);
-        if (!hasAuthority(authorities, "MEDIA_VIEW") && !hasAnyRole(authorities, VIEW_ROLES)) {
+        // School reps observe their own school's tours by role + ownership (not MEDIA_VIEW alone).
+        if (schoolTourAccessService.isSchoolRepresentative(actorId)) {
+            schoolTourAccessService.assertTourAccessibleIfSchoolRep(actorId, tourId);
+            return;
+        }
+        if (!hasAuthority(authorities, "MEDIA_VIEW")) {
             throw new AppException("MED-009", "Actor is not allowed to view tour media", HttpStatus.FORBIDDEN);
         }
     }
@@ -70,7 +71,10 @@ public class MediaAccessPolicyService {
         }
     }
 
-    public void assertCanViewChildMedia(
+    /**
+     * Cho phép lọc media theo học sinh khi có {@code studentId} hoặc tên học sinh không rỗng.
+     */
+    public void assertCanViewChildMediaByIdOrName(
             UUID actorId,
             Set<String> authorities,
             UUID tourId,
@@ -82,6 +86,21 @@ public class MediaAccessPolicyService {
         }
     }
 
+    /**
+     * Ai được tìm media theo bất kỳ học sinh nào trong tour (giáo viên, HDV, điều hành, đại diện trường).
+     * Phụ huynh không có quyền này nên chỉ tra cứu được con mình.
+     */
+    public boolean canSearchAllStudents(Set<String> authorities) {
+        return hasAuthority(authorities, "MEDIA_SEARCH_ALL_STUDENTS");
+    }
+
+    public boolean canSearchAllStudents(UUID actorId, Set<String> authorities) {
+        if (actorId != null && schoolTourAccessService.isSchoolRepresentative(actorId)) {
+            return true;
+        }
+        return canSearchAllStudents(authorities);
+    }
+
     public void assertCanModerate(UUID actorId) {
         if (actorId == null) {
             throw new AppException("MED-001", "Authenticated actor is required", HttpStatus.UNAUTHORIZED);
@@ -90,8 +109,15 @@ public class MediaAccessPolicyService {
 
     public void assertCanModerate(UUID actorId, Set<String> authorities) {
         requireActor(actorId);
-        if (!hasAuthority(authorities, "MEDIA_MODERATE") && !hasAnyRole(authorities, MODERATION_ROLES)) {
+        if (!hasAuthority(authorities, "MEDIA_MODERATE")) {
             throw new AppException("MED-011", "Actor is not allowed to moderate tour media", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    public void assertCanManage(UUID actorId, Set<String> authorities) {
+        requireActor(actorId);
+        if (!hasAuthority(authorities, "MEDIA_MANAGE")) {
+            throw new AppException("MED-028", "Actor is not allowed to manage media", HttpStatus.FORBIDDEN);
         }
     }
 
@@ -101,8 +127,26 @@ public class MediaAccessPolicyService {
 
     public void assertCanDeleteByPolicy(UUID actorId, Set<String> authorities) {
         requireActor(actorId);
-        if (!hasAuthority(authorities, "DATA_RETENTION_MANAGE") && !hasAnyRole(authorities, POLICY_DELETE_ROLES)) {
+        if (!hasAuthority(authorities, "DATA_RETENTION_MANAGE")) {
             throw new AppException("MED-017", "Actor is not allowed to delete media by policy", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    /** Admin ({@code MEDIA_MANAGE}) or the original uploader may delete non-deleted media. */
+    public boolean canDeleteMedia(UUID actorId, Set<String> authorities, TourMedia media) {
+        if (actorId == null || media == null || media.getStatus() == MediaStatus.DELETED) {
+            return false;
+        }
+        if (hasAuthority(authorities, "MEDIA_MANAGE")) {
+            return true;
+        }
+        return actorId.equals(media.getUploaderAccountId());
+    }
+
+    public void assertCanDeleteMedia(UUID actorId, Set<String> authorities, TourMedia media) {
+        requireActor(actorId);
+        if (!canDeleteMedia(actorId, authorities, media)) {
+            throw new AppException("MED-029", "Actor is not allowed to delete this media", HttpStatus.FORBIDDEN);
         }
     }
 
@@ -123,24 +167,7 @@ public class MediaAccessPolicyService {
         return safeAuthorities(authorities).contains(requiredAuthority);
     }
 
-    private boolean hasAnyRole(Set<String> authorities, Set<String> allowedRoles) {
-        return safeAuthorities(authorities).stream()
-                .filter(authority -> authority.startsWith("ROLE_"))
-                .map(authority -> normalizeRole(authority.substring("ROLE_".length())))
-                .anyMatch(allowedRoles::contains);
-    }
-
     private Set<String> safeAuthorities(Set<String> authorities) {
         return authorities == null ? Collections.emptySet() : authorities;
-    }
-
-    private String normalizeRole(String role) {
-        if (role == null) {
-            return "";
-        }
-        return role.replace("[", "")
-                .replace("]", "")
-                .trim()
-                .toUpperCase(Locale.ROOT);
     }
 }

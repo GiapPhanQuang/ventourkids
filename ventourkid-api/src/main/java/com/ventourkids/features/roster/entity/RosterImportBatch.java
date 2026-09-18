@@ -102,6 +102,25 @@ public class RosterImportBatch {
         this.anonymizedAt = anonymizedAt;
     }
 
+    /**
+     * Đưa 1 batch FAILED cũ (cùng booking/school/file_hash) về lại STARTED để retry — dùng thay vì
+     * insert dòng mới, vì {@code uk_roster_import_file} (booking_id, school_id, file_hash) là unique
+     * constraint ở DB, không phân biệt status, nên 2 batch cùng file không thể cùng tồn tại dù batch
+     * cũ đã FAILED và chưa lưu dòng dữ liệu nào.
+     */
+    public void resetForRetry(UUID uploadedByAccountId, String fileName, Instant retentionExpiresAt) {
+        this.status = RosterImportStatus.STARTED;
+        this.totalRows = 0;
+        this.successRows = 0;
+        this.failedRows = 0;
+        this.failureCode = null;
+        this.completedAt = null;
+        this.startedAt = Instant.now();
+        this.uploadedByAccountId = uploadedByAccountId;
+        this.fileName = fileName;
+        this.retentionExpiresAt = retentionExpiresAt;
+    }
+
     public UUID getId() {
         return id;
     }
@@ -120,6 +139,10 @@ public class RosterImportBatch {
 
     public UUID getUploadedByAccountId() {
         return uploadedByAccountId;
+    }
+
+    public String getFileHash() {
+        return fileHash;
     }
 
     public RosterImportStatus getStatus() {

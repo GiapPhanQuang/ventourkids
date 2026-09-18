@@ -1,0 +1,80 @@
+# Snyk policy: ignore HIGH/CRITICAL that only have a Spring Boot 4.x upgrade path.
+# ventourkid-api stays on the last OSS Boot 3.5 patch (3.5.16).
+version: v1.25.1
+ignore:
+  SNYK-JAVA-ORGSPRINGFRAMEWORK-19267098:
+    - '*':
+        reason: Arbitrary Code Injection in spring-webmvc 6.2.19 is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORK-19267077:
+    - '*':
+        reason: spring-web 6.2.19 DoS is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORK-19267078:
+    - '*':
+        reason: spring-web 6.2.19 XSS is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORK-19267079:
+    - '*':
+        reason: spring-web 6.2.19 Secure cookie flag is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORK-19267072:
+    - '*':
+        reason: spring-beans 6.2.19 is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORK-19267073:
+    - '*':
+        reason: spring-expression 6.2.19 is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORK-19267075:
+    - '*':
+        reason: spring-expression 6.2.19 is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORK-19267438:
+    - '*':
+        reason: spring-context-support directory traversal is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORKSECURITY-19267391:
+    - '*':
+        reason: spring-security-crypto CBC IV is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORKSECURITY-19267441:
+    - '*':
+        reason: spring-security-core timing attack is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORKSECURITY-19268249:
+    - '*':
+        reason: spring-security-oauth2-jose replay is patched in Boot 4.x only
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGAPACHETOMCATEMBED-17732890:
+    - '*':
+        reason: tomcat-embed 10.1.55 is managed by Boot 3.5.16; next OSS line is Boot 4
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGAPACHETOMCATEMBED-17733746:
+    - '*':
+        reason: tomcat-embed 10.1.55 is managed by Boot 3.5.16; next OSS line is Boot 4
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-CHQOSLOGBACK-17675439:
+    - '*':
+        reason: logback-core 1.5.34 is managed by Boot 3.5.16; Snyk fix is Boot 4
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-IOPROJECTREACTOR-19267101:
+    - '*':
+        reason: reactor-core 3.7.19 is managed by Boot 3.5.16; Snyk fix is Boot 4
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-IOPROJECTREACTOR-19267102:
+    - '*':
+        reason: reactor-core 3.7.19 is managed by Boot 3.5.16; Snyk fix is Boot 4
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-IOMICROMETER-19233327:
+    - '*':
+        reason: micrometer 1.15.x is managed by Boot 3.5.16; Snyk fix is 1.16 / Boot 4
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-IOMICROMETER-19256585:
+    - '*':
+        reason: micrometer 1.15.x is managed by Boot 3.5.16; Snyk fix is 1.16 / Boot 4
+        expires: '2027-03-01T00:00:00.000Z'
+  SNYK-JAVA-ORGSPRINGFRAMEWORKKAFKA-19267472:
+    - '*':
+        reason: spring-kafka 3.3.x matches Boot 3.5; Snyk fix is spring-kafka 4.0
+        expires: '2027-03-01T00:00:00.000Z'

@@ -25,7 +25,6 @@ public class OpsDto {
         private String driverName;
         private String driverPhone;
         private UUID tourGuideProfileId;
-        private String trackerDeviceCode;
     }
 
     @Data
@@ -88,5 +87,6 @@ public class OpsDto {
         private Double longitude;
         private List<UUID> affectedRosterStudentIds;
         private String idempotencyKey;
+        private Boolean offlineCreated;
     }
 }

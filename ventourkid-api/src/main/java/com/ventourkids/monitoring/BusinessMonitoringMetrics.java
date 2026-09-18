@@ -26,8 +26,7 @@ public class BusinessMonitoringMetrics {
 
     private static final String[] BOOKING_STATUSES = {
             "DRAFT", "PENDING", "IN_CONSULTATION", "PROPOSAL_SENT", "ACCEPTED",
-            "CONTRACT_UPLOADED", "CONTRACT_APPROVED", "CONFIRMED", "ONGOING",
-            "CANCELLED", "COMPLETED"
+            "CONFIRMED", "ONGOING", "CANCELLED", "COMPLETED"
     };
     private static final String[] OPERATION_RISK_CHECKS = {
             "not_ready_near_departure", "roster_unlocked_near_departure", "missing_lead_operator"
@@ -42,9 +41,6 @@ public class BusinessMonitoringMetrics {
     };
     private static final String[] FACE_PROCESSING_STATUSES = {
             "NOT_REQUIRED", "PROCESSING", "COMPLETED", "FAILED"
-    };
-    private static final String[] LIVESTREAM_STATUSES = {
-            "PENDING", "LIVE", "ENDED", "ERROR"
     };
 
     private final JdbcTemplate jdbcTemplate;
@@ -74,7 +70,6 @@ public class BusinessMonitoringMetrics {
         refreshSecurity();
         refreshRoster();
         refreshMediaFaceProcessing();
-        refreshLivestream();
     }
 
     private void registerGauges() {
@@ -109,13 +104,6 @@ public class BusinessMonitoringMetrics {
         }
         gauge("ventourkids.media.face.processing.failed.recent", Tags.of("window", "1h"));
         gauge("ventourkids.media.face.processing.stuck", Tags.of("threshold", "15m"));
-
-        for (String status : LIVESTREAM_STATUSES) {
-            gauge("ventourkids.livestream.sessions", Tags.of("status", status));
-        }
-        gauge("ventourkids.livestream.active.rooms", Tags.empty());
-        gauge("ventourkids.livestream.viewer.count", Tags.empty());
-        gauge("ventourkids.livestream.stuck", Tags.of("state", "live_without_update_30m"));
     }
 
     private void refreshDatabaseHealth() {
@@ -151,7 +139,7 @@ public class BusinessMonitoringMetrics {
         setCount("ventourkids.booking.stuck", Tags.of("state", "waiting_approval_48h"), """
                 SELECT count(*)
                 FROM bookings
-                WHERE status IN ('PENDING', 'IN_CONSULTATION', 'PROPOSAL_SENT', 'CONTRACT_UPLOADED')
+                WHERE status IN ('PENDING', 'IN_CONSULTATION', 'PROPOSAL_SENT', 'ACCEPTED')
                   AND updated_at < now() - interval '48 hours'
                 """);
     }
@@ -254,31 +242,6 @@ public class BusinessMonitoringMetrics {
                 FROM tour_media
                 WHERE face_processing_status = 'PROCESSING'
                   AND updated_at < now() - interval '15 minutes'
-                """);
-    }
-
-    private void refreshLivestream() {
-        resetStatuses("ventourkids.livestream.sessions", "status", LIVESTREAM_STATUSES);
-        setGroupedCounts("ventourkids.livestream.sessions", "status", LIVESTREAM_STATUSES, """
-                SELECT status, count(*) AS count
-                FROM livestream_sessions
-                GROUP BY status
-                """);
-        setCount("ventourkids.livestream.active.rooms", Tags.empty(), """
-                SELECT count(*)
-                FROM livestream_sessions
-                WHERE status = 'LIVE'
-                """);
-        setCount("ventourkids.livestream.viewer.count", Tags.empty(), """
-                SELECT coalesce(sum(viewer_count), 0)
-                FROM livestream_sessions
-                WHERE status = 'LIVE'
-                """);
-        setCount("ventourkids.livestream.stuck", Tags.of("state", "live_without_update_30m"), """
-                SELECT count(*)
-                FROM livestream_sessions
-                WHERE status = 'LIVE'
-                  AND updated_at < now() - interval '30 minutes'
                 """);
     }
 

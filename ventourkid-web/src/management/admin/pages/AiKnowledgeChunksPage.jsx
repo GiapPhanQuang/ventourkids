@@ -84,7 +84,7 @@ function AiKnowledgeChunksPage() {
     try {
       setChunks(await getAiKnowledgeChunks())
     } catch (error) {
-      toast.error(error.message || 'Không thể tải knowledge chunks')
+      toast.error(error.message || 'Không thể tải kho tri thức')
     } finally {
       setLoading(false)
     }
@@ -159,11 +159,11 @@ function AiKnowledgeChunksPage() {
 
   const saveChunk = async () => {
     if (!form.section.trim() || !form.question.trim() || !form.answer.trim()) {
-      toast.error('Section, câu hỏi và câu trả lời là bắt buộc.')
+      toast.error('Chuyên mục, câu hỏi và câu trả lời là bắt buộc.')
       return
     }
     if (!form.audience.length) {
-      toast.error('Chọn ít nhất một audience.')
+      toast.error('Chọn ít nhất một đối tượng xem.')
       return
     }
 
@@ -179,7 +179,7 @@ function AiKnowledgeChunksPage() {
           placeholder: form.placeholder,
           sortOrder: form.sortOrder,
         })
-        toast.success('Đã lưu chunk — vector index tự động cập nhật')
+        toast.success('Đã lưu mục tri thức — chỉ mục vector tự động cập nhật')
       } else {
         await createAiKnowledgeChunk({
           chunkKey: form.chunkKey.trim() || undefined,
@@ -191,12 +191,12 @@ function AiKnowledgeChunksPage() {
           placeholder: form.placeholder,
           sortOrder: form.sortOrder,
         })
-        toast.success('Đã thêm chunk — vector index tự động cập nhật')
+        toast.success('Đã thêm mục tri thức — chỉ mục vector tự động cập nhật')
       }
       closeDialog()
       await loadChunks()
     } catch (error) {
-      toast.error(error.message || 'Không thể lưu knowledge chunk')
+      toast.error(error.message || 'Không thể lưu mục tri thức')
     } finally {
       setSaving(false)
     }
@@ -214,23 +214,23 @@ function AiKnowledgeChunksPage() {
         placeholder: chunk.placeholder,
         sortOrder: chunk.sortOrder ?? 0,
       })
-      toast.success(chunk.enabled ? 'Đã tắt chunk' : 'Đã bật chunk')
+      toast.success(chunk.enabled ? 'Đã tắt mục tri thức' : 'Đã bật mục tri thức')
       await loadChunks()
     } catch (error) {
-      toast.error(error.message || 'Không thể cập nhật trạng thái chunk')
+      toast.error(error.message || 'Không thể cập nhật trạng thái mục tri thức')
     } finally {
       setTogglingId(null)
     }
   }
 
   const removeChunk = async (chunk) => {
-    if (!window.confirm(`Xóa chunk "${truncate(chunk.question, 48)}"?`)) return
+    if (!window.confirm(`Xóa mục "${truncate(chunk.question, 48)}"?`)) return
     try {
       await deleteAiKnowledgeChunk(chunk.id)
-      toast.success('Đã xóa chunk — vector index tự động cập nhật')
+      toast.success('Đã xóa mục tri thức — chỉ mục vector tự động cập nhật')
       await loadChunks()
     } catch (error) {
-      toast.error(error.message || 'Không thể xóa chunk')
+      toast.error(error.message || 'Không thể xóa mục tri thức')
     }
   }
 
@@ -238,9 +238,9 @@ function AiKnowledgeChunksPage() {
     setReindexing(true)
     try {
       await reindexAiKnowledge()
-      toast.success('Đã chạy re-index knowledge base')
+      toast.success('Đã chạy đồng bộ lại kho tri thức')
     } catch (error) {
-      toast.error(error.message || 'Không thể re-index')
+      toast.error(error.message || 'Không thể đồng bộ lại')
     } finally {
       setReindexing(false)
     }
@@ -252,10 +252,10 @@ function AiKnowledgeChunksPage() {
     setImporting(true)
     try {
       const imported = await importAiKnowledgeMarkdown(file)
-      toast.success(`Đã import ${imported} chunk từ markdown`)
+      toast.success(`Đã nhập ${imported} mục. Đang đồng bộ embedding nền…`)
       await loadChunks()
     } catch (error) {
-      toast.error(error.message || 'Không thể import markdown')
+      toast.error(error.message || 'Không thể nhập markdown')
     } finally {
       setImporting(false)
       event.target.value = ''
@@ -281,9 +281,9 @@ function AiKnowledgeChunksPage() {
           >
             Quản lý Trợ lý AI
           </Button>
-          <Typography variant="h4" sx={{ fontWeight: 800 }}>Knowledge chunks (RAG)</Typography>
+          <Typography variant="h4" sx={{ fontWeight: 800 }}>Kho tri thức AI (RAG)</Typography>
           <Typography color="text.secondary">
-            Quản lý cặp Q&A dùng cho RAG. Lưu/xóa tự động re-index vector; dùng nút Re-index khi cần đồng bộ thủ công.
+            Quản lý cặp hỏi–đáp dùng cho tìm kiếm ngữ nghĩa. Lưu/xóa tự động cập nhật chỉ mục; dùng nút Đồng bộ lại khi cần đồng bộ thủ công.
           </Typography>
         </Box>
         <Stack
@@ -297,7 +297,7 @@ function AiKnowledgeChunksPage() {
           }}
         >
           <Button size="small" startIcon={<AddOutlinedIcon />} onClick={openCreateDialog} variant="contained">
-            Thêm chunk
+            Thêm mục tri thức
           </Button>
           <Button
             size="small"
@@ -306,7 +306,7 @@ function AiKnowledgeChunksPage() {
             startIcon={<SyncOutlinedIcon />}
             variant="outlined"
           >
-            Re-index
+            Đồng bộ lại
           </Button>
           <Button
             size="small"
@@ -315,7 +315,7 @@ function AiKnowledgeChunksPage() {
             startIcon={<UploadFileOutlinedIcon />}
             variant="outlined"
           >
-            Import markdown
+            {importing ? 'Đang nhập…' : 'Nhập markdown'}
             <input hidden accept=".md,text/markdown" onChange={handleImportMarkdown} type="file" />
           </Button>
           <Tooltip title="Tải lại danh sách">
@@ -331,7 +331,7 @@ function AiKnowledgeChunksPage() {
           <TextField
             fullWidth
             label="Tìm kiếm"
-            placeholder="Câu hỏi, câu trả lời, section, chunk key…"
+            placeholder="Câu hỏi, câu trả lời, chuyên mục, mã mục…"
             size="small"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -345,9 +345,9 @@ function AiKnowledgeChunksPage() {
             </Select>
           </FormControl>
           <FormControl size="small" sx={{ minWidth: 200 }}>
-            <InputLabel>Section</InputLabel>
-            <Select label="Section" value={sectionFilter} onChange={(event) => setSectionFilter(event.target.value)}>
-              <MenuItem value="all">Tất cả section</MenuItem>
+            <InputLabel>Chuyên mục</InputLabel>
+            <Select label="Chuyên mục" value={sectionFilter} onChange={(event) => setSectionFilter(event.target.value)}>
+              <MenuItem value="all">Tất cả chuyên mục</MenuItem>
               {sections.map((section) => (
                 <MenuItem key={section} value={section}>{section}</MenuItem>
               ))}
@@ -356,7 +356,7 @@ function AiKnowledgeChunksPage() {
         </Stack>
 
         <Typography color="text.secondary" variant="body2" sx={{ mb: 1 }}>
-          {filteredChunks.length} / {chunks.length} chunk
+          {filteredChunks.length} / {chunks.length} mục
         </Typography>
 
         <TableContainer>
@@ -364,9 +364,9 @@ function AiKnowledgeChunksPage() {
             <TableHead>
               <TableRow>
                 <TableCell width={56}>#</TableCell>
-                <TableCell>Section</TableCell>
+                <TableCell>Chuyên mục</TableCell>
                 <TableCell>Câu hỏi</TableCell>
-                <TableCell>Audience</TableCell>
+                <TableCell>Đối tượng xem</TableCell>
                 <TableCell width={88} align="center">Bật</TableCell>
                 <TableCell width={88}>Nguồn</TableCell>
                 <TableCell width={120} align="right">Thao tác</TableCell>
@@ -377,7 +377,7 @@ function AiKnowledgeChunksPage() {
                 <TableRow>
                   <TableCell colSpan={7}>
                     <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-                      Chưa có knowledge chunk nào. Thêm thủ công hoặc import markdown.
+                      Chưa có mục tri thức nào. Thêm thủ công hoặc nhập markdown.
                     </Typography>
                   </TableCell>
                 </TableRow>
@@ -393,7 +393,7 @@ function AiKnowledgeChunksPage() {
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{truncate(chunk.question)}</Typography>
                       <Typography color="text.secondary" variant="caption">{truncate(chunk.answer, 96)}</Typography>
                       {chunk.placeholder ? (
-                        <Chip color="warning" label="placeholder" size="small" sx={{ mt: 0.5 }} />
+                        <Chip color="warning" label="chỉ giữ chỗ" size="small" sx={{ mt: 0.5 }} />
                       ) : null}
                     </TableCell>
                     <TableCell>
@@ -448,26 +448,26 @@ function AiKnowledgeChunksPage() {
       </Paper>
 
       <Dialog fullWidth maxWidth="md" onClose={closeDialog} open={dialogOpen}>
-        <DialogTitle>{editingChunk ? 'Sửa knowledge chunk' : 'Thêm knowledge chunk'}</DialogTitle>
+        <DialogTitle>{editingChunk ? 'Sửa mục tri thức' : 'Thêm mục tri thức'}</DialogTitle>
         <DialogContent sx={{ display: 'grid', gap: 2, pt: 1 }}>
           {!editingChunk ? (
             <TextField
-              label="Chunk key (tùy chọn)"
+              label="Mã mục (tùy chọn)"
               helperText="Để trống để hệ thống tự sinh. Ví dụ: parent-faq-001"
               value={form.chunkKey}
               onChange={(event) => setForm((current) => ({ ...current, chunkKey: event.target.value }))}
             />
           ) : (
-            <TextField disabled label="Chunk key" value={form.chunkKey} />
+            <TextField disabled label="Mã mục" value={form.chunkKey} />
           )}
           <TextField
-            label="Section"
+            label="Chuyên mục"
             required
             value={form.section}
             onChange={(event) => setForm((current) => ({ ...current, section: event.target.value }))}
           />
           <Box>
-            <Typography sx={{ mb: 1 }} variant="subtitle2">Audience</Typography>
+            <Typography sx={{ mb: 1 }} variant="subtitle2">Đối tượng xem</Typography>
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
               {AUDIENCE_OPTIONS.map((audience) => (
                 <Chip
@@ -508,7 +508,7 @@ function AiKnowledgeChunksPage() {
                 checked={form.placeholder}
                 onChange={(event) => setForm((current) => ({ ...current, placeholder: event.target.checked }))}
               />
-              <Typography variant="body2">Placeholder (không index RAG)</Typography>
+              <Typography variant="body2">Chỉ giữ chỗ (không đưa vào chỉ mục RAG)</Typography>
             </Stack>
             <TextField
               label="Thứ tự"

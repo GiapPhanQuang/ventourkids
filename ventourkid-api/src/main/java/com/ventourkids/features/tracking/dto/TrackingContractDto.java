@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 public class TrackingContractDto {
@@ -32,26 +31,46 @@ public class TrackingContractDto {
         private Instant expiresAt;
     }
 
+    /** Live location of the tour guide assigned to a vehicle (phone GPS). */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
     @Builder
     public static class TrackerLocationView {
-        private UUID assignmentId;
+        private UUID operationVehicleId;
+        private UUID tourGuideId;
+        private String guideName;
         private String targetType;
-        private UUID targetId;
-        private UUID deviceId;
-        private String deviceCode;
+        private String vehicleLabel;
+        private String driverName;
+        private String driverPhone;
         private BigDecimal latitude;
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
-        private BigDecimal speedKph;
         private String qualityStatus;
-        private String trackerState;
+        /**
+         * LIVE = phone still sending GPS;
+         * LOST = no recent ping while the tour is still being tracked;
+         * ENDED = tour completed/cancelled — tracking stopped intentionally (not an alarm).
+         */
+        private String freshness;
         private Integer batteryLevel;
-        private Integer signalQuality;
         private Instant recordedAt;
+        /** Seconds since last POSITION. UI should format this; not a network RTT. */
         private Long lastSeenAgeSeconds;
+        @Builder.Default
+        private List<RecentFixView> recentPositions = List.of();
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class RecentFixView {
+        private BigDecimal latitude;
+        private BigDecimal longitude;
+        private BigDecimal accuracyMeters;
+        private Instant recordedAt;
     }
 
     @Data
@@ -66,7 +85,25 @@ public class TrackingContractDto {
         private Double latitude;
         private Double longitude;
         private Instant plannedStart;
-        private Instant plannedEnd;
+        private String progressStatus;
+        private Instant arrivedAt;
+        private Instant completedAt;
+        @Builder.Default
+        private List<CheckpointVehicleArrivalView> vehicleArrivals = List.of();
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CheckpointVehicleArrivalView {
+        private UUID operationVehicleId;
+        private String vehicleLabel;
+        private Instant arrivedAt;
+        private Instant completedAt;
+        private String source;
+        /** ARRIVED or COMPLETED for this vehicle only — not the tour-wide rollup. */
+        private String progressStatus;
     }
 
     @Data
@@ -76,7 +113,7 @@ public class TrackingContractDto {
     public static class AlertView {
         private UUID id;
         private UUID operationPlanId;
-        private UUID assignmentId;
+        private UUID tourGuideId;
         private String alertType;
         private String severity;
         private String status;
@@ -92,9 +129,10 @@ public class TrackingContractDto {
     @Builder
     public static class TrackingSnapshotResponse {
         private UUID operationPlanId;
+        /** Operation plan status (e.g. IN_PROGRESS, COMPLETED). */
+        private String operationStatus;
         private Instant generatedAt;
         private List<TrackerLocationView> locations;
-        private List<Map<String, Object>> etas;
         private List<CheckpointView> checkpoints;
         private List<AlertView> activeAlerts;
     }

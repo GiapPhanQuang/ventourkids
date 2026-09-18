@@ -55,21 +55,23 @@ public class AccompanyingQueryService {
                 .toList();
     }
 
-    private AccompanyingAdultResponse toResponse(BookingRosterAccompanying adult) {
+    public AccompanyingAdultResponse toResponse(BookingRosterAccompanying adult) {
         return new AccompanyingAdultResponse(
                 adult.getId(),
                 adult.getBookingId(),
-                adult.getImportBatch().getId(),
+                adult.getImportBatch() == null ? null : adult.getImportBatch().getId(),
                 adult.getRowNumber(),
                 adult.getParticipantRole(),
                 adult.getFullName(),
                 adult.getFullNameMasked(),
                 adult.getPhone(),
                 adult.getPhoneMasked(),
+                adult.getEmail(),
                 adult.getAssignedClassName(),
                 adult.getOperationVehicleId(),
                 adult.getRosterStatus(),
                 adult.getAccountProvisionStatus(),
+                adult.getUserProfileId(),
                 adult.getCreatedAt(),
                 adult.getUpdatedAt());
     }

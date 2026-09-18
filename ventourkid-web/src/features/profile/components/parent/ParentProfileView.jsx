@@ -5,7 +5,7 @@ import ChildCareOutlinedIcon from '@mui/icons-material/ChildCareOutlined'
 import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined'
 
 import ParentProfileHeader from './ParentProfileHeader'
-import ParentProfileInfoCard from './ParentProfileInfoCard'
+import ProfileEditForm from '../ProfileEditForm'
 import ParentConnectedChildrenCard from './ParentConnectedChildrenCard'
 import ParentSecuritySettingsCard from './ParentSecuritySettingsCard'
 import { getLinkedChildren } from '../../../dashboard/api/parentDashboardApi'
@@ -96,7 +96,7 @@ function ParentProfileView({ profile, user, onProfileUpdated }) {
 
       {/* Tab Contents */}
       {activeTab === 0 && (
-        <ParentProfileInfoCard
+        <ProfileEditForm
           profile={profile}
           user={user}
           onProfileUpdated={onProfileUpdated}

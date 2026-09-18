@@ -11,91 +11,85 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 @Repository
 public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
-    Page<TourMedia> findByTourIdAndStatusIn(UUID tourId, Collection<MediaStatus> statuses, Pageable pageable);
-
-    Page<TourMedia> findByTourIdAndMediaTypeAndStatusIn(
-            UUID tourId,
-            MediaType mediaType,
-            Collection<MediaStatus> statuses,
-            Pageable pageable);
 
     Page<TourMedia> findByStatus(MediaStatus status, Pageable pageable);
 
     Page<TourMedia> findByTourIdAndStatus(UUID tourId, MediaStatus status, Pageable pageable);
 
-    @Query(value = """
-            SELECT m.*
-            FROM tour_media m
-            WHERE m.tour_id = :tourId
+    List<TourMedia> findByTourIdAndStatusAndIncidentIdIsNull(UUID tourId, MediaStatus status);
+
+    /**
+     * Timeline chung của tour. mediaType/activityId/checkpointId đều tùy chọn nên newsfeed
+     * có thể kết hợp bộ lọc mà không cần thêm một biến thể query cho mỗi tổ hợp.
+     */
+    @Query("""
+            SELECT m FROM TourMedia m
+            WHERE m.tourId = :tourId
               AND m.status IN :statuses
-              AND EXISTS (
-                  SELECT 1
-                  FROM jsonb_array_elements(COALESCE(m.face_matches, '[]'::jsonb)) AS f
-                  WHERE CASE
-                          WHEN NULLIF(COALESCE(f->>'studentId', f->>'student_id'), '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-                          THEN NULLIF(COALESCE(f->>'studentId', f->>'student_id'), '')::uuid
-                          ELSE NULL
-                        END = :studentId
-                    AND COALESCE(NULLIF(f->>'confidence', '')::numeric, 0) >= :threshold
-              )
-            """,
-            countQuery = """
-            SELECT count(*)
-            FROM tour_media m
-            WHERE m.tour_id = :tourId
+              AND (:mediaType IS NULL OR m.mediaType = :mediaType)
+              AND (:activityId IS NULL OR m.activityId = :activityId)
+              AND (:checkpointId IS NULL OR m.checkpointId = :checkpointId)
+            """)
+    Page<TourMedia> findTimeline(
+            @Param("tourId") UUID tourId,
+            @Param("mediaType") MediaType mediaType,
+            @Param("activityId") UUID activityId,
+            @Param("checkpointId") UUID checkpointId,
+            @Param("statuses") Collection<MediaStatus> statuses,
+            Pageable pageable);
+
+    /** Ảnh mà InsightFace nhận diện đúng học sinh này (theo roster student id). */
+    @Query("""
+            SELECT m FROM TourMedia m
+            WHERE m.tourId = :tourId
               AND m.status IN :statuses
+              AND (:mediaType IS NULL OR m.mediaType = :mediaType)
+              AND (:activityId IS NULL OR m.activityId = :activityId)
+              AND (:checkpointId IS NULL OR m.checkpointId = :checkpointId)
               AND EXISTS (
-                  SELECT 1
-                  FROM jsonb_array_elements(COALESCE(m.face_matches, '[]'::jsonb)) AS f
-                  WHERE CASE
-                          WHEN NULLIF(COALESCE(f->>'studentId', f->>'student_id'), '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-                          THEN NULLIF(COALESCE(f->>'studentId', f->>'student_id'), '')::uuid
-                          ELSE NULL
-                        END = :studentId
-                    AND COALESCE(NULLIF(f->>'confidence', '')::numeric, 0) >= :threshold
+                  SELECT 1 FROM MediaFaceMatch f
+                  WHERE f.mediaId = m.id
+                    AND f.studentId = :studentId
+                    AND COALESCE(f.confidence, 0) >= :threshold
               )
-            """,
-            nativeQuery = true)
+            """)
     Page<TourMedia> findVisibleMediaForStudent(
             @Param("tourId") UUID tourId,
             @Param("studentId") UUID studentId,
-            @Param("statuses") Collection<String> statuses,
+            @Param("mediaType") MediaType mediaType,
+            @Param("activityId") UUID activityId,
+            @Param("checkpointId") UUID checkpointId,
+            @Param("statuses") Collection<MediaStatus> statuses,
             @Param("threshold") java.math.BigDecimal threshold,
             Pageable pageable);
 
-    @Query(value = """
-            SELECT m.*
-            FROM tour_media m
-            WHERE m.tour_id = :tourId
+    /** Tìm theo tên hiển thị đã gắn cho khuôn mặt; chỉ dành cho actor được tìm mọi học sinh. */
+    @Query("""
+            SELECT m FROM TourMedia m
+            WHERE m.tourId = :tourId
               AND m.status IN :statuses
+              AND (:mediaType IS NULL OR m.mediaType = :mediaType)
+              AND (:activityId IS NULL OR m.activityId = :activityId)
+              AND (:checkpointId IS NULL OR m.checkpointId = :checkpointId)
               AND EXISTS (
-                  SELECT 1
-                  FROM jsonb_array_elements(COALESCE(m.face_matches, '[]'::jsonb)) AS f
-                  WHERE lower(COALESCE(f->>'studentDisplayName', f->>'student_display_name', '')) LIKE concat('%', :studentName, '%')
-                    AND COALESCE(NULLIF(f->>'confidence', '')::numeric, 0) >= :threshold
+                  SELECT 1 FROM MediaFaceMatch f
+                  WHERE f.mediaId = m.id
+                    AND lower(COALESCE(f.studentDisplayName, '')) LIKE CONCAT('%', :studentName, '%')
+                    AND COALESCE(f.confidence, 0) >= :threshold
               )
-            """,
-            countQuery = """
-            SELECT count(*)
-            FROM tour_media m
-            WHERE m.tour_id = :tourId
-              AND m.status IN :statuses
-              AND EXISTS (
-                  SELECT 1
-                  FROM jsonb_array_elements(COALESCE(m.face_matches, '[]'::jsonb)) AS f
-                  WHERE lower(COALESCE(f->>'studentDisplayName', f->>'student_display_name', '')) LIKE concat('%', :studentName, '%')
-                    AND COALESCE(NULLIF(f->>'confidence', '')::numeric, 0) >= :threshold
-              )
-            """,
-            nativeQuery = true)
+            """)
     Page<TourMedia> findVisibleMediaForStudentName(
             @Param("tourId") UUID tourId,
             @Param("studentName") String studentName,
-            @Param("statuses") Collection<String> statuses,
+            @Param("mediaType") MediaType mediaType,
+            @Param("activityId") UUID activityId,
+            @Param("checkpointId") UUID checkpointId,
+            @Param("statuses") Collection<MediaStatus> statuses,
             @Param("threshold") java.math.BigDecimal threshold,
             Pageable pageable);
 }

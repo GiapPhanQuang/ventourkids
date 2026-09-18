@@ -9,6 +9,8 @@ public record FieldInvitationItemResult(
         UUID accompanyingId,
         String fullNameMasked,
         String phoneMasked,
+        String fullName,
+        String phone,
         String participantRole,
         UUID accountId,
         UUID invitationId,

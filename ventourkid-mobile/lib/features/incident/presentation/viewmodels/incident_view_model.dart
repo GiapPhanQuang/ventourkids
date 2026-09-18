@@ -93,6 +93,7 @@ class IncidentViewModel extends StateNotifier<IncidentViewState> {
     double? longitude,
     List<String>? affectedStudentIds,
     bool offlineCreated = false,
+    List<Map<String, dynamic>>? evidences,
   }) async {
     state = state.copyWith(isSubmitting: true, submitSuccess: false, errorMessage: null);
     try {
@@ -110,6 +111,7 @@ class IncidentViewModel extends StateNotifier<IncidentViewState> {
         longitude: longitude,
         affectedStudentIds: affectedStudentIds,
         offlineCreated: offlineCreated,
+        evidences: evidences,
       );
       // Prepend to list so it appears at the top.
       state = state.copyWith(
@@ -160,6 +162,9 @@ class IncidentViewModel extends StateNotifier<IncidentViewState> {
     required String tourId,
     required String missingStudentId,
     String? lastSeenDescription,
+    String? witnessName,
+    bool schoolCalled = false,
+    bool parentsCalled = false,
     double? reporterLatitude,
     double? reporterLongitude,
     String? trackerType,
@@ -177,6 +182,9 @@ class IncidentViewModel extends StateNotifier<IncidentViewState> {
         tourId: tourId,
         missingStudentId: missingStudentId,
         lastSeenDescription: lastSeenDescription,
+        witnessName: witnessName,
+        schoolCalled: schoolCalled,
+        parentsCalled: parentsCalled,
         reporterLatitude: reporterLatitude,
         reporterLongitude: reporterLongitude,
         trackerType: trackerType,
@@ -191,6 +199,35 @@ class IncidentViewModel extends StateNotifier<IncidentViewState> {
         selectedIncident: incident,
         incidents: [incident, ...state.incidents],
       );
+      return true;
+    } on AppFailure catch (e) {
+      state = state.copyWith(isSubmitting: false, errorMessage: e.message);
+      return false;
+    }
+  }
+
+  Future<bool> resolveIncident({
+    required String incidentId,
+    required String resolutionNote,
+    String? tourId,
+  }) async {
+    state = state.copyWith(isSubmitting: true, errorMessage: null);
+    try {
+      final updated = await _repository.resolveIncident(
+        incidentId: incidentId,
+        resolutionNote: resolutionNote,
+      );
+      final incidents = state.incidents
+          .map((item) => item.id == updated.id ? updated : item)
+          .toList();
+      state = state.copyWith(
+        isSubmitting: false,
+        selectedIncident: updated,
+        incidents: incidents,
+      );
+      if (tourId != null && tourId.isNotEmpty) {
+        await loadIncidentsByTour(tourId);
+      }
       return true;
     } on AppFailure catch (e) {
       state = state.copyWith(isSubmitting: false, errorMessage: e.message);

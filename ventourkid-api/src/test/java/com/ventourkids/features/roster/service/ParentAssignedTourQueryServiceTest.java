@@ -3,15 +3,14 @@ package com.ventourkids.features.roster.service;
 import com.ventourkids.features.identity.entity.ParentProfile;
 import com.ventourkids.features.identity.repository.ParentProfileRepository;
 import com.ventourkids.features.roster.entity.ParentChildLink;
+import com.ventourkids.features.roster.repository.ParentAssignedTourQueryRepository;
+import com.ventourkids.features.roster.repository.ParentAssignedTourQueryRepository.AssignedTourRow;
 import com.ventourkids.features.roster.repository.ParentChildLinkRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -21,7 +20,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,7 +33,7 @@ class ParentAssignedTourQueryServiceTest {
     private ParentChildLinkRepository parentChildLinkRepository;
 
     @Mock
-    private NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+    private ParentAssignedTourQueryRepository parentAssignedTourQueryRepository;
 
     @InjectMocks
     private ParentAssignedTourQueryService service;
@@ -57,15 +56,14 @@ class ParentAssignedTourQueryServiceTest {
         when(parentProfileRepository.findByAccount_Id(accountId)).thenReturn(Optional.of(parentProfile));
         when(parentChildLinkRepository.findByParentProfileIdAndStatus(parentProfileId, "VERIFIED"))
                 .thenReturn(List.of(link));
-        when(namedParameterJdbcTemplate.query(
-                anyString(),
-                any(MapSqlParameterSource.class),
-                org.mockito.ArgumentMatchers.<RowMapper<ParentAssignedTourQueryService.AssignedTourFact>>any()))
-                .thenReturn(List.of(new ParentAssignedTourQueryService.AssignedTourFact(
+        when(parentAssignedTourQueryRepository.findAssignedTours(anySet(), any()))
+                .thenReturn(List.of(new AssignedTourRow(
                         "Be An",
                         "Tour Da Lat",
                         "SCHEDULED",
-                        LocalDate.of(2026, 8, 1)
+                        LocalDate.of(2026, 8, 1),
+                        UUID.randomUUID(),
+                        "PUBLISHED"
                 )));
 
         Optional<ParentAssignedTourQueryService.ParentAssignedTourSummary> summary = service.listForAccount(accountId);

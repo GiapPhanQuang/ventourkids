@@ -1,5 +1,6 @@
 package com.ventourkids.features.aiassistant.service;
 
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.aiassistant.config.AiConstants;
 import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Map;
@@ -153,6 +155,42 @@ class AiQueryServiceTest {
     }
 
     @Test
+    void answerQuestion_returnsFallbackWhenKnowledgeBaseIsNotReady() {
+        when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked("booking flow")).thenReturn(false);
+        when(chatIntentService.detect("booking flow")).thenReturn(Optional.empty());
+        when(faqService.findInstantAnswer("booking flow")).thenReturn(Optional.empty());
+        when(chatbotConfigService.getFallbackMessage()).thenReturn(AiConstants.FALLBACK_MESSAGE);
+        when(ragRetrievalService.retrieveForGeneration(eq("booking flow"), any()))
+                .thenThrow(new AppException("AI_KB_NOT_LOADED", "Knowledge base is not ready",
+                        HttpStatus.SERVICE_UNAVAILABLE));
+
+        AiQueryResponse response = aiQueryService.answerQuestion("booking flow", CONTEXT);
+
+        assertTrue(response.answer().startsWith(AiConstants.FALLBACK_MESSAGE));
+        assertFalse(response.grounded());
+        verify(openAiChatClient, never()).generate(anyString(), anyString());
+    }
+
+    @Test
+    void answerQuestion_returnsFallbackWhenFaqEmbeddingIsUnavailable() {
+        when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked("policy question")).thenReturn(false);
+        when(chatIntentService.detect("policy question")).thenReturn(Optional.empty());
+        when(faqService.findInstantAnswer("policy question"))
+                .thenThrow(new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI embedding request failed",
+                        HttpStatus.SERVICE_UNAVAILABLE));
+        when(chatbotConfigService.getFallbackMessage()).thenReturn(AiConstants.FALLBACK_MESSAGE);
+
+        AiQueryResponse response = aiQueryService.answerQuestion("policy question", CONTEXT);
+
+        assertTrue(response.answer().startsWith(AiConstants.FALLBACK_MESSAGE));
+        assertFalse(response.grounded());
+        verify(ragRetrievalService, never()).retrieveForGeneration(anyString(), any());
+        verify(openAiChatClient, never()).generate(anyString(), anyString());
+    }
+
+    @Test
     void answerQuestion_returnsGroundedResponseWithSources() {
         when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
         when(guardrailService.isBlocked("What is VentourKids?")).thenReturn(false);
@@ -184,6 +222,39 @@ class AiQueryServiceTest {
         assertTrue(response.grounded());
         assertNull(response.sourceDisclaimer());
         assertTrue(response.sources().isEmpty());
+    }
+
+    @Test
+    void answerQuestion_returnsFallbackWhenOpenAiChatIsUnavailable() {
+        when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked("What is VentourKids?")).thenReturn(false);
+        when(chatIntentService.detect("What is VentourKids?")).thenReturn(Optional.empty());
+        when(faqService.findInstantAnswer("What is VentourKids?")).thenReturn(Optional.empty());
+        when(chatbotConfigService.getFallbackMessage()).thenReturn(AiConstants.FALLBACK_MESSAGE);
+        when(chatbotConfigService.getSystemPrompt()).thenReturn(AiConstants.DEFAULT_SYSTEM_PROMPT);
+        when(aiPolicyService.responseLanguage()).thenReturn("vi");
+        when(aiPolicyService.roleBasedContextEnabled(any())).thenReturn(false);
+
+        KnowledgeChunk chunk = new KnowledgeChunk(
+                "about-001",
+                "About VentourKids",
+                List.of("guest"),
+                "What is VentourKids?",
+                "An experiential learning platform.",
+                "context",
+                false
+        );
+        when(ragRetrievalService.retrieveForGeneration(eq("What is VentourKids?"), any()))
+                .thenReturn(new RagRetrievalResult(List.of(new ScoredChunk(chunk, 0.92d)), 0.92d));
+        when(ragRetrievalService.buildContext(any())).thenReturn("context");
+        when(openAiChatClient.generate(anyString(), anyString()))
+                .thenThrow(new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI API key is not configured",
+                        HttpStatus.SERVICE_UNAVAILABLE));
+
+        AiQueryResponse response = aiQueryService.answerQuestion("What is VentourKids?", CONTEXT);
+
+        assertTrue(response.answer().startsWith(AiConstants.FALLBACK_MESSAGE));
+        assertFalse(response.grounded());
     }
 
     @Test

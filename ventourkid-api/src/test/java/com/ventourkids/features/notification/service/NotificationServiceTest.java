@@ -56,6 +56,8 @@ class NotificationServiceTest {
     private NotificationRecipientRepository notificationRecipientRepository;
     @Mock
     private NotificationRealtimePublisher realtimePublisher;
+    @Mock
+    private FcmPushService fcmPushService;
 
     private NotificationService notificationService;
 
@@ -65,6 +67,7 @@ class NotificationServiceTest {
                 notificationRepository,
                 notificationRecipientRepository,
                 realtimePublisher,
+                fcmPushService,
                 true);
     }
 
@@ -99,7 +102,7 @@ class NotificationServiceTest {
             }
             return notification;
         });
-        when(notificationRecipientRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(notificationRecipientRepository.saveAllAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(notificationRecipientRepository.countByAccountIdAndReadAtIsNull(ACCOUNT_ID)).thenReturn(1L);
 
         UUID notificationId = notificationService.createInApp(
@@ -116,9 +119,44 @@ class NotificationServiceTest {
 
         assertThat(notificationId).isNotNull();
         ArgumentCaptor<List<NotificationRecipient>> recipientsCaptor = ArgumentCaptor.forClass(List.class);
-        verify(notificationRecipientRepository).saveAll(recipientsCaptor.capture());
+        verify(notificationRecipientRepository).saveAllAndFlush(recipientsCaptor.capture());
         assertThat(recipientsCaptor.getValue()).hasSize(1);
         verify(realtimePublisher).publishCreated(eq(ACCOUNT_ID), any(NotificationResponse.class), eq(1L));
+    }
+
+    @Test
+    void createInApp_pushesImmediatelyWhenOnlySynchronizationIsActive() {
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            when(notificationRepository.saveAndFlush(any(Notification.class))).thenAnswer(invocation -> {
+                Notification notification = invocation.getArgument(0);
+                if (notification.getId() == null) {
+                    ReflectionTestUtils.setField(notification, "id", UUID.randomUUID());
+                }
+                if (notification.getCreatedAt() == null) {
+                    ReflectionTestUtils.setField(notification, "createdAt", Instant.now());
+                }
+                return notification;
+            });
+            when(notificationRecipientRepository.saveAllAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+            when(notificationRecipientRepository.countByAccountIdAndReadAtIsNull(ACCOUNT_ID)).thenReturn(1L);
+
+            notificationService.createInApp(
+                    NotificationType.INCIDENT_ALERT,
+                    NotificationPriority.HIGH,
+                    NotificationCategory.SAFETY,
+                    "Cảnh báo: Sự cố tour",
+                    "Body",
+                    UUID.randomUUID(),
+                    "INCIDENT",
+                    Map.of("actionPath", "/school-rep/incidents"),
+                    "incident.created.staff",
+                    Set.of(ACCOUNT_ID));
+
+            verify(realtimePublisher).publishCreated(eq(ACCOUNT_ID), any(NotificationResponse.class), eq(1L));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
@@ -218,6 +256,7 @@ class NotificationServiceTest {
                 notificationRepository,
                 notificationRecipientRepository,
                 realtimePublisher,
+                fcmPushService,
                 false);
 
         AppException ex = assertThrows(AppException.class,

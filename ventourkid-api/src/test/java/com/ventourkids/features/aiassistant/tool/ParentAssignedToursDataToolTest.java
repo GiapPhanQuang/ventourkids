@@ -35,6 +35,8 @@ class ParentAssignedToursDataToolTest {
     void matches_parentTourQuestions() {
         assertTrue(tool.matches("tour nào được gán cho con tôi"));
         assertTrue(tool.matches("con tôi đi tour nào"));
+        assertTrue(tool.matches("Tour của con tôi là gì?"));
+        assertTrue(tool.matches("Con tôi đang đi tour nào?"));
         assertFalse(tool.matches("có bao nhiêu tour"));
     }
 
@@ -48,7 +50,9 @@ class ParentAssignedToursDataToolTest {
                                 "Bé An",
                                 "Tour Đà Lạt",
                                 "SCHEDULED",
-                                LocalDate.of(2026, 8, 1)
+                                LocalDate.of(2026, 8, 1),
+                                UUID.randomUUID(),
+                                "PUBLISHED"
                         ))
                 )
         ));
@@ -59,7 +63,7 @@ class ParentAssignedToursDataToolTest {
                 AiChatAudience.PARENT,
                 "PARENT"
         );
-        AiDataToolResult result = tool.execute(context);
+        AiDataToolResult result = tool.execute("tour nào được gán cho con tôi", context);
 
         assertEquals(ParentAssignedToursDataTool.CODE, result.toolCode());
         assertEquals(1, result.facts().get("linkedChildCount"));

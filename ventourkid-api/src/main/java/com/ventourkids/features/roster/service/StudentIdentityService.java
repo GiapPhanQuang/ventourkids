@@ -46,6 +46,10 @@ public class StudentIdentityService {
         return phoneLookupHash(normalizedPhone);
     }
 
+    public String parentEmailHash(String parentEmail) {
+        return emailLookupHash(parentEmail);
+    }
+
     public String identityNumberHash(UUID schoolId, RosterRow row) {
         if (isBlank(row.identityNumber())) {
             return null;
@@ -61,18 +65,18 @@ public class StudentIdentityService {
     }
 
     public String fallbackKeyHash(UUID operationPlanId, RosterRow row) {
-        return fallbackKeyHash(operationPlanId, row.fullName(), row.dateOfBirth(), row.parentPhone());
+        return fallbackKeyHash(operationPlanId, row.fullName(), row.dateOfBirth(), row.parentEmail());
     }
 
-    public String fallbackKeyHash(UUID operationPlanId, String fullName, java.time.LocalDate dateOfBirth, String parentPhone) {
-        String normalizedPhone = normalizePhoneForLookup(parentPhone);
-        if (isBlank(fullName) || dateOfBirth == null || normalizedPhone.isBlank()) {
+    public String fallbackKeyHash(UUID operationPlanId, String fullName, java.time.LocalDate dateOfBirth, String parentEmail) {
+        String normalizedEmail = normalizeEmailForLookup(parentEmail);
+        if (isBlank(fullName) || dateOfBirth == null || normalizedEmail.isBlank()) {
             return null;
         }
         String source = operationPlanId + "|"
                 + normalize(fullName) + "|"
-                + dateOfBirth + "|"
-                + normalizedPhone;
+                + dateOfBirth + "|EMAIL|"
+                + normalizedEmail;
         return sha256(source);
     }
 
@@ -82,6 +86,18 @@ public class StudentIdentityService {
             return null;
         }
         return sha256("PARENT_PHONE|" + normalizedPhone);
+    }
+
+    public String emailLookupHash(String email) {
+        String normalizedEmail = normalizeEmailForLookup(email);
+        if (normalizedEmail.isBlank()) {
+            return null;
+        }
+        return sha256("PARENT_EMAIL|" + normalizedEmail);
+    }
+
+    public String normalizeEmailForLookup(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 
     public String normalizePhoneForLookup(String value) {
@@ -167,12 +183,21 @@ public class StudentIdentityService {
 
     private String sha256(byte[] bytes) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = SHA256.get();
+            digest.reset();
             return HexFormat.of().formatHex(digest.digest(bytes));
         } catch (Exception exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);
         }
     }
+
+    private static final ThreadLocal<MessageDigest> SHA256 = ThreadLocal.withInitial(() -> {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (Exception exception) {
+            throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    });
 
     private String normalize(String value) {
         return value == null ? "" : value.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);

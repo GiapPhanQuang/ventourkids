@@ -36,6 +36,19 @@ public record BookingResponse(
         /** Tên NV kinh doanh đang phụ trách (null nếu chưa phân). */
         String salesStaffName,
 
+        /** Kế hoạch vận hành gắn booking — null nếu booking chưa xác nhận / chưa có plan. */
+        UUID operationPlanId,
+
+        /** Lead operator của kế hoạch vận hành — null nếu chưa có plan hoặc chưa nhận. */
+        UUID operatorStaffProfileId,
+        String operatorStaffName,
+
+        /** Status of linked operation plan — null if booking has no plan yet. */
+        String operationPlanStatus,
+
+        /** When the school confirmed final student headcount on the operation plan (null if not yet). */
+        Instant schoolRosterConfirmedAt,
+
         // --- Slot đón/trả HS tại trường. ID giữ legacy; mô hình mới dùng kind PICKUP/DROPOFF trong proposal. ---
         UUID pickupActivityId,
         String pickupActivityName,
@@ -43,6 +56,8 @@ public record BookingResponse(
         String dropoffActivityName,
 
         int expectedStudentCount,
+        int expectedTeacherCount,
+        int expectedParentCount,
         String targetGrade,
         LocalDate desiredTourDate,
         String specialRequirements,

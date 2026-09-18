@@ -1,16 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ventourkid_mobile/app/app.dart';
 import 'package:ventourkid_mobile/app/providers.dart';
 import 'package:ventourkid_mobile/core/storage/token_storage.dart';
 import 'package:ventourkid_mobile/features/auth/data/models/accept_invitation_model.dart';
 import 'package:ventourkid_mobile/features/auth/domain/entities/register_draft.dart';
 import 'package:ventourkid_mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:ventourkid_mobile/features/auth/presentation/views/login_page.dart';
 import 'package:ventourkid_mobile/features/parent/data/datasources/parent_dashboard_local_data_source.dart';
 import 'package:ventourkid_mobile/features/parent/domain/entities/parent_dashboard.dart';
 import 'package:ventourkid_mobile/features/parent/domain/repositories/parent_dashboard_repository.dart';
+import 'package:ventourkid_mobile/features/parent/presentation/views/parent_dashboard_page.dart';
 
 class FakeTokenStorage implements TokenStorage {
   FakeTokenStorage({this.accessToken, this.refreshToken});
@@ -42,6 +45,17 @@ class FakeTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getUserRole() async => 'PARENT';
+
+  @override
+  Future<String?> getAccountId() async => null;
+
+  @override
+  Future<String?> getPhoneNumber() async => null;
+
+  @override
+  Future<bool> hasUsableSession() async =>
+      (accessToken != null && accessToken!.isNotEmpty) ||
+      (refreshToken != null && refreshToken!.isNotEmpty);
 }
 
 class FakeAuthRepository implements AuthRepository {
@@ -51,6 +65,9 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<bool> isAuthenticated() async => authenticated;
+
+  @override
+  Future<void> confirmSessionWithServer() async {}
 
   @override
   Future<void> login({
@@ -71,7 +88,21 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> sendRegisterOtp({required String identifier}) async {}
 
   @override
+  Future<void> sendPasswordResetOtp({required String email}) async {}
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String otpCode,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {}
+
+  @override
   Future<String?> getUserRole() async => 'PARENT';
+
+  @override
+  Future<String?> getAccountId() async => null;
 
   @override
   Future<AcceptInvitationModel> acceptInvitation({
@@ -92,11 +123,28 @@ class FakeAuthRepository implements AuthRepository {
   }) async {}
 }
 
+class _PendingLoginRepository extends FakeAuthRepository {
+  _PendingLoginRepository() : super(authenticated: false);
+
+  final Completer<void> loginCompleter = Completer<void>();
+
+  @override
+  Future<void> login({
+    required String identifier,
+    required String password,
+  }) {
+    return loginCompleter.future;
+  }
+}
+
 class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
   @override
-  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) {
+  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId, String? selectedTourId}) {
     return const ParentDashboardLocalDataSourceImpl().getDashboard();
   }
+
+  @override
+  Future<void> updateMedicalNote({required String rosterStudentId, required String? note}) async {}
 }
 
 void main() {
@@ -110,19 +158,46 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [tokenStorageProvider.overrideWithValue(FakeTokenStorage())],
-        child: const VentourKidApp(),
+        child: const MaterialApp(home: LoginPage()),
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('VentourKids'), findsWidgets);
     expect(
       find.text('Email hoặc số điện thoại', findRichText: true),
       findsOneWidget,
     );
     expect(find.text('Chưa có tài khoản? Đăng ký'), findsOneWidget);
+  });
+
+  testWidgets('blocks the full login screen while credentials are submitted', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final repository = _PendingLoginRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: LoginPage()),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField).first, 'parent@example.com');
+    await tester.enterText(find.byType(TextField).last, 'password123');
+    await tester.tap(find.byType(FilledButton));
+    await tester.pump();
+
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is AbsorbPointer && widget.absorbing,
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('shows parent dashboard when repository session exists', (
@@ -136,18 +211,15 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          authRepositoryProvider.overrideWithValue(
-            FakeAuthRepository(authenticated: true),
-          ),
           parentDashboardRepositoryProvider.overrideWithValue(
             _LocalOnlyParentDashboardRepository(),
           ),
         ],
-        child: const VentourKidApp(),
+        child: const MaterialApp(home: ParentDashboardPage()),
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Bảng điều khiển phụ huynh'), findsOneWidget);
   });

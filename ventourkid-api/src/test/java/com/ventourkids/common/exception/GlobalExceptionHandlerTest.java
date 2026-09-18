@@ -5,12 +5,15 @@ import org.springframework.context.support.StaticMessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 
+import java.io.IOException;
 import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GlobalExceptionHandlerTest {
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(new StaticMessageSource());
@@ -84,5 +87,22 @@ class GlobalExceptionHandlerTest {
         assertNotNull(response.getBody());
         assertEquals("ACCESS_DENIED", response.getBody().code());
         assertEquals(403, response.getBody().status());
+    }
+
+    @Test
+    void clientAbortIOExceptionIsBenign() {
+        IOException exception = new IOException(
+                "An established connection was aborted by the software in your host machine");
+        assertTrue(GlobalExceptionHandler.isBenignClientDisconnect(exception));
+        handler.handleIOException(exception, new MockHttpServletResponse());
+    }
+
+    @Test
+    void unknownClientAbortDoesNotReturnErrorBody() {
+        IOException exception = new IOException(
+                "An established connection was aborted by the software in your host machine");
+        ResponseEntity<ErrorResponse> response = handler.handleUnknown(
+                exception, Locale.ENGLISH, new MockHttpServletResponse());
+        assertEquals(null, response);
     }
 }

@@ -6,6 +6,7 @@ package com.ventourkids.features.incident.entity;
 public enum ReporterRole {
     TOUR_GUIDE,
     TEACHER,
+    PARENT,
     TOUR_OPERATOR_STAFF,
     TOUR_MANAGER,
     SYSTEM

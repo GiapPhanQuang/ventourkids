@@ -13,4 +13,6 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
     boolean existsByBookingVersion_IdAndStatusIn(UUID bookingVersionId, List<ContractStatus> statuses);
 
     List<Contract> findByStatus(ContractStatus status);
+
+    List<Contract> findByRevenueRecognizedAtIsNotNullOrderByRevenueRecognizedAtDesc();
 }

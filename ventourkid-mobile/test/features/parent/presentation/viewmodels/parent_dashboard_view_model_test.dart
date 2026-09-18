@@ -44,8 +44,6 @@ const _dashboard = ParentDashboardData(
   currentJourney: ParentJourneySummary(
     name: 'Chuyến đi thử nghiệm',
     statusLabel: 'Đang di chuyển',
-    remainingDistance: '1 km',
-    estimatedArrival: '10:00',
     punctualityLabel: 'Đúng giờ',
   ),
   quickActions: [],
@@ -59,13 +57,24 @@ class _FakeParentDashboardRepository implements ParentDashboardRepository {
   void complete(ParentDashboardData data) => _completer.complete(data);
 
   @override
-  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) =>
-      _completer.future;
+  Future<ParentDashboardData> getDashboard({
+    String? selectedRosterStudentId,
+    String? selectedTourId,
+  }) => _completer.future;
+
+  @override
+  Future<void> updateMedicalNote({required String rosterStudentId, required String? note}) async {}
 }
 
 class _FailingParentDashboardRepository implements ParentDashboardRepository {
   @override
-  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) {
+  Future<ParentDashboardData> getDashboard({
+    String? selectedRosterStudentId,
+    String? selectedTourId,
+  }) {
     return Future<ParentDashboardData>.error(StateError('load failed'));
   }
+
+  @override
+  Future<void> updateMedicalNote({required String rosterStudentId, required String? note}) async {}
 }

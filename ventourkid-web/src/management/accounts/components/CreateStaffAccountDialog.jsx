@@ -42,7 +42,7 @@ const passwordRules = [
 const STAFF_ROLES = [
   { value: 'SALES_STAFF', label: 'Nhân viên kinh doanh' },
   { value: 'TOUR_MANAGER', label: 'Quản lý tour' },
-  { value: 'TOUR_OPERATOR_STAFF', label: 'Điều hành tour' },
+  { value: 'TOUR_OPERATOR_STAFF', label: 'Vận hành tour' },
   { value: 'TOUR_GUIDE', label: 'Hướng dẫn viên' }
 ]
 
@@ -113,7 +113,7 @@ export default function CreateStaffAccountDialog({
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Grid container spacing={2} sx={{ mt: 0.5 }}>
-          <Grid item xs={12}>
+          <Grid size={{ xs: 12 }}>
             <TextField
               fullWidth
               label="Họ và tên"
@@ -123,7 +123,7 @@ export default function CreateStaffAccountDialog({
               autoFocus
             />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid size={{ xs: 12, sm: 6 }}>
             <TextField
               fullWidth
               label="Email"
@@ -133,7 +133,7 @@ export default function CreateStaffAccountDialog({
               disabled={isSubmitting}
             />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid size={{ xs: 12, sm: 6 }}>
             <TextField
               fullWidth
               label="Số điện thoại"
@@ -142,7 +142,7 @@ export default function CreateStaffAccountDialog({
               disabled={isSubmitting}
             />
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={{ xs: 12 }}>
             <TextField
               select
               fullWidth
@@ -158,7 +158,7 @@ export default function CreateStaffAccountDialog({
               ))}
             </TextField>
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid size={{ xs: 12, sm: 6 }}>
             <TextField
               fullWidth
               label="Mật khẩu tạm thời"
@@ -191,7 +191,7 @@ export default function CreateStaffAccountDialog({
               ))}
             </Box>
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid size={{ xs: 12, sm: 6 }}>
             <TextField
               fullWidth
               label="Xác nhận mật khẩu"

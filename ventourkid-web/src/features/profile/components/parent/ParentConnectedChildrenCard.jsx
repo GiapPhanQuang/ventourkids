@@ -131,7 +131,7 @@ function ParentConnectedChildrenCard({ childrenList = [], loading = false }) {
                 Học sinh đã liên kết ({childrenList.length})
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Các chuyến đã xác thực OTP theo số điện thoại phụ huynh trong roster.
+                Các chuyến đã xác thực OTP qua email phụ huynh đã đăng ký.
               </Typography>
             </Box>
           </Stack>
@@ -147,7 +147,7 @@ function ParentConnectedChildrenCard({ childrenList = [], loading = false }) {
               px: 2.5,
             }}
           >
-            Vào Dashboard chuyến đi
+            Vào bảng điều khiển chuyến đi
           </Button>
         </Stack>
 
@@ -172,7 +172,7 @@ function ParentConnectedChildrenCard({ childrenList = [], loading = false }) {
               Chưa có chuyến học sinh nào được liên kết
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460, mx: 'auto', mb: 3 }}>
-              Cập nhật số điện thoại trong hồ sơ, sau đó vào Dashboard để hệ thống tìm roster phù hợp và gửi OTP xác thực.
+              Cập nhật số điện thoại trong hồ sơ, sau đó vào bảng điều khiển để hệ thống tìm danh sách phù hợp và gửi mã xác thực.
             </Typography>
             <Button
               variant="contained"

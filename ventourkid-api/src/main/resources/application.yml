@@ -10,6 +10,20 @@ spring:
       - optional:file:../../.env[.properties]
   application:
     name: ventourkid-api
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS_ENABLE:true}
+          connectiontimeout: ${MAIL_SMTP_CONNECTION_TIMEOUT_MS:10000}
+          timeout: ${MAIL_SMTP_TIMEOUT_MS:10000}
+          writetimeout: ${MAIL_SMTP_WRITE_TIMEOUT_MS:10000}
   elasticsearch:
     uris: ${SPRING_ELASTICSEARCH_URIS:http://localhost:9200}
   messages:
@@ -19,6 +33,13 @@ spring:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+    hikari:
+      # Supabase pooler (6543) tolerates several client connections; size 2 starves concurrent API calls.
+      maximum-pool-size: ${POSTGRES_MAX_POOL_SIZE:10}
+      minimum-idle: ${POSTGRES_MIN_IDLE:1}
+      connection-timeout: ${POSTGRES_CONNECTION_TIMEOUT_MS:15000}
+      # 0 = disabled. Remote DB latency can exceed 20s and falsely trip leak detection.
+      leak-detection-threshold: ${POSTGRES_LEAK_DETECTION_MS:0}
   data:
     redis.repositories.enabled: false
     redis:
@@ -55,23 +76,6 @@ spring:
       properties:
         spring.json.trusted.packages: "com.ventourkids.*"
         spring.json.value.default.type: com.ventourkids.integration.kafka.DomainEvent
-  mqtt:
-    tracking:
-      enabled: ${TRACKING_MQTT_ENABLED:false}
-      broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
-      topic: ${TRACKING_MQTT_TOPIC:$share/ventourkids-ingestors/ventourkids/v1/devices/+/telemetry}
-      client-id: ${TRACKING_MQTT_CLIENT_ID:ventourkids-api-tracking-ingestion}
-      username: ${TRACKING_MQTT_USERNAME:}
-      password: ${TRACKING_MQTT_PASSWORD:}
-      qos: ${TRACKING_MQTT_QOS:1}
-      completion-timeout-millis: ${TRACKING_MQTT_COMPLETION_TIMEOUT_MILLIS:5000}
-      require-tls: ${TRACKING_MQTT_REQUIRE_TLS:true}
-      trust-store: ${TRACKING_MQTT_TRUST_STORE:}
-      trust-store-password: ${TRACKING_MQTT_TRUST_STORE_PASSWORD:}
-      trust-store-type: ${TRACKING_MQTT_TRUST_STORE_TYPE:PKCS12}
-      keep-alive-seconds: ${TRACKING_MQTT_KEEP_ALIVE_SECONDS:30}
-      max-inflight: ${TRACKING_MQTT_MAX_INFLIGHT:100}
-
 security:
   jwt:
     access-secret: ${JWT_ACCESS_SECRET:default-secret-key-that-is-at-least-32-bytes-long}
@@ -103,6 +107,9 @@ notification:
     enabled: ${NOTIFICATION_SSE_ENABLED:true}
   demo:
     enabled: ${NOTIFICATION_DEMO_ENABLED:true}
+  fcm:
+    enabled: ${NOTIFICATION_FCM_ENABLED:false}
+    credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
 
 app:
   encryption-key: ${APP_ENCRYPTION_KEY:}
@@ -118,19 +125,29 @@ app:
     max-roster-ids-per-request: ${PARENT_INVITE_MAX_ROSTER_IDS:100}
     resend-cooldown-seconds: ${PARENT_INVITE_RESEND_COOLDOWN_SECONDS:60}
     public-base-url: ${PARENT_INVITE_PUBLIC_BASE_URL:https://app.ventourkids.local}
-    # Space host dots in SMS so SIM gateways are less likely to block links (user deletes spaces).
-    sms-obfuscate-url: ${PARENT_INVITE_SMS_OBFUSCATE_URL:true}
-    # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
-    sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
-    field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
-
-sms:
-  otp-template: ${SMS_OTP_TEMPLATE:VK %s}
-  gateway:
-    url: ${SMS_GATEWAY_URL:}
-    token: ${SMS_GATEWAY_TOKEN:}
-    timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
-
+  face-enrollment:
+    # Daily at 08:00 — per-package consent schedules take precedence; this is only the legacy fallback.
+    # Runs each minute; each consent package selects the exact Vietnam-time reminder minute.
+    reminder-cron: ${FACE_ENROLLMENT_REMINDER_CRON:0 * * * * *}
+    reminder-days: ${FACE_ENROLLMENT_REMINDER_DAYS:7,3}
+    # Also email sale / lead operator / vehicle teachers via SMTP (Gmail when spring.mail is configured).
+    reminder-email-enabled: ${FACE_ENROLLMENT_REMINDER_EMAIL_ENABLED:true}
+    # Show CONFIRMED tours on GV/HDV dashboard when desired_tour_date is within today..today+N (pre-trip face enroll).
+    prep-lead-days: ${FACE_ENROLLMENT_PREP_LEAD_DAYS:7}
+  attendance:
+    # Mobile "Sắp tới" list + itinerary/prep API access window (must stay aligned).
+    upcoming-window-days: ${ATTENDANCE_UPCOMING_WINDOW_DAYS:30}
+  face-consent:
+    # Materialize FACE_ATTENDANCE declines when parent_consent_package.deadlineAt has passed with no response.
+    # Check each minute so a passed deadline is materialized promptly.
+    deadline-decline-cron: ${FACE_CONSENT_DEADLINE_DECLINE_CRON:0 * * * * *}
+  operation-plan:
+    ready-gates:
+      # G16: ≥1 insurance file with status VERIFIED (TM)
+      insurance-enabled: ${OPPLAN_READY_INSURANCE_ENABLED:true}
+      meal-allergy-enabled: ${OPPLAN_READY_MEAL_ALLERGY_ENABLED:true}
+      # Require lat/lng on every checkpoint before READY
+      coordinate-enabled: ${OPPLAN_READY_COORDINATE_ENABLED:true}
 map4d:
   api-key: ${MAP4D_API_KEY:${WEB_MAP4D_API_KEY:${VITE_MAP4D_API_KEY:}}}
   base-url: ${MAP4D_BASE_URL:https://api.map4d.vn/sdk}
@@ -140,6 +157,15 @@ map4d:
   timeout-seconds: ${MAP4D_TIMEOUT_SECONDS:10}
 
 email:
+  async:
+    core-pool-size: ${EMAIL_ASYNC_CORE_POOL_SIZE:1}
+    max-pool-size: ${EMAIL_ASYNC_MAX_POOL_SIZE:2}
+    queue-capacity: ${EMAIL_ASYNC_QUEUE_CAPACITY:1000}
+  smtp:
+    # Minimum gap between any SMTP send (ms). 117 consents ≈ 4 min at 2000ms — avoids Gmail 454 login storms.
+    min-send-interval-ms: ${EMAIL_SMTP_MIN_SEND_INTERVAL_MS:2000}
+    consent-max-retries: ${EMAIL_CONSENT_MAX_RETRIES:3}
+    consent-retry-backoff-ms: ${EMAIL_CONSENT_RETRY_BACKOFF_MS:30000}
   otp:
     from: ${EMAIL_OTP_FROM:no-reply@ventourkids.com}
     from-name: ${EMAIL_OTP_FROM_NAME:VentourKids}
@@ -152,9 +178,6 @@ email:
     operations-image-url: "${EMAIL_OTP_OPERATIONS_IMAGE_URL:https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=480&q=80}"
     safety-image-url: "${EMAIL_OTP_SAFETY_IMAGE_URL:https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=760&q=80}"
     tracking-image-url: "${EMAIL_OTP_TRACKING_IMAGE_URL:https://images.unsplash.com/photo-1516321497487-e288fb19713f?auto=format&fit=crop&w=760&q=80}"
-  sendgrid:
-    api-key: ${EMAIL_SENDGRID_API_KEY:}
-    data-residency: ${EMAIL_SENDGRID_DATA_RESIDENCY:}
 aws:
   access-key: ${AWS_ACCESS_KEY}
   secret-key: ${AWS_SECRET_KEY}
@@ -169,9 +192,13 @@ aws:
 media:
   insightface:
     enabled: ${INSIGHTFACE_ENABLED:false}
-    base-url: ${INSIGHTFACE_BASE_URL:}
+    # API trên host + InsightFace Docker (ports 8088:8088) → chỉ localhost.
+    base-url: ${INSIGHTFACE_BASE_URL:http://localhost:8088}
+    docker-base-url: ${INSIGHTFACE_DOCKER_BASE_URL:}
+    fallback-base-urls: ${INSIGHTFACE_FALLBACK_BASE_URLS:}
     api-key: ${INSIGHTFACE_API_KEY:}
-    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.63}
+    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.55}
+    candidate-threshold: ${INSIGHTFACE_CANDIDATE_THRESHOLD:0.45}
     embedding-model-name: ${INSIGHTFACE_EMBEDDING_MODEL_NAME:InsightFace}
     embedding-model-version: ${INSIGHTFACE_MODEL_NAME:buffalo_l}
     embedding-dimension: ${INSIGHTFACE_EMBEDDING_DIMENSION:512}
@@ -181,15 +208,13 @@ elasticsearch:
   host: ${ELASTICSEARCH_HOST:localhost}
   port: ${ELASTICSEARCH_PORT:9200}
   scheme: ${ELASTICSEARCH_SCHEME:http}
+  connect-timeout-ms: ${ELASTICSEARCH_CONNECT_TIMEOUT_MS:5000}
+  socket-timeout-ms: ${ELASTICSEARCH_SOCKET_TIMEOUT_MS:30000}
   indexes:
     students: ${ELASTICSEARCH_STUDENTS_INDEX:ventourkids-students}
     face-samples: ${ELASTICSEARCH_FACE_SAMPLES_INDEX:ventourkids-face-samples}
     media: ${ELASTICSEARCH_MEDIA_INDEX:ventourkids-media}
-
-livekit:
-  api-key: ${LIVEKIT_API_KEY}
-  api-secret: ${LIVEKIT_API_SECRET}
-  server-url: ${LIVEKIT_SERVER_URL}
+    tour-packages: ${ELASTICSEARCH_TOUR_PACKAGES_INDEX:ventourkids-tour-packages}
 
 springdoc:
   swagger-ui:
@@ -210,9 +235,12 @@ management:
     prometheus:
       enabled: true
   health:
-    # Avoid WARN spam when local ES is down; feature search uses elasticsearch.enabled separately.
+    # Keep API health independent from optional ES fallback paths.
     elasticsearch:
-      enabled: ${ELASTICSEARCH_ENABLED:false}
+      enabled: ${MANAGEMENT_HEALTH_ELASTICSEARCH_ENABLED:false}
+    # Gmail SMTP auth on every Docker healthcheck amplifies 454 rate limits — mail is not a liveness gate.
+    mail:
+      enabled: false
   metrics:
     tags:
       application: ventourkid-api
@@ -231,32 +259,21 @@ monitoring:
     initial-delay-ms: ${BUSINESS_METRICS_INITIAL_DELAY_MS:30000}
 
 ventourkids:
+  retention:
+    face-cron: ${RETENTION_FACE_CRON:0 15 * * * *}
+    media-cron: ${RETENTION_MEDIA_CRON:0 0 3 * * *}
+    roster-cron: ${RETENTION_ROSTER_CRON:0 30 3 * * *}
+    media-reminder-cron: ${RETENTION_MEDIA_REMINDER_CRON:0 0 9 * * *}
+    media-reminder-days: ${RETENTION_MEDIA_REMINDER_DAYS:7,3,1}
   kafka:
     enabled: ${KAFKA_ENABLED:false}
     topics:
       media-events: media.events
       attendance-events: attendance.events
       notification-events: notification.events
-      audit-events: audit.events
-      incident-events: incident.events
-      operation-events: operation.events
       elasticsearch-sync-events: elasticsearch.sync.events
-      parent-events: parent.events
-      consent-events: consent.events
-      tracking-events: tracking.telemetry.v1
 
   tracking:
-    broker-provisioning:
-      enabled: ${TRACKING_BROKER_PROVISIONING_ENABLED:false}
-      broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
-      admin-username: ${TRACKING_MQTT_USERNAME:}
-      admin-password: ${TRACKING_MQTT_PASSWORD:}
-      client-id: ${TRACKING_BROKER_CLIENT_ID:ventourkids-api-provisioner}
-      trust-store: ${TRACKING_MQTT_TRUST_STORE:}
-      trust-store-password: ${TRACKING_MQTT_TRUST_STORE_PASSWORD:}
-      trust-store-type: ${TRACKING_MQTT_TRUST_STORE_TYPE:PKCS12}
-      timeout: ${TRACKING_BROKER_TIMEOUT:10s}
-      retry-delay: ${TRACKING_BROKER_RETRY_DELAY:5s}
     ingestion:
       max-timestamp-drift: ${TRACKING_MAX_TIMESTAMP_DRIFT:15m}
       max-offline-age: ${TRACKING_MAX_OFFLINE_AGE:24h}
@@ -276,6 +293,13 @@ ventourkids:
       telemetry-retention-days: ${TRACKING_TELEMETRY_RETENTION_DAYS:30}
       ingestion-log-retention-days: ${TRACKING_INGESTION_LOG_RETENTION_DAYS:14}
       batch-size: ${TRACKING_RETENTION_BATCH_SIZE:1000}
+    geofence-checkpoint-events:
+      enabled: ${TRACKING_GEOFENCE_CHECKPOINT_EVENTS:true}
+      require-current-checkpoint: true
+      auto-start-journey: true
+      require-arrival-before-complete: false
+      radius-meters: ${TRACKING_GEOFENCE_RADIUS_METERS:150}
+      exit-radius-meters: ${TRACKING_GEOFENCE_EXIT_RADIUS_METERS:200}
 
 ai:
   knowledge-base:
@@ -305,7 +329,7 @@ openai:
   base-url: ${OPENAI_BASE_URL:https://api.openai.com}
   embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
-  timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}
+  timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:60}
 
 # ─── Incident Management (Epic 17) ────────────────────────────────────────────
 # BR-102: Unacknowledged OPEN incidents are auto-escalated after this many minutes.

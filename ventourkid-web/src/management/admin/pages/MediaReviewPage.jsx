@@ -65,7 +65,7 @@ const ROLE_LABELS = {
   TEACHER: 'Giáo viên',
   TOUR_GUIDE: 'Hướng dẫn viên',
   TOUR_MANAGER: 'Quản lý tour',
-  TOUR_OPERATOR_STAFF: 'Điều hành tour',
+  TOUR_OPERATOR_STAFF: 'Vận hành tour',
 }
 
 function formatDate(value) {
@@ -105,9 +105,30 @@ function faceStatusColor(status) {
 }
 
 function matchLabel(match) {
-  const name = match.studentDisplayName || match.studentId || 'Không rõ học sinh'
+  if (!match.studentId && !match.studentDisplayName) {
+    if (match.matchStatus === 'UNKNOWN') {
+      return 'Khuôn mặt không khớp roster'
+    }
+    return 'Không rõ học sinh'
+  }
+  const name = match.studentDisplayName || match.studentId
   const confidence = match.confidence == null ? null : `${Math.round(Number(match.confidence) * 100)}%`
+  if (match.matchStatus === 'LOW_CONFIDENCE' && confidence) {
+    return `${name} (độ tin thấp ${confidence})`
+  }
   return confidence ? `${name} (${confidence})` : name
+}
+
+function faceMatchSummary(matches = []) {
+  if (!matches.length) {
+    return null
+  }
+  const matched = matches.filter((match) => match.matchStatus === 'MATCHED').length
+  const lowConfidence = matches.filter((match) => match.matchStatus === 'LOW_CONFIDENCE').length
+  if (matched === 0 && lowConfidence === 0) {
+    return `Phát hiện ${matches.length} khuôn mặt, chưa khớp học sinh nào trong tour`
+  }
+  return `Phát hiện ${matches.length} khuôn mặt, khớp ${matched} học sinh${lowConfidence ? `, ${lowConfidence} nghi ngờ` : ''}`
 }
 
 const FACE_MATCH_STATUS_ORDER = {
@@ -123,6 +144,95 @@ function sortedFaceMatches(matches = []) {
     if (statusA !== statusB) return statusA - statusB
     return Number(b.confidence || 0) - Number(a.confidence || 0)
   })
+}
+
+function safeNumber(value) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+function parseBoundingBox(value) {
+  if (!value) return null
+
+  let box = value
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    try {
+      box = JSON.parse(trimmed)
+    } catch {
+      const numbers = trimmed.match(/-?\d+(?:\.\d+)?/g)?.map(Number)
+      if (!numbers || numbers.length < 4) return null
+      box = numbers
+    }
+  }
+
+  if (Array.isArray(box)) {
+    const [first, second, third, fourth] = box.map(safeNumber)
+    if ([first, second, third, fourth].some((number) => number == null)) return null
+    return third > first && fourth > second
+      ? { x1: first, y1: second, x2: third, y2: fourth }
+      : { x1: first, y1: second, x2: first + third, y2: second + fourth }
+  }
+
+  if (typeof box !== 'object') return null
+  const left = safeNumber(box.x1 ?? box.left ?? box.xMin ?? box.x_min ?? box.x)
+  const top = safeNumber(box.y1 ?? box.top ?? box.yMin ?? box.y_min ?? box.y)
+  const right = safeNumber(box.x2 ?? box.right ?? box.xMax ?? box.x_max)
+  const bottom = safeNumber(box.y2 ?? box.bottom ?? box.yMax ?? box.y_max)
+  const width = safeNumber(box.width ?? box.w)
+  const height = safeNumber(box.height ?? box.h)
+
+  if (left == null || top == null) return null
+  if (right != null && bottom != null) {
+    return { x1: left, y1: top, x2: right, y2: bottom }
+  }
+  if (width != null && height != null) {
+    return { x1: left, y1: top, x2: left + width, y2: top + height }
+  }
+  return null
+}
+
+function normalizeFaceBox(rawBox, imageSize) {
+  if (!rawBox) return null
+  const values = [rawBox.x1, rawBox.y1, rawBox.x2, rawBox.y2]
+  if (values.some((value) => !Number.isFinite(value))) return null
+
+  const isNormalized = values.every((value) => value >= 0 && value <= 1)
+  if (!isNormalized && (!imageSize?.width || !imageSize?.height)) return null
+
+  const imageWidth = isNormalized ? 1 : imageSize.width
+  const imageHeight = isNormalized ? 1 : imageSize.height
+  const rawLeft = Math.max(0, Math.min(rawBox.x1, rawBox.x2))
+  const rawTop = Math.max(0, Math.min(rawBox.y1, rawBox.y2))
+  const rawRight = Math.min(imageWidth, Math.max(rawBox.x1, rawBox.x2))
+  const rawBottom = Math.min(imageHeight, Math.max(rawBox.y1, rawBox.y2))
+  const rawWidth = rawRight - rawLeft
+  const rawHeight = rawBottom - rawTop
+  if (rawWidth <= 0 || rawHeight <= 0) return null
+
+  const horizontalPadding = Math.max(rawWidth * 0.22, imageWidth * 0.008)
+  const verticalPadding = Math.max(rawHeight * 0.22, imageHeight * 0.01)
+  const left = Math.max(0, rawLeft - horizontalPadding)
+  const top = Math.max(0, rawTop - verticalPadding)
+  const right = Math.min(imageWidth, rawRight + horizontalPadding)
+  const bottom = Math.min(imageHeight, rawBottom + verticalPadding)
+  const width = right - left
+  const height = bottom - top
+  if (width <= 0 || height <= 0) return null
+
+  return {
+    height: (height / imageHeight) * 100,
+    left: (left / imageWidth) * 100,
+    top: (top / imageHeight) * 100,
+    width: (width / imageWidth) * 100,
+  }
+}
+
+function faceBoxColor(status) {
+  if (status === 'MATCHED') return '#22c55e'
+  if (status === 'LOW_CONFIDENCE') return '#f59e0b'
+  return '#38bdf8'
 }
 
 function MediaPreview({ item }) {
@@ -172,6 +282,112 @@ function MediaPreview({ item }) {
   )
 }
 
+function MediaDetailPreview({ item }) {
+  const [imageSize, setImageSize] = useState(null)
+  const sortedMatches = sortedFaceMatches(item.faceMatches || [])
+  const overlays = sortedMatches
+    .map((match) => ({
+      match,
+      box: normalizeFaceBox(parseBoundingBox(match.boundingBox), imageSize),
+    }))
+    .filter((overlay) => overlay.box)
+
+  if (item.mediaType === 'IMAGE' && item.fileUrl) {
+    return (
+      <Stack spacing={1.5}>
+        <Box
+          sx={{
+            alignItems: 'center',
+            bgcolor: 'grey.100',
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: 1,
+            display: 'flex',
+            justifyContent: 'center',
+            p: 1,
+            width: '100%',
+          }}
+        >
+          <Box sx={{ display: 'inline-block', maxWidth: '100%', position: 'relative' }}>
+            <Box
+              alt={item.caption || item.id}
+              component="img"
+              onLoad={(event) => {
+                setImageSize({
+                  height: event.currentTarget.naturalHeight,
+                  width: event.currentTarget.naturalWidth,
+                })
+              }}
+              src={item.fileUrl}
+              sx={{
+                bgcolor: 'common.black',
+                borderRadius: 1,
+                display: 'block',
+                height: 'auto',
+                maxHeight: { xs: '56vh', md: '64vh' },
+                maxWidth: '100%',
+                width: 'auto',
+              }}
+            />
+            {overlays.map(({ match, box }) => {
+              const color = faceBoxColor(match.matchStatus)
+              const labelOutsideTop = box.top >= 6
+              return (
+                <Box
+                  key={match.id || `${match.studentId}-${match.confidence}-${match.boundingBox}`}
+                  sx={{
+                    border: '3px solid',
+                    borderColor: color,
+                    borderRadius: 0.75,
+                    boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.35)',
+                    height: `${box.height}%`,
+                    left: `${box.left}%`,
+                    pointerEvents: 'none',
+                    position: 'absolute',
+                    top: `${box.top}%`,
+                    width: `${box.width}%`,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      bgcolor: color,
+                      borderRadius: 0.5,
+                      bottom: labelOutsideTop ? 'auto' : -30,
+                      color: match.matchStatus === 'LOW_CONFIDENCE' ? 'grey.900' : 'common.white',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      left: 0,
+                      lineHeight: 1.3,
+                      maxWidth: 240,
+                      overflow: 'hidden',
+                      px: 0.75,
+                      py: 0.25,
+                      position: 'absolute',
+                      textOverflow: 'ellipsis',
+                      top: labelOutsideTop ? -30 : 'auto',
+                      whiteSpace: 'nowrap',
+                      width: 'max-content',
+                    }}
+                  >
+                    {match.studentDisplayName || match.studentId || 'Không rõ'}
+                  </Box>
+                </Box>
+              )
+            })}
+          </Box>
+        </Box>
+        {sortedMatches.length && !overlays.length ? (
+          <Alert severity="warning" variant="outlined">
+            Kết quả nhận diện có học sinh, nhưng chưa đọc được tọa độ khuôn mặt để vẽ khung.
+          </Alert>
+        ) : null}
+      </Stack>
+    )
+  }
+
+  return <MediaPreview item={item} />
+}
+
 function MediaReviewPage() {
   const navigate = useNavigate()
   const [items, setItems] = useState([])
@@ -208,7 +424,7 @@ function MediaReviewPage() {
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     load({ nextPage: 0 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -407,6 +623,11 @@ function MediaReviewPage() {
                     {item.faceProcessingError ? (
                       <Typography color="error" variant="caption">{faceErrorLabel(item.faceProcessingError)}</Typography>
                     ) : null}
+                    {faceMatchSummary(item.faceMatches) ? (
+                      <Typography color="text.secondary" variant="caption">
+                        {faceMatchSummary(item.faceMatches)}
+                      </Typography>
+                    ) : null}
                     {item.faceMatches?.length ? (
                       <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }}>
                         {sortedFaceMatches(item.faceMatches).slice(0, 3).map((match) => (
@@ -414,8 +635,10 @@ function MediaReviewPage() {
                         ))}
                         {item.faceMatches.length > 3 ? <Chip label={`+${item.faceMatches.length - 3}`} size="small" /> : null}
                       </Stack>
+                    ) : item.faceProcessingStatus === 'COMPLETED' ? (
+                      <Typography color="text.secondary" variant="caption">Không phát hiện khuôn mặt trong ảnh</Typography>
                     ) : (
-                      <Typography color="text.secondary" variant="caption">Chưa có khuôn mặt khớp</Typography>
+                      <Typography color="text.secondary" variant="caption">Chưa có kết quả nhận diện</Typography>
                     )}
                   </Stack>
                 </TableCell>
@@ -507,18 +730,41 @@ function MediaReviewPage() {
         </DialogActions>
       </Dialog>
 
-      <Dialog fullWidth maxWidth="md" open={Boolean(selectedMedia)} onClose={() => setSelectedMedia(null)}>
+      <Dialog fullWidth maxWidth="lg" open={Boolean(selectedMedia)} onClose={() => setSelectedMedia(null)}>
         <DialogTitle>Chi tiết media</DialogTitle>
         <DialogContent>
           {selectedMedia ? (
             <Stack spacing={2} sx={{ pt: 1 }}>
-              <MediaPreview item={selectedMedia} />
+              <MediaDetailPreview item={selectedMedia} />
               <Typography sx={{ wordBreak: 'break-word' }}>{selectedMedia.caption || 'Không có chú thích'}</Typography>
               <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
                 <Chip label={mediaTypeLabel(selectedMedia.mediaType)} size="small" />
                 <Chip label={mediaStatusLabel(selectedMedia.status)} size="small" variant="outlined" />
-                <Chip label={faceStatusLabel(selectedMedia.faceProcessingStatus)} size="small" variant="outlined" />
+                <Chip
+                  color={faceStatusColor(selectedMedia.faceProcessingStatus)}
+                  label={faceStatusLabel(selectedMedia.faceProcessingStatus)}
+                  size="small"
+                  variant="outlined"
+                />
               </Stack>
+              {selectedMedia.faceMatches?.length ? (
+                <Stack spacing={1}>
+                  <Typography sx={{ fontWeight: 800 }} variant="subtitle2">Học sinh nhận diện</Typography>
+                  <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
+                    {sortedFaceMatches(selectedMedia.faceMatches).map((match) => (
+                      <Chip
+                        key={match.id || `${match.studentId}-${match.confidence}-${match.boundingBox}`}
+                        label={`${matchLabel(match)}${match.matchStatus ? ` - ${match.matchStatus}` : ''}`}
+                        size="small"
+                      />
+                    ))}
+                  </Stack>
+                </Stack>
+              ) : selectedMedia.faceProcessingStatus === 'COMPLETED' ? (
+                <Alert severity="info" variant="outlined">Không phát hiện khuôn mặt trong ảnh này.</Alert>
+              ) : (
+                <Alert severity="info" variant="outlined">Chưa có kết quả nhận diện khuôn mặt cho media này.</Alert>
+              )}
               <Typography color="text.secondary" variant="body2" sx={{ wordBreak: 'break-all' }}>
                 Mã tài liệu: {selectedMedia.documentMetadataId}
               </Typography>

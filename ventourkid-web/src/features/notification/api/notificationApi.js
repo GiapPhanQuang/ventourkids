@@ -12,7 +12,11 @@ export async function listNotifications({ filter = 'ALL', page = 0, size = 20 } 
 }
 
 export async function getUnreadNotificationCount() {
-  const response = await axiosClient.get('/v1/notifications/unread-count')
+  const response = await axiosClient.get('/v1/notifications/unread-count', {
+    // Avoid any intermediary caching of the badge count between demo creates.
+    params: { _ts: Date.now() },
+    headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+  })
   return unwrap(response)
 }
 

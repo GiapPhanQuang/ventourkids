@@ -2,6 +2,7 @@ package com.ventourkids.features.booking.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -14,37 +15,31 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Proposal/quotation input. Redesigned 2026-07-06: dropped paymentDueDate and proposalValidUntil
- * (not in erd_v1), renamed paymentTerms → otherInfo, deposit is entered as a percentage
- * (depositPercent) with depositAmount computed = pricePerStudent × numberOfStudents × percent/100,
- * added vehicles, and itinerary items linking catalog activities to the proposal.
+ * Proposal/quotation input for Sales. Core fields: student count, pricing, deposit %,
+ * optional notes, and itinerary. Xe / HDV / tracker are handled later in operation plan
+ * (roster import, manual assignment) — not captured at proposal time.
  */
 public class CreateProposalRequest {
-    @Min(1)
+    @Min(0)
     private int numberOfStudents;
 
-    private int numberOfTourGuides;
+    @Min(0)
+    private int numberOfTeachers;
 
-    private int numberOfTrackers;
-
-    /**
-     * @deprecated dùng {@link #vehicles} (nhiều loại xe/chuyến). Vẫn nhận để tương thích client cũ;
-     *     khi có {@code vehicles} thì bỏ qua 2 field này (server tự tổng hợp lại).
-     */
-    @Deprecated
-    private int numberOfVehicles;
-
-    /** @deprecated xem {@link #vehicles}. */
-    @Deprecated
-    private String vehicleType;
-
-    /** Danh sách xe (nhiều loại) — ADR-BOOKING-multiple-vehicle-types-in-proposal. Có thể rỗng. */
-    @Valid
-    private List<VehicleLine> vehicles;
+    @Min(0)
+    private int numberOfParents;
 
     @NotNull
     @Positive
     private BigDecimal pricePerStudent;
+
+    /** Đơn giá / giáo viên. 0 hoặc bỏ trống = miễn phí. */
+    @DecimalMin("0")
+    private BigDecimal pricePerTeacher;
+
+    /** Đơn giá / phụ huynh. 0 hoặc bỏ trống = miễn phí. */
+    @DecimalMin("0")
+    private BigDecimal pricePerParent;
 
     /** Deposit as a percentage greater than 0 and at most 100; computed server-side. */
     @NotNull
@@ -54,49 +49,25 @@ public class CreateProposalRequest {
 
     private String otherInfo;
 
-    /** Itinerary activities selected for this proposal (may be empty). */
+    /**
+     * Proposal itinerary. With a tour package: ordered NORMAL stops (keep via
+     * {@code packageItineraryItemId}, add via {@code activityId}), plus optional PICKUP/DROPOFF times.
+     * Package NORMAL stops omitted from this list are treated as removed.
+     */
     @Valid
     private List<ItineraryItem> itineraryItems;
 
-    /** Một dòng xe: loại xe (text tự do) + số lượng + ghi chú tuỳ chọn. */
-    public static class VehicleLine {
-        @NotNull
-        private String vehicleType;
-
-        @Min(1)
-        private int quantity = 1;
-
-        private String note;
-
-        public String getVehicleType() {
-            return vehicleType;
-        }
-
-        public void setVehicleType(String vehicleType) {
-            this.vehicleType = vehicleType;
-        }
-
-        public int getQuantity() {
-            return quantity;
-        }
-
-        public void setQuantity(int quantity) {
-            this.quantity = quantity;
-        }
-
-        public String getNote() {
-            return note;
-        }
-
-        public void setNote(String note) {
-            this.note = note;
-        }
-    }
-
-    /** One itinerary slot. NORMAL references catalog activity; PICKUP/DROPOFF are school slots. */
+    /**
+     * One itinerary slot. Package bookings: kept NORMAL stops reference {@code packageItineraryItemId};
+     * added NORMAL stops send {@code activityId} without a package item id.
+     */
     public static class ItineraryItem {
         private ActivityKind kind = ActivityKind.NORMAL;
 
+        /** Kept package NORMAL stop — must identify an item in this booking's tour package. */
+        private UUID packageItineraryItemId;
+
+        /** Required for an added NORMAL stop (no {@code packageItineraryItemId}). */
         private UUID activityId;
 
         /**
@@ -116,6 +87,14 @@ public class CreateProposalRequest {
 
         public ActivityKind getKind() {
             return kind;
+        }
+
+        public UUID getPackageItineraryItemId() {
+            return packageItineraryItemId;
+        }
+
+        public void setPackageItineraryItemId(UUID packageItineraryItemId) {
+            this.packageItineraryItemId = packageItineraryItemId;
         }
 
         public void setKind(ActivityKind kind) {
@@ -163,44 +142,20 @@ public class CreateProposalRequest {
         this.numberOfStudents = numberOfStudents;
     }
 
-    public int getNumberOfTourGuides() {
-        return numberOfTourGuides;
+    public int getNumberOfTeachers() {
+        return numberOfTeachers;
     }
 
-    public void setNumberOfTourGuides(int numberOfTourGuides) {
-        this.numberOfTourGuides = numberOfTourGuides;
+    public void setNumberOfTeachers(int numberOfTeachers) {
+        this.numberOfTeachers = numberOfTeachers;
     }
 
-    public int getNumberOfTrackers() {
-        return numberOfTrackers;
+    public int getNumberOfParents() {
+        return numberOfParents;
     }
 
-    public void setNumberOfTrackers(int numberOfTrackers) {
-        this.numberOfTrackers = numberOfTrackers;
-    }
-
-    public int getNumberOfVehicles() {
-        return numberOfVehicles;
-    }
-
-    public void setNumberOfVehicles(int numberOfVehicles) {
-        this.numberOfVehicles = numberOfVehicles;
-    }
-
-    public String getVehicleType() {
-        return vehicleType;
-    }
-
-    public void setVehicleType(String vehicleType) {
-        this.vehicleType = vehicleType;
-    }
-
-    public List<VehicleLine> getVehicles() {
-        return vehicles;
-    }
-
-    public void setVehicles(List<VehicleLine> vehicles) {
-        this.vehicles = vehicles;
+    public void setNumberOfParents(int numberOfParents) {
+        this.numberOfParents = numberOfParents;
     }
 
     public BigDecimal getPricePerStudent() {
@@ -209,6 +164,22 @@ public class CreateProposalRequest {
 
     public void setPricePerStudent(BigDecimal pricePerStudent) {
         this.pricePerStudent = pricePerStudent;
+    }
+
+    public BigDecimal getPricePerTeacher() {
+        return pricePerTeacher;
+    }
+
+    public void setPricePerTeacher(BigDecimal pricePerTeacher) {
+        this.pricePerTeacher = pricePerTeacher;
+    }
+
+    public BigDecimal getPricePerParent() {
+        return pricePerParent;
+    }
+
+    public void setPricePerParent(BigDecimal pricePerParent) {
+        this.pricePerParent = pricePerParent;
     }
 
     public BigDecimal getDepositPercent() {

@@ -10,6 +10,8 @@ public record ParentTripLinkActivityResponse(
         String tourName,
         LocalDate tourDate,
         String parentPhoneMasked,
-        long pendingStudentCount
+        long pendingStudentCount,
+        boolean linkAllowed,
+        String blockingReason
 ) {
 }

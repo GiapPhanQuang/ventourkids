@@ -84,7 +84,7 @@ function ParentHeroBanner({
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
             <Chip
               icon={<VerifiedUserOutlinedIcon sx={{ color: '#34D399 !important', fontSize: 16 }} />}
-              label="Hệ thống AI giám sát an toàn VentourKids"
+              label="Theo dõi hành trình của con"
               size="small"
               sx={{
                 bgcolor: 'rgba(16, 185, 129, 0.18)',

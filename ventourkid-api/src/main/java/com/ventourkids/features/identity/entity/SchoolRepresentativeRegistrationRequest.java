@@ -8,7 +8,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -18,7 +17,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Registration request for a school representative.
+ * Soft-onboard registration request for a school representative (phone OTP only).
  */
 @Entity
 @Table(name = "school_representative_registration_requests")
@@ -38,40 +37,9 @@ public class SchoolRepresentativeRegistrationRequest {
     @JoinColumn(name = "school_id", nullable = false)
     private School school;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "proof_document_id", nullable = false)
-    private DocumentMetadata proofDocument;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
     private RegistrationRequestStatus status = RegistrationRequestStatus.PENDING_PHONE_VERIFICATION;
-
-    @Column(name = "reviewed_by_account_id")
-    private UUID reviewedByAccountId;
-
-    @Column(name = "reviewed_at")
-    private Instant reviewedAt;
-
-    @Column(name = "revision_reason", length = 1000)
-    private String revisionReason;
-
-    @Column(name = "final_rejection_reason", length = 1000)
-    private String finalRejectionReason;
-
-    @Column(name = "revision_count", nullable = false)
-    private int revisionCount = 0;
-
-    @Column(name = "last_revision_requested_at")
-    private Instant lastRevisionRequestedAt;
-
-    @Column(name = "last_revision_email_sent_at")
-    private Instant lastRevisionEmailSentAt;
-
-    @Column(name = "last_resubmitted_at")
-    private Instant lastResubmittedAt;
-
-    @Column(name = "existing_school_selected")
-    private Boolean existingSchoolSelected = false;
 
     @Version
     @Column(nullable = false)
@@ -101,8 +69,6 @@ public class SchoolRepresentativeRegistrationRequest {
         updatedAt = Instant.now();
     }
 
-    // Getters and Setters
-
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public Account getAccount() { return account; }
@@ -111,28 +77,8 @@ public class SchoolRepresentativeRegistrationRequest {
     public void setProfile(SchoolRepresentativeProfile profile) { this.profile = profile; }
     public School getSchool() { return school; }
     public void setSchool(School school) { this.school = school; }
-    public DocumentMetadata getProofDocument() { return proofDocument; }
-    public void setProofDocument(DocumentMetadata proofDocument) { this.proofDocument = proofDocument; }
     public RegistrationRequestStatus getStatus() { return status; }
     public void setStatus(RegistrationRequestStatus status) { this.status = status; }
-    public UUID getReviewedByAccountId() { return reviewedByAccountId; }
-    public void setReviewedByAccountId(UUID reviewedByAccountId) { this.reviewedByAccountId = reviewedByAccountId; }
-    public Instant getReviewedAt() { return reviewedAt; }
-    public void setReviewedAt(Instant reviewedAt) { this.reviewedAt = reviewedAt; }
-    public String getRevisionReason() { return revisionReason; }
-    public void setRevisionReason(String revisionReason) { this.revisionReason = revisionReason; }
-    public String getFinalRejectionReason() { return finalRejectionReason; }
-    public void setFinalRejectionReason(String finalRejectionReason) { this.finalRejectionReason = finalRejectionReason; }
-    public int getRevisionCount() { return revisionCount; }
-    public void setRevisionCount(int revisionCount) { this.revisionCount = revisionCount; }
-    public Instant getLastRevisionRequestedAt() { return lastRevisionRequestedAt; }
-    public void setLastRevisionRequestedAt(Instant lastRevisionRequestedAt) { this.lastRevisionRequestedAt = lastRevisionRequestedAt; }
-    public Instant getLastRevisionEmailSentAt() { return lastRevisionEmailSentAt; }
-    public void setLastRevisionEmailSentAt(Instant lastRevisionEmailSentAt) { this.lastRevisionEmailSentAt = lastRevisionEmailSentAt; }
-    public Instant getLastResubmittedAt() { return lastResubmittedAt; }
-    public void setLastResubmittedAt(Instant lastResubmittedAt) { this.lastResubmittedAt = lastResubmittedAt; }
-    public boolean isExistingSchoolSelected() { return Boolean.TRUE.equals(existingSchoolSelected); }
-    public void setExistingSchoolSelected(boolean existingSchoolSelected) { this.existingSchoolSelected = existingSchoolSelected; }
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }
     public Instant getCreatedAt() { return createdAt; }

@@ -15,6 +15,7 @@ public record ProposalTemplateResponse(
         List<ItineraryItem> itineraryItems) {
 
     public record ItineraryItem(
+            UUID packageItineraryItemId,
             ActivityKind kind,
             UUID activityId,
             String activityName,

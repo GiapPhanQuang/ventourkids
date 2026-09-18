@@ -4,6 +4,11 @@
  * @typedef {Object} IncidentSummary
  * @property {string} id
  * @property {string} tourId
+ * @property {string|null} tourInstanceId
+ * @property {string|null} tourName
+ * @property {string|null} schoolName
+ * @property {string|null} reporterName
+ * @property {string} reporterRole
  * @property {IncidentType} incidentType
  * @property {IncidentSeverity} severity
  * @property {IncidentStatus} status
@@ -22,6 +27,9 @@
  * @property {string|null} tourInstanceId
  * @property {string} reporterId
  * @property {string} reporterRole
+ * @property {string|null} tourName
+ * @property {string|null} schoolName
+ * @property {string|null} reporterName
  * @property {IncidentType} incidentType
  * @property {IncidentSeverity} severity
  * @property {IncidentStatus} status
@@ -32,6 +40,7 @@
  * @property {number|null} latitude
  * @property {number|null} longitude
  * @property {string[]} affectedStudentIds
+ * @property {{ id: string, displayName: string }[]|null} affectedStudents
  * @property {string|null} lastCheckpointId
  * @property {string|null} acknowledgedBy
  * @property {string|null} acknowledgedAt
@@ -40,6 +49,7 @@
  * @property {string|null} resolutionNote
  * @property {boolean} offlineCreated
  * @property {IncidentEvidence[]} evidences
+ * @property {Object|null} operationalContextSnapshot
  * @property {string} createdAt
  * @property {string} updatedAt
  */
@@ -145,4 +155,12 @@ export const INCIDENT_STATUS_COLORS = {
   [IncidentStatus.ESCALATED]: '#F44336',
   [IncidentStatus.RESOLVED]: '#4CAF50',
   [IncidentStatus.CLOSED]: '#9E9E9E',
+}
+
+export const REPORTER_ROLE_LABELS = {
+  TOUR_GUIDE: 'Hướng dẫn viên',
+  TEACHER: 'Giáo viên',
+  TOUR_MANAGER: 'Quản lý tour',
+  TOUR_OPERATOR_STAFF: 'Vận hành tour',
+  ADMIN: 'Quản trị',
 }

@@ -139,6 +139,9 @@ public class BlogPostServiceImpl implements BlogPostService {
         post.setContent(blogHtmlSanitizer.sanitize(request.content()));
         post.setCoverImageUrl(StringUtils.hasText(request.coverImageUrl()) ? request.coverImageUrl().trim() : null);
         post.setCategory(request.category());
+        if (request.media() != null) {
+            post.setMedia(request.media());
+        }
     }
 
     private boolean matchesKeyword(BlogPost post, String keyword) {
@@ -185,6 +188,7 @@ public class BlogPostServiceImpl implements BlogPostService {
     private BlogPostResponse toResponse(BlogPost post) {
         return new BlogPostResponse(post.getId(), post.getSlug(), post.getTitle(), post.getExcerpt(),
                 post.getContent(), post.getCoverImageUrl(), post.getAuthorName(), post.getCategory(),
-                post.getStatus(), post.getPublishedAt(), post.getCreatedAt(), post.getUpdatedAt());
+                post.getStatus(), post.getPublishedAt(), post.getCreatedAt(), post.getUpdatedAt(),
+                post.getMedia());
     }
 }

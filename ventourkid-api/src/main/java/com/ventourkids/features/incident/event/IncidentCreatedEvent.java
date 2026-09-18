@@ -15,8 +15,11 @@ import java.util.UUID;
 public record IncidentCreatedEvent(
         UUID incidentId,
         UUID tourId,
+        UUID tourInstanceId,
         IncidentType incidentType,
         IncidentSeverity severity,
         UUID reporterId,
+        String title,
+        java.util.List<UUID> affectedStudentIds,
         Instant occurredAt) {
 }

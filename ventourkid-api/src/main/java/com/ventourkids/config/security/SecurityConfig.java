@@ -79,9 +79,8 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/refresh",
                                                                 "/api/v1/auth/logout",
                                                                 "/api/v1/auth/school-representative-requests",
-                                                                "/api/v1/auth/school-representative-requests/phone-verification",
-                                                                "/api/v1/auth/school-representative-requests/revision/otp/request",
-                                                                "/api/v1/auth/school-representative-requests/revision/otp/verify",
+                                                                "/api/v1/auth/school-representative-requests/email-verification",
+                                                                "/api/v1/auth/school-representative-requests/email-verification/resend",
                                                                 // Invitation activation — public; auth is via challenge JWT claim, not Bearer
                                                                 "/api/v1/auth/invitations/accept",
                                                                 "/api/v1/auth/invitations/set-password",
@@ -93,18 +92,18 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/v1/auth/school-representative-requests/*/status",
+                                                                "/api/v1/auth/school-representative-requests/place/autocomplete",
+                                                                "/api/v1/auth/school-representative-requests/place/details",
                                                                 "/api/v1/auth/schools/search")
                                                 .permitAll()
                                                 // BR-69: public-facing tour package browsing must not
                                                 // require authentication (ADR-09, UC-PUB-02/03/04).
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/public/**")
                                                 .permitAll()
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/livekit")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/public/consents/**")
                                                 .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
-                                                .requestMatchers("/api/v1/admin/school-registrations/**")
-                                                .hasAuthority("APPROVAL_VIEW")
                                                 .requestMatchers("/api/v1/admin/dashboard")
                                                 .hasAuthority("DASHBOARD_ADMIN_VIEW")
                                                 .requestMatchers("/api/v1/admin/roles/**", "/api/v1/admin/permissions/**")
@@ -113,9 +112,13 @@ public class SecurityConfig {
                                                 .hasAuthority("AUDIT_LOG_VIEW")
                                                 .requestMatchers("/api/v1/admin/system-policies/**")
                                                 .hasAuthority("SYSTEM_POLICY_MANAGE")
+                                                .requestMatchers("/api/v1/admin/contact-site/**")
+                                                .hasAuthority("SYSTEM_POLICY_MANAGE")
                                                 .requestMatchers("/api/v1/admin/ai-chatbot/**")
                                                 .hasAuthority("AI_CHATBOT_MANAGE")
                                                 .requestMatchers("/api/v1/admin/retention-policies/**")
+                                                .hasAuthority("DATA_RETENTION_MANAGE")
+                                                .requestMatchers("/api/v1/admin/dev/**")
                                                 .hasAuthority("DATA_RETENTION_MANAGE")
                                                 .requestMatchers("/api/v1/admin/sessions/**")
                                                 .hasAuthority("SESSION_MANAGE")
@@ -125,55 +128,17 @@ public class SecurityConfig {
                                                 .hasAuthority(AccountPermission.PROFILE_READ.authority())
                                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/me/profile")
                                                 .hasAuthority(AccountPermission.PROFILE_UPDATE.authority())
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/privacy/anonymization-requests/*/approve")
-                                                .hasAuthority(AccountPermission.DATA_ANONYMIZATION_APPROVE.authority())
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/privacy/anonymization-requests")
-                                                .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
-                                                // Device auth is HMAC signature, not JWT.
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/device-telemetry",
-                                                                "/api/v1/tracking/telemetry",
-                                                                "/api/v1/tracking/telemetry/batch")
-                                                .permitAll()
                                                 // EventSource cannot set Authorization; ticket is the authz.
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
-                                                .hasRole("TOUR_MANAGER")
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/devices",
-                                                                "/api/v1/tracking/devices/register")
-                                                .hasRole("ADMIN")
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/assignments/*/replace-device",
-                                                                "/api/v1/tracking/assignments/*/replacement-preview",
-                                                                "/api/v1/tracking/assignments/replace")
-                                                .hasAnyRole("TOUR_GUIDE", "TOUR_OPERATOR_STAFF", "ADMIN")
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
-                                                .hasAnyRole("TOUR_OPERATOR_STAFF", "ADMIN")
-                                                .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
-                                                .hasRole("ADMIN")
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/devices/*/broker-sync/retry",
-                                                                "/api/v1/tracking/devices/*/revoke")
-                                                .hasRole("ADMIN")
-                                                .requestMatchers(HttpMethod.GET,
-                                                                "/api/v1/tracking/devices",
-                                                                "/api/v1/tracking/devices/**")
-                                                .hasRole("ADMIN")
+                                                .hasAnyAuthority("TRACKING_VIEW", "TRACKING_ALERT_MANAGE")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/telemetry",
+                                                                "/api/v1/tracking/telemetry/batch")
+                                                .authenticated()
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/realtime-tickets")
                                                 .authenticated()
                                                 .requestMatchers("/api/v1/tracking/**").authenticated()
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/livestreams/start",
-                                                                "/api/v1/livestreams/*/stop")
-                                                .hasAuthority("LIVESTREAM_MANAGE")
-                                                .requestMatchers("/api/v1/livestreams/**")
-                                                .hasAuthority("LIVESTREAM_VIEW")
-                                                .requestMatchers("/api/v1/parent/livestreams/**")
-                                                .hasAuthority("LIVESTREAM_VIEW")
                                                 // Actuator endpoints — accessible by Prometheus (no auth)
                                                 .requestMatchers("/actuator/health", "/actuator/prometheus", "/actuator/info")
                                                 .permitAll()
