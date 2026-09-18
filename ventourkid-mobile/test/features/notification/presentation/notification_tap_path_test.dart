@@ -31,7 +31,7 @@ void main() {
         mobileActionPath: '/incident/abc',
         tourId: 'plan-1',
       ),
-      '/incident/abc',
+      '/incident/abc?readOnly=true',
     );
     expect(
       resolveNotificationTapPath(
@@ -40,6 +40,17 @@ void main() {
         tourId: 'plan-1',
       ),
       '/tracking/plan-1',
+    );
+  });
+
+  test('parent incident path preserves query and forces readOnly', () {
+    expect(
+      resolveNotificationTapPath(
+        role: 'PARENT',
+        mobileActionPath: '/incident/abc?tourId=plan-1',
+        tourId: 'plan-1',
+      ),
+      '/incident/abc?tourId=plan-1&readOnly=true',
     );
   });
 
