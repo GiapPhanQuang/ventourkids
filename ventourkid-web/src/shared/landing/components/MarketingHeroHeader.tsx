@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 
 import { useAuthStore } from '../../../features/auth/store/authStore'
 import { BRAND_MARK_SRC } from '../../branding/brandAssets'
-import LanguageSwitcher from '../../i18n/LanguageSwitcher'
 
 const DEFAULT_NAV = [
   { label: 'Trang chủ', href: '/home' },
@@ -55,7 +54,6 @@ function MarketingHeroHeader({
       </nav>
 
       <div className="flex items-center gap-2">
-        <LanguageSwitcher variant="hero" />
         <Link
           to={resolvedCtaHref}
           className="hidden min-h-11 items-center gap-2 rounded-full border border-white/45 bg-white/18 py-1.5 pl-4 pr-1.5 text-sm font-medium !text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-md sm:inline-flex sm:pl-5"

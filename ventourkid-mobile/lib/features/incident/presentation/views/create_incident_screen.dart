@@ -11,6 +11,7 @@ import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 import '../../domain/entities/incident_severity.dart';
 import '../../domain/entities/incident_type.dart';
+import '../widgets/incident_classification_guide_sheet.dart';
 
 /// Screen 3.2.50 — Report Incidents (UC-INC-01, UC-GUI-03).
 class CreateIncidentScreen extends ConsumerStatefulWidget {
@@ -315,6 +316,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
       appBar: AppBar(
         leading: buildAppBackLeading(context, color: AppTheme.primary),
         title: const Text('Báo cáo sự cố'),
+        actions: const [IncidentClassificationHelpButton()],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -350,7 +352,12 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              _buildLabel('Mức độ nghiêm trọng *'),
+              Row(
+                children: [
+                  Expanded(child: _buildLabel('Mức độ nghiêm trọng *')),
+                  const IncidentClassificationHelpButton(compact: true),
+                ],
+              ),
               const SizedBox(height: 8),
               _SeveritySelector(
                 selected: _selectedSeverity,
