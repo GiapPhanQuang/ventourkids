@@ -3,7 +3,6 @@
  */
 
 import { env } from '../../../core/config/env'
-import { getAppLanguage } from '../../../shared/i18n/languageStore'
 
 function resolveApiUrl(path) {
   const base = String(env.apiBaseUrl || '/api').replace(/\/$/, '')
@@ -56,7 +55,7 @@ async function refreshNotificationSession() {
   const response = await fetch(resolveAuthRefreshUrl(), {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Accept-Language': getAppLanguage() },
+    headers: { 'Accept-Language': 'vi' },
   })
   if (!response.ok) {
     throw new Error('Notification stream session refresh failed')

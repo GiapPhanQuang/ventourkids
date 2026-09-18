@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_bootstrap_splash.dart';
 import '../../../../shared/widgets/brand_logo.dart';
@@ -261,7 +260,6 @@ class AuthTopBar extends StatelessWidget {
                   ],
                 ),
               ),
-              const LanguageSwitcher(tone: LanguageSwitcherTone.onPrimary),
             ],
           ),
         ),

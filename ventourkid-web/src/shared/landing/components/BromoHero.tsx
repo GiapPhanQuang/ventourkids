@@ -5,7 +5,6 @@ import { Link } from 'react-router-dom'
 
 import { useAuthStore } from '../../../features/auth/store/authStore'
 import { BRAND_MARK_SRC } from '../../branding/brandAssets'
-import LanguageSwitcher from '../../i18n/LanguageSwitcher'
 
 const heroVideo = '/videos/home-banner.mp4'
 
@@ -211,7 +210,6 @@ function BromoHero() {
         </motion.nav>
 
         <motion.div className="flex items-center gap-2" variants={riseMotion}>
-          <LanguageSwitcher variant="hero" />
           <div className="hidden sm:block">
             <Link
               to={ctaHref}

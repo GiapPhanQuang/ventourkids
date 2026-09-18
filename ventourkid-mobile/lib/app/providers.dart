@@ -48,7 +48,6 @@ import '../features/notification/data/services/push_notification_service.dart';
 import '../features/notification/presentation/controllers/notification_realtime_controller.dart';
 import '../features/tracking/data/datasources/tracking_remote_data_source.dart';
 import '../features/tracking/data/services/guide_location_tracking_service.dart';
-import '../shared/i18n/app_language.dart';
 import 'route_guards.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) {
@@ -60,10 +59,9 @@ final deviceIdProvider = Provider<DeviceIdProvider>((ref) {
 });
 
 final dioClientProvider = Provider<DioClient>((ref) {
-  final language = ref.watch(appLanguageControllerProvider);
   return DioClient(
     tokenStorage: ref.watch(tokenStorageProvider),
-    languageCode: language.code,
+    languageCode: 'vi',
   );
 });
 

@@ -1,5 +1,4 @@
 import { env } from '../../../core/config/env'
-import { getAppLanguage } from '../../../shared/i18n/languageStore'
 
 /**
  * Normalize CRLF and split complete SSE event blocks.
@@ -71,7 +70,7 @@ export async function streamAiMessage(conversationId, question, handlers = {}) {
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
-      'Accept-Language': getAppLanguage(),
+      'Accept-Language': 'vi',
     },
     body: JSON.stringify({ conversationId, question }),
   })
