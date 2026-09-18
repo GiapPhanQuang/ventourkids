@@ -3,10 +3,12 @@ package com.ventourkids.management.operationplan.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.operationplan.dto.InsuranceDocumentResponse;
 import com.ventourkids.management.operationplan.service.OperationPlanInsuranceService;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -18,7 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Group travel insurance (G16) — scan upload, TM verify → VERIFIED. */
 @RestController
@@ -26,17 +30,26 @@ import java.util.UUID;
 public class OperationPlanInsuranceController {
 
     private final OperationPlanInsuranceService insuranceService;
+    private final OperationPlanService operationPlanService;
     private final OperationPlanActorResolver actorResolver;
 
     public OperationPlanInsuranceController(OperationPlanInsuranceService insuranceService,
+            OperationPlanService operationPlanService,
             OperationPlanActorResolver actorResolver) {
         this.insuranceService = insuranceService;
+        this.operationPlanService = operationPlanService;
         this.actorResolver = actorResolver;
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
-    public ResponseEntity<ApiResponse<List<InsuranceDocumentResponse>>> findAll(@PathVariable UUID planId) {
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'ROSTER_VIEW')")
+    public ResponseEntity<ApiResponse<List<InsuranceDocumentResponse>>> findAll(
+            @PathVariable UUID planId, Authentication authentication) {
+        UUID accountId = UUID.fromString(authentication.getName());
+        Set<String> authorities = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toSet());
+        operationPlanService.assertCanViewPlanDocuments(planId, accountId, authorities);
         return ResponseEntity.ok(ApiResponse.success("Operation plan insurance documents",
                 insuranceService.findByPlan(planId)));
     }

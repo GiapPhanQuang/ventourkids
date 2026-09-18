@@ -39,6 +39,12 @@ public interface OperationPlanService {
      */
     OperationPlanDetailResponse getDetailByBooking(UUID bookingId, UUID actorAccountId, Set<String> authorities);
 
+    /**
+     * Document/nested reads by plan id (e.g. insurance). Same school scope as
+     * {@link #getDetailByBooking} when the actor lacks OPERATIONPLAN_*.
+     */
+    void assertCanViewPlanDocuments(UUID planId, UUID actorAccountId, Set<String> authorities);
+
     /** Hàng đợi self-claim (unassignedOnly) hoặc "của tôi" (mineOperatorProfileId) — EDS-002 §5. */
     List<OperationPlanSummaryResponse> findQueue(OperationPlanStatus status, boolean unassignedOnly,
             UUID mineOperatorProfileId);

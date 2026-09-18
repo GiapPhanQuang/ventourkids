@@ -47,9 +47,6 @@ import { bookingStatusLabel } from '../../booking/constants'
 import {
   computeSalesInsights,
   formatVnd,
-  isStageOverdue,
-  stageAgeDays,
-  stageSlaDays,
   toMonthlyChartData,
 } from '../utils/salesMetrics'
 
@@ -125,6 +122,8 @@ const KPI_DEFS = [
     tint: '#D1FAE5',
     icon: CheckCircleOutlinedIcon,
   },
+]
+
 function buildInsightCards(insights) {
   const conversion = insights.conversionRatePct == null ? '—' : `${insights.conversionRatePct}%`
   const avgContract =
@@ -861,6 +860,59 @@ function SalesDashboardPage() {
                 />
               ))}
             </Box>
+
+            {analyticsError ? (
+              <Alert severity="warning">{analyticsError}</Alert>
+            ) : null}
+
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 2,
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  sm: 'repeat(2, 1fr)',
+                  lg: 'repeat(4, 1fr)',
+                },
+              }}
+            >
+              {insightCards.map((card) => (
+                <MetricCard
+                  key={card.key}
+                  label={card.label}
+                  value={card.value}
+                  helper={card.helper}
+                  color={card.color}
+                  tint={card.tint}
+                  icon={card.icon}
+                />
+              ))}
+            </Box>
+
+            <RevenueTrendCard
+              year={revenueYear}
+              yearOptions={yearOptions}
+              onYearChange={setRevenueYear}
+              data={monthlyChartData}
+              loading={analyticsLoading}
+              currency={insights.currency || 'VND'}
+              selectedMonth={selectedMonth}
+              onSelectMonth={openMonthDetail}
+            />
+
+            {selectedMonth ? (
+              <MonthDrilldownCard
+                year={revenueYear}
+                month={selectedMonth}
+                detail={monthDetail}
+                loading={monthDetailLoading}
+                onClose={() => {
+                  setSelectedMonth(null)
+                  setMonthDetail(null)
+                }}
+                navigate={navigate}
+              />
+            ) : null}
 
             <Box
               sx={{

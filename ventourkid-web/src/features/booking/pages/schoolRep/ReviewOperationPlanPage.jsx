@@ -19,6 +19,7 @@ import {
   confirmOperationPlanRoster,
   getOperationPlanByBooking,
 } from '../../../operation-plan/api/operationPlanApi'
+import SchoolInsuranceReadOnlyPanel from '../../../operation-plan/components/SchoolInsuranceReadOnlyPanel'
 import { VehicleInspectionFailEvidence } from '../../../operation-plan/components/VehicleInspectionFailEvidence'
 import { accompanyingRoleLabel } from '../../../roster/constants'
 import { rosterApi } from '../../../roster/api/rosterApi'
@@ -580,6 +581,8 @@ function ReviewOperationPlanPage() {
             </div>
           )}
         </Card>
+
+        <SchoolInsuranceReadOnlyPanel planId={plan.id} />
 
         <p className="text-xs text-neutral-400">
           Kế hoạch mang tính tham khảo cho đến khi số học sinh được xác nhận và plan bị khóa (BR-55). Trang này
