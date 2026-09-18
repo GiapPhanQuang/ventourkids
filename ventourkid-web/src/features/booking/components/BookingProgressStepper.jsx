@@ -43,12 +43,15 @@ const STEP_DEFINITIONS = [
     title: 'Sẵn sàng khởi hành',
     shortTitle: 'Khởi hành',
     icon: Flag,
-    statuses: ['ONGOING', 'COMPLETED'],
+    // COMPLETED is handled separately so every step shows as done (not "still departing").
+    statuses: ['ONGOING'],
   },
 ]
 
 function getStepIndex(status) {
   if (status === 'CANCELLED') return -1
+  // Past the last step → all circles render as completed checkmarks.
+  if (status === 'COMPLETED') return STEP_DEFINITIONS.length
   const index = STEP_DEFINITIONS.findIndex((step) => step.statuses.includes(status))
   return index !== -1 ? index : 0
 }
@@ -120,11 +123,19 @@ function getGuidanceMessage(status, isSchoolView, isOffline) {
       }
 
     case 'ONGOING':
-    case 'COMPLETED':
       return {
         type: 'success',
         title: 'Bước 5: Vận hành chuyến đi',
-        text: 'Kế hoạch vận hành hoàn tất. Chuyến tham quan sẵn sàng khởi hành hoặc đang diễn ra.',
+        text: 'Kế hoạch vận hành đã sẵn sàng. Chuyến tham quan đang diễn ra hoặc sắp khởi hành.',
+      }
+
+    case 'COMPLETED':
+      return {
+        type: 'success',
+        title: 'Chuyến tham quan đã hoàn thành',
+        text: isSchoolView
+          ? 'Toàn bộ tiến trình booking đã kết thúc. Bạn có thể xem lại kế hoạch, bảo hiểm và gửi đánh giá sau tour.'
+          : 'Chuyến tham quan đã kết thúc. Có thể xem lại hồ sơ vận hành và phản hồi sau tour nếu có.',
       }
 
     default:

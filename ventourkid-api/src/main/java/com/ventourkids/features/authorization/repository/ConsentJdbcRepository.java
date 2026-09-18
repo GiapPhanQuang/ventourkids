@@ -105,12 +105,43 @@ public class ConsentJdbcRepository {
             String parentEmailEncrypted, String tourName) {}
 
     public List<Map<String, Object>> findConsentStatuses(UUID planId) {
+        // Prefer authorization_records (source of truth for Ops READY / face gate).
+        // parent_links.attrs.consentStatus can lag when parents respond via mobile app.
         return jdbcTemplate.queryForList("""
                 SELECT brs.id, brs.full_name_encrypted, brs.full_name_masked, brs.class_name,
                        (NULLIF(brs.parent_email_encrypted, '') IS NOT NULL) has_parent_email,
                        (NULLIF(brs.parent_phone_encrypted, '') IS NOT NULL) has_parent_phone,
-                       COALESCE(pl.attrs->>'consentStatus','PENDING') consent_status,
-                       pl.attrs->>'consentSentAt' sent_at, pl.attrs->>'consentRespondedAt' responded_at,
+                       CASE
+                         WHEN EXISTS (
+                           SELECT 1 FROM authorization_records ar
+                           WHERE ar.operation_plan_id = brs.operation_plan_id
+                             AND ar.roster_student_id = brs.id
+                             AND ar.scope = 'FACE_ATTENDANCE'
+                             AND ar.authorized = true
+                             AND ar.superseded_at IS NULL
+                         ) THEN 'CONFIRMED'
+                         WHEN EXISTS (
+                           SELECT 1 FROM authorization_records ar
+                           WHERE ar.operation_plan_id = brs.operation_plan_id
+                             AND ar.roster_student_id = brs.id
+                             AND ar.scope = 'FACE_ATTENDANCE'
+                             AND ar.authorized = false
+                             AND ar.superseded_at IS NULL
+                         ) THEN 'DECLINED'
+                         ELSE COALESCE(pl.attrs->>'consentStatus', 'PENDING')
+                       END AS consent_status,
+                       pl.attrs->>'consentSentAt' sent_at,
+                       COALESCE(
+                         pl.attrs->>'consentRespondedAt',
+                         (SELECT ar.confirmed_at::text
+                          FROM authorization_records ar
+                          WHERE ar.operation_plan_id = brs.operation_plan_id
+                            AND ar.roster_student_id = brs.id
+                            AND ar.scope = 'FACE_ATTENDANCE'
+                            AND ar.superseded_at IS NULL
+                          ORDER BY ar.confirmed_at DESC NULLS LAST
+                          LIMIT 1)
+                       ) responded_at,
                        pl.attrs->>'consentDeliveryStatus' delivery_status,
                        pl.attrs->>'consentDeliveryChannels' delivery_channels
                 FROM booking_roster_students brs
@@ -126,6 +157,27 @@ public class ConsentJdbcRepository {
                 WHERE brs.operation_plan_id=? AND brs.roster_status='ACTIVE'
                 ORDER BY brs.class_name, brs.row_number
                 """, planId);
+    }
+
+    /** Merge attrs on the latest ACTIVE TRIP parent_link for a roster student (no-op if none). */
+    public int patchActiveTripLinkAttrs(UUID planId, UUID rosterStudentId, String jsonPatch) {
+        return jdbcTemplate.update("""
+                UPDATE parent_links
+                SET attrs = attrs || CAST(? AS jsonb), updated_at = now()
+                WHERE id = (
+                    SELECT candidate.id
+                    FROM parent_links candidate
+                    WHERE candidate.operation_plan_id = ?
+                      AND candidate.roster_student_id = ?
+                      AND candidate.link_type = 'TRIP'
+                      AND candidate.status = 'ACTIVE'
+                    ORDER BY candidate.updated_at DESC
+                    LIMIT 1
+                )
+                """,
+                jsonPatch,
+                planId,
+                rosterStudentId);
     }
 
     public boolean isSchoolAllowed(UUID planId, UUID schoolRepresentativeProfileId) {
