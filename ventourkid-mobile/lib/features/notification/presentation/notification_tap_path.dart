@@ -16,7 +16,8 @@ String resolveNotificationTapPath({
     if (path != null &&
         _isSafeInternalPath(path) &&
         !_isFieldStaffPath(path)) {
-      return _normalizeTrackingPath(path, id) ?? path;
+      final normalized = _normalizeTrackingPath(path, id) ?? path;
+      return _ensureParentIncidentReadOnly(normalized);
     }
     if (id != null && id.isNotEmpty) {
       return '/parent/dashboard?tourId=$id';
@@ -69,4 +70,17 @@ String? _normalizeTrackingPath(String path, String? tourId) {
       tourId;
   if (id == null || id.isEmpty) return '/tracking';
   return '/tracking/$id';
+}
+
+/// Parents may only view incident detail — never resolve/acknowledge from the app.
+String _ensureParentIncidentReadOnly(String path) {
+  final uri = Uri.tryParse(path);
+  if (uri == null) return path;
+  final segments = uri.pathSegments;
+  if (segments.length != 2 || segments.first != 'incident') return path;
+  const reserved = {'list', 'create', 'missing'};
+  if (reserved.contains(segments[1])) return path;
+  final params = Map<String, String>.from(uri.queryParameters);
+  params['readOnly'] = 'true';
+  return uri.replace(queryParameters: params).toString();
 }

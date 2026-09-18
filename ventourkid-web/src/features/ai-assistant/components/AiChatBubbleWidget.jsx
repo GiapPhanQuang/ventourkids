@@ -1,5 +1,6 @@
 import { MessageCircle, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
+import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   Box,
@@ -16,11 +17,8 @@ import { useAiChatConfig } from '../hooks/useAiChatConfig'
 import { useAiChatBubbleStore } from '../store/aiChatBubbleStore'
 import AiChatPanel from './AiChatPanel'
 
-const HIDDEN_ON_PATHS = ['/login', '/forgot-password', '/reset-password', '/register', '/register/school']
-
-function isHiddenPath(pathname) {
-  if (HIDDEN_ON_PATHS.includes(pathname)) return true
-  return pathname.startsWith('/invite/')
+function isHomePath(pathname) {
+  return pathname === '/home' || pathname === '/'
 }
 
 const THEME = {
@@ -46,8 +44,13 @@ function AiChatBubbleWidget() {
   const toggleChat = useAiChatBubbleStore((state) => state.toggleChat)
   const { messages, isLoading, sendMessage, clearChat } = useAiChat()
   const { config, loading } = useAiChatConfig()
+  const visible = isHomePath(location.pathname)
 
-  if (isHiddenPath(location.pathname)) {
+  useEffect(() => {
+    if (!visible) closeChat()
+  }, [visible, closeChat])
+
+  if (!visible) {
     return null
   }
 

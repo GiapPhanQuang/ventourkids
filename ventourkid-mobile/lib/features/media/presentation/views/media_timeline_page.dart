@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
-import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../features/auth/domain/mobile_roles.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
@@ -57,14 +56,11 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   final _tourIdController = TextEditingController();
   final _activityIdFilterController = TextEditingController();
   final _studentNameController = TextEditingController();
-  final _searchController = TextEditingController();
   final _captionController = TextEditingController();
   Timer? _studentSearchDebounce;
   String _filter = 'ALL';
   late Future<List<TourMediaItem>> _future;
   bool _uploading = false;
-  bool _loadingUploadContext = false;
-  List<AttendanceCheckpoint> _checkpoints = const [];
   String? _selectedCheckpointId;
   List<_SelectedMediaFile> _selectedFiles = const [];
   String? _userRole;
@@ -95,12 +91,15 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
 
   bool get _uploadsEnabled => !widget.readOnlyUpload;
 
+  /// Phụ huynh chỉ xem thư viện; HDV/GV mới được chụp/quay/tải lên.
+  bool get _canUploadMedia =>
+      _uploadsEnabled && _userRole != null && _isFieldStaff;
+
   String get _fallbackRoute => homePathForMobileRole(_userRole);
 
   String get _activeTourId => _tourIdController.text.trim();
   String get _activityFilterId => _activityIdFilterController.text.trim();
   String get _studentFilterName => _studentNameController.text.trim();
-  String get _searchTerm => _searchController.text.trim().toLowerCase();
   bool get _hasValidTourId =>
       _isValidUuid(_activeTourId) && !_isZeroUuid(_activeTourId);
 
@@ -147,7 +146,6 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     _tourIdController.dispose();
     _activityIdFilterController.dispose();
     _studentNameController.dispose();
-    _searchController.dispose();
     _captionController.dispose();
     super.dispose();
   }
@@ -188,44 +186,12 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     });
   }
 
-  void _scheduleTimelineReload({bool refreshUploadContext = false}) {
-    _studentSearchDebounce?.cancel();
-    _studentSearchDebounce = Timer(const Duration(milliseconds: 450), () {
-      if (!mounted) return;
-      _reload();
-      if (refreshUploadContext) {
-        unawaited(_loadUploadContext());
-      }
-    });
-  }
-
   List<TourMediaItem> _applyLocalSearch(List<TourMediaItem> items) {
     final activityId = _activityFilterId.toLowerCase();
-    final query = _searchTerm;
-    if (query.isEmpty && activityId.isEmpty) return items;
-    return items.where((item) {
-      if (activityId.isNotEmpty &&
-          item.activityId?.toLowerCase() != activityId) {
-        return false;
-      }
-      if (query.isEmpty) return true;
-      final values = <String?>[
-        item.caption,
-        item.tourId,
-        item.activityId,
-        item.checkpointId,
-        item.groupId,
-        item.mediaType,
-        item.faceProcessingStatus,
-        _dateLabel(item.createdAt),
-        ...item.faceMatches.map(
-          (match) => match.studentDisplayName ?? match.studentId ?? '',
-        ),
-      ];
-      return values.any(
-        (value) => value?.toLowerCase().contains(query) == true,
-      );
-    }).toList();
+    if (activityId.isEmpty) return items;
+    return items
+        .where((item) => item.activityId?.toLowerCase() == activityId)
+        .toList();
   }
 
   Future<void> _openMediaDetail(TourMediaItem item) async {
@@ -256,7 +222,6 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     if (!_hasValidTourId) {
       return;
     }
-    setState(() => _loadingUploadContext = true);
     final attendanceRepository = ref.read(offlineAttendanceRepositoryProvider);
     try {
       var checkpoints = await attendanceRepository.getCachedCheckpoints(
@@ -271,14 +236,13 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       }
       if (!mounted) return;
       setState(() {
-        _checkpoints = checkpoints;
         _selectedCheckpointId = _keepOrFirst(
           _selectedCheckpointId,
           checkpoints.map((checkpoint) => checkpoint.checkpointId),
         );
       });
-    } finally {
-      if (mounted) setState(() => _loadingUploadContext = false);
+    } catch (_) {
+      // Upload still works without a checkpoint tag.
     }
   }
 
@@ -330,12 +294,14 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   bool _ensureUploadsEnabled() {
-    if (_uploadsEnabled) return true;
+    if (_canUploadMedia) return true;
     if (!mounted) return false;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Tour đã hoàn tất — chỉ xem thư viện. Không thể chụp/quay/tải media mới.',
+          !_uploadsEnabled
+              ? 'Tour đã hoàn tất — chỉ xem thư viện. Không thể chụp/quay/tải media mới.'
+              : 'Phụ huynh chỉ xem thư viện. Không thể chụp/quay/tải media.',
         ),
       ),
     );
@@ -499,35 +465,22 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                 child: _Toolbar(
                   filters: _filters,
                   selected: _filter,
-                  tourIdController: _tourIdController,
-                  activityIdFilterController: _activityIdFilterController,
                   studentNameController: _studentNameController,
-                  searchController: _searchController,
-                  captionController: _captionController,
                   linkedStudentName: _linkedStudentName,
                   hasLinkedStudent: _linkedStudentId != null,
-                  uploadsEnabled: _uploadsEnabled,
+                  uploadsEnabled: _canUploadMedia,
+                  showCompletedTourLock: !_uploadsEnabled && _isFieldStaff,
                   myChildFilterLabel:
                       (_userRole ?? '').toUpperCase() == 'TEACHER'
                       ? 'Học sinh'
                       : 'Con của tôi',
                   selectedFiles: _selectedFiles,
-                  checkpoints: _checkpoints,
-                  selectedCheckpointId: _selectedCheckpointId,
                   uploading: _uploading,
-                  loadingUploadContext: _loadingUploadContext,
                   onFilterChanged: (value) {
                     setState(() => _filter = value);
                     _reload();
                   },
                   onStudentChanged: _scheduleStudentSearch,
-                  onSearchChanged: () => setState(() {}),
-                  onTourChanged: () =>
-                      _scheduleTimelineReload(refreshUploadContext: true),
-                  onActivityFilterChanged: _scheduleTimelineReload,
-                  onCheckpointChanged: (value) =>
-                      setState(() => _selectedCheckpointId = value),
-                  onRefreshUploadContext: _loadUploadContext,
                   onPickGallery: _pickGallery,
                   onPickCamera: _pickCamera,
                   onRecordVideo: _recordVideo,
@@ -589,27 +542,16 @@ class _Toolbar extends StatelessWidget {
   const _Toolbar({
     required this.filters,
     required this.selected,
-    required this.tourIdController,
-    required this.activityIdFilterController,
     required this.studentNameController,
-    required this.searchController,
-    required this.captionController,
     required this.linkedStudentName,
     required this.hasLinkedStudent,
     required this.uploadsEnabled,
+    required this.showCompletedTourLock,
     required this.myChildFilterLabel,
     required this.selectedFiles,
-    required this.checkpoints,
-    required this.selectedCheckpointId,
     required this.uploading,
-    required this.loadingUploadContext,
     required this.onFilterChanged,
     required this.onStudentChanged,
-    required this.onSearchChanged,
-    required this.onTourChanged,
-    required this.onActivityFilterChanged,
-    required this.onCheckpointChanged,
-    required this.onRefreshUploadContext,
     required this.onPickGallery,
     required this.onPickCamera,
     required this.onRecordVideo,
@@ -620,27 +562,16 @@ class _Toolbar extends StatelessWidget {
 
   final List<String> filters;
   final String selected;
-  final TextEditingController tourIdController;
-  final TextEditingController activityIdFilterController;
   final TextEditingController studentNameController;
-  final TextEditingController searchController;
-  final TextEditingController captionController;
   final String? linkedStudentName;
   final bool hasLinkedStudent;
   final bool uploadsEnabled;
+  final bool showCompletedTourLock;
   final String myChildFilterLabel;
   final List<_SelectedMediaFile> selectedFiles;
-  final List<AttendanceCheckpoint> checkpoints;
-  final String? selectedCheckpointId;
   final bool uploading;
-  final bool loadingUploadContext;
   final ValueChanged<String> onFilterChanged;
   final VoidCallback onStudentChanged;
-  final VoidCallback onSearchChanged;
-  final VoidCallback onTourChanged;
-  final VoidCallback onActivityFilterChanged;
-  final ValueChanged<String?> onCheckpointChanged;
-  final VoidCallback onRefreshUploadContext;
   final VoidCallback onPickGallery;
   final VoidCallback onPickCamera;
   final VoidCallback onRecordVideo;
@@ -721,121 +652,10 @@ class _Toolbar extends StatelessWidget {
               onSubmitted: (_) => onStudentChanged(),
             ),
           ],
-          const SizedBox(height: 10),
-          TextField(
-            controller: searchController,
-            decoration: const InputDecoration(
-              labelText: 'Tìm media',
-              prefixIcon: Icon(Icons.search_rounded),
-            ),
-            onChanged: (_) => onSearchChanged(),
-          ),
-          const SizedBox(height: 6),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(top: 4, bottom: 4),
-              iconColor: AppTheme.primary,
-              collapsedIconColor: AppTheme.onSurfaceVariant,
-              leading: const Icon(Icons.tune_rounded),
-              title: const Text('Bộ lọc & gắn thẻ nâng cao'),
-              subtitle: Text(
-                'Tour, hoạt động, checkpoint và chú thích media',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppTheme.onSurfaceVariant,
-                ),
-              ),
-              children: [
-                TextField(
-                  controller: tourIdController,
-                  decoration: const InputDecoration(
-                    labelText: 'Tour ID',
-                    prefixIcon: Icon(Icons.route_outlined),
-                  ),
-                  onChanged: (_) => onTourChanged(),
-                  onSubmitted: (_) => onTourChanged(),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: activityIdFilterController,
-                  decoration: const InputDecoration(
-                    labelText: 'Activity ID',
-                    prefixIcon: Icon(Icons.directions_run_outlined),
-                  ),
-                  onChanged: (_) => onActivityFilterChanged(),
-                  onSubmitted: (_) => onActivityFilterChanged(),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: captionController,
-                  decoration: const InputDecoration(
-                    labelText: 'Chú thích media',
-                    prefixIcon: Icon(Icons.notes_rounded),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue:
-                      selectedCheckpointId != null &&
-                          checkpoints.any(
-                            (checkpoint) =>
-                                checkpoint.checkpointId == selectedCheckpointId,
-                          )
-                      ? selectedCheckpointId
-                      : null,
-                  decoration: InputDecoration(
-                    labelText: 'Checkpoint',
-                    prefixIcon: loadingUploadContext
-                        ? const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        : const Icon(Icons.place_outlined),
-                  ),
-                  items: checkpoints
-                      .map(
-                        (checkpoint) => DropdownMenuItem(
-                          value: checkpoint.checkpointId,
-                          child: Text(
-                            '${checkpoint.sortOrder + 1}. ${checkpoint.name}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: uploading || loadingUploadContext
-                      ? null
-                      : onCheckpointChanged,
-                ),
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton.outlined(
-                    tooltip: 'Tải lại checkpoint',
-                    onPressed: uploading || loadingUploadContext
-                        ? null
-                        : onRefreshUploadContext,
-                    icon: loadingUploadContext
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh_rounded),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          if (!uploadsEnabled) ...[
+          if (showCompletedTourLock) ...[
+            const SizedBox(height: 10),
             Container(
               width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppTheme.neutral100,
@@ -864,6 +684,7 @@ class _Toolbar extends StatelessWidget {
             ),
           ],
           if (selectedFiles.isNotEmpty && uploadsEnabled) ...[
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -893,9 +714,9 @@ class _Toolbar extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
           ],
           if (uploadsEnabled) ...[
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -1932,12 +1753,6 @@ Rect? _parseRawFaceBox(String? value) {
 double? _asDouble(Object? value) {
   if (value is num) return value.toDouble();
   return double.tryParse(value?.toString() ?? '');
-}
-
-String _dateLabel(DateTime? value) {
-  if (value == null) return '';
-  final local = value.toLocal();
-  return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
 }
 
 String? _keepOrFirst(String? current, Iterable<String> values) {
