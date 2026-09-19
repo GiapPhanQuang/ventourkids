@@ -347,6 +347,15 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         return toDetail(plan);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public void assertCanViewPlanDocuments(UUID planId, UUID actorAccountId, Set<String> authorities) {
+        OperationPlan plan = operationPlanRepository.findById(planId)
+                .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND", "Operation plan not found",
+                        HttpStatus.NOT_FOUND));
+        assertCanViewPlanByBooking(plan.getBookingId(), actorAccountId, authorities);
+    }
+
     /**
      * Ops with OPERATIONPLAN_* may read any plan. School / limited actors must pass the same
      * booking school scope as roster APIs (no cross-school leakage).

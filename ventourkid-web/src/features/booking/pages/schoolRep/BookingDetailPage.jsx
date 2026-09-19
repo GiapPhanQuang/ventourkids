@@ -24,6 +24,7 @@ import {
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
 import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatusPanel'
+import SchoolInsuranceReadOnlyPanel from '../../../operation-plan/components/SchoolInsuranceReadOnlyPanel'
 import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
@@ -38,7 +39,10 @@ import ContractRichTextEditor from '../../components/ContractRichTextEditor'
 
 function buildTabs(hasOperationPlan) {
   const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng']
-  if (hasOperationPlan) tabs.splice(1, 0, 'Kế hoạch vận hành')
+  if (hasOperationPlan) {
+    // Insert after "Thông tin": kế hoạch + bảo hiểm (dễ thấy, tab riêng).
+    tabs.splice(1, 0, 'Kế hoạch vận hành', 'Bảo hiểm')
+  }
   tabs.push('Đánh giá sau tour')
   return tabs
 }
@@ -582,6 +586,20 @@ function BookingDetailPage() {
               </div>
             </Card>
           </div>
+        ) : null}
+
+        {tab === 'Bảo hiểm' ? (
+          hasOperationPlan && operationPlan?.id ? (
+            <SchoolInsuranceReadOnlyPanel planId={operationPlan.id} />
+          ) : (
+            <Card>
+              <EmptyState
+                icon={FileText}
+                title="Chưa có kế hoạch vận hành"
+                description="Hồ sơ bảo hiểm sẽ hiện ở đây sau khi đội vận hành tạo kế hoạch và tải file lên."
+              />
+            </Card>
+          )
         ) : null}
 
         {tab === 'Đề xuất' && (

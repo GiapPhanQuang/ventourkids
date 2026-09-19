@@ -1,10 +1,12 @@
 package com.ventourkids.features.authorization.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.entity.AuthorizationRecord;
 import com.ventourkids.features.authorization.entity.AuthorizationScope;
 import com.ventourkids.features.authorization.repository.AuthorizationRecordRepository;
+import com.ventourkids.features.authorization.repository.ConsentJdbcRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
@@ -27,14 +29,20 @@ public class AuthorizationRecordService {
     private final AuthorizationRecordRepository authorizationRecordRepository;
     private final OperationPlanRepository operationPlanRepository;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
+    private final ConsentJdbcRepository consentJdbcRepository;
+    private final ObjectMapper objectMapper;
 
     public AuthorizationRecordService(
             AuthorizationRecordRepository authorizationRecordRepository,
             OperationPlanRepository operationPlanRepository,
-            BookingRosterStudentRepository bookingRosterStudentRepository) {
+            BookingRosterStudentRepository bookingRosterStudentRepository,
+            ConsentJdbcRepository consentJdbcRepository,
+            ObjectMapper objectMapper) {
         this.authorizationRecordRepository = authorizationRecordRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
+        this.consentJdbcRepository = consentJdbcRepository;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(readOnly = true)
@@ -80,7 +88,9 @@ public class AuthorizationRecordService {
         row.setConfirmedBy(parentAccountId);
         row.setConfirmedAt(now);
         row.setConsentProof(proof);
-        return toResponse(authorizationRecordRepository.save(row));
+        AuthorizationRecordResponse response = toResponse(authorizationRecordRepository.save(row));
+        syncParentLinkConsentStatus(plan.getId(), rosterStudentId, authorized, now);
+        return response;
     }
 
     /** Parent-only batch; OTP is verified by the consent-link flow before this method is called. */
@@ -119,7 +129,28 @@ public class AuthorizationRecordService {
         row.setConsentProof(proof);
         result.add(toResponse(authorizationRecordRepository.save(row)));
         authorizationRecordRepository.flush();
+        syncParentLinkConsentStatus(planId, studentId, authorized, confirmedAt);
         return result;
+    }
+
+    /**
+     * Keep school/ops consent list in sync with authorization_records when parents respond
+     * via mobile (attrs were previously only updated on the public email-link submit path).
+     */
+    private void syncParentLinkConsentStatus(
+            UUID planId, UUID rosterStudentId, boolean authorized, Instant respondedAt) {
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("consentStatus", authorized ? "CONFIRMED" : "DECLINED");
+        patch.put("consentRespondedAt", respondedAt.toString());
+        if (authorized) {
+            patch.put("consentDeclineReason", null);
+        }
+        try {
+            consentJdbcRepository.patchActiveTripLinkAttrs(
+                    planId, rosterStudentId, objectMapper.writeValueAsString(patch));
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to sync parent_links consent status", e);
+        }
     }
 
     private void assertStudentsInPlan(UUID planId, Set<UUID> studentIds) {
