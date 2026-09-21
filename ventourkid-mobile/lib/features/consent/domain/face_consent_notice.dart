@@ -70,6 +70,8 @@ class FaceConsentNotice {
         'Quyền rút lại sự đồng thuận và yêu cầu hạn chế xử lý dữ liệu bất kỳ lúc nào. Việc rút đồng ý không làm mất hiệu lực các xử lý đã thực hiện hợp pháp trước thời điểm rút.',
         'Quyền yêu cầu xóa dữ liệu khuôn mặt của trẻ khỏi hệ thống.',
       ],
+      after:
+          'Độ tuổi đồng ý: dưới 7 tuổi chỉ cần đồng ý của cha mẹ hoặc người giám hộ; từ đủ 7 tuổi đến dưới 16 tuổi cần cả đồng ý của trẻ và của phụ huynh; từ đủ 16 tuổi người học tự quyết định (tour do trường tổ chức vẫn yêu cầu xác nhận phụ huynh).',
     ),
   ];
 
@@ -86,7 +88,7 @@ class FaceConsentNotice {
     FaceConsentAttestation(
       id: 'child',
       label:
-          'Nếu trẻ từ đủ 7 tuổi trở lên: tôi đã giải thích và nhận được sự đồng ý của trẻ về việc xử lý dữ liệu khuôn mặt này.',
+          'Nếu trẻ từ đủ 7 tuổi đến dưới 16 tuổi: tôi đã giải thích và nhận được sự đồng ý của trẻ về việc xử lý dữ liệu khuôn mặt này.',
     ),
   ];
 

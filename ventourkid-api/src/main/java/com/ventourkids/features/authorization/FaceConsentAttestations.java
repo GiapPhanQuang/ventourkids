@@ -23,7 +23,7 @@ public final class FaceConsentAttestations {
                 || !Boolean.TRUE.equals(attestedReadFaceNotice)
                 || !Boolean.TRUE.equals(attestedChildAssentIfAge7Plus)) {
             throw new AppException("CONSENT_FACE_ATTESTATION_REQUIRED",
-                    "Parent must attest legal guardianship, having read the face notice, and child assent if aged 7 or older",
+                    "Parent must attest legal guardianship, having read the face notice, and child assent if aged 7 to under 16",
                     HttpStatus.BAD_REQUEST);
         }
     }
