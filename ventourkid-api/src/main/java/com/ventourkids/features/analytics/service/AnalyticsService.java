@@ -49,6 +49,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -89,22 +90,26 @@ public class AnalyticsService {
     public AnalyticsOverviewResponse overview(LocalDate from, LocalDate to, AnalyticsScope scope) {
         DateRange range = resolveRange(from, to);
         CancellationIncomeAgg cancelIncome = cancellationIncomeInRange(range, scope);
+        BookingConversion conversion = bookingConversion(range, scope);
         if (scope.isSales()) {
             List<Contract> contracts = recognizedContractsInRange(range, scope);
             BigDecimal revenue = sumConfirmedAmount(contracts);
-            // Sales: cancellationIncome is reference only (doanh số already keeps full win).
+            // Sales: cancelled HĐ are excluded from doanh số; cancellationIncome is retained cash only.
             return new AnalyticsOverviewResponse(
                     revenue,
                     contracts.size(),
-                    bookingsInRange(range, scope).size(),
+                    conversion.eligible(),
                     null,
                     0,
                     "VND",
                     cancelIncome.amount(),
-                    cancelIncome.count());
+                    cancelIncome.count(),
+                    conversion.eligible(),
+                    conversion.converted());
         }
 
-        // Tour Manager: rule B — active tour revenue + separate cancellation retained income.
+        // Tour Manager: same as Sales — cancelled HĐ are excluded from doanh thu;
+        // cancellationIncome is retained cash only (paid − refund).
         List<Contract> contracts = recognizedContractsInRange(range, scope);
         BigDecimal revenue = sumConfirmedAmount(contracts);
         FeedbackAgg feedback = aggregateFeedback(range, null, scope);
@@ -116,12 +121,13 @@ public class AnalyticsService {
                 feedback.count(),
                 "VND",
                 cancelIncome.amount(),
-                cancelIncome.count());
+                cancelIncome.count(),
+                conversion.eligible(),
+                conversion.converted());
     }
 
     @Transactional(readOnly = true)
     public MonthlyRevenueResponse monthlyRevenue(int year, AnalyticsScope scope) {
-        requireSalesAudience(scope, "Monthly revenue is Sales-scoped");
         int safeYear = year > 0 ? year : LocalDate.now(VN_ZONE).getYear();
         Map<Integer, BigDecimal> revenueByMonth = new HashMap<>();
         Map<Integer, Long> countByMonth = new HashMap<>();
@@ -129,16 +135,17 @@ public class AnalyticsService {
             revenueByMonth.put(m, BigDecimal.ZERO);
             countByMonth.put(m, 0L);
         }
+        Map<UUID, LocalDate> plannedByBooking = scope.isTourManager() ? plannedDateByBookingId() : Map.of();
 
         for (Contract contract : allRecognizedContracts(scope)) {
-            if (contract.getConfirmedTotalAmount() == null || contract.getRevenueRecognizedAt() == null) {
+            if (contract.getConfirmedTotalAmount() == null) {
                 continue;
             }
-            ZonedDateTime zdt = contract.getRevenueRecognizedAt().atZone(VN_ZONE);
-            if (zdt.getYear() != safeYear) {
+            LocalDate bucket = revenueBucketDate(contract, scope, plannedByBooking);
+            if (bucket == null || bucket.getYear() != safeYear) {
                 continue;
             }
-            int month = zdt.getMonthValue();
+            int month = bucket.getMonthValue();
             revenueByMonth.merge(month, contract.getConfirmedTotalAmount(), BigDecimal::add);
             countByMonth.merge(month, 1L, Long::sum);
         }
@@ -153,18 +160,18 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public RevenueDrilldownResponse revenueDrilldown(int year, int month, AnalyticsScope scope) {
-        requireSalesAudience(scope, "Revenue drill-down is Sales-scoped");
         int safeYear = year > 0 ? year : LocalDate.now(VN_ZONE).getYear();
         int safeMonth = Math.min(12, Math.max(1, month));
         Map<UUID, String> packageNames = packageNameMap();
+        Map<UUID, LocalDate> plannedByBooking = scope.isTourManager() ? plannedDateByBookingId() : Map.of();
 
         List<RevenueDrilldownResponse.RevenueDrilldownItem> items = new ArrayList<>();
         for (Contract contract : allRecognizedContracts(scope)) {
-            if (contract.getConfirmedTotalAmount() == null || contract.getRevenueRecognizedAt() == null) {
+            if (contract.getConfirmedTotalAmount() == null) {
                 continue;
             }
-            ZonedDateTime zdt = contract.getRevenueRecognizedAt().atZone(VN_ZONE);
-            if (zdt.getYear() != safeYear || zdt.getMonthValue() != safeMonth) {
+            LocalDate bucket = revenueBucketDate(contract, scope, plannedByBooking);
+            if (bucket == null || bucket.getYear() != safeYear || bucket.getMonthValue() != safeMonth) {
                 continue;
             }
             Booking booking = bookingOf(contract);
@@ -480,12 +487,6 @@ public class AnalyticsService {
                 operatingSummary);
     }
 
-    private void requireSalesAudience(AnalyticsScope scope, String message) {
-        if (!scope.isSales()) {
-            throw new AppException("ANALYTICS_SCOPE_DENIED", message, HttpStatus.FORBIDDEN);
-        }
-    }
-
     private void requireTourManagerAudience(AnalyticsScope scope, String message) {
         if (!scope.isTourManager()) {
             throw new AppException("ANALYTICS_SCOPE_DENIED", message, HttpStatus.FORBIDDEN);
@@ -500,12 +501,11 @@ public class AnalyticsService {
     }
 
     private List<Contract> allRecognizedContracts(AnalyticsScope scope) {
-        // Sales doanh số: include TERMINATED (win stays after late cancel).
-        // TM doanh thu tour: exclude TERMINATED (rule B — cancellation income is separate).
-        boolean excludeTerminated = scope.isTourManager();
+        // Sales doanh số and TM doanh thu both drop cancelled HĐ (TERMINATED or booking CANCELLED).
+        // Retained cash after cancel is cancellationIncome, not contract volume.
         return contractRepository.findByRevenueRecognizedAtIsNotNullOrderByRevenueRecognizedAtDesc().stream()
                 .filter(c -> c.getConfirmedTotalAmount() != null && c.getRevenueRecognizedAt() != null)
-                .filter(c -> !excludeTerminated || c.getStatus() != ContractStatus.TERMINATED)
+                .filter(AnalyticsService::countsTowardContractVolume)
                 .filter(c -> {
                     if (scope.salesStaffProfileId() == null) {
                         return true;
@@ -514,6 +514,14 @@ public class AnalyticsService {
                     return booking != null && matchesSalesFilter(booking, scope);
                 })
                 .toList();
+    }
+
+    static boolean countsTowardContractVolume(Contract contract) {
+        if (contract.getStatus() == ContractStatus.TERMINATED) {
+            return false;
+        }
+        Booking booking = bookingOf(contract);
+        return booking == null || booking.getStatus() != BookingStatus.CANCELLED;
     }
 
     private CancellationIncomeAgg cancellationIncomeInRange(DateRange range, AnalyticsScope scope) {
@@ -590,6 +598,33 @@ public class AnalyticsService {
         }
         LocalDate planned = plannedByBooking.get(booking.getId());
         return planned != null ? planned : booking.getDesiredTourDate();
+    }
+
+    private static LocalDate revenueBucketDate(
+            Contract contract, AnalyticsScope scope, Map<UUID, LocalDate> plannedByBooking) {
+        if (scope.isSales()) {
+            if (contract.getRevenueRecognizedAt() == null) {
+                return null;
+            }
+            return contract.getRevenueRecognizedAt().atZone(VN_ZONE).toLocalDate();
+        }
+        return operationalTourDate(contract, plannedByBooking);
+    }
+
+    /**
+     * Conversion uses one booking population: tours in the date window.
+     * A booking counts as converted when it already has a recognized, non-cancelled contract
+     * — so converted ≤ eligible always, even if multiple HĐ rows exist or HĐ were signed earlier.
+     */
+    private BookingConversion bookingConversion(DateRange range, AnalyticsScope scope) {
+        List<Booking> bookings = bookingsInRange(range, scope);
+        Set<UUID> withContract = allRecognizedContracts(scope).stream()
+                .map(AnalyticsService::bookingOf)
+                .filter(Objects::nonNull)
+                .map(Booking::getId)
+                .collect(Collectors.toSet());
+        long converted = bookings.stream().filter(booking -> withContract.contains(booking.getId())).count();
+        return new BookingConversion(bookings.size(), converted);
     }
 
     private static BigDecimal sumConfirmedAmount(List<Contract> contracts) {
@@ -724,6 +759,9 @@ public class AnalyticsService {
     }
 
     private record DateRange(LocalDate from, LocalDate to) {
+    }
+
+    private record BookingConversion(long eligible, long converted) {
     }
 
     private record FeedbackAgg(Double average, long count) {

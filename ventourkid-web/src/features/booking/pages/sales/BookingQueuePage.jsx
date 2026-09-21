@@ -23,6 +23,7 @@ import AssignSalesDialog from '../../components/AssignSalesDialog'
 import { SalesBookingPageSkeleton, SalesBookingTableSkeleton } from '../../components/SalesBookingSkeleton'
 import { claimBooking, listBookings } from '../../api/bookingApi'
 import { BOOKING_STATUS_LABELS, BOOKING_STATUS_OPTIONS } from '../../constants'
+import { isSalesTransferLocked, isTerminalPlan } from '../../utils/salesAssignment'
 
 const STATUS_FILTER_OPTIONS = BOOKING_STATUS_OPTIONS
 
@@ -81,14 +82,6 @@ function SalesOwnerCell({ booking }) {
 }
 
 const OPERATOR_ASSIGNABLE_STATUSES = ['CONFIRMED', 'ONGOING']
-const TERMINAL_PLAN_STATUSES = ['COMPLETED', 'CANCELLED']
-const TERMINAL_BOOKING_STATUSES = ['COMPLETED', 'CANCELLED']
-
-function isTerminalPlan(booking) {
-  // Cancelled bookings often have no plan — still lock sales/operator reassignment.
-  return TERMINAL_PLAN_STATUSES.includes(booking?.operationPlanStatus)
-    || TERMINAL_BOOKING_STATUSES.includes(booking?.status)
-}
 
 function canAssignOperatorToBooking(booking) {
   return OPERATOR_ASSIGNABLE_STATUSES.includes(booking.status)
@@ -115,7 +108,7 @@ function OperatorOwnerCell({ booking }) {
 }
 
 function needsAssign(booking, allowReassignSales = false) {
-  const canReassign = allowReassignSales && booking.salesStaffProfileId && !isTerminalPlan(booking)
+  const canReassign = allowReassignSales && booking.salesStaffProfileId && !isSalesTransferLocked(booking)
   const canReassignOperator = allowReassignSales && canReassignOperatorToBooking(booking)
   return isUnclaimed(booking)
     || canAssignOperatorToBooking(booking)
@@ -124,7 +117,7 @@ function needsAssign(booking, allowReassignSales = false) {
 }
 
 function assignActionLabel(booking, allowReassignSales) {
-  const canReassignSales = allowReassignSales && booking.salesStaffProfileId && !isTerminalPlan(booking)
+  const canReassignSales = allowReassignSales && booking.salesStaffProfileId && !isSalesTransferLocked(booking)
   const canReassignOperator = allowReassignSales && canReassignOperatorToBooking(booking)
   const canAssignOperator = canAssignOperatorToBooking(booking)
   if (canReassignSales && canReassignOperator) return 'Đổi'

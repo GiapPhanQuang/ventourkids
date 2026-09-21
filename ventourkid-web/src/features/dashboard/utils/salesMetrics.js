@@ -87,12 +87,17 @@ export function toMonthlyChartData(monthly) {
 
 /** Gộp KPI từ `/analytics/overview` + `/analytics/revenue/monthly` + danh sách booking. */
 export function computeSalesInsights({ overview, monthly, bookings = [], now = new Date() } = {}) {
-  const bookingCount = Number(overview?.bookingCount) || 0
+  const bookingCount = Number(overview?.eligibleBookingCount ?? overview?.bookingCount) || 0
   const recognizedContractCount = Number(overview?.recognizedContractCount) || 0
+  const convertedBookingCount = Number(
+    overview?.convertedBookingCount ?? Math.min(recognizedContractCount, bookingCount),
+  )
   const totalRevenue = Number(overview?.totalRevenue) || 0
   const openBookings = (Array.isArray(bookings) ? bookings : []).filter((booking) =>
     SALES_OPEN_STATUSES.includes(booking?.status),
   )
+  const conversionPct =
+    bookingCount > 0 ? Math.round((convertedBookingCount / bookingCount) * 1000) / 10 : null
 
   return {
     currency: overview?.currency || 'VND',
@@ -100,13 +105,11 @@ export function computeSalesInsights({ overview, monthly, bookings = [], now = n
     totalRevenue,
     bookingCount,
     recognizedContractCount,
-    // Conversion = hợp đồng đã ghi nhận / tổng booking (làm tròn 1 chữ số thập phân).
-    conversionRatePct:
-      bookingCount > 0
-        ? Math.round((recognizedContractCount / bookingCount) * 1000) / 10
-        : null,
+    convertedBookingCount,
+    // Conversion = booking đã có HĐ / tổng booking cùng kỳ — không dùng số dòng HĐ.
+    conversionRatePct: conversionPct == null ? null : Math.min(100, conversionPct),
     averageContractValue:
-      recognizedContractCount > 0 ? Math.round(totalRevenue / recognizedContractCount) : null,
+      convertedBookingCount > 0 ? Math.round(totalRevenue / convertedBookingCount) : null,
     activeDealCount: openBookings.length,
     overdueDealCount: openBookings.filter((booking) => isStageOverdue(booking, now)).length,
     cancellationIncome: Number(overview?.cancellationIncome) || 0,

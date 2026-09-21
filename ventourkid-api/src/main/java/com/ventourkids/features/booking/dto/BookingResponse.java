@@ -62,5 +62,7 @@ public record BookingResponse(
         LocalDate desiredTourDate,
         String specialRequirements,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        /** True after the contract is signed/finalized — sales owner can no longer be changed. */
+        boolean salesTransferLocked) {
 }

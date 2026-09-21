@@ -21,7 +21,7 @@ function formatDate(iso) {
 }
 
 function kindLabel(kind) {
-  if (kind === 'CLOSED_WON_CANCELLED') return 'Đã hủy · vẫn tính doanh số'
+  if (kind === 'CLOSED_WON_CANCELLED') return 'Đã hủy · đã trừ doanh số'
   if (kind === 'CANCELLATION') return 'Thu từ hủy'
   return 'Doanh số tour'
 }
@@ -46,11 +46,18 @@ export default function ContractRevenuePage() {
   }, [])
 
   const salesVolume = useMemo(
-    () => rows.reduce((sum, row) => sum + Number(row.confirmedTotalAmount || 0), 0),
+    () =>
+      rows
+        .filter((row) => row.revenueKind !== 'CLOSED_WON_CANCELLED')
+        .reduce((sum, row) => sum + Number(row.confirmedTotalAmount || 0), 0),
     [rows],
   )
   const cancelledWins = useMemo(
     () => rows.filter((row) => row.revenueKind === 'CLOSED_WON_CANCELLED'),
+    [rows],
+  )
+  const closedCount = useMemo(
+    () => rows.filter((row) => row.revenueKind !== 'CLOSED_WON_CANCELLED').length,
     [rows],
   )
   const retainedRef = useMemo(
@@ -66,7 +73,7 @@ export default function ContractRevenuePage() {
           { label: 'Doanh số HĐ' },
         ]}
         title="Doanh số từ hợp đồng đã ký"
-        description="Doanh số Sales = giá trị HĐ đã finalize (vẫn tính thắng sau hủy muộn). Cột Thu giữ lại chỉ tham chiếu phần công ty giữ — không thay doanh số."
+        description="Doanh số Sales = giá trị HĐ đã finalize còn hiệu lực. HĐ hủy bị trừ khỏi doanh số; cột Thu giữ lại là phần công ty giữ sau hoàn (không cộng lại vào doanh số)."
         onRefresh={load}
         refreshing={loading}
       />
@@ -78,10 +85,10 @@ export default function ContractRevenuePage() {
         </Card>
         <Card>
           <p className="text-xs text-slate-500">Số HĐ đã chốt</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900">{rows.length}</p>
+          <p className="mt-1 text-2xl font-semibold text-slate-900">{closedCount}</p>
         </Card>
         <Card>
-          <p className="text-xs text-slate-500">HĐ hủy muộn (vẫn tính)</p>
+          <p className="text-xs text-slate-500">HĐ đã hủy (đã trừ)</p>
           <p className="mt-1 text-2xl font-semibold text-slate-900">{cancelledWins.length}</p>
         </Card>
         <Card>

@@ -29,7 +29,11 @@ export default function DeclineBookingDialog({ open, booking, onClose, onDecline
       onDeclined?.()
       onClose?.()
     } catch (error) {
-      toast.error(error?.message || 'Không thể chuyển booking sang sale khác.')
+      if (error?.code === 'BKG_SALES_LOCKED' || error?.details?.code === 'BKG_SALES_LOCKED') {
+        toast.error('Hợp đồng đã ký hoặc đã chốt — không chuyển sales.')
+      } else {
+        toast.error(error?.message || 'Không thể chuyển booking sang sale khác.')
+      }
     } finally {
       setSubmitting(false)
     }

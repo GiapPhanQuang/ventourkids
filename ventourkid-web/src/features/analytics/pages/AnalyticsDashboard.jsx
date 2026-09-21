@@ -276,8 +276,8 @@ function SalesAnalyticsDashboard({
           </div>
           <p className="mt-3 text-xs leading-relaxed text-slate-500">
             {isSales
-              ? 'Doanh số Sales = tổng HĐ đã finalize trong portfolio (vẫn tính thắng cả khi hủy muộn), theo ngày ghi nhận. “Thu từ hủy” chỉ là tham chiếu phần công ty giữ lại — không thay doanh số. Funnel booking lọc theo ngày tham quan.'
-              : 'Doanh thu tour (TM) = HĐ còn hiệu lực theo ngày vận hành. Thu từ hủy = đã thu − hoàn sau hủy muộn (rule B). Kế hoạch và phản hồi sau tour theo phạm vi hệ thống.'}
+              ? 'Doanh số Sales = tổng HĐ đã finalize còn hiệu lực trong portfolio, theo ngày ghi nhận. HĐ hủy bị trừ khỏi doanh số. “Thu từ hủy” là phần công ty giữ lại (đã thu − hoàn) — không cộng lại vào doanh số. Funnel booking lọc theo ngày tham quan.'
+              : 'Doanh thu tour (TM) = tổng HĐ đã finalize còn hiệu lực theo ngày vận hành. HĐ hủy bị trừ khỏi doanh thu. “Thu từ hủy” là phần công ty giữ lại (đã thu − hoàn) — không cộng lại vào doanh thu tour. Kế hoạch và phản hồi sau tour theo phạm vi hệ thống.'}
           </p>
         </div>
       </Card>
@@ -290,7 +290,7 @@ function SalesAnalyticsDashboard({
               icon={Wallet}
               label="Doanh số"
               value={`${formatMoney(overview?.totalRevenue)} ₫`}
-              hint="HĐ đã finalize · kể cả sau hủy"
+              hint="HĐ còn hiệu lực · hủy thì trừ"
               tone="info"
             />
             <SalesBookingMetricCard
@@ -303,14 +303,14 @@ function SalesAnalyticsDashboard({
             <SalesBookingMetricCard
               icon={ClipboardList}
               label="Hợp đồng đã chốt"
-              value={overview?.recognizedContractCount ?? 0}
-              hint="Số HĐ đã ghi nhận doanh số"
+              value={overview?.convertedBookingCount ?? overview?.recognizedContractCount ?? 0}
+              hint={`${overview?.convertedBookingCount ?? 0}/${overview?.eligibleBookingCount ?? overview?.bookingCount ?? 0} booking đã có HĐ`}
               tone="success"
             />
             <SalesBookingMetricCard
               icon={Package}
               label="Booking của tôi"
-              value={overview?.bookingCount ?? 0}
+              value={overview?.eligibleBookingCount ?? overview?.bookingCount ?? 0}
               hint="Theo ngày tham quan"
               tone="neutral"
             />
@@ -328,14 +328,14 @@ function SalesAnalyticsDashboard({
               icon={Wallet}
               label="Doanh thu tour"
               value={`${formatMoney(overview?.totalRevenue)} ₫`}
-              hint="HĐ còn hiệu lực · ngày vận hành"
+              hint="HĐ còn hiệu lực · hủy thì trừ"
               tone="neutral"
             />
             <SalesBookingMetricCard
               icon={TrendingUp}
               label="Thu từ hủy"
               value={`${formatMoney(overview?.cancellationIncome)} ₫`}
-              hint={`${overview?.cancellationCount ?? 0} lần hủy muộn`}
+              hint={`${overview?.cancellationCount ?? 0} lần — không cộng vào doanh thu tour`}
               tone="warning"
             />
             <SalesBookingMetricCard

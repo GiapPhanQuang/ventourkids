@@ -21,6 +21,9 @@ import {
   Siren,
   Star,
   Users,
+  Wallet,
+  Percent,
+  Banknote,
 } from 'lucide-react'
 import {
   Bar,
@@ -43,10 +46,13 @@ import PageHeader from '../../../shared/components/ui/PageHeader'
 import {
   getAnalyticsOverview,
   getFeedbackAnalytics,
+  getMonthlyRevenue,
+  getMonthlyRevenueDetail,
   getTourManagerDailyOps,
   getTourPackageStats,
   getTourStatusAnalytics,
 } from '../api/analyticsApi'
+import { toMonthlyChartData } from '../../dashboard/utils/salesMetrics'
 
 const PLAN_STATUS_LABELS = {
   PENDING_PLANNING: 'Chờ nhận',
@@ -175,22 +181,32 @@ export default function TourManagerDashboard() {
   const [dailyOps, setDailyOps] = useState(null)
   const [selectedPackage, setSelectedPackage] = useState(null)
   const [packageFeedback, setPackageFeedback] = useState(null)
+  const [monthly, setMonthly] = useState(null)
+  const [selectedMonth, setSelectedMonth] = useState(null)
+  const [monthDetail, setMonthDetail] = useState(null)
+  const [monthDetailLoading, setMonthDetailLoading] = useState(false)
+
+  const revenueYear = Number((from || '').slice(0, 4)) || nowYear
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [ov, status, pkgs, fb, ops] = await Promise.all([
+      const [ov, status, pkgs, fb, ops, monthRev] = await Promise.all([
         getAnalyticsOverview({ audience: 'tour_manager', from, to }),
         getTourStatusAnalytics({ audience: 'tour_manager', from, to }),
         getTourPackageStats({ audience: 'tour_manager', from, to, limit: 20 }),
         getFeedbackAnalytics({ audience: 'tour_manager', from, to }),
         getTourManagerDailyOps({ audience: 'tour_manager', from, to }),
+        getMonthlyRevenue({ audience: 'tour_manager', year: Number((from || '').slice(0, 4)) || nowYear }),
       ])
       setOverview(ov)
       setTourStatus(status)
       setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
       setFeedback(fb)
       setDailyOps(ops)
+      setMonthly(monthRev ?? null)
+      setSelectedMonth(null)
+      setMonthDetail(null)
     } catch (error) {
       toast.error(error?.message || 'Không tải được bảng điều khiển quản lý tour.')
       setOverview(null)
@@ -198,10 +214,11 @@ export default function TourManagerDashboard() {
       setPackages([])
       setFeedback(null)
       setDailyOps(null)
+      setMonthly(null)
     } finally {
       setLoading(false)
     }
-  }, [from, to])
+  }, [from, to, nowYear])
 
   useEffect(() => {
     void load()
@@ -332,6 +349,37 @@ export default function TourManagerDashboard() {
     { name: 'Remaining', value: 100 - qualityScore, color: '#F3F4F6' },
   ], [qualityScore, qualityScoreColor])
 
+  const conversion = useMemo(() => {
+    const eligible = Number(overview?.eligibleBookingCount) || 0
+    const converted = Number(overview?.convertedBookingCount) || 0
+    const pct = eligible > 0 ? Math.min(100, Math.round((converted / eligible) * 1000) / 10) : null
+    return { eligible, converted, pct }
+  }, [overview])
+
+  const averageContractValue =
+    conversion.converted > 0 ? Number(overview?.totalRevenue || 0) / conversion.converted : null
+
+  const monthlyChartData = useMemo(() => toMonthlyChartData(monthly), [monthly])
+
+  const openMonthDetail = async (month) => {
+    if (!month) return
+    setSelectedMonth(month)
+    setMonthDetailLoading(true)
+    try {
+      const detail = await getMonthlyRevenueDetail({
+        audience: 'tour_manager',
+        year: revenueYear,
+        month,
+      })
+      setMonthDetail(detail ?? null)
+    } catch (error) {
+      setMonthDetail(null)
+      toast.error(error?.message || 'Không tải được chi tiết doanh thu tháng.')
+    } finally {
+      setMonthDetailLoading(false)
+    }
+  }
+
   const openPackageDrilldown = async (pkg) => {
     setSelectedPackage(pkg)
     setPackageFeedback(null)
@@ -353,7 +401,7 @@ export default function TourManagerDashboard() {
       <PageHeader
         crumbs={[{ label: 'Bảng điều khiển' }]}
         title="Bảng điều khiển quản lý tour"
-        description="Hàng đợi duyệt, SLA, lịch 7 ngày tới và chất lượng vận hành theo khoảng ngày đã lọc."
+        description="Doanh thu hợp đồng, hàng đợi duyệt, SLA và chất lượng vận hành theo khoảng ngày đã lọc."
         onRefresh={load}
         refreshing={loading}
         actions={
@@ -398,10 +446,133 @@ export default function TourManagerDashboard() {
             <span className="font-medium tabular-nums text-neutral-700">{formatMoney(overview?.totalRevenue)}</span>
             {' '}· Thu từ hủy:{' '}
             <span className="font-medium tabular-nums text-neutral-700">{formatMoney(overview?.cancellationIncome)}</span>
-            {' '}({overview?.cancellationCount ?? 0} lần) · HĐ còn hiệu lực theo ngày vận hành; hủy muộn tách phần giữ lại.
+            {' '}({overview?.cancellationCount ?? 0} lần) · HĐ hủy bị trừ khỏi doanh thu tour; phần giữ lại vào Thu từ hủy.
           </p>
         </div>
       </Card>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          icon={Wallet}
+          label="Doanh thu trong kỳ"
+          value={loading ? '—' : formatMoney(overview?.totalRevenue)}
+          hint={`${overview?.recognizedContractCount ?? 0} hợp đồng còn hiệu lực`}
+          tone="success"
+        />
+        <MetricCard
+          icon={Percent}
+          label="Tỉ lệ chuyển đổi"
+          value={loading ? '—' : conversion.pct == null ? '—' : `${conversion.pct}%`}
+          hint={`${conversion.converted}/${conversion.eligible} booking đã có hợp đồng ghi nhận`}
+        />
+        <MetricCard
+          icon={Banknote}
+          label="Giá trị HĐ trung bình"
+          value={loading ? '—' : averageContractValue == null ? '—' : formatMoney(averageContractValue)}
+          hint="Doanh thu chia cho số booking đã có HĐ"
+        />
+        <MetricCard
+          icon={ClipboardList}
+          label="Booking trong kỳ"
+          value={loading ? '—' : conversion.eligible}
+          hint="Theo ngày tham quan / vận hành"
+        />
+      </div>
+
+      <Panel
+        icon={BarChart3}
+        title="Doanh thu theo tháng"
+        subtitle={`Doanh thu tour năm ${revenueYear} theo ngày vận hành. Chọn một cột để xem chi tiết.`}
+      >
+        {loading ? (
+          <ChartSkeleton className="h-64" />
+        ) : (
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={monthlyChartData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#737373' }} axisLine={false} tickLine={false} />
+                <YAxis
+                  allowDecimals={false}
+                  tickFormatter={(value) =>
+                    value >= 1_000_000 ? `${Math.round(value / 1_000_000)}tr` : value
+                  }
+                  tick={{ fontSize: 12, fill: '#737373' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  formatter={(value, name) =>
+                    name === 'revenue' ? [formatMoney(value), 'Doanh thu'] : [value, 'Hợp đồng']
+                  }
+                  labelFormatter={(label) => `Tháng ${label?.replace('T', '') || ''}`}
+                />
+                <Bar dataKey="revenue" radius={[6, 6, 0, 0]} maxBarSize={44}>
+                  {monthlyChartData.map((point) => (
+                    <Cell
+                      key={point.month}
+                      cursor="pointer"
+                      fill={point.month === selectedMonth ? '#171717' : '#2563eb'}
+                      onClick={() => openMonthDetail(point.month)}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </Panel>
+
+      {selectedMonth ? (
+        <Panel
+          icon={FileText}
+          title={`Chi tiết tháng ${selectedMonth}/${revenueYear}`}
+          subtitle={monthDetailLoading ? 'Đang tải…' : `${monthDetail?.items?.length ?? 0} hợp đồng trong tháng`}
+        >
+          {monthDetailLoading ? (
+            <ChartSkeleton className="h-24" />
+          ) : !(monthDetail?.items || []).length ? (
+            <EmptyState
+              icon={BarChart3}
+              title="Tháng này chưa có doanh thu"
+              description="Không có hợp đồng còn hiệu lực theo ngày vận hành tháng này."
+            />
+          ) : (
+            <div className="divide-y divide-neutral-100 overflow-hidden rounded-xl border border-neutral-200">
+              {(monthDetail.items || []).map((item) => (
+                <Link
+                  key={item.contractId || item.bookingId}
+                  to={item.bookingId ? `/sales/bookings/${item.bookingId}` : '/sales/bookings'}
+                  className="flex flex-col gap-1 px-3.5 py-3 transition-colors hover:bg-neutral-50 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span>
+                    <span className="block text-sm font-semibold text-neutral-950">
+                      {item.schoolName || 'Chưa rõ trường'}
+                    </span>
+                    <span className="block text-xs text-neutral-500">{item.packageName || 'Chưa gắn gói tour'}</span>
+                  </span>
+                  <span className="text-sm font-semibold tabular-nums text-neutral-900">
+                    {formatMoney(item.confirmedTotalAmount)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+          <div className="pt-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSelectedMonth(null)
+                setMonthDetail(null)
+              }}
+            >
+              Đóng chi tiết tháng
+            </Button>
+          </div>
+        </Panel>
+      ) : null}
 
       {overdueTotal > 0 ? (
         <div

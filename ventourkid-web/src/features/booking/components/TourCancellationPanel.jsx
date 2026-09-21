@@ -49,10 +49,10 @@ function formatDaysUntilLabel(days, tourDate) {
 
 function panelDisclaimer(mode) {
   if (mode === 'school') {
-    return 'Chỉ dùng khi đề xuất đã được chấp nhận hoặc chuyến đã được xác nhận. Gửi yêu cầu để VentourKids xem xét; số hoàn (nếu có) do Tour Manager ghi nhận theo số ngày còn lại tới ngày đi — hệ thống không tự chuyển khoản. Sau khi hủy, HĐ không còn tính vào doanh thu tour; phần giữ lại (đã thu − hoàn) vào “Thu từ hủy”.'
+    return 'Chỉ dùng khi đề xuất đã được chấp nhận hoặc chuyến đã được xác nhận. Gửi yêu cầu để VentourKids xem xét; số hoàn (nếu có) do Tour Manager ghi nhận theo số ngày còn lại tới ngày đi — hệ thống không tự chuyển khoản. Sau khi hủy, HĐ bị trừ khỏi doanh thu tour; phần giữ lại (đã thu − hoàn) vào “Thu từ hủy”, không cộng lại doanh thu.'
   }
   if (mode === 'sales') {
-    return 'Chỉ dùng khi booking đã chấp nhận đề xuất hoặc đã xác nhận chuyến. Gửi yêu cầu thay nhà trường; số hoàn do Tour Manager chốt — không tự hoàn qua cổng thanh toán. Hủy muộn sẽ loại HĐ khỏi doanh thu tour; phần giữ lại vào Thu từ hủy.'
+    return 'Chỉ dùng khi booking đã chấp nhận đề xuất hoặc đã xác nhận chuyến. Gửi yêu cầu thay nhà trường; số hoàn do Tour Manager chốt — không tự hoàn qua cổng thanh toán. Sau hủy, HĐ bị trừ khỏi doanh số Sales; phần giữ lại (đã thu − hoàn) vào Thu từ hủy, không cộng lại doanh số.'
   }
   return 'Chỉ dùng khi booking đã chấp nhận đề xuất hoặc đã xác nhận chuyến (chưa sang đang diễn ra). Hệ thống ghi nhận số hoàn gợi ý theo số ngày còn lại; không tự chuyển khoản. Sau hủy: doanh thu tour = 0 cho HĐ này; phần giữ lại (đã thu − hoàn) vào chỉ tiêu Thu từ hủy.'
 }
