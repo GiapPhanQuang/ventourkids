@@ -347,6 +347,47 @@ class AnalyticsServiceTest {
         return contract;
     }
 
+    @Test
+    void tourManagerDailyOps_calculatesOperatingSummaryAndStudents() {
+        UUID bookingId1 = UUID.randomUUID();
+        UUID bookingId2 = UUID.randomUUID();
+
+        Booking booking1 = booking(null, BookingStatus.CONFIRMED, LocalDate.of(2026, 6, 1), null);
+        booking1.setId(bookingId1);
+        booking1.setExpectedStudentCount(45);
+
+        Booking booking2 = booking(null, BookingStatus.CONFIRMED, LocalDate.of(2026, 6, 2), null);
+        booking2.setId(bookingId2);
+        booking2.setExpectedStudentCount(30);
+
+        OperationPlan plan1 = new OperationPlan();
+        plan1.setId(UUID.randomUUID());
+        plan1.setBookingId(bookingId1);
+        plan1.setPlannedDate(LocalDate.of(2026, 6, 1));
+        plan1.setStatus(OperationPlanStatus.IN_PROGRESS);
+
+        OperationPlan plan2 = new OperationPlan();
+        plan2.setId(UUID.randomUUID());
+        plan2.setBookingId(bookingId2);
+        plan2.setPlannedDate(LocalDate.of(2026, 6, 2));
+        plan2.setStatus(OperationPlanStatus.APPROVED);
+
+        when(operationPlanRepository.findAll()).thenReturn(List.of(plan1, plan2));
+        when(checklistRepository.findAll()).thenReturn(List.of());
+        when(incidentReportRepository.findAll()).thenReturn(List.of());
+        when(bookingRepository.findAll()).thenReturn(List.of(booking1, booking2));
+
+        var response = service.tourManagerDailyOps(
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), AnalyticsScope.tourManager());
+
+        assertThat(response.operatingSummary()).isNotNull();
+        assertThat(response.operatingSummary().operatingToursCount()).isEqualTo(1);
+        assertThat(response.operatingSummary().operatingStudentsCount()).isEqualTo(45);
+        assertThat(response.operatingSummary().totalStudentsInPeriod()).isEqualTo(75);
+        assertThat(response.operatingSummary().operatingPlans()).hasSize(1);
+        assertThat(response.operatingSummary().operatingPlans().get(0).studentCount()).isEqualTo(45);
+    }
+
     private static Booking booking(UUID packageId, BookingStatus status, LocalDate date, UUID salesStaffId) {
         Booking booking = new Booking();
         booking.setId(UUID.randomUUID());

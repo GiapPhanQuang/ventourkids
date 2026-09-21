@@ -18,6 +18,9 @@ import com.ventourkids.features.booking.entity.TourCancellationStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.booking.repository.TourCancellationRepository;
+import com.ventourkids.features.identity.entity.School;
+import com.ventourkids.features.identity.repository.SchoolRepository;
+import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.tourclosing.entity.TourClosingChecklist;
@@ -61,6 +64,7 @@ public class AnalyticsService {
     private final TourPackageRepository tourPackageRepository;
     private final TourClosingChecklistRepository checklistRepository;
     private final IncidentReportRepository incidentReportRepository;
+    private final SchoolRepository schoolRepository;
 
     public AnalyticsService(
             ContractRepository contractRepository,
@@ -70,6 +74,19 @@ public class AnalyticsService {
             TourPackageRepository tourPackageRepository,
             TourClosingChecklistRepository checklistRepository,
             IncidentReportRepository incidentReportRepository) {
+        this(contractRepository, bookingRepository, tourCancellationRepository, operationPlanRepository,
+                tourPackageRepository, checklistRepository, incidentReportRepository, null);
+    }
+
+    public AnalyticsService(
+            ContractRepository contractRepository,
+            BookingRepository bookingRepository,
+            TourCancellationRepository tourCancellationRepository,
+            OperationPlanRepository operationPlanRepository,
+            TourPackageRepository tourPackageRepository,
+            TourClosingChecklistRepository checklistRepository,
+            IncidentReportRepository incidentReportRepository,
+            SchoolRepository schoolRepository) {
         this.contractRepository = contractRepository;
         this.bookingRepository = bookingRepository;
         this.tourCancellationRepository = tourCancellationRepository;
@@ -77,6 +94,7 @@ public class AnalyticsService {
         this.tourPackageRepository = tourPackageRepository;
         this.checklistRepository = checklistRepository;
         this.incidentReportRepository = incidentReportRepository;
+        this.schoolRepository = schoolRepository;
     }
 
     @Transactional(readOnly = true)
@@ -407,11 +425,71 @@ public class AnalyticsService {
                         .setScale(1, RoundingMode.HALF_UP)
                         .doubleValue();
 
+        Map<UUID, Booking> bookingsById = bookingRepository.findAll().stream()
+                .collect(Collectors.toMap(Booking::getId, b -> b, (a, b) -> a));
+        Map<UUID, String> schoolNamesById = schoolRepository != null
+                ? schoolRepository.findAll().stream().collect(Collectors.toMap(School::getId, School::getName, (a, b) -> a))
+                : Map.of();
+        Map<UUID, String> packageNames = packageNameMap();
+
+        Map<UUID, Long> openIncidentsByPlan = new HashMap<>();
+        incidentReportRepository.findAll().stream()
+                .filter(incident -> incident.getTourInstanceId() != null)
+                .filter(incident -> incident.getStatus() == IncidentStatus.OPEN
+                        || incident.getStatus() == IncidentStatus.ACKNOWLEDGED
+                        || incident.getStatus() == IncidentStatus.ESCALATED)
+                .forEach(incident -> openIncidentsByPlan.merge(incident.getTourInstanceId(), 1L, Long::sum));
+
+        List<OperationPlan> operatingPlans = allPlans.stream()
+                .filter(plan -> plan.getStatus() == com.ventourkids.management.operationplan.entity.OperationPlanStatus.IN_PROGRESS)
+                .toList();
+
+        long operatingToursCount = operatingPlans.size();
+        long operatingStudentsCount = 0;
+        List<TourManagerDailyOpsResponse.OperatingPlanItem> operatingPlanItems = new ArrayList<>();
+
+        for (OperationPlan plan : operatingPlans) {
+            Booking booking = bookingsById.get(plan.getBookingId());
+            int studentCount = booking != null ? booking.getExpectedStudentCount() : 0;
+            operatingStudentsCount += studentCount;
+
+            String schoolName = booking != null && booking.getSchoolId() != null
+                    ? schoolNamesById.get(booking.getSchoolId())
+                    : null;
+            UUID packageId = booking != null ? booking.getTourPackageId() : null;
+            String packageName = packageId != null ? packageNames.get(packageId) : null;
+            long incidentsCount = openIncidentsByPlan.getOrDefault(plan.getId(), 0L);
+
+            operatingPlanItems.add(new TourManagerDailyOpsResponse.OperatingPlanItem(
+                    plan.getId(),
+                    plan.getBookingId(),
+                    schoolName,
+                    packageName,
+                    plan.getPlannedDate() != null ? plan.getPlannedDate().toString() : null,
+                    plan.getStatus().name(),
+                    studentCount,
+                    incidentsCount));
+        }
+
+        long totalStudentsInPeriod = plansInRange.stream()
+                .mapToLong(plan -> {
+                    Booking booking = bookingsById.get(plan.getBookingId());
+                    return booking != null ? booking.getExpectedStudentCount() : 0;
+                })
+                .sum();
+
+        TourManagerDailyOpsResponse.OperatingSummary operatingSummary = new TourManagerDailyOpsResponse.OperatingSummary(
+                operatingToursCount,
+                operatingStudentsCount,
+                totalStudentsInPeriod,
+                operatingPlanItems);
+
         return new TourManagerDailyOpsResponse(
                 new TourManagerDailyOpsResponse.ActionRequired(pendingApproval, openIncidentPlanIds.size()),
                 new TourManagerDailyOpsResponse.SlaSnapshot(overdueApproval, overduePostTourReports),
                 new TourManagerDailyOpsResponse.NextSevenDays(dayLoads, hotspotDate, hotspotCount),
-                new TourManagerDailyOpsResponse.QualitySnapshot(lowRatingCount, incidentRatePct, plansWithIncident, totalPlans));
+                new TourManagerDailyOpsResponse.QualitySnapshot(lowRatingCount, incidentRatePct, plansWithIncident, totalPlans),
+                operatingSummary);
     }
 
     private void requireSalesAudience(AnalyticsScope scope, String message) {
