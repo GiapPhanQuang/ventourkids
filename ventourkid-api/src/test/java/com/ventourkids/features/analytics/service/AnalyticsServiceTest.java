@@ -68,7 +68,8 @@ class AnalyticsServiceTest {
                 operationPlanRepository,
                 tourPackageRepository,
                 checklistRepository,
-                incidentReportRepository);
+                incidentReportRepository,
+                null);
     }
 
     @Test

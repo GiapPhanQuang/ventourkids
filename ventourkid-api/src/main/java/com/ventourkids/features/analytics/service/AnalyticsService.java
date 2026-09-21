@@ -73,18 +73,6 @@ public class AnalyticsService {
             OperationPlanRepository operationPlanRepository,
             TourPackageRepository tourPackageRepository,
             TourClosingChecklistRepository checklistRepository,
-            IncidentReportRepository incidentReportRepository) {
-        this(contractRepository, bookingRepository, tourCancellationRepository, operationPlanRepository,
-                tourPackageRepository, checklistRepository, incidentReportRepository, null);
-    }
-
-    public AnalyticsService(
-            ContractRepository contractRepository,
-            BookingRepository bookingRepository,
-            TourCancellationRepository tourCancellationRepository,
-            OperationPlanRepository operationPlanRepository,
-            TourPackageRepository tourPackageRepository,
-            TourClosingChecklistRepository checklistRepository,
             IncidentReportRepository incidentReportRepository,
             SchoolRepository schoolRepository) {
         this.contractRepository = contractRepository;
