@@ -86,11 +86,27 @@ describe('computeSalesInsights', () => {
 
     expect(insights.revenueYtd).toBe(900000000)
     expect(insights.conversionRatePct).toBe(37.5)
+    expect(insights.convertedBookingCount).toBe(3)
     expect(insights.averageContractValue).toBe(300000000)
     expect(insights.activeDealCount).toBe(2)
     expect(insights.overdueDealCount).toBe(1)
     expect(insights.cancellationIncome).toBe(12000000)
     expect(insights.averageRating).toBe(4.5)
+  })
+
+  test('tỉ lệ chuyển đổi không vượt 100% và lấy số booking đã có HĐ', () => {
+    const insights = computeSalesInsights({
+      overview: {
+        totalRevenue: 270000000,
+        recognizedContractCount: 9,
+        bookingCount: 7,
+        eligibleBookingCount: 7,
+        convertedBookingCount: 7,
+      },
+    })
+    expect(insights.conversionRatePct).toBe(100)
+    expect(insights.convertedBookingCount).toBe(7)
+    expect(insights.convertedBookingCount).toBeLessThanOrEqual(insights.bookingCount)
   })
 
   test('không chia cho 0 khi chưa có booking/hợp đồng', () => {

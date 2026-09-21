@@ -9,7 +9,7 @@ export default function SalesAnalyticsPage() {
         { label: 'Phân tích' },
       ]}
       title="Phân tích kinh doanh"
-      description="Doanh số HĐ đã chốt (kể cả sau hủy) trong portfolio của bạn — Thu từ hủy chỉ tham chiếu; không gồm phản hồi sau tour."
+      description="Doanh số HĐ đã chốt còn hiệu lực trong portfolio của bạn. HĐ hủy bị trừ khỏi doanh số; Thu từ hủy chỉ là phần giữ lại, không cộng lại."
     />
   )
 }

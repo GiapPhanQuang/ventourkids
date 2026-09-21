@@ -5,16 +5,9 @@ import Button from '../../../shared/components/ui/Button'
 import { assignBooking, listAssignableOperators, listAssignableSalesStaff, reassignBooking } from '../api/bookingApi'
 import { assignOperationPlanLead, getOperationPlanByBooking } from '../../operation-plan/api/operationPlanApi'
 import { SALES_BOOKING_UI } from './salesBookingUi'
+import { isSalesTransferLocked, isTerminalPlan } from '../utils/salesAssignment'
 
 const OPERATOR_ASSIGNABLE_STATUSES = ['CONFIRMED', 'ONGOING']
-const TERMINAL_PLAN_STATUSES = ['COMPLETED', 'CANCELLED']
-const TERMINAL_BOOKING_STATUSES = ['COMPLETED', 'CANCELLED']
-
-function isTerminalPlan(booking) {
-  // Cancelled bookings often have no plan — still lock sales/operator reassignment.
-  return TERMINAL_PLAN_STATUSES.includes(booking?.operationPlanStatus)
-    || TERMINAL_BOOKING_STATUSES.includes(booking?.status)
-}
 
 function isUnclaimed(booking) {
   return !booking.salesStaffProfileId && booking.status === 'PENDING'
@@ -54,7 +47,7 @@ export default function AssignSalesDialog({
 
   const needsSales = Boolean(booking && isUnclaimed(booking))
   const canReassignSales = Boolean(
-    booking && allowReassignSales && booking.salesStaffProfileId && !isTerminalPlan(booking),
+    booking && allowReassignSales && booking.salesStaffProfileId && !isSalesTransferLocked(booking),
   )
   const operatorReady = Boolean(booking && canAssignOperator(booking))
   const operatorReassign = Boolean(booking && canReassignOperator(booking, allowReassignOperator))
@@ -198,6 +191,8 @@ export default function AssignSalesDialog({
         toast.error('Booking đã có người nhận.')
         onAssigned?.()
         onClose?.()
+      } else if (error?.code === 'BKG_SALES_LOCKED' || error?.details?.code === 'BKG_SALES_LOCKED') {
+        toast.error('Hợp đồng đã ký hoặc đã chốt — không đổi nhân viên sale.')
       } else {
         toast.error(error?.message || 'Không gán được nhân viên.')
       }
@@ -263,6 +258,12 @@ export default function AssignSalesDialog({
               </label>
             ) : null}
           </>
+        ) : null}
+
+        {isSalesTransferLocked(booking) && !needsSales && !canReassignSales && !isTerminalPlan(booking) ? (
+          <p className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+            Hợp đồng đã ký hoặc đã chốt — không đổi nhân viên sale.
+          </p>
         ) : null}
 
         {showOperatorPicker ? (

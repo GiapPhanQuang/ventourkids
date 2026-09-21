@@ -319,7 +319,7 @@ public class ContractServiceImpl implements ContractService {
             TourCancellation cancel = bookingId != null ? executedByBooking.get(bookingId) : null;
 
             if (contract.getStatus() == ContractStatus.TERMINATED) {
-                // Sales doanh số: keep full confirmed_total as closed-won even after late cancel.
+                // Cancelled HĐ stay on the list for audit but contribute 0 to doanh số.
                 BigDecimal refund = cancel != null && cancel.getActualRefund() != null
                         ? cancel.getActualRefund() : null;
                 BigDecimal retained = null;
@@ -331,7 +331,7 @@ public class ContractServiceImpl implements ContractService {
                 items.add(toRevenueItem(
                         contract,
                         "CLOSED_WON_CANCELLED",
-                        contract.getConfirmedTotalAmount(),
+                        BigDecimal.ZERO,
                         refund,
                         retained));
             } else {

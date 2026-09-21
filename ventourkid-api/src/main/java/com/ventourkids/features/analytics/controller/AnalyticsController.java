@@ -55,8 +55,8 @@ public class AnalyticsController {
     }
 
     @GetMapping("/revenue/monthly")
-    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'BOOKING_VIEW')")
-    @Operation(summary = "Sales-only: recognized revenue by month")
+    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'BOOKING_VIEW', 'OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
+    @Operation(summary = "Recognized revenue by month (Sales: finalize date; TM: tour date)")
     public ResponseEntity<ApiResponse<MonthlyRevenueResponse>> monthlyRevenue(
             Authentication authentication,
             @RequestParam(defaultValue = "sales") String audience,
@@ -67,8 +67,8 @@ public class AnalyticsController {
     }
 
     @GetMapping("/revenue/monthly/detail")
-    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'BOOKING_VIEW')")
-    @Operation(summary = "Sales-only: revenue month drill-down")
+    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'BOOKING_VIEW', 'OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
+    @Operation(summary = "Revenue month drill-down (Sales: finalize date; TM: tour date)")
     public ResponseEntity<ApiResponse<RevenueDrilldownResponse>> revenueDetail(
             Authentication authentication,
             @RequestParam(defaultValue = "sales") String audience,

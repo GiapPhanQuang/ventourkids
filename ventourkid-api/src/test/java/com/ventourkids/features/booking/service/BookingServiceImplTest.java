@@ -9,9 +9,11 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
+import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingTransferHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountStatus;
@@ -88,6 +90,8 @@ class BookingServiceImplTest {
     private BookingTransferHistoryRepository bookingTransferHistoryRepository;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+    @Mock
+    private ContractRepository contractRepository;
 
     private BookingAssignmentService bookingAssignmentService;
     private BookingService bookingService;
@@ -101,7 +105,7 @@ class BookingServiceImplTest {
                 bookingVersionRepository, bookingStateMachine, auditLogRepository,
                 schoolRepresentativeProfileRepository, salesStaffProfileRepository,
                 tourOperatorStaffProfileRepository, operationPlanRepository, activityRepository,
-                tourPackageRepository, bookingAssignmentService);
+                tourPackageRepository, bookingAssignmentService, contractRepository);
 
         TourPackage publishedPackage = packageWithCapacity(40, 120);
         org.mockito.Mockito.lenient()
@@ -420,6 +424,83 @@ class BookingServiceImplTest {
                 bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID, "  "));
 
         assertThat(ex.getCode()).isEqualTo("BKG_REASON_REQUIRED");
+    }
+
+    @Test
+    void reassign_whenInConsultation_shouldChangeSales() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingTransferHistoryRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(salesStaffProfileRepository.findById(OTHER_SALES_STAFF_PROFILE_ID))
+                .thenReturn(Optional.of(activeSales(OTHER_SALES_STAFF_PROFILE_ID, "Sale B")));
+
+        BookingResponse response = bookingService.reassign(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID,
+                ACTOR_ACCOUNT_ID, "Bàn giao ca", Set.of("TOUR_MANAGER"));
+
+        assertThat(response.salesStaffProfileId()).isEqualTo(OTHER_SALES_STAFF_PROFILE_ID);
+        assertThat(response.salesTransferLocked()).isFalse();
+    }
+
+    @Test
+    void reassign_whenContractSigned_shouldThrowSalesLocked() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(contractRepository.existsByBookingVersion_Booking_IdAndStatusIn(
+                eq(BOOKING_ID), eq(List.of(ContractStatus.SIGNED, ContractStatus.TERMINATED))))
+                .thenReturn(true);
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.reassign(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID,
+                        ACTOR_ACCOUNT_ID, "Bàn giao ca", Set.of("TOUR_MANAGER")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_SALES_LOCKED");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        verify(bookingTransferHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void reassign_whenBookingConfirmed_shouldThrowSalesLocked() {
+        Booking booking = bookingWithStatus(BookingStatus.CONFIRMED);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.reassign(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID,
+                        ACTOR_ACCOUNT_ID, "Bàn giao ca", Set.of("TOUR_MANAGER")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_SALES_LOCKED");
+        verify(bookingTransferHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void decline_whenContractSigned_shouldThrowSalesLocked() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(contractRepository.existsByBookingVersion_Booking_IdAndStatusIn(
+                eq(BOOKING_ID), eq(List.of(ContractStatus.SIGNED, ContractStatus.TERMINATED))))
+                .thenReturn(true);
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID, "Đang họp khách"));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_SALES_LOCKED");
+        verify(bookingTransferHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void findById_whenContractSigned_shouldFlagSalesTransferLocked() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(contractRepository.existsByBookingVersion_Booking_IdAndStatusIn(
+                eq(BOOKING_ID), eq(List.of(ContractStatus.SIGNED, ContractStatus.TERMINATED))))
+                .thenReturn(true);
+
+        BookingResponse response = bookingService.findById(
+                BOOKING_ID, SALES_STAFF_PROFILE_ID, Set.of("SALES_STAFF"));
+
+        assertThat(response.salesTransferLocked()).isTrue();
     }
 
     @Test

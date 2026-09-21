@@ -44,6 +44,7 @@ import HeadcountSettlementCard from '../../../operation-plan/components/Headcoun
 import { getUserRole, USER_ROLES } from '../../../auth/accessControl'
 import { useAuthStore } from '../../../auth/store/authStore'
 import { bookingStatusLabel } from '../../constants'
+import { isSalesTransferLocked, isTerminalPlan } from '../../utils/salesAssignment'
 
 function InfoRow({ label, children }) {
   return (
@@ -205,18 +206,18 @@ function BookingDetailPage() {
     Boolean(booking.salesStaffProfileId) &&
     ['ACCEPTED', 'CONFIRMED'].includes(booking.status)
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
-  const isTerminalPlan = ['COMPLETED', 'CANCELLED'].includes(booking.operationPlanStatus)
-    || ['COMPLETED', 'CANCELLED'].includes(booking.status)
+  const terminalPlan = isTerminalPlan(booking)
+  const salesLocked = isSalesTransferLocked(booking)
   const canAssignOperatorFromDetail =
     ['CONFIRMED', 'ONGOING'].includes(booking.status)
     && !booking.operatorStaffProfileId
-    && !isTerminalPlan
-  const canReassignSalesFromDetail = canAssignSales && Boolean(booking.salesStaffProfileId) && !isTerminalPlan
+    && !terminalPlan
+  const canReassignSalesFromDetail = canAssignSales && Boolean(booking.salesStaffProfileId) && !salesLocked
   const canReassignOperatorFromDetail =
     canAssignSales
     && Boolean(booking.operationPlanId)
     && Boolean(booking.operatorStaffProfileId)
-    && !isTerminalPlan
+    && !terminalPlan
   const showAssignDialog =
     canAssignSales && (
       isUnclaimed
@@ -331,7 +332,7 @@ function BookingDetailPage() {
                 {assignButtonLabel}
               </Button>
             ) : null}
-            {canDecline && !isTerminalPlan ? (
+            {canDecline && !salesLocked ? (
               <Button variant="outline" size="sm" onClick={() => setDeclineOpen(true)}>
                 Bận / chuyển sales
               </Button>

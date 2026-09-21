@@ -11,5 +11,9 @@ public record AnalyticsOverviewResponse(
         String currency,
         /** Retained after late cancel: sum(amount_paid − actual_refund) for EXECUTED cancellations in range. */
         BigDecimal cancellationIncome,
-        long cancellationCount) {
+        long cancellationCount,
+        /** Bookings in the same date window used as the conversion denominator. */
+        long eligibleBookingCount,
+        /** Distinct bookings in that window that already have a recognized, non-cancelled contract. Never exceeds eligibleBookingCount. */
+        long convertedBookingCount) {
 }

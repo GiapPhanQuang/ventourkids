@@ -14,9 +14,11 @@ import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
+import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingTransferHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
@@ -61,6 +63,7 @@ public class BookingServiceImpl implements BookingService {
     private final ActivityRepository activityRepository;
     private final TourPackageRepository tourPackageRepository;
     private final BookingAssignmentService bookingAssignmentService;
+    private final ContractRepository contractRepository;
 
     public BookingServiceImpl(BookingRepository bookingRepository,
             BookingTransferHistoryRepository bookingTransferHistoryRepository,
@@ -73,7 +76,8 @@ public class BookingServiceImpl implements BookingService {
             OperationPlanRepository operationPlanRepository,
             ActivityRepository activityRepository,
             TourPackageRepository tourPackageRepository,
-            BookingAssignmentService bookingAssignmentService) {
+            BookingAssignmentService bookingAssignmentService,
+            ContractRepository contractRepository) {
         this.bookingRepository = bookingRepository;
         this.bookingTransferHistoryRepository = bookingTransferHistoryRepository;
         this.bookingVersionRepository = bookingVersionRepository;
@@ -86,6 +90,7 @@ public class BookingServiceImpl implements BookingService {
         this.activityRepository = activityRepository;
         this.tourPackageRepository = tourPackageRepository;
         this.bookingAssignmentService = bookingAssignmentService;
+        this.contractRepository = contractRepository;
     }
 
     @Override
@@ -323,22 +328,33 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private void requireSalesChangeAllowed(Booking booking) {
-        if (booking.getStatus() == BookingStatus.CANCELLED
-                || booking.getStatus() == BookingStatus.COMPLETED) {
+        if (isSalesTransferLocked(booking)) {
             throw new AppException("BKG_SALES_LOCKED",
-                    "Cannot change sales staff when the booking is "
-                            + booking.getStatus().name(),
+                    "Cannot change sales staff after the contract is signed or finalized",
                     HttpStatus.CONFLICT);
         }
-        operationPlanRepository.findByBookingId(booking.getId()).ifPresent(plan -> {
-            if (plan.getStatus() == OperationPlanStatus.COMPLETED
-                    || plan.getStatus() == OperationPlanStatus.CANCELLED) {
-                throw new AppException("BKG_SALES_LOCKED",
-                        "Cannot change sales staff when the operation plan is "
-                                + plan.getStatus().name(),
-                        HttpStatus.CONFLICT);
-            }
-        });
+    }
+
+    private boolean isSalesTransferLocked(Booking booking) {
+        return isSalesTransferLocked(booking,
+                operationPlanRepository.findByBookingId(booking.getId()).orElse(null));
+    }
+
+    private boolean isSalesTransferLocked(Booking booking, OperationPlan operationPlan) {
+        if (booking.getStatus() == BookingStatus.CANCELLED
+                || booking.getStatus() == BookingStatus.COMPLETED
+                || booking.getStatus() == BookingStatus.CONFIRMED
+                || booking.getStatus() == BookingStatus.ONGOING) {
+            return true;
+        }
+        if (operationPlan != null
+                && (operationPlan.getStatus() == OperationPlanStatus.COMPLETED
+                        || operationPlan.getStatus() == OperationPlanStatus.CANCELLED)) {
+            return true;
+        }
+        return contractRepository.existsByBookingVersion_Booking_IdAndStatusIn(
+                booking.getId(), List.of(ContractStatus.SIGNED, ContractStatus.TERMINATED))
+                || contractRepository.existsByBookingVersion_Booking_IdAndRevenueRecognizedAtNotNull(booking.getId());
     }
 
     private SalesStaffProfile requireActiveSalesStaff(UUID salesStaffProfileId) {
@@ -632,7 +648,8 @@ public class BookingServiceImpl implements BookingService {
                 booking.getDesiredTourDate(),
                 booking.getSpecialRequirements(),
                 booking.getCreatedAt(),
-                booking.getUpdatedAt());
+                booking.getUpdatedAt(),
+                isSalesTransferLocked(booking, operationPlan));
     }
 
     /**
