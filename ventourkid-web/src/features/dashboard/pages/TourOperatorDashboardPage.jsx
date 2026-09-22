@@ -385,7 +385,7 @@ function TourOperatorDashboardPage() {
           <MetricCard
             label="Đang chuẩn bị"
             value={preparing.length}
-            helper="PLANNING / chờ duyệt / đã duyệt"
+            helper="Đang lên kế hoạch / chờ duyệt / đã duyệt"
             color="#C05621"
             tint="#FFFAF0"
             icon={AssignmentOutlinedIcon}
@@ -394,7 +394,7 @@ function TourOperatorDashboardPage() {
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <MetricCard
-            label="Cần sửa (PLANNING)"
+            label="Cần sửa (đang lên kế hoạch)"
             value={returnedLike.length}
             helper="Gồm kế hoạch bị trả lại để chỉnh"
             color="#C53030"
@@ -407,7 +407,7 @@ function TourOperatorDashboardPage() {
           <MetricCard
             label="Sẵn sàng / đang đi"
             value={liveOrReady.length}
-            helper="READY hoặc IN_PROGRESS"
+            helper="Sẵn sàng hoặc đang diễn ra"
             color="#2C7A7B"
             tint="#E6FFFA"
             icon={DirectionsBusOutlinedIcon}

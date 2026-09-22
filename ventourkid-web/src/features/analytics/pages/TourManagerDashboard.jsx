@@ -664,7 +664,7 @@ export default function TourManagerDashboard() {
           <EmptyState
             icon={Radio}
             title="Không có tour nào đang vận hành"
-            description="Hiện tại không có kế hoạch tour nào ở trạng thái Đang đi (IN_PROGRESS)."
+            description="Hiện tại không có kế hoạch tour nào ở trạng thái Đang đi."
           />
         ) : (
           <div className="space-y-3">

@@ -153,7 +153,7 @@ function InsuranceTab({ plan, canEdit, canVerify = false }) {
     setVerifyingId(documentId)
     try {
       await verifyOperationPlanInsurance(plan.id, documentId)
-      toast.success('Đã xác nhận bảo hiểm (VERIFIED).')
+      toast.success('Đã xác nhận bảo hiểm.')
       reload()
     } catch (error) {
       toast.error(error?.message || 'Xác nhận không thành công.')
@@ -184,7 +184,7 @@ function InsuranceTab({ plan, canEdit, canVerify = false }) {
     <div className="space-y-4">
       <p className="text-xs text-neutral-500">
         Tải scan/PDF bảo hiểm cả đoàn. Cần ít nhất một file đã xác nhận (quản lý tour xác nhận).
-        {hasVerified ? <span className="ml-1 text-emerald-700">Đã có bản VERIFIED.</span> : null}
+        {hasVerified ? <span className="ml-1 text-emerald-700">Đã có bản được xác nhận.</span> : null}
       </p>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -256,7 +256,7 @@ function InsuranceTab({ plan, canEdit, canVerify = false }) {
                           verified ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
                         }`}
                       >
-                        {verified ? 'VERIFIED' : 'PENDING'}
+                        {verified ? 'Đã xác nhận' : 'Chờ xác nhận'}
                       </span>
                     </button>
 
@@ -317,7 +317,7 @@ function InsuranceTab({ plan, canEdit, canVerify = false }) {
                     : 'bg-amber-50 text-amber-800'
                 }`}
               >
-                {previewDoc.status === 'VERIFIED' ? 'VERIFIED' : 'PENDING'}
+                {previewDoc.status === 'VERIFIED' ? 'Đã xác nhận' : 'Chờ xác nhận'}
               </span>
             ) : null}
           </div>

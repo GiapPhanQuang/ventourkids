@@ -174,7 +174,7 @@ function OperationPlanWorkspacePage() {
     setStarting(true)
     try {
       await startOperationPlan(id, { reason: 'Bắt đầu thủ công từ workspace' })
-      toast.success('Đã bắt đầu chuyến đi (IN_PROGRESS).')
+      toast.success('Đã bắt đầu chuyến đi.')
       reload()
     } catch (error) {
       toast.error(error?.message || 'Không bắt đầu được chuyến.')

@@ -196,11 +196,68 @@ function faceStatusColor(status) {
 }
 
 function faceStatusLabel(status) {
-  if (status === 'COMPLETED') return 'Face completed'
-  if (status === 'FAILED') return 'Face failed'
-  if (status === 'PROCESSING') return 'Face processing'
-  if (status === 'NOT_REQUIRED') return 'Face not required'
-  return status || 'Face not started'
+  if (status === 'COMPLETED') return 'Đã xử lý'
+  if (status === 'FAILED') return 'Xử lý lỗi'
+  if (status === 'PROCESSING') return 'Đang xử lý'
+  if (status === 'NOT_REQUIRED') return 'Không cần xử lý'
+  if (status === 'NOT_STARTED') return 'Chưa xử lý'
+  return 'Chưa xử lý'
+}
+
+const TOUR_STATUS_LABELS = {
+  PENDING_PLANNING: 'Chờ lên kế hoạch',
+  PLANNING: 'Đang lên kế hoạch',
+  IN_REVIEW: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  READY: 'Sẵn sàng',
+  IN_PROGRESS: 'Đang diễn ra',
+  COMPLETED: 'Hoàn tất',
+  CANCELLED: 'Đã huỷ',
+  OPEN: 'Đang mở',
+  CLOSED: 'Đã đóng',
+}
+
+const CHECKPOINT_KIND_LABELS = {
+  NORMAL: 'Điểm dừng',
+  PICKUP: 'Đón học sinh',
+  DROPOFF: 'Trả học sinh',
+  MEAL: 'Ăn uống',
+}
+
+const FACE_ENROLLMENT_LABELS = {
+  ACTIVE: 'Đã đăng ký',
+  ENROLLING: 'Đang xử lý',
+  NEEDS_RECAPTURE: 'Cần chụp lại',
+  NOT_ENROLLED: 'Chưa đăng ký',
+  FAILED: 'Thất bại',
+}
+
+const MEDIA_TYPE_LABELS = {
+  IMAGE: 'Ảnh',
+  VIDEO: 'Video',
+}
+
+const MEDIA_STATUS_LABELS = {
+  PENDING_REVIEW: 'Chờ duyệt',
+  APPROVED: 'Đã duyệt',
+  REJECTED: 'Đã từ chối',
+  HIDDEN: 'Đã ẩn',
+  DELETED: 'Đã xóa',
+  UNKNOWN: 'Chưa rõ',
+}
+
+const UPLOADER_ROLE_LABELS = {
+  ADMIN: 'Quản trị viên',
+  PARENT: 'Phụ huynh',
+  TEACHER: 'Giáo viên',
+  TOUR_GUIDE: 'Hướng dẫn viên',
+  TOUR_MANAGER: 'Quản lý tour',
+  TOUR_OPERATOR_STAFF: 'Vận hành tour',
+}
+
+function labeled(map, value, fallback) {
+  if (!value) return fallback
+  return map[value] || fallback
 }
 
 function matchLabel(match) {
@@ -1528,7 +1585,7 @@ function FaceOpsConsolePage() {
               }}
               useFlexGap
             >
-              <Chip label={selectedTour?.status || 'No tour selected'} size="small" />
+              <Chip label={labeled(TOUR_STATUS_LABELS, selectedTour?.status, 'Chưa chọn tour')} size="small" />
               <Chip label={`${activeTourStudents.length || selectedTour?.rosterCount || 0} students`} size="small" />
               <Chip color="success" label={`\u0110\u00e3 \u0111i\u1ec3m danh ${attendanceStatusCounts.PRESENT || 0}`} size="small" />
               <Chip color="error" label={`V\u1eafng ${attendanceStatusCounts.ABSENT || 0}`} size="small" />
@@ -1846,8 +1903,8 @@ function FaceOpsConsolePage() {
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Checkpoint ID" value={overrideForm.checkpointId} onChange={(e) => setOverrideForm({ ...overrideForm, checkpointId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 4 }}>
             <TextField select fullWidth label="Final status" size="small" value={overrideForm.finalStatus} onChange={(e) => setOverrideForm({ ...overrideForm, finalStatus: e.target.value })}>
-              <MenuItem value="PRESENT">PRESENT</MenuItem>
-              <MenuItem value="ABSENT">ABSENT</MenuItem>
+              <MenuItem value="PRESENT">Có mặt</MenuItem>
+              <MenuItem value="ABSENT">Vắng</MenuItem>
             </TextField>
           </Grid>
           <Grid size={{ xs: 12, md: 8 }}><AppTextField label="Reason" value={overrideForm.reason} onChange={(e) => setOverrideForm({ ...overrideForm, reason: e.target.value })} /></Grid>
@@ -1868,7 +1925,7 @@ function FaceOpsConsolePage() {
           <Stack spacing={2}>
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               <Chip label={`Session: ${attendanceSessionResults?.sessionId || sessionId || '-'}`} size="small" />
-              <Chip color={attendanceSessionResults?.status === 'OPEN' ? 'success' : 'default'} label={attendanceSessionResults?.status || 'No results'} size="small" />
+              <Chip color={attendanceSessionResults?.status === 'OPEN' ? 'success' : 'default'} label={labeled(TOUR_STATUS_LABELS, attendanceSessionResults?.status, 'Chưa có kết quả')} size="small" />
               {Object.entries(attendanceSessionResults?.summary || {}).map(([key, value]) => (
                 <Chip key={key} color={attendanceStatusColor(key)} label={`${attendanceStatusLabel(key)}: ${value}`} size="small" />
               ))}
@@ -2016,7 +2073,7 @@ function FaceOpsConsolePage() {
                         <Stack spacing={1}>
                           <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                             <Chip color={isSelected ? 'primary' : 'default'} label={`CP ${checkpoint.sortOrder || '-'}`} size="small" />
-                            <Chip label={checkpoint.kind || 'CHECKPOINT'} size="small" variant="outlined" />
+                            <Chip label={labeled(CHECKPOINT_KIND_LABELS, checkpoint.kind, 'Điểm dừng')} size="small" variant="outlined" />
                             <Chip label={`${sessions.length} session`} size="small" variant="outlined" />
                           </Stack>
                           <Box sx={{ minWidth: 0 }}>
@@ -2076,7 +2133,7 @@ function FaceOpsConsolePage() {
 
           <Grid size={{ xs: 12 }}>
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              <Chip label={selectedTour?.status || 'Chưa chọn tour'} size="small" />
+              <Chip label={labeled(TOUR_STATUS_LABELS, selectedTour?.status, 'Chưa chọn tour')} size="small" />
               <Chip label={selectedCheckpoint?.name || 'Chưa chọn checkpoint'} size="small" />
               <Chip label={`${selectedCheckpointSessions.length} session tại checkpoint`} size="small" variant="outlined" />
               <Chip label={`${activeTourStudents.length || selectedTour?.rosterCount || 0} học sinh`} size="small" />
@@ -2387,7 +2444,7 @@ function FaceOpsConsolePage() {
                           <Box sx={{ minWidth: 0 }}>
                             <Typography noWrap sx={{ fontWeight: 800 }}>{student.fullName || 'Unknown student'}</Typography>
                             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5, my: 0.5 }}>
-                              <Chip color={student.faceEnrollmentStatus === 'ACTIVE' ? 'success' : 'default'} label={student.faceEnrollmentStatus || 'NOT_ENROLLED'} size="small" variant="outlined" />
+                              <Chip color={student.faceEnrollmentStatus === 'ACTIVE' ? 'success' : 'default'} label={labeled(FACE_ENROLLMENT_LABELS, student.faceEnrollmentStatus, 'Chưa đăng ký')} size="small" variant="outlined" />
                               {student.grade ? <Chip label={student.grade} size="small" /> : null}
                               {selected ? <Chip color="primary" label="Selected" size="small" /> : null}
                             </Stack>
@@ -2446,7 +2503,7 @@ function FaceOpsConsolePage() {
                           Media ID: {item.mediaId}
                         </Typography>
                         <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between' }}>
-                          <Chip label={item.moderationStatus || 'UNKNOWN'} size="small" variant="outlined" />
+                          <Chip label={labeled(MEDIA_STATUS_LABELS, item.moderationStatus, 'Chưa rõ')} size="small" variant="outlined" />
                           {item.score == null ? null : <Chip label={`${Math.round(Number(item.score) * 100)}%`} size="small" color="success" />}
                         </Stack>
                       </Stack>
@@ -2689,9 +2746,9 @@ function FaceOpsConsolePage() {
 
                   <Box sx={{ minWidth: 0 }}>
                     <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 0.5 }}>
-                      <Chip label={item.mediaType || 'MEDIA'} size="small" />
-                      <Chip color="warning" label={item.status || 'PENDING_REVIEW'} size="small" variant="outlined" />
-                      <Chip label={item.uploaderRole || 'UPLOADER'} size="small" variant="outlined" />
+                      <Chip label={labeled(MEDIA_TYPE_LABELS, item.mediaType, 'Tư liệu')} size="small" />
+                      <Chip color="warning" label={labeled(MEDIA_STATUS_LABELS, item.status, 'Chờ duyệt')} size="small" variant="outlined" />
+                      <Chip label={labeled(UPLOADER_ROLE_LABELS, item.uploaderRole, 'Người tải lên')} size="small" variant="outlined" />
                     </Stack>
                     <Typography noWrap sx={{ fontWeight: 800 }}>{item.caption || 'Untitled media'}</Typography>
                     <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">Media ID: {item.id}</Typography>
@@ -2840,9 +2897,9 @@ function FaceOpsConsolePage() {
                   </Box>
                   <Box sx={{ minWidth: 0 }}>
                     <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 0.5 }}>
-                      <Chip label={item.mediaType || 'MEDIA'} size="small" />
-                      <Chip color="success" label={item.status || 'APPROVED'} size="small" variant="outlined" />
-                      <Chip label={item.faceProcessingStatus || 'FACE'} size="small" variant="outlined" />
+                      <Chip label={labeled(MEDIA_TYPE_LABELS, item.mediaType, 'Tư liệu')} size="small" />
+                      <Chip color="success" label={labeled(MEDIA_STATUS_LABELS, item.status, 'Đã duyệt')} size="small" variant="outlined" />
+                      <Chip label={faceStatusLabel(item.faceProcessingStatus)} size="small" variant="outlined" />
                     </Stack>
                     <Typography noWrap sx={{ fontWeight: 800 }}>{item.caption || 'Untitled post'}</Typography>
                     <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">{item.id}</Typography>
@@ -2892,8 +2949,8 @@ function FaceOpsConsolePage() {
             ) : null}
             <Typography sx={{ fontWeight: 800 }}>{selectedTripMedia.caption || 'Untitled post'}</Typography>
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
-              <Chip label={selectedTripMedia.mediaType || 'MEDIA'} size="small" />
-              <Chip label={selectedTripMedia.status || 'STATUS'} size="small" variant="outlined" />
+              <Chip label={labeled(MEDIA_TYPE_LABELS, selectedTripMedia.mediaType, 'Tư liệu')} size="small" />
+              <Chip label={labeled(MEDIA_STATUS_LABELS, selectedTripMedia.status, 'Chưa rõ')} size="small" variant="outlined" />
               <Chip
                 color={faceStatusColor(selectedTripMedia.faceProcessingStatus)}
                 label={faceStatusLabel(selectedTripMedia.faceProcessingStatus)}

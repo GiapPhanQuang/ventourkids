@@ -213,7 +213,7 @@ export default function SalesWorkloadPage() {
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SalesBookingMetricCard icon={Users} label="Tổng sales" value={totals.sales} hint="Tài khoản sales active" />
         <SalesBookingMetricCard icon={CheckCircle2} label="Đang rảnh" value={totals.free} hint="Không có booking active" tone="success" />
-        <SalesBookingMetricCard icon={Inbox} label="Đang nhận" value={totals.receiving} hint="Booking PENDING chưa có sales" tone="warning" />
+        <SalesBookingMetricCard icon={Inbox} label="Đang nhận" value={totals.receiving} hint="Booking chờ tiếp nhận chưa có sales" tone="warning" />
         <SalesBookingMetricCard icon={Clock3} label="Đang xử lý" value={totals.processing} hint="Tư vấn, đề xuất, accepted" tone="info" />
       </div>
 

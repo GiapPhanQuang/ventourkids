@@ -16,6 +16,15 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined'
 
+import { BOOKING_STATUS_LABELS } from '../../../booking/constants'
+import { STATUS_LABELS } from '../../../operation-plan/constants'
+
+function parentTourStatusLabel(tour) {
+  if (tour?.plan_status && STATUS_LABELS[tour.plan_status]) return STATUS_LABELS[tour.plan_status]
+  if (tour?.booking_status && BOOKING_STATUS_LABELS[tour.booking_status]) return BOOKING_STATUS_LABELS[tour.booking_status]
+  return 'Đang hoạt động'
+}
+
 function formatDate(value) {
   if (!value) return '-'
   return new Intl.DateTimeFormat('vi-VN').format(new Date(value))
@@ -195,7 +204,7 @@ function ActiveTourCard({
           </Typography>
         </Stack>
         <Chip
-          label={currentTour.plan_status || currentTour.booking_status || 'ACTIVE'}
+          label={parentTourStatusLabel(currentTour)}
           size="small"
           sx={{
             bgcolor: 'rgba(255, 255, 255, 0.2)',

@@ -28,6 +28,18 @@ import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import SendIcon from '@mui/icons-material/Send'
 import ReplayIcon from '@mui/icons-material/Replay'
 
+const ACCOUNT_STATUS_LABELS = {
+  PENDING: 'Chờ tạo tài khoản',
+  PROVISIONED: 'Đã tạo tài khoản',
+  LINKED_EXISTING: 'Đã liên kết tài khoản',
+  FAILED: 'Lỗi tạo tài khoản',
+  NOT_REQUIRED: 'Không cần tài khoản',
+}
+
+function accountProvisionLabel(status) {
+  return ACCOUNT_STATUS_LABELS[status] || ACCOUNT_STATUS_LABELS.PENDING
+}
+
 // Invite outcome badge config
 const INVITE_BADGE = {
   INVITED: { label: 'Đã mời', color: 'success' },
@@ -408,7 +420,7 @@ export function AccompanyingTable({
 
                     <TableCell sx={{ pr: 3 }}>
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        {adult.accountProvisionStatus || 'PENDING'}
+                        {accountProvisionLabel(adult.accountProvisionStatus)}
                       </Typography>
                     </TableCell>
                   </TableRow>

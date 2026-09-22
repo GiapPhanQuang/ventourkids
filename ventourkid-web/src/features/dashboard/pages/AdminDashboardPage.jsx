@@ -421,7 +421,7 @@ function SystemHealthPanel({ services = [] }) {
               <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
                 <Typography sx={{ fontWeight: 700 }}>{service.name}</Typography>
                 <Chip
-                  label={service.status}
+                  label={service.status === 'UP' ? 'Hoạt động' : 'Gián đoạn'}
                   color={service.status === 'UP' ? 'success' : 'warning'}
                   size="small"
                 />

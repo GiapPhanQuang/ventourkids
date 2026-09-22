@@ -58,7 +58,7 @@ function ReadyCheckTab({ plan, booking, reload, canOperate = false, onNavigateTa
     setStarting(true)
     try {
       await startOperationPlan(plan.id, { reason: 'Bắt đầu từ tab Sẵn sàng' })
-      toast.success('Đã bắt đầu chuyến (IN_PROGRESS).')
+      toast.success('Đã bắt đầu chuyến.')
       reload()
     } catch (error) {
       toast.error(error?.message || 'Không bắt đầu được chuyến.')

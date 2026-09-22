@@ -213,7 +213,7 @@ function CreateProposalPage() {
   const addActivityStop = () => {
     const activity = activities.find((item) => String(item.id) === String(activityPickerId))
     if (!activity) {
-      toast.error('Chọn một hoạt động ACTIVE để thêm vào đề xuất.')
+      toast.error('Chọn một hoạt động đang cung cấp để thêm vào đề xuất.')
       return
     }
     const lastTime = selected.map((item) => item.startDatetime).filter(Boolean).sort().at(-1)

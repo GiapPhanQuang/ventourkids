@@ -19,6 +19,8 @@ import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined
 import ArrowForwardOutlinedIcon from '@mui/icons-material/ArrowForwardOutlined'
 import { useNavigate } from 'react-router-dom'
 
+import { tripLinkStatusLabel } from '../../../dashboard/utils/parentLinking'
+
 function ChildMiniCard({ child }) {
   const isEnrolled = child.faceEnrollment?.status === 'ENROLLED'
   const childName = child.fullName || child.displayName || 'Học sinh'
@@ -90,7 +92,7 @@ function ChildMiniCard({ child }) {
         />
 
         <Chip
-          label={child.tripLinkStatus || 'ACTIVE'}
+          label={tripLinkStatusLabel(child.tripLinkStatus)}
           size="small"
           variant="outlined"
           sx={{ fontWeight: 700, fontSize: '0.72rem', color: 'primary.main', borderColor: 'primary.main' }}

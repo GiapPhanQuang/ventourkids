@@ -14,6 +14,7 @@ import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
 
 import { viewableMediaUrl } from '../../../../shared/utils/mediaUrl'
+import { tripLinkStatusLabel } from '../../utils/parentLinking'
 
 function ChildCard({ child, isSelected, onSelect }) {
   const faceStatus = child.faceEnrollment?.status || 'NOT_ENROLLED'
@@ -93,7 +94,7 @@ function ChildCard({ child, isSelected, onSelect }) {
           sx={{ fontWeight: 700, fontSize: '0.7rem', height: 22 }}
         />
         <Chip
-          label={child.tripLinkStatus || 'ACTIVE'}
+          label={tripLinkStatusLabel(child.tripLinkStatus)}
           size="small"
           color="primary"
           variant="outlined"

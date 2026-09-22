@@ -65,8 +65,8 @@ function CompletedTourReportDetailPage() {
         />
         <Card>
           <p className="text-sm text-amber-800">
-            Báo cáo sau tour chỉ dành cho plan <strong>COMPLETED</strong>. Trạng thái hiện tại:{' '}
-            {STATUS_LABELS[plan.status] || plan.status}.
+            Báo cáo sau tour chỉ dành cho kế hoạch <strong>đã hoàn tất</strong>. Trạng thái hiện tại:{' '}
+            {STATUS_LABELS[plan.status] || 'chưa xác định'}.
           </p>
         </Card>
       </>

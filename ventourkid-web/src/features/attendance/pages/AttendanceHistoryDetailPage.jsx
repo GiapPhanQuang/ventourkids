@@ -558,7 +558,7 @@ function AttendanceHistoryDetailPage() {
                   <DetailRow label="Phương thức" value={attendanceMethodLabel(selectedStudent.method)} />
                   <DetailRow label="Độ tin cậy" value={formatConfidence(selectedStudent.confidence)} />
                   <DetailRow label="Phiên điểm danh" value={selectedStudent.sessionName || '—'} />
-                  {selectedStudent.overrideReason ? (
+                  {normalizedStatus(selectedStudent.status) === 'ABSENT' && selectedStudent.overrideReason ? (
                     <DetailRow label="Lý do vắng" value={selectedStudent.overrideReason} />
                   ) : null}
                 </div>

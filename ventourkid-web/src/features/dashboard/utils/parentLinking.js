@@ -4,6 +4,16 @@ export const PARENT_TRIP_LINK_STATUS = {
   ACTIVE: 'ACTIVE',
 }
 
+const TRIP_LINK_LABELS = {
+  LINKED: 'Đã liên kết',
+  NOT_LINKED: 'Chưa liên kết',
+  ACTIVE: 'Đang liên kết',
+}
+
+export function tripLinkStatusLabel(status) {
+  return TRIP_LINK_LABELS[status] || TRIP_LINK_LABELS.ACTIVE
+}
+
 export function getParentTripKey(item = {}) {
   return [item.rosterStudentId, item.operationPlanId || item.bookingId]
     .filter(Boolean)
