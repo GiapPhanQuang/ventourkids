@@ -72,11 +72,14 @@ public class RosterStudentQueryService {
         if (normalizedQuery != null && looksLikePhone(normalizedQuery)) {
             phoneHash = studentIdentityService.phoneLookupHash(normalizedQuery);
         }
+        // ACTIVE list/count also includes ANONYMIZED so post-retention roster still shows headcount.
+        boolean includeAnonymized = status == RosterStatus.ACTIVE;
 
         Page<BookingRosterStudent> result =
                 bookingRosterStudentRepository.searchInternalPage(
                         operationPlanId,
                         status,
+                        includeAnonymized,
                         normalizedClass,
                         normalizedQuery,
                         phoneHash,
@@ -97,9 +100,12 @@ public class RosterStudentQueryService {
                         faceStatusByStudentId.getOrDefault(student.getId(), FaceEnrollmentStatusQuery.NOT_ENROLLED)))
                 .toList();
 
-        List<String> classNames = bookingRosterStudentRepository.findDistinctClassNames(operationPlanId, status);
+        List<String> classNames = bookingRosterStudentRepository.findDistinctClassNames(
+                operationPlanId, status, includeAnonymized);
         long totalActive = bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(
-                operationPlanId, RosterStatus.ACTIVE);
+                operationPlanId, RosterStatus.ACTIVE)
+                + bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(
+                operationPlanId, RosterStatus.ANONYMIZED);
         long faceEnrolledCount = faceEnrollmentStatusQuery.countEnrolledActive(operationPlanId);
 
         return new RosterStudentPageResponse(
@@ -179,8 +185,8 @@ public class RosterStudentQueryService {
                 student.getBookingId(),
                 student.getImportBatch().getId(),
                 student.getRowNumber(),
-                student.getFullName(),
-                student.getFullNameMasked(),
+                displayFullName(student),
+                displayFullNameMasked(student),
                 student.getDateOfBirth(),
                 student.getGender(),
                 student.getClassName(),
@@ -205,8 +211,8 @@ public class RosterStudentQueryService {
                 student.getBookingId(),
                 student.getImportBatch().getId(),
                 student.getRowNumber(),
-                student.getFullName(),
-                student.getFullNameMasked(),
+                displayFullName(student),
+                displayFullNameMasked(student),
                 student.getDateOfBirth(),
                 student.getGender(),
                 student.getClassName(),
@@ -221,6 +227,26 @@ public class RosterStudentQueryService {
                 student.getUpdatedAt(),
                 operationVehicleId,
                 faceEnrollmentStatus);
+    }
+
+    /** Hide purged ciphertext placeholder; UI falls back to masked / row label. */
+    private String displayFullName(BookingRosterStudent student) {
+        if (student.getRosterStatus() == RosterStatus.ANONYMIZED) {
+            return null;
+        }
+        String fullName = student.getFullName();
+        if ("ANONYMIZED".equalsIgnoreCase(fullName)) {
+            return null;
+        }
+        return fullName;
+    }
+
+    private String displayFullNameMasked(BookingRosterStudent student) {
+        if (student.getRosterStatus() == RosterStatus.ANONYMIZED) {
+            Integer rowNumber = student.getRowNumber();
+            return rowNumber == null ? "Đã ẩn danh" : "Học sinh " + rowNumber;
+        }
+        return student.getFullNameMasked();
     }
 
     private RosterStudentPageResponse emptyPage(int page, int size) {

@@ -362,14 +362,12 @@ function SalesAnalyticsDashboard({
                   icon={ClipboardCheck}
                   label="Kế hoạch chờ duyệt"
                   value={dailyOps?.actionRequired?.plansPendingApproval ?? 0}
-                  hint="Trạng thái IN_REVIEW"
                   tone="warning"
                 />
                 <SalesBookingMetricCard
                   icon={CircleAlert}
                   label="Incident đang mở"
                   value={dailyOps?.actionRequired?.openIncidents ?? 0}
-                  hint="OPEN / ACKNOWLEDGED / ESCALATED"
                   tone="neutral"
                 />
               </div>
@@ -377,7 +375,7 @@ function SalesAnalyticsDashboard({
 
             <ChartPanel
               icon={OctagonAlert}
-              title="Quá hạn / SLA"
+              title="Quá hạn"
               subtitle="Các mục đã trễ so với mốc vận hành"
             >
               <div className="grid gap-3 sm:grid-cols-2">
@@ -385,14 +383,12 @@ function SalesAnalyticsDashboard({
                   icon={ClipboardCheck}
                   label="Quá hạn mốc duyệt"
                   value={dailyOps?.slaSnapshot?.overdueApprovalPlans ?? 0}
-                  hint="Plan IN_REVIEW đã qua ngày vận hành"
                   tone="warning"
                 />
                 <SalesBookingMetricCard
                   icon={MessageSquareHeart}
                   label="Quá hạn báo cáo sau tour"
                   value={dailyOps?.slaSnapshot?.overduePostTourReports ?? 0}
-                  hint="Plan COMPLETED chưa chốt checklist"
                   tone="warning"
                 />
               </div>

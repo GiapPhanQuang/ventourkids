@@ -138,7 +138,7 @@ function QueueRow({ to, icon: Icon, title, hint, count, severity = 'neutral' }) 
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold text-neutral-950">{title}</span>
-        <span className="block text-xs text-neutral-500">{hint}</span>
+        {hint ? <span className="block text-xs text-neutral-500">{hint}</span> : null}
       </span>
       <span className={`rounded-md px-2 py-0.5 text-sm font-semibold tabular-nums ${badge[level]}`}>
         {count}
@@ -401,7 +401,7 @@ export default function TourManagerDashboard() {
       <PageHeader
         crumbs={[{ label: 'Bảng điều khiển' }]}
         title="Bảng điều khiển quản lý tour"
-        description="Doanh thu hợp đồng, hàng đợi duyệt, SLA và chất lượng vận hành theo khoảng ngày đã lọc."
+        description="Doanh thu hợp đồng, hàng đợi duyệt và chất lượng vận hành theo khoảng ngày đã lọc."
         onRefresh={load}
         refreshing={loading}
         actions={
@@ -581,7 +581,7 @@ export default function TourManagerDashboard() {
         >
           <AlertTriangle className="mt-0.5 shrink-0 text-rose-700" size={16} aria-hidden />
           <p>
-            Có <strong>{overdueTotal} mục quá hạn SLA</strong>
+            Có <strong>{overdueTotal} mục quá hạn</strong>
             {overdueApproval > 0 ? ` · ${overdueApproval} kế hoạch trễ mốc duyệt` : ''}
             {overdueReports > 0 ? ` · ${overdueReports} báo cáo sau tour chưa chốt` : ''}
             . Ưu tiên xử lý trước khi nhận tour mới.
@@ -639,7 +639,7 @@ export default function TourManagerDashboard() {
         />
         <MetricCard
           icon={AlertTriangle}
-          label="Quá hạn SLA"
+          label="Quá hạn"
           value={loading ? '—' : overdueTotal}
           hint="Duyệt kế hoạch + báo cáo sau tour"
           tone={overdueTotal > 0 ? 'danger' : 'success'}
@@ -738,7 +738,6 @@ export default function TourManagerDashboard() {
               to="/tour-manager/operation-plans"
               icon={ClipboardCheck}
               title="Kế hoạch chờ duyệt"
-              hint="Trạng thái IN_REVIEW"
               count={pendingApproval}
               severity="warning"
             />
@@ -746,20 +745,18 @@ export default function TourManagerDashboard() {
               to="/tour-manager/incidents"
               icon={CircleAlert}
               title="Sự cố đang mở"
-              hint="OPEN / ACKNOWLEDGED / ESCALATED"
               count={openIncidents}
               severity="danger"
             />
           </div>
         </Panel>
 
-        <Panel icon={AlertTriangle} title="Quá hạn / SLA" subtitle="Đã trễ so với mốc vận hành">
+        <Panel icon={AlertTriangle} title="Quá hạn" subtitle="Đã trễ so với mốc vận hành">
           <div className="space-y-2">
             <QueueRow
               to="/tour-manager/operation-plans"
               icon={ClipboardCheck}
               title="Quá hạn mốc duyệt"
-              hint="Plan IN_REVIEW đã qua ngày vận hành"
               count={overdueApproval}
               severity="danger"
             />
@@ -767,7 +764,6 @@ export default function TourManagerDashboard() {
               to="/tour-manager/post-tour-reports"
               icon={FileText}
               title="Quá hạn báo cáo sau tour"
-              hint="Plan COMPLETED chưa chốt checklist"
               count={overdueReports}
               severity="danger"
             />

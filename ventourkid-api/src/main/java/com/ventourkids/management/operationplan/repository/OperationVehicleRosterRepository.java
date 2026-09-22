@@ -23,7 +23,10 @@ public interface OperationVehicleRosterRepository extends JpaRepository<Operatio
             select count(student.id)
               from BookingRosterStudent student
              where student.operationPlan.id = :operationPlanId
-               and student.rosterStatus = com.ventourkids.features.roster.entity.RosterStatus.ACTIVE
+               and student.rosterStatus in (
+                    com.ventourkids.features.roster.entity.RosterStatus.ACTIVE,
+                    com.ventourkids.features.roster.entity.RosterStatus.ANONYMIZED
+               )
                and student.id not in (
                     select assignment.rosterStudentId
                       from OperationVehicleRoster assignment

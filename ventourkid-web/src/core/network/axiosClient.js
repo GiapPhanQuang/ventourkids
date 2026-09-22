@@ -84,9 +84,11 @@ function shouldExpireSessionOn401(request) {
   return true
 }
 
-function refreshSession() {
-  // A shared promise prevents concurrent 401 responses from rotating the same
-  // refresh token more than once.
+/**
+ * Single-flight cookie refresh. Shared by axios 401 retries and notification SSE
+ * so parallel callers do not rotate the same refresh token twice.
+ */
+export function ensureAuthSession() {
   refreshRequest ??= refreshClient
     .post('/v1/auth/refresh')
     .then((response) => {
@@ -161,7 +163,7 @@ axiosClient.interceptors.response.use(
     if (status === 401 && request && !request._authRetry && shouldExpireSessionOn401(request)) {
       request._authRetry = true
       try {
-        await refreshSession()
+        await ensureAuthSession()
       } catch {
         // Only clear session when token refresh itself fails — not when the
         // retried business request fails (timeout/5xx on Word export, etc.).

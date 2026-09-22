@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -36,15 +37,24 @@ public class AccompanyingQueryService {
         if (operationPlanId == null) {
             return List.of();
         }
-        List<BookingRosterAccompanying> adults = status == null
-                ? accompanyingRepository.findByOperationPlan_Id(operationPlanId)
-                : accompanyingRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, status);
+        List<BookingRosterAccompanying> adults;
+        if (status == null) {
+            adults = accompanyingRepository.findByOperationPlan_Id(operationPlanId);
+        } else if (status == AccompanyingRosterStatus.ACTIVE) {
+            // Keep anonymized adults visible after retention, same as student roster.
+            adults = new ArrayList<>(accompanyingRepository
+                    .findByOperationPlan_IdAndRosterStatus(operationPlanId, AccompanyingRosterStatus.ACTIVE));
+            adults.addAll(accompanyingRepository
+                    .findByOperationPlan_IdAndRosterStatus(operationPlanId, AccompanyingRosterStatus.ANONYMIZED));
+        } else {
+            adults = accompanyingRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, status);
+        }
         String normalizedQuery = normalize(query);
 
         return adults.stream()
                 .filter(adult -> !StringUtils.hasText(normalizedQuery)
-                        || normalize(adult.getFullName()).contains(normalizedQuery)
-                        || normalize(adult.getFullNameMasked()).contains(normalizedQuery)
+                        || normalize(displayFullName(adult)).contains(normalizedQuery)
+                        || normalize(displayFullNameMasked(adult)).contains(normalizedQuery)
                         || normalize(adult.getPhone()).contains(normalizedQuery)
                         || normalize(adult.getPhoneMasked()).contains(normalizedQuery)
                         || normalize(adult.getAssignedClassName()).contains(normalizedQuery)
@@ -62,8 +72,8 @@ public class AccompanyingQueryService {
                 adult.getImportBatch() == null ? null : adult.getImportBatch().getId(),
                 adult.getRowNumber(),
                 adult.getParticipantRole(),
-                adult.getFullName(),
-                adult.getFullNameMasked(),
+                displayFullName(adult),
+                displayFullNameMasked(adult),
                 adult.getPhone(),
                 adult.getPhoneMasked(),
                 adult.getEmail(),
@@ -74,6 +84,25 @@ public class AccompanyingQueryService {
                 adult.getUserProfileId(),
                 adult.getCreatedAt(),
                 adult.getUpdatedAt());
+    }
+
+    private String displayFullName(BookingRosterAccompanying adult) {
+        if (adult.getRosterStatus() == AccompanyingRosterStatus.ANONYMIZED) {
+            return null;
+        }
+        String fullName = adult.getFullName();
+        if ("ANONYMIZED".equalsIgnoreCase(fullName)) {
+            return null;
+        }
+        return fullName;
+    }
+
+    private String displayFullNameMasked(BookingRosterAccompanying adult) {
+        if (adult.getRosterStatus() == AccompanyingRosterStatus.ANONYMIZED) {
+            Integer rowNumber = adult.getRowNumber();
+            return rowNumber == null ? "Đã ẩn danh" : "Người đi kèm " + rowNumber;
+        }
+        return adult.getFullNameMasked();
     }
 
     private String normalize(String value) {

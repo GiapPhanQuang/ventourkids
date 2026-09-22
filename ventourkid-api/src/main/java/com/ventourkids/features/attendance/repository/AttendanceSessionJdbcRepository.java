@@ -61,7 +61,7 @@ public class AttendanceSessionJdbcRepository {
                     ON tcc.operation_plan_id = op.id
                 LEFT JOIN booking_roster_students brs
                     ON brs.operation_plan_id = op.id
-                   AND brs.roster_status = 'ACTIVE'
+                   AND brs.roster_status IN ('ACTIVE', 'ANONYMIZED')
                 """;
 
     public static final String GUIDE_ASSIGNMENT_FILTER = """
@@ -831,7 +831,7 @@ public class AttendanceSessionJdbcRepository {
                    AND ovr.active = true
                 LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
                 WHERE brs.operation_plan_id = ?
-                  AND brs.roster_status = 'ACTIVE'
+                  AND brs.roster_status IN ('ACTIVE', 'ANONYMIZED')
                 ORDER BY brs.class_name, brs.row_number
                 """.formatted(groupSelect),
                 (rs, rowNum) -> new HistoryStudentRow(

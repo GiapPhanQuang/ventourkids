@@ -3,6 +3,7 @@
  */
 
 import { env } from '../../../core/config/env'
+import { ensureAuthSession } from '../../../core/network/axiosClient'
 
 function resolveApiUrl(path) {
   const base = String(env.apiBaseUrl || '/api').replace(/\/$/, '')
@@ -47,22 +48,6 @@ export function normalizeNotificationStreamMessage(body) {
   }
 }
 
-function resolveAuthRefreshUrl() {
-  return resolveApiUrl('/v1/auth/refresh')
-}
-
-async function refreshNotificationSession() {
-  const response = await fetch(resolveAuthRefreshUrl(), {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Accept-Language': 'vi' },
-  })
-  if (!response.ok) {
-    throw new Error('Notification stream session refresh failed')
-  }
-  window.dispatchEvent(new Event('auth:session-refreshed'))
-}
-
 /**
  * Connects to the notification SSE stream.
  * @param {(message: object) => void} onMessage
@@ -92,7 +77,8 @@ export function connectNotificationStream(onMessage) {
 
   const reconnect = async () => {
     try {
-      await refreshNotificationSession()
+      // Must share axios single-flight refresh — a parallel fetch rotate causes AUTH_REFRESH_REUSE_DETECTED.
+      await ensureAuthSession()
       attempt = 0
     } catch {
       closed = true

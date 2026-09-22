@@ -110,7 +110,14 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
             select student
               from BookingRosterStudent student
              where student.operationPlan.id = :operationPlanId
-               and (:status is null or student.rosterStatus = :status)
+               and (
+                    :status is null
+                    or student.rosterStatus = :status
+                    or (
+                        :includeAnonymized = true
+                        and student.rosterStatus = com.ventourkids.features.roster.entity.RosterStatus.ANONYMIZED
+                    )
+               )
                and (cast(:className as string) is null
                     or lower(student.className) = lower(cast(:className as string))
                     or lower(student.normalizedClassName) = lower(cast(:className as string)))
@@ -125,6 +132,7 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
     Page<BookingRosterStudent> searchInternalPage(
             @Param("operationPlanId") UUID operationPlanId,
             @Param("status") RosterStatus status,
+            @Param("includeAnonymized") boolean includeAnonymized,
             @Param("className") String className,
             @Param("query") String query,
             @Param("phoneHash") String phoneHash,
@@ -134,14 +142,22 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
             select distinct student.className
               from BookingRosterStudent student
              where student.operationPlan.id = :operationPlanId
-               and (:status is null or student.rosterStatus = :status)
+               and (
+                    :status is null
+                    or student.rosterStatus = :status
+                    or (
+                        :includeAnonymized = true
+                        and student.rosterStatus = com.ventourkids.features.roster.entity.RosterStatus.ANONYMIZED
+                    )
+               )
                and student.className is not null
                and student.className <> ''
              order by student.className asc
             """)
     List<String> findDistinctClassNames(
             @Param("operationPlanId") UUID operationPlanId,
-            @Param("status") RosterStatus status);
+            @Param("status") RosterStatus status,
+            @Param("includeAnonymized") boolean includeAnonymized);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

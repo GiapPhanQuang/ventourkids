@@ -41,8 +41,12 @@ function formatDate(dateStr) {
   }
 }
 
+function isRosterVisible(status) {
+  return status === 'ACTIVE' || status === 'ANONYMIZED'
+}
+
 function countActiveByRole(adults, role) {
-  return adults.filter((a) => a.rosterStatus === 'ACTIVE' && a.participantRole === role).length
+  return adults.filter((a) => isRosterVisible(a.rosterStatus) && a.participantRole === role).length
 }
 
 export function RosterSummaryCards({ selectedBooking, students, adults = [], classOptions, latestResult, activeStudentsCount }) {
@@ -51,7 +55,7 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
   const activeStudentsCountResolved =
     typeof activeStudentsCount === 'number'
       ? activeStudentsCount
-      : students.filter((s) => s.rosterStatus === 'ACTIVE').length
+      : students.filter((s) => isRosterVisible(s.rosterStatus)).length
   const activeTeacherCount = countActiveByRole(adults, 'TEACHER')
   const activeParentCount = countActiveByRole(adults, 'ACCOMPANYING_PARENT')
   const expectedCount = selectedBooking?.expectedStudentCount

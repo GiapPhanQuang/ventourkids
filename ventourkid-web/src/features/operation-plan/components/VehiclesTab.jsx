@@ -582,9 +582,18 @@ function VehicleDetail({
               <tbody>
                 {students.map((s) => {
                   const authBadges = authByStudentId[s.id] || []
+                  const anonymized = s.rosterStatus === 'ANONYMIZED'
+                  const canMutateStudent = canEditRoster && !anonymized
                   return (
                     <tr key={s.id} className="border-b border-neutral-100">
-                      <td className="py-2 pr-3 text-neutral-900">{s.fullName || s.fullNameMasked || '—'}</td>
+                      <td className="py-2 pr-3 text-neutral-900">
+                        {s.fullName || s.fullNameMasked || '—'}
+                        {anonymized ? (
+                          <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">
+                            Đã ẩn danh
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="py-2 pr-3 text-neutral-600">{s.className || '—'}</td>
                       <td className="py-2 pr-3 text-neutral-600">{s.parentPhone || s.parentPhoneMasked || '—'}</td>
                       <td className="py-2 pr-3">
@@ -612,24 +621,28 @@ function VehicleDetail({
                       </td>
                       {canEditRoster ? (
                         <td className="py-2">
-                          <div className="flex items-center gap-1">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              icon={<Pencil size={12} />}
-                              onClick={() => setStudentForm({ open: true, mode: 'edit', studentId: s.id })}
-                            >
-                              Sửa
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              icon={<Trash2 size={12} />}
-                              onClick={() => setStudentPendingDelete(s)}
-                            >
-                              Xoá
-                            </Button>
-                          </div>
+                          {canMutateStudent ? (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<Pencil size={12} />}
+                                onClick={() => setStudentForm({ open: true, mode: 'edit', studentId: s.id })}
+                              >
+                                Sửa
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon={<Trash2 size={12} />}
+                                onClick={() => setStudentPendingDelete(s)}
+                              >
+                                Xoá
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-neutral-400">—</span>
+                          )}
                         </td>
                       ) : null}
                     </tr>
