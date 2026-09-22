@@ -111,15 +111,6 @@ public class TourPackageSearchService {
                                                     .query(normalizedKeyword)
                                                     .operator(co.elastic.clients.elasticsearch._types.query_dsl.Operator.And)
                                                     .boost(6.0f)));
-                                            if (normalizedKeyword.length() >= 4) {
-                                                nameQuery.should(should -> should.match(match -> match
-                                                        .field("nameSearch")
-                                                        .query(normalizedKeyword)
-                                                        .operator(co.elastic.clients.elasticsearch._types.query_dsl.Operator.And)
-                                                        .fuzziness("AUTO")
-                                                        .prefixLength(2)
-                                                        .boost(3.0f)));
-                                            }
                                         }
                                         nameQuery.minimumShouldMatch("1");
                                         return nameQuery;
