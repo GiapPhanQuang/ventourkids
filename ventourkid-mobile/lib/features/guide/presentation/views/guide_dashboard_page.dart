@@ -885,10 +885,13 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       _showMessage(context, _noTourMessage);
       return;
     }
+    final tour = _activeTour;
     final uri = Uri(
       path: route,
       queryParameters: {
         'tourId': tourId,
+        if (tour != null && tour.tourName.trim().isNotEmpty)
+          'tourName': tour.tourName.trim(),
         if (readOnly) 'readOnly': '1',
         if (prep) 'prep': '1',
       },

@@ -391,7 +391,16 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           ),
         );
         if (goClosing == true && mounted) {
-          await context.push('/closing?tourId=${widget.tourId}');
+          final meta = await _resolveTourMeta();
+          final tourName = (meta?.tourName ?? '').trim();
+          final uri = Uri(
+            path: '/closing',
+            queryParameters: {
+              'tourId': widget.tourId,
+              if (tourName.isNotEmpty) 'tourName': tourName,
+            },
+          );
+          await context.push(uri.toString());
         }
       }
     } on Object catch (error) {

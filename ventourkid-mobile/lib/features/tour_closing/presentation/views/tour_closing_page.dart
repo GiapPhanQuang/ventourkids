@@ -12,9 +12,14 @@ import '../../data/datasources/tour_closing_remote_data_source.dart';
 /// WF5 Phase D — Guide closing checklist (auto handover from DROPOFF).
 /// GPS hardware return is retired (guide-phone telemetry).
 class TourClosingPage extends ConsumerStatefulWidget {
-  const TourClosingPage({super.key, required this.tourId});
+  const TourClosingPage({
+    super.key,
+    required this.tourId,
+    this.tourName,
+  });
 
   final String tourId;
+  final String? tourName;
 
   @override
   ConsumerState<TourClosingPage> createState() => _TourClosingPageState();
@@ -42,6 +47,42 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
 
   bool get _isReadyToComplete =>
       _checklistStatus == 'READY_TO_COMPLETE' && _ready?['ready'] == true;
+
+  String get _tourDisplayName {
+    final fromRoute = (widget.tourName ?? '').trim();
+    if (fromRoute.isNotEmpty) return fromRoute;
+
+    final snapshot = (_checklist?['reportSnapshot'] as Map?)
+            ?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final tour = (snapshot['tour'] as Map?)?.cast<String, dynamic>();
+    final packageName = tour?['tourPackageName']?.toString().trim();
+    if (packageName != null && packageName.isNotEmpty) return packageName;
+    final schoolName = tour?['schoolName']?.toString().trim();
+    if (schoolName != null && schoolName.isNotEmpty) return schoolName;
+
+    return 'Chuyến tour';
+  }
+
+  String get _checklistStatusLabel =>
+      _closingStatusLabel(_checklist?['status']?.toString());
+
+  static String _closingStatusLabel(String? raw) {
+    switch ((raw ?? '').trim().toUpperCase()) {
+      case 'IN_PROGRESS':
+        return 'Đang thực hiện';
+      case 'READY_TO_COMPLETE':
+        return 'Sẵn sàng hoàn tất';
+      case 'COMPLETED':
+        return 'Đã hoàn tất';
+      case 'REJECTED':
+        return 'Bị từ chối';
+      case '':
+        return '—';
+      default:
+        return raw!.trim();
+    }
+  }
 
   Future<void> _load({bool fromAction = false}) async {
     setState(() {
@@ -111,9 +152,9 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     if (_isReadyToComplete && fromAction && !_pendingCompleteHintShown) {
       _pendingCompleteHintShown = true;
       await _showInfoPopup(
-        title: 'Đang hoàn tất tour…',
+        title: 'Đang hoàn tất chuyến tour…',
         message:
-            'Checklist đã đủ điều kiện. Hệ thống đang tự khóa tour. '
+            'Checklist đã đủ điều kiện. Hệ thống đang tự khóa chuyến tour. '
             'Nếu sau khi làm mới vẫn chưa thấy “Đã hoàn tất”, hãy liên hệ điều hành trên web.',
       );
     }
@@ -130,7 +171,10 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
           color: Colors.green.shade700,
           size: 40,
         ),
-        title: const Text('Tour đã hoàn tất', textAlign: TextAlign.center),
+        title: const Text(
+          'Chuyến tour đã hoàn tất',
+          textAlign: TextAlign.center,
+        ),
         content: const Text(
           'Checklist đóng tour đã khóa.\n'
           'Báo cáo do điều hành tạo trên web (mục Đóng tour).',
@@ -214,8 +258,8 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
 
     switch (code) {
       case 'CLS-007':
-        return 'Tour chưa khởi hành nên chưa mở được phần đóng tour. '
-            'Chức năng này chỉ dùng khi tour đang diễn ra hoặc đã hoàn thành.';
+        return 'Chuyến tour chưa khởi hành nên chưa mở được phần đóng tour. '
+            'Chức năng này chỉ dùng khi chuyến đang diễn ra hoặc đã hoàn thành.';
     }
 
     if (raw.isNotEmpty) return raw;
@@ -278,7 +322,10 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        title: const Text('Đóng tour', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text(
+          'Đóng tour',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
         backgroundColor: AppTheme.surface,
         actions: [
           IconButton(
@@ -299,13 +346,16 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                       color: Colors.red.shade50,
                       child: Padding(
                         padding: const EdgeInsets.all(12),
-                        child: Text(_error!, style: TextStyle(color: Colors.red.shade900)),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(color: Colors.red.shade900),
+                        ),
                       ),
                     ),
                   if (_isCompleted) ...[
                     _StatusBanner(
                       color: Colors.green,
-                      title: 'Tour đã hoàn tất',
+                      title: 'Chuyến tour đã hoàn tất',
                       body:
                           'Checklist đóng tour đã khóa. Báo cáo do điều hành tạo trên web (mục Đóng tour).',
                       actionLabel: 'Về màn hình chính',
@@ -315,9 +365,9 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                   ] else if (_isReadyToComplete) ...[
                     _StatusBanner(
                       color: Colors.orange,
-                      title: 'Đang hoàn tất tour…',
+                      title: 'Đang hoàn tất chuyến tour…',
                       body:
-                          'Checklist đã xanh. Hệ thống đang tự Complete. '
+                          'Checklist đã xanh. Hệ thống đang tự hoàn tất. '
                           'Bấm Làm mới nếu chưa thấy trạng thái Đã hoàn tất — '
                           'nếu vẫn chưa, liên hệ điều hành trên web.',
                       actionLabel: 'Làm mới',
@@ -326,12 +376,12 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                     const SizedBox(height: 12),
                   ],
                   Text(
-                    'Tour: ${widget.tourId}',
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                    'Chuyến tour: $_tourDisplayName',
+                    style: const TextStyle(fontSize: 13, color: Colors.black87),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Checklist: ${_checklist?['status'] ?? '—'} · Sẵn sàng: ${_ready?['ready'] == true ? 'Có' : 'Chưa'}',
+                    'Checklist: $_checklistStatusLabel · Sẵn sàng: ${_ready?['ready'] == true ? 'Có' : 'Chưa'}',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 12),
@@ -340,7 +390,9 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
-                        e.value == true ? Iconsax.tick_circle : Iconsax.close_circle,
+                        e.value == true
+                            ? Iconsax.tick_circle
+                            : Iconsax.close_circle,
                         color: e.value == true ? Colors.green : Colors.orange,
                       ),
                       title: Text(_gateLabel(e.key)),
@@ -386,8 +438,8 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                   const SizedBox(height: 24),
                   Text(
                     readOnly
-                        ? 'Tour đã khóa. Báo cáo do điều hành tạo trên web (mục Đóng tour).'
-                        : 'Tour tự hoàn tất khi checklist đã đủ. Báo cáo do điều hành tạo trên web (mục Đóng tour).',
+                        ? 'Chuyến tour đã khóa. Báo cáo do điều hành tạo trên web (mục Đóng tour).'
+                        : 'Chuyến tour tự hoàn tất khi checklist đã đủ. Báo cáo do điều hành tạo trên web (mục Đóng tour).',
                     style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                 ],
@@ -423,21 +475,25 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     if (vehicles.isEmpty) return 'Chưa có xe trên checklist';
     final dropoffDone =
         vehicles.where((v) => _isDropoffConfirmed(v)).length;
-    return '$dropoffDone/${vehicles.length} xe đã hoàn thành DROPOFF';
+    return '$dropoffDone/${vehicles.length} xe đã hoàn thành trả học sinh';
   }
 
   String _handoverDetailText() {
     final vehicles = _vehicleEntries();
     if (vehicles.isEmpty) {
-      return 'Chưa có xe. Gate sẽ tự xanh khi mọi Guide hoàn thành điểm danh + DROPOFF của xe mình.';
+      return 'Chưa có xe. Mục này sẽ tự xanh khi mọi hướng dẫn viên hoàn thành '
+          'điểm danh và trả học sinh của xe mình.';
     }
     final lines = vehicles.map((v) {
       final label = _vehicleDisplayLabel(v);
-      if (_isDropoffConfirmed(v)) return '✓ $label (DROPOFF)';
-      if (v['confirmed'] == true) return '✓ $label (thủ công — không tính DROPOFF)';
+      if (_isDropoffConfirmed(v)) return '✓ $label (đã trả học sinh)';
+      if (v['confirmed'] == true) {
+        return '✓ $label (xác nhận thủ công — chưa tính trả học sinh)';
+      }
       return '○ $label';
     });
-    return 'Chỉ tích DROPOFF khi Guide hoàn thành mốc Trả HS:\n${lines.join('\n')}';
+    return 'Chỉ tích trả học sinh khi hướng dẫn viên hoàn thành mốc Trả HS:\n'
+        '${lines.join('\n')}';
   }
 
   String _devicesDetailText() {

@@ -304,7 +304,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/closing',
         builder: (context, state) {
           final tourId = state.uri.queryParameters['tourId'] ?? '';
-          return TourClosingPage(tourId: tourId);
+          final tourName = state.uri.queryParameters['tourName'];
+          return TourClosingPage(
+            tourId: tourId,
+            tourName: tourName,
+          );
         },
       ),
       GoRoute(
