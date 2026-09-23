@@ -44,10 +44,6 @@ class ParentDashboardLocalDataSourceImpl
         label: 'Theo dõi',
       ),
       ParentQuickAction(
-        kind: ParentQuickActionKind.mediaUpload,
-        label: 'Gửi ảnh/video',
-      ),
-      ParentQuickAction(
         kind: ParentQuickActionKind.postTourHistory,
         label: 'Sau tour',
       ),

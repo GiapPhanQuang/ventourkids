@@ -29,6 +29,7 @@ import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import { toast } from 'sonner'
 
 import { rosterApi } from '../api/rosterApi'
+import { accompanyingRoleLabel } from '../constants'
 
 const STATUS = {
   IDLE: 'IDLE',
@@ -548,7 +549,7 @@ function RosterImportModal({
               {result.roleSummary.map((item) => (
                 <Chip
                   key={item.participantRole}
-                  label={`${item.participantRole}: ${item.adultCount}`}
+                  label={`${accompanyingRoleLabel(item.participantRole)}: ${item.adultCount}`}
                   variant="outlined"
                   size="small"
                   color="secondary"

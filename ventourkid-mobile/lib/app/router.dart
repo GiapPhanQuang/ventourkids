@@ -335,16 +335,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/newsfeed',
         builder: (context, state) {
-          final tourId =
-              state.extra as String? ??
-              state.uri.queryParameters['tourId'] ??
-              '';
           return NewsfeedPage(
-            tourId: tourId.isEmpty ? null : tourId,
             title: state.uri.queryParameters['title'],
-            actorLabel: state.uri.queryParameters['actor'],
-            studentId: state.uri.queryParameters['studentId'],
-            studentName: state.uri.queryParameters['studentName'],
           );
         },
       ),

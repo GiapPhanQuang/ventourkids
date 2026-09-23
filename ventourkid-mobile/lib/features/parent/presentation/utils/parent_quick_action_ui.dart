@@ -146,6 +146,7 @@ List<ParentQuickAction> parentAllQuickActions(
   final seen = <ParentQuickActionKind>{};
 
   void add(ParentQuickActionKind kind) {
+    if (kind == ParentQuickActionKind.mediaUpload) return;
     if (!seen.add(kind)) return;
     ordered.add(resolve(kind));
   }
