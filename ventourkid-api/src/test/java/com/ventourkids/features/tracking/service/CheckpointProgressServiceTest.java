@@ -41,6 +41,7 @@ class CheckpointProgressServiceTest {
     @Mock private GeofenceCheckpointProperties geofenceCheckpointProperties;
     @Mock private TrackingSseService trackingSseService;
     @Mock private TrackingAlertService trackingAlertService;
+    @Mock private SameDestinationArrivalInheritance sameDestinationArrivalInheritance;
 
     private CheckpointProgressService service;
 
@@ -61,6 +62,7 @@ class CheckpointProgressServiceTest {
                 geofenceCheckpointProperties,
                 trackingSseService,
                 trackingAlertService,
+                sameDestinationArrivalInheritance,
                 new ObjectMapper());
     }
 
@@ -193,6 +195,8 @@ class CheckpointProgressServiceTest {
         assertEquals("GUIDE_MANUAL", eventCaptor.getValue().getSource());
         assertEquals("GPS mất tín hiệu tại điểm đến", eventCaptor.getValue().getManualReason());
         assertNull(eventCaptor.getValue().getTelemetryEventId());
+        verify(sameDestinationArrivalInheritance).inheritFollowingArrivals(
+                eq(tourId), eq(journey), eq(checkpointId), any(), any());
         verify(trackingSseService).publishEvent(eq(tourId), eq("checkpoint.updated"), any());
     }
 

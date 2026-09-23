@@ -46,6 +46,7 @@ class GeofenceCheckpointServiceTest {
     @Mock private OperationCheckpointEventRepository checkpointEventRepository;
     @Mock private TrackingAlertService trackingAlertService;
     @Mock private TrackingSseService trackingSseService;
+    @Mock private SameDestinationArrivalInheritance sameDestinationArrivalInheritance;
 
     private GeofenceCheckpointService service;
 
@@ -70,6 +71,7 @@ class GeofenceCheckpointServiceTest {
                 checkpointEventRepository,
                 trackingAlertService,
                 trackingSseService,
+                sameDestinationArrivalInheritance,
                 new GeoMath(),
                 new ObjectMapper());
     }

@@ -39,6 +39,7 @@ public class GeofenceCheckpointService {
     private final OperationCheckpointEventRepository checkpointEventRepository;
     private final TrackingAlertService trackingAlertService;
     private final TrackingSseService trackingSseService;
+    private final SameDestinationArrivalInheritance sameDestinationArrivalInheritance;
     private final GeoMath geoMath;
     private final ObjectMapper objectMapper;
 
@@ -134,6 +135,9 @@ public class GeofenceCheckpointService {
                 // Concurrent telemetry already persisted the same ARRIVAL.
             }
         }
+
+        sameDestinationArrivalInheritance.inheritFollowingArrivals(
+                event.getOperationPlanId(), active, geo.id(), now, null);
 
         if (!"COMPLETED".equalsIgnoreCase(active.getStatus())
                 && !"CANCELLED".equalsIgnoreCase(active.getStatus())) {

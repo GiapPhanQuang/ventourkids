@@ -15,6 +15,13 @@ function formatMoney(value) {
   return value != null ? `${Number(value).toLocaleString('vi-VN')} đ` : '—'
 }
 
+/** Prefer per-stop description; Activity.detail is shared across sibling stops under one activity. */
+function itineraryBodyText(item) {
+  const description = String(item?.description || '').trim()
+  if (description) return description
+  return String(item?.activityDetail || '').trim() || null
+}
+
 // Dữ liệu xe (nếu có) là chi tiết lịch sử; không dùng số lượng xe ở cấp booking.
 function formatVehicles(version) {
   if (Array.isArray(version.vehicles) && version.vehicles.length) {
@@ -109,17 +116,19 @@ function VersionRow({ version, defaultOpen }) {
             <div className="mt-4 border-t border-slate-100 pt-4">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Hoạt động</p>
               <ul className="mt-2 space-y-2 text-sm text-slate-700">
-                {version.itineraryItems.map((it, index) => (
+                {version.itineraryItems.map((it, index) => {
+                  const body = itineraryBodyText(it)
+                  return (
                   <li key={it.activityId || `${it.kind || 'SLOT'}-${index}`} className="rounded-lg bg-slate-50 px-3 py-2">
                     <span className="font-medium text-slate-900">{it.title || it.activityName || 'Hoạt động'}</span>
                     {it.destinationName ? <span className="text-slate-500"> · {it.destinationName}</span> : null}
                     {it.startDatetime ? (
                       <span className="text-slate-500"> · {new Date(it.startDatetime).toLocaleString('vi-VN')}</span>
                     ) : null}
-                    {it.activityDetail ? <p className="mt-0.5 text-xs text-slate-500">{it.activityDetail}</p> : null}
-                    {it.description ? <p className="mt-0.5 text-xs text-slate-500">{it.description}</p> : null}
+                    {body ? <p className="mt-0.5 text-xs text-slate-500">{body}</p> : null}
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             </div>
           ) : null}

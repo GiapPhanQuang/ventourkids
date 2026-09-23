@@ -35,7 +35,7 @@ public class OperationCheckpointEvent {
     private String eventType; // ARRIVAL, DEPARTURE, ACTIVITY_DONE
 
     @Column(name = "source", nullable = false, length = 20)
-    private String source; // GUIDE, GUIDE_MANUAL, GEOFENCE, SYSTEM
+    private String source; // GUIDE, GUIDE_MANUAL, GEOFENCE, SYSTEM (incl. same-destination inherit)
 
     /** Mandatory only for source=GUIDE_MANUAL; never represents a GPS observation. */
     @Column(name = "manual_reason", length = 500)

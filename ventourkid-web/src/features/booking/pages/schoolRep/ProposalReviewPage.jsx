@@ -18,6 +18,13 @@ const itineraryKindLabel = (kind) => {
   return 'Hoạt động'
 }
 
+/** Slot description only — Activity.detail is catalog text shared by sibling stops and must not leak. */
+function itineraryBodyText(item) {
+  const description = String(item?.description || '').trim()
+  if (description) return description
+  return String(item?.activityDetail || '').trim() || null
+}
+
 function ProposalReviewPage() {
   const { id: bookingId } = useParams()
   const navigate = useNavigate()
@@ -175,7 +182,9 @@ function ProposalReviewPage() {
               <CalendarClock size={13} /> Lịch trình
             </p>
             <ol className="mt-3 space-y-3">
-              {proposal.itineraryItems.map((it, index) => (
+              {proposal.itineraryItems.map((it, index) => {
+                const body = itineraryBodyText(it)
+                return (
                 <li key={it.activityId || `${it.kind || 'SLOT'}-${index}`} className="flex gap-3">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
                     {index + 1}
@@ -196,11 +205,11 @@ function ProposalReviewPage() {
                       {it.startDatetime ? new Date(it.startDatetime).toLocaleString('vi-VN') : 'Chưa có thời gian'}
                       {it.destinationName ? ` · ${it.destinationName}` : ''}
                     </p>
-                    {it.activityDetail ? <p className="mt-1 text-xs text-neutral-500">{it.activityDetail}</p> : null}
-                    {it.description ? <p className="mt-1 text-xs text-neutral-500">{it.description}</p> : null}
+                    {body ? <p className="mt-1 text-xs text-neutral-500">{body}</p> : null}
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ol>
           </div>
         ) : null}

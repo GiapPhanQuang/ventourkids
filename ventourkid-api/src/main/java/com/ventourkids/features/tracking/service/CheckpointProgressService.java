@@ -55,6 +55,7 @@ public class CheckpointProgressService {
     private final GeofenceCheckpointProperties geofenceCheckpointProperties;
     private final TrackingSseService trackingSseService;
     private final TrackingAlertService trackingAlertService;
+    private final SameDestinationArrivalInheritance sameDestinationArrivalInheritance;
     private final ObjectMapper objectMapper;
 
     public CheckpointProgressService(
@@ -67,6 +68,7 @@ public class CheckpointProgressService {
             GeofenceCheckpointProperties geofenceCheckpointProperties,
             TrackingSseService trackingSseService,
             TrackingAlertService trackingAlertService,
+            SameDestinationArrivalInheritance sameDestinationArrivalInheritance,
             ObjectMapper objectMapper) {
         this.trackingQueryJdbcRepository = trackingQueryJdbcRepository;
         this.vehicleJourneyRepository = vehicleJourneyRepository;
@@ -77,6 +79,7 @@ public class CheckpointProgressService {
         this.geofenceCheckpointProperties = geofenceCheckpointProperties;
         this.trackingSseService = trackingSseService;
         this.trackingAlertService = trackingAlertService;
+        this.sameDestinationArrivalInheritance = sameDestinationArrivalInheritance;
         this.objectMapper = objectMapper;
     }
 
@@ -213,6 +216,10 @@ public class CheckpointProgressService {
                     .build());
         }
 
+        // Rule B: next stops at the same destination inherit ARRIVAL (no second "xe đã đến").
+        sameDestinationArrivalInheritance.inheritFollowingArrivals(
+                tourId, journey, checkpointId, now, actorId);
+
         if (!"AT_CHECKPOINT".equalsIgnoreCase(journey.getStatus())
                 && !"ARRIVED".equalsIgnoreCase(journey.getStatus())
                 && !"COMPLETED".equalsIgnoreCase(journey.getStatus())) {
@@ -264,6 +271,7 @@ public class CheckpointProgressService {
         }
         boolean alreadyArrived = before.checkpoints().stream()
                 .anyMatch(c -> checkpointId.equals(c.id()) && "ARRIVED".equals(c.status()));
+        Instant now = Instant.now();
         if (!alreadyArrived) {
             checkpointEventRepository.save(OperationCheckpointEvent.builder()
                     .journeyId(journey.getId())
@@ -273,9 +281,11 @@ public class CheckpointProgressService {
                     .source("GUIDE_MANUAL")
                     .manualReason(reason)
                     .idempotencyKey(journey.getId() + ":" + checkpointId + ":ARRIVAL:GUIDE_MANUAL")
-                    .occurredAt(Instant.now())
+                    .occurredAt(now)
                     .build());
         }
+        sameDestinationArrivalInheritance.inheritFollowingArrivals(
+                tourId, journey, checkpointId, now, actorId);
         if (!"COMPLETED".equalsIgnoreCase(journey.getStatus())
                 && !"CANCELLED".equalsIgnoreCase(journey.getStatus())) {
             journey.setStatus("AT_CHECKPOINT");
@@ -288,7 +298,7 @@ public class CheckpointProgressService {
                 checkpointId,
                 "ARRIVED",
                 "GUIDE_MANUAL",
-                Instant.now(),
+                now,
                 null);
         return progress;
     }
