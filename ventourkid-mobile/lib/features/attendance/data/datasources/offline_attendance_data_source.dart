@@ -1417,10 +1417,30 @@ class OfflineAttendanceRepository {
         planItemId: planItemId,
       );
       if (existing != null &&
-          existing.status.toUpperCase() == 'OPEN' &&
           existing.checkpointId == checkpointId &&
           existing.operationVehicleId == operationVehicleId) {
-        return existing;
+        if (existing.status.toUpperCase() == 'OPEN') {
+          return existing;
+        }
+        // Same stop offline: reopen the closed local session so queued/cached marks stay
+        // attached to this session id instead of orphaning them under a fresh local-* id.
+        if (existing.status.toUpperCase() == 'CLOSED') {
+          final reopened = AttendanceSessionDraft(
+            sessionId: existing.sessionId,
+            planItemId: existing.planItemId,
+            tourId: existing.tourId,
+            checkpointId: existing.checkpointId,
+            operationVehicleId: existing.operationVehicleId,
+            status: 'OPEN',
+            studentCount: existing.studentCount,
+            startedAt: existing.startedAt,
+            closedAt: null,
+            sessionName: sessionName ?? existing.sessionName,
+            sessionType: sessionType,
+          );
+          await _local.saveActiveSession(reopened);
+          return reopened;
+        }
       }
       final students = await _local.getCachedStudents(
         tourId,

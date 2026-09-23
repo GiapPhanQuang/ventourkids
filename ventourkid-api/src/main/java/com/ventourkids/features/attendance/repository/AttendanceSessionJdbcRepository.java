@@ -1012,6 +1012,42 @@ public class AttendanceSessionJdbcRepository {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
+    /**
+     * Most recent CLOSED session for the same tour/checkpoint/vehicle/plan-item scope.
+     * Used by {@code startSession} to reopen and continue editing marks instead of minting
+     * an empty PENDING roster when the guide returns to the same attendance stop.
+     */
+    public UUID findLatestClosedSession(
+            UUID tourId, UUID checkpointId, UUID operationVehicleId, UUID planItemId) {
+        List<UUID> rows = jdbcTemplate.query("""
+                SELECT id FROM attendance_sessions
+                WHERE tour_id = ?
+                  AND operation_checkpoint_id = ?
+                  AND operation_vehicle_id = ?
+                  AND operation_plan_item_id = ?
+                  AND status = 'CLOSED'
+                ORDER BY COALESCE(closed_at, started_at, created_at) DESC, created_at DESC
+                LIMIT 1
+                """,
+                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                tourId, checkpointId, operationVehicleId, planItemId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    public void reopenSessionRow(UUID sessionId) {
+        jdbcTemplate.update("""
+                UPDATE attendance_sessions
+                SET status = 'OPEN',
+                    closed_by = NULL,
+                    closed_at = NULL,
+                    summary = NULL,
+                    updated_at = now()
+                WHERE id = ?
+                  AND status = 'CLOSED'
+                """,
+                sessionId);
+    }
+
     public int countSessionRecords(UUID sessionId) {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM attendance_records WHERE session_id = ?",

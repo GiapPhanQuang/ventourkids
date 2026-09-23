@@ -151,8 +151,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _sessionNameController.text = widget.initialSessionName!.trim();
     }
 
-    // Drop stale local OPEN session from another tour/checkpoint/vehicle so
-    // itinerary UI does not pretend marks are allowed.
+    // Drop local session only when it belongs to a different tour/checkpoint/vehicle.
+    // A matching CLOSED session must stay so re-entry still shows the latest marks; treating
+    // status != OPEN as "stale" used to wipe results right after the guide closed the session.
     final stale = _activeSession;
     final staleMismatch =
         stale != null &&
@@ -163,8 +164,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                 stale.checkpointId != widget.initialCheckpointId) ||
             (widget.initialVehicleId != null &&
                 widget.initialVehicleId!.isNotEmpty &&
-                stale.operationVehicleId != widget.initialVehicleId) ||
-            stale.status.toUpperCase() != 'OPEN');
+                stale.operationVehicleId != widget.initialVehicleId));
 
     setState(() {
       if (staleMismatch) {
@@ -296,6 +296,30 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           _message = 'Phiên điểm danh đang mở theo lịch trình.';
         });
       }
+      return;
+    }
+
+    // No OPEN session: surface the latest CLOSED marks for this vehicle so re-entry
+    // shows history instead of a blank roster. "Mở lại phiên" reopens that same session.
+    final latestClosed = _sessionsForSelectedCheckpoint
+        .where(
+          (session) =>
+              session.status.toUpperCase() == 'CLOSED' &&
+              (session.operationVehicleId == null ||
+                  session.operationVehicleId!.isEmpty ||
+                  _selectedVehicleId == null ||
+                  _selectedVehicleId!.isEmpty ||
+                  session.operationVehicleId == _selectedVehicleId),
+        )
+        .toList();
+    latestClosed.sort((a, b) {
+      final aAt = a.closedAt ?? a.startedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bAt = b.closedAt ?? b.startedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bAt.compareTo(aAt);
+    });
+    final closedToShow = latestClosed.firstOrNull;
+    if (closedToShow != null) {
+      await _selectSession(closedToShow);
     }
   }
 
@@ -689,6 +713,8 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _error = null;
     });
 
+    final reopeningClosed = _sessionClosed;
+
     try {
       final session = await ref
           .read(offlineAttendanceRepositoryProvider)
@@ -718,8 +744,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         _contentView = _mode == OfflineAttendanceMode.face
             ? _AttendanceContentView.scanner
             : _AttendanceContentView.students;
-        _message =
-            'Đã mở phiên điểm danh cho ${session.studentCount} học sinh.';
+        _message = reopeningClosed
+            ? 'Đã mở lại phiên điểm danh — giữ kết quả trước đó để chỉnh sửa.'
+            : 'Đã mở phiên điểm danh cho ${session.studentCount} học sinh.';
       });
       if (_hasConnection) {
         await _loadSessions(tourId);
@@ -968,7 +995,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
     if (session.status.toUpperCase() == 'CLOSED') {
       _setError(
-        'Phiên đã đóng — không thể sửa Có/Vắng. Mở phiên mới nếu cần cập nhật.',
+        'Phiên đã đóng — không thể sửa Có/Vắng. Nhấn «Mở lại phiên» để chỉnh sửa kết quả gần nhất.',
       );
       return;
     }
@@ -2201,7 +2228,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                       )
                                     : const Icon(Icons.play_circle_outline),
                                 label: Text(
-                                  _sessionClosed ? 'Mở phiên mới' : 'Mở phiên',
+                                  _sessionClosed
+                                      ? 'Mở lại phiên'
+                                      : 'Mở phiên',
                                 ),
                               ),
                             ),

@@ -625,6 +625,33 @@ public class AttendanceSessionService {
                         OperationPlanExecutionService.scheduleWarning(
                                 item.plannedStart(), item.plannedEnd(), Instant.now()));
             }
+
+            // Same attendance stop: reopen the latest CLOSED session so the guide continues
+            // editing prior PRESENT/ABSENT marks instead of starting a blank PENDING roster.
+            UUID latestClosed = sessionRepository.findLatestClosedSession(
+                    operationPlanId, checkpointId, operationVehicleId, planItemId);
+            if (latestClosed != null) {
+                ensureRequiredVehicleInspectionConfirmed(operationPlanId, checkpointId, operationVehicleId);
+                sessionRepository.reopenSessionRow(latestClosed);
+                int studentCount = sessionRepository.countSessionRecords(latestClosed);
+                Map<String, Object> reopenPayload = new LinkedHashMap<>();
+                reopenPayload.put("sessionId", latestClosed);
+                reopenPayload.put("tourId", operationPlanId);
+                reopenPayload.put("planItemId", planItemId);
+                reopenPayload.put("checkpointId", checkpointId);
+                reopenPayload.put("operationVehicleId", operationVehicleId);
+                reopenPayload.put("studentCount", studentCount);
+                reopenPayload.put("reopened", true);
+                kafkaEventPublisher.publishAttendanceEvent("ATTENDANCE_SESSION_REOPENED", reopenPayload);
+                writeAudit(latestClosed, checkpointId, null, actorId, "SESSION_REOPENED", null, reopenPayload);
+                return new StartAttendanceSessionResponse(
+                        latestClosed,
+                        checkpointId,
+                        "OPEN",
+                        studentCount,
+                        OperationPlanExecutionService.scheduleWarning(
+                                item.plannedStart(), item.plannedEnd(), Instant.now()));
+            }
         }
 
         ensureRequiredVehicleInspectionConfirmed(operationPlanId, checkpointId, operationVehicleId);
