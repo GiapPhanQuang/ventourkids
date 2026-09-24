@@ -5,7 +5,7 @@ export function summarizePrepTasks(prepTasks = []) {
   const done = tasks.filter((t) => DONE_STATUSES.has(t.status)).length
   const importantPending = tasks.filter((t) => t.important && !DONE_STATUSES.has(t.status)).length
   const total = tasks.length
-  const percent = total > 0 ? Math.round((done / total) * 100) : 0
+  const percent = total > 0 ? Math.round((done / total) * 100) : 100
   const importantTotal = tasks.filter((t) => t.important).length
   const importantDone = tasks.filter((t) => t.important && DONE_STATUSES.has(t.status)).length
 

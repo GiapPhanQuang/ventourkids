@@ -141,6 +141,31 @@ public class RosterStudentMedicalService {
     }
 
     /**
+     * Parent free-text medical note. Writes {@code emergency_note_encrypted} only, so imported
+     * food allergy, severity, and diet on the same row stay in place.
+     */
+    @Transactional
+    public void upsertParentMedicalNote(UUID rosterStudentId, String note, UUID actorAccountId) {
+        BookingRosterStudent student = studentRepository.findById(rosterStudentId)
+                .orElseThrow(() -> new AppException("ROSTER_STUDENT_NOT_FOUND",
+                        "Roster student not found", HttpStatus.NOT_FOUND));
+        if (student.getRosterStatus() != RosterStatus.ACTIVE) {
+            throw new AppException("ROSTER_STUDENT_INACTIVE",
+                    "Only ACTIVE students can have medical profiles updated", HttpStatus.CONFLICT);
+        }
+        RosterStudentMedical row = medicalRepository.findById(rosterStudentId).orElseGet(() -> {
+            RosterStudentMedical created = new RosterStudentMedical();
+            created.setRosterStudentId(rosterStudentId);
+            created.setSeverity(MedicalSeverity.NONE);
+            return created;
+        });
+        row.setEmergencyNote(note);
+        row.setUpdatedBy(actorAccountId);
+        row.setHasMedicalCondition(inferHasMedicalCondition(row));
+        medicalRepository.save(row);
+    }
+
+    /**
      * Upsert from roster import columns (food allergy / severity / diet). No-op when all blank.
      */
     @Transactional
@@ -233,15 +258,18 @@ public class RosterStudentMedicalService {
         row.setMedications(request.medications());
         row.setDietaryRestrictions(request.dietaryRestrictions());
         row.setEmergencyNote(request.emergencyNote());
-        boolean inferred = Boolean.TRUE.equals(request.hasMedicalCondition())
-                || row.hasFoodAllergySignal()
+        boolean inferred = Boolean.TRUE.equals(request.hasMedicalCondition()) || inferHasMedicalCondition(row);
+        row.setHasMedicalCondition(inferred);
+    }
+
+    private static boolean inferHasMedicalCondition(RosterStudentMedical row) {
+        return row.hasFoodAllergySignal()
                 || StringUtils.hasText(row.getOtherAllergies())
                 || StringUtils.hasText(row.getChronicConditions())
                 || StringUtils.hasText(row.getMedications())
                 || StringUtils.hasText(row.getDietaryRestrictions())
                 || StringUtils.hasText(row.getEmergencyNote())
                 || row.getSeverity() != MedicalSeverity.NONE;
-        row.setHasMedicalCondition(inferred);
     }
 
     private RosterStudentMedicalResponse toResponse(

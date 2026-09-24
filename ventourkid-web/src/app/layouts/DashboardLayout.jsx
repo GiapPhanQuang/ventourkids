@@ -79,12 +79,6 @@ const schoolNavSections = [
     ],
   },
   {
-    label: 'Dữ liệu',
-    items: [
-      { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
-    ],
-  },
-  {
     label: 'Khám phá',
     items: [
       { label: 'Trang chủ', path: '/home', icon: HomeOutlinedIcon },

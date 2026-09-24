@@ -23,8 +23,8 @@ import {
   listProposalVersions,
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
-import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatusPanel'
 import SchoolInsuranceReadOnlyPanel from '../../../operation-plan/components/SchoolInsuranceReadOnlyPanel'
+import BookingStudentsTab from './BookingStudentsTab'
 import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
 import BookingProgressStepper from '../../components/BookingProgressStepper'
@@ -38,7 +38,7 @@ import { CHECKPOINT_KIND_LABELS } from '../../../operation-plan/constants'
 import ContractRichTextEditor from '../../components/ContractRichTextEditor'
 
 function buildTabs(hasOperationPlan) {
-  const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng']
+  const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Học sinh']
   if (hasOperationPlan) {
     // Insert after "Thông tin": kế hoạch + bảo hiểm (dễ thấy, tab riêng).
     tabs.splice(1, 0, 'Kế hoạch vận hành', 'Bảo hiểm')
@@ -388,10 +388,6 @@ function BookingDetailPage() {
         />
       ) : null}
 
-      {operationPlan?.rosterLockedAt ? (
-        <ConsentStatusPanel plan={operationPlan} schoolView />
-      ) : null}
-
       {operationPlan?.id && ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status) ? (
         <Card className="mt-4">
           <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Giám sát chuyến đi</p>
@@ -693,6 +689,8 @@ function BookingDetailPage() {
           </Card>
         )}
 
+
+        {tab === 'Học sinh' && <BookingStudentsTab booking={booking} />}
 
         {tab === 'Đánh giá sau tour' && (
           <PostTourFeedbackPanel planId={operationPlan?.id} bookingStatus={booking.status} />

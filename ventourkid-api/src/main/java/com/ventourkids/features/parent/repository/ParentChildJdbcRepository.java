@@ -299,7 +299,7 @@ public class ParentChildJdbcRepository {
                            sch.name AS school_name,
                            brs.profile_image_url,
                            brs.profile_image_document_metadata_id,
-                           brs.notes_encrypted,
+                           rsm.emergency_note_encrypted AS notes_encrypted,
                            """ + faceStatusExpression + """
                            AS face_status,
                            COALESCE((
@@ -314,6 +314,7 @@ public class ParentChildJdbcRepository {
                     JOIN operation_plans op ON op.id = ptl.operation_plan_id
                     JOIN bookings b ON b.id = op.booking_id
                     JOIN schools sch ON sch.id = brs.school_id
+                    LEFT JOIN roster_student_medical rsm ON rsm.roster_student_id = brs.id
                     LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
                     WHERE ptl.id = ?
                       AND brs.roster_status = 'ACTIVE'
@@ -347,7 +348,7 @@ public class ParentChildJdbcRepository {
                        sch.name AS school_name,
                        brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
-                       brs.notes_encrypted,
+                       rsm.emergency_note_encrypted AS notes_encrypted,
                        """ + faceStatusExpression + """
                        AS face_status,
                        COALESCE((
@@ -362,6 +363,7 @@ public class ParentChildJdbcRepository {
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN schools sch ON sch.id = brs.school_id
+                LEFT JOIN roster_student_medical rsm ON rsm.roster_student_id = brs.id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
                 WHERE (ptl.parent_profile_id = ? OR ptl.parent_user_id = ?)
                   AND ptl.link_type = 'TRIP'

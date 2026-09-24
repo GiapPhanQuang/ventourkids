@@ -25,6 +25,18 @@ describe('schoolRepPrepUtils', () => {
     })
   })
 
+  it('summarizePrepTasks treats an empty checklist as complete', () => {
+    expect(summarizePrepTasks([])).toMatchObject({
+      done: 0,
+      total: 0,
+      percent: 100,
+      importantDone: 0,
+      importantTotal: 0,
+      importantPercent: 100,
+    })
+    expect(summarizePrepTasks(null).percent).toBe(100)
+  })
+
   it('buildVehicleSeatingBoard groups students and accompanying by vehicle', () => {
     const vehicles = [
       { id: 'v1', plateNumber: '51A-1' },

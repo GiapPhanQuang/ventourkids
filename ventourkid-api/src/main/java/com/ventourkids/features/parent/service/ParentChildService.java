@@ -40,6 +40,7 @@ import com.ventourkids.features.search.service.StudentImageSearchService;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.retention.service.MediaRetentionStatusService;
 import com.ventourkids.features.roster.service.AesStringConverter;
+import com.ventourkids.features.roster.service.RosterStudentMedicalService;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
@@ -86,6 +87,7 @@ public class ParentChildService {
     private final CheckpointProgressService checkpointProgressService;
     private final MediaRetentionStatusService mediaRetentionStatusService;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
+    private final RosterStudentMedicalService rosterStudentMedicalService;
     private final ApplicationEventPublisher eventPublisher;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
@@ -102,6 +104,7 @@ public class ParentChildService {
             CheckpointProgressService checkpointProgressService,
             MediaRetentionStatusService mediaRetentionStatusService,
             BookingRosterStudentRepository bookingRosterStudentRepository,
+            RosterStudentMedicalService rosterStudentMedicalService,
             ApplicationEventPublisher eventPublisher) {
         this.parentChildJdbcRepository = parentChildJdbcRepository;
         this.objectMapper = objectMapper;
@@ -115,6 +118,7 @@ public class ParentChildService {
         this.checkpointProgressService = checkpointProgressService;
         this.mediaRetentionStatusService = mediaRetentionStatusService;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
+        this.rosterStudentMedicalService = rosterStudentMedicalService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -298,9 +302,9 @@ public class ParentChildService {
     }
 
     /**
-     * Adds or updates the parent's own free-text medical note for a linked child's trip.
-     * Requires an ACTIVE, non-expired trip link (same gate as {@link #getChildProfile}) — a parent
-     * can only write a note for a child/trip they are currently linked to.
+     * Adds or updates the parent's free-text medical note on {@code roster_student_medical}.
+     * Requires an ACTIVE, non-expired trip link (same gate as {@link #getChildProfile}).
+     * Imported food allergy and severity are left unchanged.
      */
     @Transactional
     public ChildProfileResponse upsertMedicalNote(
@@ -311,8 +315,7 @@ public class ParentChildService {
         BookingRosterStudent student = bookingRosterStudentRepository.findById(access.rosterStudentId())
                 .orElseThrow(() -> new AppException("ROSTER_STUDENT_NOT_FOUND",
                         "Roster student not found", HttpStatus.NOT_FOUND));
-        student.updateNotes(note);
-        bookingRosterStudentRepository.save(student);
+        rosterStudentMedicalService.upsertParentMedicalNote(access.rosterStudentId(), note, parentId);
         eventPublisher.publishEvent(new MedicalNoteChangedEvent(
                 access.rosterStudentId(),
                 student.getOperationPlanId(),

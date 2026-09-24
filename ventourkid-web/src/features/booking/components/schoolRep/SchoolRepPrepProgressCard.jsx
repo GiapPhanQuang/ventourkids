@@ -27,7 +27,7 @@ export default function SchoolRepPrepProgressCard({ plan, bookingId, compact = f
   if (!plan) return null
 
   const prep = summarizePrepTasks(plan.prepTasks)
-  const tone = prep.importantPending > 0 ? 'warning' : prep.total > 0 ? 'success' : 'neutral'
+  const tone = prep.importantPending > 0 ? 'warning' : 'success'
 
   return (
     <Card className={compact ? '' : 'sm:col-span-2'}>
