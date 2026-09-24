@@ -70,7 +70,7 @@ function NotesTab({ plan }) {
             {student.foodAllergies ? <p className="text-sm text-amber-800"><span className="font-medium">Dị ứng đồ ăn:</span> {student.foodAllergies}</p> : null}
             {student.dietaryRestrictions ? <p className="text-sm text-neutral-700"><span className="font-medium">Chế độ ăn:</span> {student.dietaryRestrictions}</p> : null}
             {student.medications ? <p className="text-sm text-neutral-700"><span className="font-medium">Thuốc:</span> {student.medications}</p> : null}
-            {student.emergencyNote ? <p className="text-sm text-red-700"><span className="font-medium">Ghi chú y tế:</span> {student.emergencyNote}</p> : null}
+            {student.emergencyNote ? <p className="text-sm text-red-700"><span className="font-medium">Khẩn cấp:</span> {student.emergencyNote}</p> : null}
             {student.notes ? <p className="text-sm text-neutral-600">Ghi chú: {student.notes}</p> : null}
           </div>
         ))}

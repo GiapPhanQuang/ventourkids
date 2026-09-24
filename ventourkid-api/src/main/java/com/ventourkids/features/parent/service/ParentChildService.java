@@ -302,9 +302,10 @@ public class ParentChildService {
     }
 
     /**
-     * Adds or updates the parent's free-text medical note on {@code roster_student_medical}.
+     * Adds or updates the parent's free-text medical note on
+     * {@code roster_student_medical.food_allergies_encrypted}.
      * Requires an ACTIVE, non-expired trip link (same gate as {@link #getChildProfile}).
-     * Imported food allergy and severity are left unchanged.
+     * Severity and diet on the same row are left unchanged.
      */
     @Transactional
     public ChildProfileResponse upsertMedicalNote(

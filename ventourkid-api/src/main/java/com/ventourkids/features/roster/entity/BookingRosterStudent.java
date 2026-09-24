@@ -390,7 +390,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
     /**
      * Staff roster note ({@code notes_encrypted}). AES encryption is applied by the
      * {@link AesStringConverter} on persist. Parent medical notes go to
-     * {@code roster_student_medical.emergency_note_encrypted} instead.
+     * {@code roster_student_medical.food_allergies_encrypted} instead.
      */
     public void updateNotes(String notes) {
         this.notesEncrypted = blankToNull(notes);

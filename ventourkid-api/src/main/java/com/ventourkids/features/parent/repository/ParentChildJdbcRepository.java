@@ -299,7 +299,7 @@ public class ParentChildJdbcRepository {
                            sch.name AS school_name,
                            brs.profile_image_url,
                            brs.profile_image_document_metadata_id,
-                           rsm.emergency_note_encrypted AS notes_encrypted,
+                           rsm.food_allergies_encrypted AS notes_encrypted,
                            """ + faceStatusExpression + """
                            AS face_status,
                            COALESCE((
@@ -348,7 +348,7 @@ public class ParentChildJdbcRepository {
                        sch.name AS school_name,
                        brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
-                       rsm.emergency_note_encrypted AS notes_encrypted,
+                       rsm.food_allergies_encrypted AS notes_encrypted,
                        """ + faceStatusExpression + """
                        AS face_status,
                        COALESCE((

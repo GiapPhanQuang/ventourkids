@@ -141,8 +141,8 @@ public class RosterStudentMedicalService {
     }
 
     /**
-     * Parent free-text medical note. Writes {@code emergency_note_encrypted} only, so imported
-     * food allergy, severity, and diet on the same row stay in place.
+     * Parent free-text medical note. Writes {@code food_allergies_encrypted} only.
+     * Severity, diet, and emergency note on the same row stay in place.
      */
     @Transactional
     public void upsertParentMedicalNote(UUID rosterStudentId, String note, UUID actorAccountId) {
@@ -159,7 +159,7 @@ public class RosterStudentMedicalService {
             created.setSeverity(MedicalSeverity.NONE);
             return created;
         });
-        row.setEmergencyNote(note);
+        row.setFoodAllergies(note);
         row.setUpdatedBy(actorAccountId);
         row.setHasMedicalCondition(inferHasMedicalCondition(row));
         medicalRepository.save(row);
