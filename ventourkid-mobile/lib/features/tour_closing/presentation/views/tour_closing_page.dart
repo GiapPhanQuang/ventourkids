@@ -29,7 +29,6 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
   Map<String, dynamic>? _checklist;
   Map<String, dynamic>? _ready;
   bool _loading = true;
-  bool _busy = false;
   String? _error;
   bool _completionDialogShown = false;
   bool _pendingCompleteHintShown = false;
@@ -195,41 +194,6 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     );
   }
 
-  Future<void> _run(
-    Future<void> Function() action, {
-    String? okSnackMsg,
-    String? okPopupTitle,
-    String? okPopupMessage,
-  }) async {
-    setState(() => _busy = true);
-    try {
-      await action();
-      if (!mounted) return;
-      await _load(fromAction: true);
-      if (!mounted) return;
-      if (_isCompleted) {
-        // Success dialog handled in _afterChecklistLoaded.
-        return;
-      }
-      if (okPopupTitle != null && okPopupMessage != null) {
-        await _showInfoPopup(
-          title: okPopupTitle,
-          message: okPopupMessage,
-          isError: false,
-        );
-      } else if (okSnackMsg != null) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(okSnackMsg)));
-      }
-    } on Object catch (e) {
-      if (!mounted) return;
-      await _showErrorPopup(e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   ApiException? _asApiException(Object error) {
     final existing = ApiException.maybeFrom(error);
     if (existing != null) return existing;
@@ -330,7 +294,7 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
         actions: [
           IconButton(
             icon: const Icon(Iconsax.refresh),
-            onPressed: _busy ? null : () => _load(fromAction: true),
+            onPressed: _loading ? null : () => _load(fromAction: true),
           ),
         ],
       ),
@@ -371,7 +335,7 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                           'Bấm Làm mới nếu chưa thấy trạng thái Đã hoàn tất — '
                           'nếu vẫn chưa, liên hệ điều hành trên web.',
                       actionLabel: 'Làm mới',
-                      onAction: _busy ? null : () => _load(fromAction: true),
+                      onAction: _loading ? null : () => _load(fromAction: true),
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -409,32 +373,6 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                     _handoverDetailText(),
                     style: const TextStyle(fontSize: 13, color: Colors.black54),
                   ),
-                  const Divider(height: 32),
-                  const Text(
-                    'GPS điện thoại HDV',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _devicesDetailText(),
-                    style: const TextStyle(fontSize: 13, color: Colors.black54),
-                  ),
-                  if (!readOnly) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _run(
-                                () async {
-                                  await ref
-                                      .read(tourClosingRemoteDataSourceProvider)
-                                      .refreshIncidents(widget.tourId);
-                                },
-                                okSnackMsg: 'Đã làm mới danh sách sự cố',
-                              ),
-                      child: const Text('Làm mới sự cố'),
-                    ),
-                  ],
                   const SizedBox(height: 24),
                   Text(
                     readOnly
@@ -449,12 +387,12 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
   }
 
   /// Merge finalAttendance + handover into one UX gate.
+  /// Hardware GPS return is retired — do not show a devices gate.
   Map<String, bool> _displayGates(Map hard) {
     final handoverOk = hard['handover'] == true;
     final finalOk = hard['finalAttendance'] == true;
     return {
       'studentHandover': handoverOk && finalOk,
-      'devices': true, // Hardware GPS return retired — always pass.
       'incidents': hard['incidents'] == true,
     };
   }
@@ -463,8 +401,6 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     switch (key) {
       case 'studentHandover':
         return _handoverSubtitle();
-      case 'devices':
-        return 'GPS điện thoại HDV — không thu hồi thiết bị';
       default:
         return '';
     }
@@ -494,11 +430,6 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     });
     return 'Chỉ tích trả học sinh khi hướng dẫn viên hoàn thành mốc Trả HS:\n'
         '${lines.join('\n')}';
-  }
-
-  String _devicesDetailText() {
-    return 'Theo dõi dùng GPS điện thoại hướng dẫn viên. '
-        'Không cần thu hồi thiết bị phần cứng.';
   }
 
   bool _isDropoffConfirmed(Map<String, dynamic> v) {
@@ -534,8 +465,6 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     switch (code) {
       case 'studentHandover':
         return 'Bàn giao học sinh';
-      case 'devices':
-        return 'GPS điện thoại HDV';
       case 'incidents':
         return 'Sự cố đã chốt';
       default:
