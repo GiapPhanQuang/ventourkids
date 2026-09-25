@@ -55,7 +55,7 @@ export function buildWorkspacePhases({ includeInsurance, includeClosing, include
     {
       id: 'ops',
       step: 2,
-      label: 'Lịch & tài nguyên',
+      label: 'Lịch trình & nhân sự',
       shortLabel: 'Vận hành',
       description: 'HDV, lịch trình, checklist',
       sections: [
