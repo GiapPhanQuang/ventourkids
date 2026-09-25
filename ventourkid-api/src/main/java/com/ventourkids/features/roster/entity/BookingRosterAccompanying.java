@@ -227,7 +227,7 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
 
     public void anonymize(Instant anonymizedAt) {
         this.fullNameEncrypted = "ANONYMIZED";
-        this.fullNameMasked = "Anonymized";
+        this.fullNameMasked = "Ẩn danh";
         this.phoneEncrypted = null;
         this.phoneMasked = null;
         this.phoneHash = null;

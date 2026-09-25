@@ -590,7 +590,7 @@ function VehicleDetail({
                         {s.fullName || s.fullNameMasked || '—'}
                         {anonymized ? (
                           <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">
-                            Đã ẩn danh
+                            Ẩn danh
                           </span>
                         ) : null}
                       </td>

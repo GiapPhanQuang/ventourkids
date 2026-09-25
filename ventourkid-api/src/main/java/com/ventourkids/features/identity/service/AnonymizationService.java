@@ -58,7 +58,7 @@ public class AnonymizationService {
         String anonSuffix = target.getId().toString().replace("-", "");
         target.setPhoneNumber(("anon-" + anonSuffix).substring(0, 32));
         target.setEmail("anon-" + anonSuffix + "@anonymized.local");
-        target.setFullName("Anonymized Account");
+        target.setFullName("Ẩn danh");
         target.setPasswordHash("ANONYMIZED");
         target.setStatus(AccountStatus.ANONYMIZED);
         refreshTokenService.revokeAll(target);

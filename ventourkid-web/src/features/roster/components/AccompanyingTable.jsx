@@ -51,7 +51,7 @@ const INVITE_BADGE = {
 }
 
 import AppEmptyView from '../../../shared/components/AppEmptyView'
-import { ACCOMPANYING_STATUS_OPTIONS, accompanyingRoleLabel } from '../constants'
+import { ACCOMPANYING_STATUS_OPTIONS, accompanyingRoleLabel, rosterStatusLabel } from '../constants'
 
 function getAvatarColor(name = '') {
   const colors = [
@@ -390,7 +390,7 @@ export function AccompanyingTable({
                     <TableCell>
                       <Chip
                         icon={adult.rosterStatus === 'ACTIVE' ? <CheckCircleIcon sx={{ fontSize: '14px !important' }} /> : undefined}
-                        label={adult.rosterStatus}
+                        label={rosterStatusLabel(adult.rosterStatus)}
                         size="small"
                         color={
                           adult.rosterStatus === 'ACTIVE'

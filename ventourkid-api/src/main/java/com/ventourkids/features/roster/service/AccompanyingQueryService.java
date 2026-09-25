@@ -100,7 +100,7 @@ public class AccompanyingQueryService {
     private String displayFullNameMasked(BookingRosterAccompanying adult) {
         if (adult.getRosterStatus() == AccompanyingRosterStatus.ANONYMIZED) {
             Integer rowNumber = adult.getRowNumber();
-            return rowNumber == null ? "Đã ẩn danh" : "Người đi kèm " + rowNumber;
+            return rowNumber == null ? "Ẩn danh" : "Người đi kèm " + rowNumber;
         }
         return adult.getFullNameMasked();
     }

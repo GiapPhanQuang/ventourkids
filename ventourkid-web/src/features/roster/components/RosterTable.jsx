@@ -36,6 +36,7 @@ import IconButton from '@mui/material/IconButton'
 import TablePagination from '@mui/material/TablePagination'
 
 import AppEmptyView from '../../../shared/components/AppEmptyView'
+import { rosterStatusLabel } from '../constants'
 
 // Invite outcome badge config
 const INVITE_BADGE = {
@@ -252,7 +253,7 @@ export function RosterTable({
                 onChange={(e) => setStudentFilters((curr) => ({ ...curr, status: e.target.value }))}
               >
                 <MenuItem value="ACTIVE">ACTIVE (Đang hoạt động)</MenuItem>
-                <MenuItem value="ANONYMIZED">ANONYMIZED (Đã ẩn danh)</MenuItem>
+                <MenuItem value="ANONYMIZED">Ẩn danh</MenuItem>
                 <MenuItem value="DELETED">DELETED (Đã xóa)</MenuItem>
               </Select>
             </FormControl>
@@ -407,7 +408,7 @@ export function RosterTable({
                     <TableCell>
                       <Chip
                         icon={student.rosterStatus === 'ACTIVE' ? <CheckCircleIcon sx={{ fontSize: '14px !important' }} /> : undefined}
-                        label={student.rosterStatus}
+                        label={rosterStatusLabel(student.rosterStatus)}
                         size="small"
                         color={
                           student.rosterStatus === 'ACTIVE'

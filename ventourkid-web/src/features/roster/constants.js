@@ -10,9 +10,14 @@ export const ACCOMPANYING_ROLE_LABELS = {
 export const ACCOMPANYING_STATUS_OPTIONS = [
   { value: 'ACTIVE', label: 'ACTIVE (Đang hoạt động)' },
   { value: 'WITHDRAWN', label: 'WITHDRAWN (Đã rút)' },
-  { value: 'ANONYMIZED', label: 'ANONYMIZED (Đã ẩn danh)' },
+  { value: 'ANONYMIZED', label: 'Ẩn danh' },
   { value: 'DELETED', label: 'DELETED (Đã xóa)' },
 ]
+
+export function rosterStatusLabel(status) {
+  if (status === 'ANONYMIZED') return 'Ẩn danh'
+  return status || '—'
+}
 
 export function accompanyingRoleLabel(role) {
   if (!role) return '—'

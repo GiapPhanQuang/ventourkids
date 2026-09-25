@@ -441,7 +441,6 @@ export default function TrackingPage() {
     }}>
       <AppPageHeader
         title="Theo dõi an toàn chuyến đi"
-        description="Chấm trên bản đồ là điện thoại HDV đang cầm máy — không phải vị trí xe hay học sinh. Tín hiệu mất khi hết pin, mất mạng, hoặc HDV rời xe."
         sx={{ mb: 1.25, flex: '0 0 auto' }}
         action={operationPlanId && !requiresManagerClaim && (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>

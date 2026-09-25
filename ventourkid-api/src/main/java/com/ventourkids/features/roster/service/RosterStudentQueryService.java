@@ -244,7 +244,7 @@ public class RosterStudentQueryService {
     private String displayFullNameMasked(BookingRosterStudent student) {
         if (student.getRosterStatus() == RosterStatus.ANONYMIZED) {
             Integer rowNumber = student.getRowNumber();
-            return rowNumber == null ? "Đã ẩn danh" : "Học sinh " + rowNumber;
+            return rowNumber == null ? "Ẩn danh" : "Học sinh " + rowNumber;
         }
         return student.getFullNameMasked();
     }

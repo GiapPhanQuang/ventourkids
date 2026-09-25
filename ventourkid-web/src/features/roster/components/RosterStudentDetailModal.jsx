@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { rosterApi } from '../api/rosterApi'
+import { rosterStatusLabel } from '../constants'
 
 function DetailRow({ label, value }) {
   return (
@@ -85,7 +86,7 @@ export function RosterStudentDetailModal({ open, onClose, bookingId, studentId }
                 {displayName}
               </Typography>
               {student.rosterStatus && (
-                <Chip label={student.rosterStatus} size="small" color="success" sx={{ fontWeight: 700 }} />
+                <Chip label={rosterStatusLabel(student.rosterStatus)} size="small" color="success" sx={{ fontWeight: 700 }} />
               )}
               {student.rowNumber != null && (
                 <Chip label={`Dòng #${student.rowNumber}`} size="small" variant="outlined" />

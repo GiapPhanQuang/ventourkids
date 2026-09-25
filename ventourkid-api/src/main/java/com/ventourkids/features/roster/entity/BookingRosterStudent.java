@@ -199,7 +199,7 @@ public class BookingRosterStudent implements Persistable<UUID> {
 
     public void anonymize(Instant anonymizedAt) {
         this.fullNameEncrypted = "ANONYMIZED";
-        this.fullNameMasked = "Anonymized";
+        this.fullNameMasked = "Ẩn danh";
         this.dateOfBirthEncrypted = null;
         this.gender = null;
         this.studentCodeHash = null;

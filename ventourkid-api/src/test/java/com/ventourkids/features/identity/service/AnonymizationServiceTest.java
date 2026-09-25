@@ -71,7 +71,7 @@ class AnonymizationServiceTest {
         service.approveAndProcess(actorId, requestId);
 
         assertEquals(AccountStatus.ANONYMIZED, target.getStatus());
-        assertEquals("Anonymized Account", target.getFullName());
+        assertEquals("Ẩn danh", target.getFullName());
         assertTrue(target.getPhoneNumber().startsWith("anon-"));
         assertTrue(target.getEmail().endsWith("@anonymized.local"));
         assertEquals(AnonymizationRequestStatus.COMPLETED, request.getStatus());
