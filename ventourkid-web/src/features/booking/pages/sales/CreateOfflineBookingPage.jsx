@@ -34,6 +34,14 @@ const fieldClass =
   'h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-base text-slate-900 outline-none transition duration-200 placeholder:text-slate-400 focus:border-sky-700 focus:bg-white focus:ring-2 focus:ring-sky-700/20 disabled:cursor-not-allowed disabled:opacity-60'
 
 const labelClass = 'mb-2 block text-sm font-semibold text-slate-800'
+const FUTURE_DATE_MESSAGE = 'Ngày tham quan phải sau ngày hôm nay.'
+
+function isAfterToday(isoDate) {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return isoDate > `${today.getFullYear()}-${month}-${day}`
+}
 
 /**
  * Sale tạo booking cho trường KHÔNG dùng hệ thống (kênh OFFLINE, ADR-ALT-01).
@@ -324,6 +332,9 @@ function CreateOfflineBookingPage() {
     }
     if (!form.targetGrade.trim()) next.targetGrade = 'Nhập khối lớp mục tiêu.'
     if (!form.desiredTourDate) next.desiredTourDate = 'Chọn ngày tham quan dự kiến.'
+    else if (!isAfterToday(form.desiredTourDate)) {
+      next.desiredTourDate = FUTURE_DATE_MESSAGE
+    }
     setFieldErrors(next)
     return Object.keys(next).length === 0
   }
@@ -335,7 +346,11 @@ function CreateOfflineBookingPage() {
       return
     }
     if (!validateStep2()) {
-      toast.error('Điền đủ số học sinh, khối lớp và ngày tham quan dự kiến.')
+      toast.error(
+        form.desiredTourDate && !isAfterToday(form.desiredTourDate)
+          ? FUTURE_DATE_MESSAGE
+          : 'Điền đủ số học sinh, khối lớp và ngày tham quan dự kiến.',
+      )
       return
     }
     setSubmitting(true)

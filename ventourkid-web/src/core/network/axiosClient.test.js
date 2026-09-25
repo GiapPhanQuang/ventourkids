@@ -91,6 +91,18 @@ describe('axiosClient refresh coordination', () => {
     expect(clearUser).not.toHaveBeenCalled()
   })
 
+  it('translates the future-date validation message', async () => {
+    const originalError = {
+      response: { status: 400, data: { code: 'VALIDATION_FAILED', message: 'must be a future date' } },
+      config: { url: '/v1/bookings', headers: {} },
+    }
+
+    await expect(axiosState.errorHandler(originalError)).rejects.toMatchObject({
+      status: 400,
+      message: 'Ngày tham quan phải sau ngày hôm nay.',
+    })
+  })
+
   it('logs out only when token refresh itself fails', async () => {
     axiosState.refreshClient.post.mockRejectedValueOnce({
       response: { status: 401, data: { message: 'Refresh expired' } },

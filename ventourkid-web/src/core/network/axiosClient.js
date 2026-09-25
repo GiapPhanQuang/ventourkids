@@ -106,6 +106,15 @@ function expireLocalSession() {
   }
 }
 
+const API_MESSAGE_VI = {
+  'must be a future date': 'Ngày tham quan phải sau ngày hôm nay.',
+}
+
+function translateApiMessage(message) {
+  if (typeof message !== 'string') return message
+  return API_MESSAGE_VI[message.trim().toLowerCase()] || message
+}
+
 const TRIP_LINK_ERROR_MESSAGES = {
   PAR_TRIP_OTP_LOCKED: 'Bạn đã nhập sai OTP quá nhiều lần. Vui lòng chờ rồi gửi lại mã mới.',
   PAR_TRIP_OTP_INVALID: 'Mã OTP không đúng. Vui lòng kiểm tra lại.',
@@ -127,7 +136,7 @@ function toClientError(error) {
     code,
     message:
       TRIP_LINK_ERROR_MESSAGES[code] ||
-      error.response?.data?.message ||
+      translateApiMessage(error.response?.data?.message) ||
       HTTP_STATUS_MESSAGES[status] ||
       (error.code === 'ECONNABORTED'
         ? 'Yêu cầu đã hết thời gian chờ. Vui lòng thử lại.'
