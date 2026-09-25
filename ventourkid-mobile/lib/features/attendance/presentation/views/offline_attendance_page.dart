@@ -2612,16 +2612,16 @@ class _StudentTile extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        if (student.className != null) student.className!,
-                        if (student.studentCode != null) student.studentCode!,
-                      ].join(' · '),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppTheme.onSurfaceVariant,
+                    if (student.className != null &&
+                        student.className!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        student.className!,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
