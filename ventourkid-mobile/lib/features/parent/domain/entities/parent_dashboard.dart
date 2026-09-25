@@ -158,6 +158,7 @@ class ParentChildSummary {
     required this.tripLabel,
     required this.dateOfBirth,
     required this.medicalNote,
+    this.medicalSeverity = 'NONE',
     required this.linkedAtLabel,
     required this.linkExpiresAtLabel,
     this.faceEnrollmentKind = ParentFaceEnrollmentKind.notEnrolled,
@@ -175,6 +176,7 @@ class ParentChildSummary {
   final String tripLabel;
   final String dateOfBirth;
   final String medicalNote;
+  final String medicalSeverity;
   final String linkedAtLabel;
   final String linkExpiresAtLabel;
   final ParentFaceEnrollmentKind faceEnrollmentKind;

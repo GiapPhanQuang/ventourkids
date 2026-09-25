@@ -41,10 +41,15 @@ class ParentDashboardViewModel extends StateNotifier<ParentDashboardViewState> {
 
   /// Parent saves the shared medical note, then reloads the selected child so the
   /// dashboard reflects the new value. Rethrows so the caller can surface a snackbar.
-  Future<void> updateMedicalNote(String rosterStudentId, String? note) async {
+  Future<void> updateMedicalNote(
+    String rosterStudentId,
+    String? note, {
+    String severity = 'NONE',
+  }) async {
     await _repository.updateMedicalNote(
       rosterStudentId: rosterStudentId,
       note: note,
+      severity: severity,
     );
     await load(selectedRosterStudentId: rosterStudentId);
   }

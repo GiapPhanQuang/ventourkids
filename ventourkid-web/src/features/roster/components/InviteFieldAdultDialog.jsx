@@ -25,7 +25,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined'
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined'
 import PersonOffIcon from '@mui/icons-material/PersonOff'
 import { fieldInvitationApi } from '../api/parentInvitationApi'
-import { accompanyingRoleLabel } from '../constants'
+import { accompanyingRoleLabel, displayPersonName } from '../constants'
 
 const OUTCOME_CONFIG = {
   INVITED: {
@@ -173,7 +173,7 @@ export function InviteFieldAdultDialog({
                       <TableRow key={a.id}>
                         <TableCell sx={{ pl: 2 }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {a.fullName || a.fullNameMasked || 'N/A'}
+                            {displayPersonName(a.fullName, a.fullNameMasked, 'N/A')}
                           </Typography>
                         </TableCell>
                         <TableCell>
@@ -228,11 +228,11 @@ export function InviteFieldAdultDialog({
                 <TableBody>
                   {result.results.map((r) => {
                     const selected = selectedAdults.find((a) => a.id === r.accompanyingId)
-                    const displayName =
-                      selected?.fullName
-                      || r.fullName
-                      || r.fullNameMasked
-                      || '—'
+                    const displayName = displayPersonName(
+                      selected?.fullName || r.fullName,
+                      r.fullNameMasked,
+                      '—',
+                    )
                     const displayPhone =
                       selected?.phone
                       || r.phone

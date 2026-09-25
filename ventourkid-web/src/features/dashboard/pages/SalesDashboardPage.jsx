@@ -27,6 +27,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { listBookings } from '../../booking/api/bookingApi'
 import { bookingStatusLabel } from '../../booking/constants'
 import { isStageOverdue, SALES_OPEN_STATUSES } from '../utils/salesMetrics'
+import { displayPersonName } from '../../roster/constants'
 
 const FUNNEL_STAGES = [
   { status: 'PENDING', label: 'Chờ tiếp nhận' },
@@ -424,7 +425,7 @@ function SalesDashboardPage() {
               Nhân viên kinh doanh
             </Typography>
             <Typography variant="h5" fontWeight={800} sx={{ color: '#0F172A', mt: 0.5 }}>
-              Xin chào{user?.fullName || user?.name ? `, ${user.fullName || user.name}` : ''}
+              Xin chào{user?.fullName || user?.name ? `, ${displayPersonName(user.fullName || user.name)}` : ''}
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 0.75, maxWidth: 560 }}>
               Theo dõi pipeline booking, ưu tiên việc cần làm và tạo booking cho trường chưa dùng hệ thống.

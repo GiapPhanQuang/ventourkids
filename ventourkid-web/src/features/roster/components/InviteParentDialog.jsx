@@ -26,6 +26,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined'
 import PersonOffIcon from '@mui/icons-material/PersonOff'
 import { parentInvitationApi } from '../api/parentInvitationApi'
+import { displayPersonName } from '../constants'
 
 const OUTCOME_CONFIG = {
   INVITED: {
@@ -191,7 +192,7 @@ export function InviteParentDialog({
                       <TableRow key={s.id}>
                         <TableCell sx={{ pl: 2 }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {s.fullName || s.fullNameMasked || 'N/A'}
+                            {displayPersonName(s.fullName, s.fullNameMasked, 'N/A')}
                           </Typography>
                           {s.className && (
                             <Typography variant="caption" color="text.secondary">
@@ -251,7 +252,7 @@ export function InviteParentDialog({
                     <TableRow key={r.rosterStudentId}>
                       <TableCell sx={{ pl: 2 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {r.studentDisplayName || r.rosterStudentId}
+                          {displayPersonName(r.studentDisplayName, null, r.rosterStudentId || '—')}
                         </Typography>
                       </TableCell>
                       <TableCell>

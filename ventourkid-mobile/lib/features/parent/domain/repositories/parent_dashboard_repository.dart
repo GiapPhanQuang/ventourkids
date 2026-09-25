@@ -6,9 +6,10 @@ abstract interface class ParentDashboardRepository {
     String? selectedTourId,
   });
 
-  /// Parent updates the shared medical note for a linked child. Null/blank clears it.
+  /// Parent updates the shared medical note and danger level for a linked child.
   Future<void> updateMedicalNote({
     required String rosterStudentId,
     required String? note,
+    required String severity,
   });
 }

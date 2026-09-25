@@ -446,10 +446,15 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 const SizedBox(height: 12),
                 _MedicalNoteCard(
                   note: child.medicalNote,
+                  severity: child.medicalSeverity,
                   rosterStudentId: child.rosterStudentId,
-                  onSave: (value) => ref
+                  onSave: (note, severity) => ref
                       .read(parentDashboardViewModelProvider.notifier)
-                      .updateMedicalNote(child.rosterStudentId ?? '', value),
+                      .updateMedicalNote(
+                        child.rosterStudentId ?? '',
+                        note,
+                        severity: severity,
+                      ),
                 ),
               ],
             ),
@@ -2089,13 +2094,15 @@ class _HistoryTile extends StatelessWidget {
 class _MedicalNoteCard extends StatefulWidget {
   const _MedicalNoteCard({
     required this.note,
+    required this.severity,
     required this.rosterStudentId,
     required this.onSave,
   });
 
   final String note;
+  final String severity;
   final String? rosterStudentId;
-  final Future<void> Function(String? note) onSave;
+  final Future<void> Function(String? note, String severity) onSave;
 
   @override
   State<_MedicalNoteCard> createState() => _MedicalNoteCardState();
@@ -2103,11 +2110,23 @@ class _MedicalNoteCard extends StatefulWidget {
 
 class _MedicalNoteCardState extends State<_MedicalNoteCard> {
   late String _note = widget.note;
+  late String _severity = _normalizeSeverity(widget.severity);
   late final TextEditingController _controller = TextEditingController(
     text: widget.note,
   );
   bool _isEditing = false;
   bool _saving = false;
+
+  @override
+  void didUpdateWidget(covariant _MedicalNoteCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_isEditing) return;
+    if (oldWidget.note != widget.note || oldWidget.severity != widget.severity) {
+      _note = widget.note;
+      _severity = _normalizeSeverity(widget.severity);
+      _controller.text = widget.note;
+    }
+  }
 
   @override
   void dispose() {
@@ -2119,7 +2138,7 @@ class _MedicalNoteCardState extends State<_MedicalNoteCard> {
     final value = _controller.text.trim();
     setState(() => _saving = true);
     try {
-      await widget.onSave(value.isEmpty ? null : value);
+      await widget.onSave(value.isEmpty ? null : value, _severity);
       if (!mounted) return;
       setState(() {
         _note = value;
@@ -2153,6 +2172,7 @@ class _MedicalNoteCardState extends State<_MedicalNoteCard> {
                   ? null
                   : () => setState(() {
                       _controller.text = _note;
+                      _severity = _normalizeSeverity(widget.severity);
                       _isEditing = false;
                     }),
             ),
@@ -2184,7 +2204,32 @@ class _MedicalNoteCardState extends State<_MedicalNoteCard> {
       title: 'Ghi chú y tế',
       trailing: trailing,
       children: [
-        if (_isEditing)
+        Text(
+          'Mức độ: ${_parentSeverityLabel(_severity)}',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (_isEditing) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in _parentSeverityOptions)
+                ChoiceChip(
+                  label: Text(option.$2),
+                  selected: _severity == option.$1,
+                  onSelected: _saving
+                      ? null
+                      : (selected) {
+                          if (!selected) return;
+                          setState(() => _severity = option.$1);
+                        },
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
           TextField(
             controller: _controller,
             enabled: !_saving,
@@ -2194,8 +2239,8 @@ class _MedicalNoteCardState extends State<_MedicalNoteCard> {
               hintText: 'Dị ứng, thuốc đang dùng, lưu ý sức khoẻ của con...',
               border: OutlineInputBorder(),
             ),
-          )
-        else
+          ),
+        ] else
           Text(
             _note.isEmpty ? 'Chưa có ghi chú y tế.' : _note,
             style: Theme.of(
@@ -2205,6 +2250,27 @@ class _MedicalNoteCardState extends State<_MedicalNoteCard> {
       ],
     );
   }
+}
+
+const _parentSeverityOptions = [
+  ('NONE', 'Không'),
+  ('LOW', 'Thấp'),
+  ('MEDIUM', 'Trung bình'),
+  ('CRITICAL', 'Nguy hiểm'),
+];
+
+String _normalizeSeverity(String severity) {
+  final value = severity.toUpperCase();
+  return _parentSeverityOptions.any((option) => option.$1 == value)
+      ? value
+      : 'NONE';
+}
+
+String _parentSeverityLabel(String severity) {
+  for (final option in _parentSeverityOptions) {
+    if (option.$1 == severity) return option.$2;
+  }
+  return 'Không';
 }
 
 class _InfoCard extends StatelessWidget {

@@ -302,10 +302,10 @@ public class ParentChildService {
     }
 
     /**
-     * Adds or updates the parent's free-text medical note on
-     * {@code roster_student_medical.food_allergies_encrypted}.
+     * Adds or updates the parent's medical note and danger level on
+     * {@code roster_student_medical}. The note is {@code food_allergies_encrypted}.
      * Requires an ACTIVE, non-expired trip link (same gate as {@link #getChildProfile}).
-     * Severity and diet on the same row are left unchanged.
+     * Diet on the same row is left unchanged.
      */
     @Transactional
     public ChildProfileResponse upsertMedicalNote(
@@ -313,10 +313,12 @@ public class ParentChildService {
         TripLinkAccessRow access = assertActiveTripLink(parentId, rosterStudentId);
         String note = request == null || request.note() == null || request.note().isBlank()
                 ? null : request.note().trim();
+        String severity = request == null ? null : request.severity();
         BookingRosterStudent student = bookingRosterStudentRepository.findById(access.rosterStudentId())
                 .orElseThrow(() -> new AppException("ROSTER_STUDENT_NOT_FOUND",
                         "Roster student not found", HttpStatus.NOT_FOUND));
-        rosterStudentMedicalService.upsertParentMedicalNote(access.rosterStudentId(), note, parentId);
+        rosterStudentMedicalService.upsertParentMedicalNote(
+                access.rosterStudentId(), note, severity, parentId);
         eventPublisher.publishEvent(new MedicalNoteChangedEvent(
                 access.rosterStudentId(),
                 student.getOperationPlanId(),
@@ -361,6 +363,8 @@ public class ParentChildService {
                 viewableImageUrl(row.profileImageDocumentMetadataId(), row.profileImageUrl()),
                 null,
                 medicalNote,
+                row.medicalSeverity() == null || row.medicalSeverity().isBlank()
+                        ? "NONE" : row.medicalSeverity(),
                 new ChildProfileResponse.FaceEnrollment(
                     row.faceStatus() == null ? "NOT_ENROLLED" : row.faceStatus(),
                     row.faceEnrolledAt()),

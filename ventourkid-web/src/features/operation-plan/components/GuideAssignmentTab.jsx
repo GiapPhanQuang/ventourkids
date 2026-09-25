@@ -9,6 +9,7 @@ import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import { clearVehicleGuidePlacement, placeVehicleGuide } from '../api/operationVehicleApi'
 import { getGuideAssignmentBoard, searchTourGuideAvailability } from '../api/operationPlanApi'
 import { rosterApi } from '../../roster/api/rosterApi'
+import { displayPersonName } from '../../roster/constants'
 
 function availabilityBadge(status) {
   if (status === 'IN_PROGRESS') {
@@ -26,7 +27,7 @@ function availabilityBadge(status) {
 function matchesGuideKeyword(guide, keyword) {
   const term = keyword.trim().toLowerCase()
   if (!term) return true
-  const hay = [guide.fullName, guide.guideCode, guide.phoneNumber, guide.email, guide.summary]
+  const hay = [displayPersonName(guide.fullName, guide.fullNameMasked, ''), guide.guideCode, guide.phoneNumber, guide.email, guide.summary]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
@@ -126,7 +127,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
     setAddingGuideId(guide.id)
     try {
       await rosterApi.addPlanGuide(plan.bookingId, { registryGuideId: guide.id })
-      toast.success(`Đã thêm ${guide.fullName} vào chuyến.`)
+      toast.success(`Đã thêm ${displayPersonName(guide.fullName, guide.fullNameMasked)} vào chuyến.`)
       await refresh()
     } catch (error) {
       toast.error(error?.message || 'Thêm HDV không thành công.')
@@ -297,7 +298,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-neutral-900">{g.fullName}</p>
+                            <p className="truncate text-sm font-medium text-neutral-900">{displayPersonName(g.fullName, g.fullNameMasked)}</p>
                             <p className="truncate text-[11px] text-neutral-500">
                               {[g.guideCode, g.phoneNumber].filter(Boolean).join(' · ')}
                               {busy && g.summary ? ` · ${g.summary}` : ''}
@@ -414,7 +415,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                     {v.guide ? (
                       <div className="flex flex-wrap items-center gap-2">
                         <div className="text-right">
-                          <p className="text-sm font-medium text-violet-800">{v.guide.fullName}</p>
+                          <p className="text-sm font-medium text-violet-800">{displayPersonName(v.guide.fullName, v.guide.fullNameMasked)}</p>
                           <p className="text-xs text-neutral-500">{v.guide.phone || v.guide.phoneMasked || '—'}</p>
                         </div>
                         {canEdit ? (
@@ -459,7 +460,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                             value={g.accompanyingId}
                             disabled={g.placeBlocked}
                           >
-                            {g.fullName || g.phone || g.phoneMasked}
+                            {displayPersonName(g.fullName, g.fullNameMasked, g.phone || g.phoneMasked || '—')}
                             {g.placeBlocked ? ` — ${g.summary || 'bị chặn'}` : ''}
                           </option>
                         ))}
@@ -493,7 +494,7 @@ function GuideAssignmentTab({ plan, canEdit, reload }) {
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-neutral-900">
-                      {g.fullName || g.phone || g.phoneMasked}
+                      {displayPersonName(g.fullName, g.fullNameMasked, g.phone || g.phoneMasked || '—')}
                     </p>
                     <p className="text-xs text-neutral-500">
                       {g.phone || g.phoneMasked || '—'}

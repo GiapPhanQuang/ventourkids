@@ -13,6 +13,7 @@ import StatusPill from '../../../../shared/components/ui/StatusPill'
 import SalesBookingMetricCard from '../../components/SalesBookingMetricCard'
 import { listAssignableSalesStaff, listBookingTransferHistory, listBookings } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
+import { displayPersonName } from '../../../roster/constants'
 
 const RECEIVING_STATUSES = ['PENDING']
 const PROCESSING_STATUSES = ['IN_CONSULTATION', 'PROPOSAL_SENT', 'ACCEPTED']
@@ -119,7 +120,7 @@ export default function SalesWorkloadPage() {
     const term = search.trim().toLowerCase()
     if (!term) return summaries
     return summaries.filter((summary) =>
-      [summary.fullName, summary.email]
+      [displayPersonName(summary.fullName, summary.fullNameMasked, ''), summary.email]
         .filter(Boolean)
         .some((value) => value.toLowerCase().includes(term)),
     )
@@ -240,7 +241,7 @@ export default function SalesWorkloadPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900">{summary.fullName}</p>
+                        <p className="truncate text-sm font-semibold text-slate-900">{displayPersonName(summary.fullName, summary.fullNameMasked)}</p>
                         <p className="mt-0.5 truncate text-xs text-slate-500">{summary.email || 'Chưa có email'}</p>
                       </div>
                       <span className="shrink-0 rounded-full bg-white px-2 py-1 text-[11px] font-semibold text-slate-700">
@@ -273,7 +274,7 @@ export default function SalesWorkloadPage() {
               <Card>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-base font-semibold text-slate-900">{selectedSummary.fullName}</p>
+                    <p className="text-base font-semibold text-slate-900">{displayPersonName(selectedSummary.fullName, selectedSummary.fullNameMasked)}</p>
                     <p className="mt-1 text-sm text-slate-500">{selectedSummary.email || 'Chưa có email'}</p>
                   </div>
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">

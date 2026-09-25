@@ -36,7 +36,7 @@ import IconButton from '@mui/material/IconButton'
 import TablePagination from '@mui/material/TablePagination'
 
 import AppEmptyView from '../../../shared/components/AppEmptyView'
-import { rosterStatusLabel } from '../constants'
+import { rosterStatusLabel, displayPersonName } from '../constants'
 
 // Invite outcome badge config
 const INVITE_BADGE = {
@@ -302,7 +302,7 @@ export function RosterTable({
             </TableHead>
             <TableBody>
               {visibleStudents.map((student) => {
-                const fullName = student.fullName || student.fullNameMasked || 'N/A'
+                const fullName = displayPersonName(student.fullName, student.fullNameMasked, 'N/A')
                 const avatarTheme = getAvatarColor(fullName)
                 const isActive = student.rosterStatus === 'ACTIVE'
                 const isChecked = selectedIds.includes(student.id)

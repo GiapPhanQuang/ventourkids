@@ -1,3 +1,5 @@
+import { displayPersonName } from '../../roster/constants'
+
 export const PARENT_TRIP_LINK_STATUS = {
   LINKED: 'LINKED',
   NOT_LINKED: 'NOT_LINKED',
@@ -27,7 +29,11 @@ export function getActivityLinkKey(item = {}) {
 }
 
 export function getDisplayName(item = {}) {
-  return item.fullName || item.studentDisplayName || item.displayName || 'Học sinh'
+  return displayPersonName(
+    item.fullName || item.studentDisplayName || item.displayName,
+    item.fullNameMasked,
+    'Học sinh',
+  )
 }
 
 export function normalizeTripCandidate(candidate = {}) {
@@ -49,7 +55,7 @@ export function normalizeLinkedChild(child = {}) {
     childLinkKey: getParentTripKey(child),
     tripLinkStatus,
     fullName,
-    displayName: child.displayName || fullName,
+    displayName: displayPersonName(child.displayName, fullName, fullName),
   }
 }
 

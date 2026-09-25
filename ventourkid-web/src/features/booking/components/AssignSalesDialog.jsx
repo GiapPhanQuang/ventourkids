@@ -6,6 +6,7 @@ import { assignBooking, listAssignableOperators, listAssignableSalesStaff, reass
 import { assignOperationPlanLead, getOperationPlanByBooking } from '../../operation-plan/api/operationPlanApi'
 import { SALES_BOOKING_UI } from './salesBookingUi'
 import { isSalesTransferLocked, isTerminalPlan } from '../utils/salesAssignment'
+import { displayPersonName } from '../../roster/constants'
 
 const OPERATOR_ASSIGNABLE_STATUSES = ['CONFIRMED', 'ONGOING']
 
@@ -155,12 +156,20 @@ export default function AssignSalesDialog({
     try {
       if (assigningFirstSales) {
         await assignBooking(booking.id, selectedSales)
-        const salesName = salesStaff.find((item) => String(item.profileId) === String(selectedSales))?.fullName || 'sales'
+        const salesName = displayPersonName(
+          salesStaff.find((item) => String(item.profileId) === String(selectedSales))?.fullName,
+          null,
+          'sales',
+        )
         toast.success(`Đã gán nhân viên sale ${salesName}.`)
       }
       if (salesChanged) {
         await reassignBooking(booking.id, selectedSales, reassignReason.trim())
-        const salesName = salesStaff.find((item) => String(item.profileId) === String(selectedSales))?.fullName || 'sales'
+        const salesName = displayPersonName(
+          salesStaff.find((item) => String(item.profileId) === String(selectedSales))?.fullName,
+          null,
+          'sales',
+        )
         toast.success(`Đã chuyển booking sang ${salesName}.`)
       }
       if (assigningFirstOperator || operatorChanged) {
@@ -174,9 +183,11 @@ export default function AssignSalesDialog({
             payload.reason = operatorReason.trim()
           }
           await assignOperationPlanLead(planId, payload)
-          const operatorName =
-            operators.find((item) => String(item.profileId) === String(selectedOperator))?.fullName
-            || 'nhân viên vận hành'
+          const operatorName = displayPersonName(
+            operators.find((item) => String(item.profileId) === String(selectedOperator))?.fullName,
+            null,
+            'nhân viên vận hành',
+          )
           toast.success(
             operatorChanged
               ? `Đã chuyển vận hành sang ${operatorName}.`
@@ -234,7 +245,7 @@ export default function AssignSalesDialog({
               <option value="">{loading ? 'Đang tải…' : 'Chọn nhân viên sale'}</option>
               {salesStaff.map((item) => (
                 <option key={item.profileId} value={String(item.profileId)}>
-                  {item.fullName}
+                  {displayPersonName(item.fullName, item.fullNameMasked)}
                   {String(item.profileId) === currentSalesId ? ' (hiện tại)' : ''}
                   {item.email ? ` · ${item.email}` : ''}
                 </option>
@@ -281,7 +292,7 @@ export default function AssignSalesDialog({
               <option value="">{loading ? 'Đang tải…' : 'Chọn nhân viên vận hành'}</option>
               {operators.map((item) => (
                 <option key={item.profileId} value={String(item.profileId)}>
-                  {item.fullName}
+                  {displayPersonName(item.fullName, item.fullNameMasked)}
                   {String(item.profileId) === currentOperatorId ? ' (hiện tại)' : ''}
                   {item.email ? ` · ${item.email}` : ''}
                 </option>

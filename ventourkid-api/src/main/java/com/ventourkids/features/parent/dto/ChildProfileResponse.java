@@ -23,6 +23,7 @@ public record ChildProfileResponse(
         String profileImageUrl,
         String teacherName,
         String medicalNotes,
+        String medicalSeverity,
         FaceEnrollment faceEnrollment,
         Map<String, Object> upcomingTour
 ) {

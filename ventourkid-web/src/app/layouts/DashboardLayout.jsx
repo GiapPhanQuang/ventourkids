@@ -55,7 +55,7 @@ import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined'
 import { useAuthStore } from '../../features/auth/store/authStore'
-import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
+import { getDisplayName, getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
 import { BRAND_MARK_SRC } from '../../shared/branding/brandAssets'
 
@@ -293,7 +293,7 @@ function SidebarContent({ onNavigate, user }) {
   const navigate = useNavigate()
   const role = getUserRole(user)
   const presentation = rolePresentation[role] ?? fallbackPresentation
-  const displayName = user?.name || presentation.fallbackName
+  const displayName = getDisplayName(user) || presentation.fallbackName
   const navSections = getVisibleSections(user)
   const openChat = useAiChatBubbleStore((state) => state.openChat)
 
@@ -442,7 +442,7 @@ function DashboardLayout() {
   const navigate = useNavigate()
   const role = getUserRole(user)
   const presentation = rolePresentation[role] ?? fallbackPresentation
-  const displayName = user?.name || presentation.fallbackName
+  const displayName = getDisplayName(user) || presentation.fallbackName
   const contextTitle = role === USER_ROLES.SCHOOL_REPRESENTATIVE
     ? user?.schoolName || presentation.contextTitle
     : presentation.contextTitle

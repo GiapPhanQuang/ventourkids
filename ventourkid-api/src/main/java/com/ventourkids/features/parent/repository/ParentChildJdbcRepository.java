@@ -93,6 +93,7 @@ public class ParentChildJdbcRepository {
             String profileImageUrl,
             UUID profileImageDocumentMetadataId,
             String notesEncrypted,
+            String medicalSeverity,
             String faceStatus,
             Instant faceEnrolledAt) {
     }
@@ -300,6 +301,7 @@ public class ParentChildJdbcRepository {
                            brs.profile_image_url,
                            brs.profile_image_document_metadata_id,
                            rsm.food_allergies_encrypted AS notes_encrypted,
+                           COALESCE(rsm.severity, 'NONE') AS medical_severity,
                            """ + faceStatusExpression + """
                            AS face_status,
                            COALESCE((
@@ -349,6 +351,7 @@ public class ParentChildJdbcRepository {
                        brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
                        rsm.food_allergies_encrypted AS notes_encrypted,
+                           COALESCE(rsm.severity, 'NONE') AS medical_severity,
                        """ + faceStatusExpression + """
                        AS face_status,
                        COALESCE((
@@ -397,6 +400,7 @@ public class ParentChildJdbcRepository {
                 rs.getString("profile_image_url"),
                 rs.getObject("profile_image_document_metadata_id", UUID.class),
                 rs.getString("notes_encrypted"),
+                rs.getString("medical_severity"),
                 rs.getString("face_status"),
                 faceEnrolledAt == null ? null : faceEnrolledAt.toInstant());
     }

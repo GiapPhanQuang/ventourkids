@@ -56,6 +56,12 @@ const ACCOUNT_STATUSES = [
   { value: 'FINAL_REJECTED', label: 'Bị từ chối' },
 ]
 
+function accountDisplayName(name) {
+  const text = String(name ?? '').trim()
+  if (text.toLowerCase() === 'anonymized' || text.toLowerCase() === 'anonymized account') return 'Ẩn danh'
+  return text || '—'
+}
+
 export default function UserManagementPage() {
   const [accounts, setAccounts] = useState([])
   const [totalElements, setTotalElements] = useState(0)
@@ -330,7 +336,7 @@ export default function UserManagementPage() {
                 return (
                 <TableRow key={accountId} hover>
                   <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: '500' }}>{row.fullName}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: '500' }}>{accountDisplayName(row.fullName)}</Typography>
                   </TableCell>
                   <TableCell>
                     <Typography variant="body2">{row.email}</Typography>

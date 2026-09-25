@@ -20,10 +20,11 @@ import ArrowForwardOutlinedIcon from '@mui/icons-material/ArrowForwardOutlined'
 import { useNavigate } from 'react-router-dom'
 
 import { tripLinkStatusLabel } from '../../../dashboard/utils/parentLinking'
+import { displayPersonName } from '../../../roster/constants'
 
 function ChildMiniCard({ child }) {
   const isEnrolled = child.faceEnrollment?.status === 'ENROLLED'
-  const childName = child.fullName || child.displayName || 'Học sinh'
+  const childName = displayPersonName(child.fullName, child.displayName, 'Học sinh')
   const schoolName = child.schoolName || 'Trường đối tác VentourKids'
   const className = child.className || child.grade || 'Lớp chưa xếp'
 

@@ -14,6 +14,7 @@ import {
   listAuthorizationRecords,
 } from '../api/authorizationRecordApi'
 import { rosterApi } from '../../roster/api/rosterApi'
+import { displayPersonName } from '../../roster/constants'
 import { parentInvitationApi, fieldInvitationApi } from '../../roster/api/parentInvitationApi'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import InviteParentDialog from '../../roster/components/InviteParentDialog'
@@ -97,11 +98,11 @@ function StudentRow({
             className="mt-1"
             checked={selected}
             onChange={() => onToggleSelect?.(student.id)}
-            aria-label={`Chọn ${student.fullName || student.fullNameMasked}`}
+            aria-label={`Chọn ${displayPersonName(student.fullName, student.fullNameMasked, 'học sinh')}`}
           />
         ) : null}
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-neutral-900">{student.fullName || student.fullNameMasked}</p>
+          <p className="truncate text-sm font-medium text-neutral-900">{displayPersonName(student.fullName, student.fullNameMasked)}</p>
           <p className="text-xs text-neutral-500">
             {student.className || '—'}
             {student.parentPhone || student.parentPhoneMasked ? ` · ${student.parentPhone || student.parentPhoneMasked}` : ''}

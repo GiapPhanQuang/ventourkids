@@ -19,6 +19,7 @@ import {
   registerTourGuide,
   updateTourGuide,
 } from '../api/tourGuideApi'
+import { displayPersonName } from '../../roster/constants'
 import {
   registerTourGuideSchema,
   toRegisterTourGuidePayload,
@@ -109,7 +110,7 @@ function TourGuideDetailPage() {
     <>
       <PageHeader
         eyebrow="Quản lý nguồn lực"
-        title={isNew ? 'Đăng ký hướng dẫn viên' : guide?.fullName || 'Hướng dẫn viên'}
+        title={isNew ? 'Đăng ký hướng dẫn viên' : displayPersonName(guide?.fullName, guide?.fullNameMasked, 'Hướng dẫn viên')}
         description={isNew ? 'Chọn tài khoản đã có vai trò TOUR_GUIDE để tạo hồ sơ hướng dẫn viên.' : guide?.guideCode}
         actions={
           !isNew && guide ? (
@@ -143,7 +144,7 @@ function TourGuideDetailPage() {
                 <option value="">— Chọn tài khoản —</option>
                 {accounts.map((a) => (
                   <option key={a.accountId} value={a.accountId}>
-                    {a.fullName} · {a.email}
+                    {displayPersonName(a.fullName, a.fullNameMasked)} · {a.email}
                   </option>
                 ))}
               </select>
@@ -157,7 +158,7 @@ function TourGuideDetailPage() {
                 <input className={inputClasses} value={guide?.email ?? ''} disabled />
               </Field>
               <Field label="Họ tên">
-                <input className={inputClasses} value={guide?.fullName ?? ''} disabled />
+                <input className={inputClasses} value={displayPersonName(guide?.fullName, guide?.fullNameMasked, '')} disabled />
               </Field>
               <Field label="Số điện thoại">
                 <input className={inputClasses} value={guide?.phoneNumber ?? ''} disabled />

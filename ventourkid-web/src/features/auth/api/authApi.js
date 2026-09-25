@@ -1,4 +1,5 @@
 import { axiosClient } from '../../../core/network/axiosClient'
+import { displayPersonName } from '../../roster/constants'
 const DEVICE_ID_KEY = 'ventourkid.deviceId'
 
 function getDeviceId() {
@@ -53,7 +54,7 @@ export async function getSession({ skipAuthRefresh = false, accessToken } = {}) 
     id: session.accountId,
     phoneNumber: session.phoneNumber,
     email: session.email,
-    name: session.fullName,
+    name: displayPersonName(session.fullName, null, ''),
     role,
     roles: session.roles ?? [role],
     permissions: session.permissions,

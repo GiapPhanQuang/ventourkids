@@ -25,6 +25,7 @@ import {
 } from '@mui/material'
 
 import { viewableMediaUrl } from '../../../../shared/utils/mediaUrl'
+import { displayPersonName } from '../../../roster/constants'
 
 function formatDate(value) {
   if (!value) return '-'
@@ -35,7 +36,11 @@ function formatDate(value) {
 }
 
 function childName(child) {
-  return child?.fullName || child?.displayName || child?.studentDisplayName || 'Học sinh'
+  return displayPersonName(
+    child?.fullName || child?.displayName || child?.studentDisplayName,
+    child?.fullNameMasked,
+    'Học sinh',
+  )
 }
 
 function mediaImageUrl(item) {

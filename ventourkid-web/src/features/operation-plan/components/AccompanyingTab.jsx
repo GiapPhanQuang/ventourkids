@@ -12,7 +12,7 @@ import { rosterApi } from '../../roster/api/rosterApi'
 import { fieldInvitationApi } from '../../roster/api/parentInvitationApi'
 import InviteFieldAdultDialog from '../../roster/components/InviteFieldAdultDialog'
 import AccompanyingFormDialog from '../../roster/components/AccompanyingFormDialog'
-import { accompanyingRoleLabel } from '../../roster/constants'
+import { accompanyingRoleLabel, displayPersonName } from '../../roster/constants'
 import { OpPlanTabSkeleton } from './OpPlanLoadingSkeleton'
 
 const INVITABLE_ROLES = new Set(['TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT'])
@@ -78,13 +78,13 @@ function AccompanyingRow({
             className="mt-1"
             checked={selected}
             onChange={() => onToggleSelect?.(adult.id)}
-            aria-label={`Chọn ${adult.fullName || adult.fullNameMasked}`}
+            aria-label={`Chọn ${displayPersonName(adult.fullName, adult.fullNameMasked, 'người đi kèm')}`}
           />
         ) : canInvite ? (
           <span className="mt-1 w-4" />
         ) : null}
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-neutral-900">{adult.fullName || adult.fullNameMasked}</p>
+          <p className="truncate text-sm font-medium text-neutral-900">{displayPersonName(adult.fullName, adult.fullNameMasked)}</p>
           <p className="text-xs text-neutral-500">
             {accompanyingRoleLabel(adult.participantRole)}
             {adult.assignedClassName ? ` · ${adult.assignedClassName}` : ''}
@@ -127,7 +127,7 @@ function AccompanyingRow({
               type="button"
               className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
               onClick={() => onEdit?.(adult)}
-              aria-label={`Sửa ${adult.fullName || adult.fullNameMasked}`}
+              aria-label={`Sửa ${displayPersonName(adult.fullName, adult.fullNameMasked, 'người đi kèm')}`}
               title="Sửa"
             >
               <Pencil size={14} />
@@ -137,7 +137,7 @@ function AccompanyingRow({
               className="rounded-lg p-1.5 text-neutral-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
               onClick={() => onDelete?.(adult)}
               disabled={deleting}
-              aria-label={`Xoá ${adult.fullName || adult.fullNameMasked}`}
+              aria-label={`Xoá ${displayPersonName(adult.fullName, adult.fullNameMasked, 'người đi kèm')}`}
               title="Xoá"
             >
               <Trash2 size={14} />
@@ -296,7 +296,7 @@ function AccompanyingTab({
   )
 
   const handleDelete = async (adult) => {
-    const name = adult.fullName || adult.fullNameMasked || 'người đi kèm này'
+    const name = displayPersonName(adult.fullName, adult.fullNameMasked, 'người đi kèm này')
     if (!window.confirm(`Xoá ${name} khỏi danh sách người đi kèm?`)) return
     setDeletingId(adult.id)
     try {

@@ -33,6 +33,7 @@ import {
 } from '../../operation-plan/api/operationPlanApi'
 import { updateOperationVehicle } from '../../operation-plan/api/operationVehicleApi'
 import { STATUS_LABELS } from '../../operation-plan/constants'
+import { displayPersonName } from '../../roster/constants'
 import { useAuthStore } from '../../auth/store/authStore'
 import { isValidVnMobile, toE164VnMobile } from '../../../shared/utils/vnMobilePhone'
 
@@ -343,7 +344,7 @@ function TourOperatorDashboardPage() {
       >
         <Box>
           <Typography variant="h5" fontWeight={800}>
-            Xin chào{user?.fullName ? `, ${user.fullName}` : ''}
+            Xin chào{user?.fullName ? `, ${displayPersonName(user.fullName)}` : ''}
           </Typography>
           <Typography color="text.secondary" variant="body2">
             Không gian làm việc điều hành — nhận kế hoạch, chuẩn bị chuyến và theo dõi vận hành.

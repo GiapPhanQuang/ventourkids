@@ -101,6 +101,7 @@ class ParentDashboardMapper {
           '${child.tourName?.trim().isNotEmpty == true ? child.tourName!.trim() : 'Hoạt động trải nghiệm'} · ${_formatDate(child.plannedDate)}',
       dateOfBirth: _formatDate(child.dateOfBirth),
       medicalNote: child.medicalNotes?.trim() ?? '',
+      medicalSeverity: (child.medicalSeverity ?? 'NONE').toUpperCase(),
       linkedAtLabel:
           'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
       linkExpiresAtLabel: _formatDateTime(child.expiresAt),

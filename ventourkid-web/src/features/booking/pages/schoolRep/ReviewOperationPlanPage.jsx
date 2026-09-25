@@ -21,7 +21,7 @@ import {
 } from '../../../operation-plan/api/operationPlanApi'
 import SchoolInsuranceReadOnlyPanel from '../../../operation-plan/components/SchoolInsuranceReadOnlyPanel'
 import { VehicleInspectionFailEvidence } from '../../../operation-plan/components/VehicleInspectionFailEvidence'
-import { accompanyingRoleLabel } from '../../../roster/constants'
+import { accompanyingRoleLabel, displayPersonName } from '../../../roster/constants'
 import { rosterApi } from '../../../roster/api/rosterApi'
 import { getBooking } from '../../api/bookingApi'
 import {
@@ -98,7 +98,7 @@ function PersonList({ people, emptyLabel, showRole = false }) {
           : null
         return (
           <li key={person.id} className="text-sm text-neutral-700">
-            {person.fullName || person.fullNameMasked || '—'}
+            {displayPersonName(person.fullName, person.fullNameMasked)}
             {classLabel ? <span className="text-neutral-400"> · {classLabel}</span> : null}
             {roleText && roleText !== '—' ? (
               <span className="text-neutral-400"> · {roleText}</span>

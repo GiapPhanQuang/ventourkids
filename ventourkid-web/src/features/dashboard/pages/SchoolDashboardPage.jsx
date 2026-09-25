@@ -11,6 +11,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { useAuthStore } from '../../auth/store/authStore'
+import { getDisplayName } from '../../auth/accessControl'
 import { listBookings } from '../../booking/api/bookingApi'
 import { bookingStatusLabel } from '../../booking/constants'
 import Button from '../../../shared/components/ui/Button'
@@ -157,7 +158,7 @@ function SchoolDashboardPage() {
   const actionItems = useMemo(() => buildActionItems(bookings), [bookings])
 
   const schoolName = user?.schoolName || 'Nhà trường'
-  const displayName = user?.name || 'Đại diện trường'
+  const displayName = getDisplayName(user) || 'Đại diện trường'
 
   if (loading) {
     return (

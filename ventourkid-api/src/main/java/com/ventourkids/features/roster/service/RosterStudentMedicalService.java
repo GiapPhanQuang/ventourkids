@@ -141,11 +141,11 @@ public class RosterStudentMedicalService {
     }
 
     /**
-     * Parent free-text medical note. Writes {@code food_allergies_encrypted} only.
-     * Severity, diet, and emergency note on the same row stay in place.
+     * Parent medical note and danger level. Writes {@code food_allergies_encrypted}
+     * and {@code severity}. Diet and emergency note on the same row stay in place.
      */
     @Transactional
-    public void upsertParentMedicalNote(UUID rosterStudentId, String note, UUID actorAccountId) {
+    public void upsertParentMedicalNote(UUID rosterStudentId, String note, String severityRaw, UUID actorAccountId) {
         BookingRosterStudent student = studentRepository.findById(rosterStudentId)
                 .orElseThrow(() -> new AppException("ROSTER_STUDENT_NOT_FOUND",
                         "Roster student not found", HttpStatus.NOT_FOUND));
@@ -160,6 +160,9 @@ public class RosterStudentMedicalService {
             return created;
         });
         row.setFoodAllergies(note);
+        if (StringUtils.hasText(severityRaw)) {
+            row.setSeverity(parseParentSeverity(severityRaw));
+        }
         row.setUpdatedBy(actorAccountId);
         row.setHasMedicalCondition(inferHasMedicalCondition(row));
         medicalRepository.save(row);
@@ -310,6 +313,14 @@ public class RosterStudentMedicalService {
                 medical.getEmergencyNote(),
                 student.getNotes(),
                 medical.getUpdatedAt());
+    }
+
+    private static MedicalSeverity parseParentSeverity(String raw) {
+        try {
+            return MedicalSeverity.valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return MedicalSeverity.NONE;
+        }
     }
 
     private static MedicalSeverity parseSeverity(String raw) {

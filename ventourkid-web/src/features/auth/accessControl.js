@@ -1,3 +1,5 @@
+import { displayPersonName } from '../roster/constants'
+
 export const USER_ROLES = Object.freeze({
   ADMIN: 'ADMIN',
   SALES_STAFF: 'SALES_STAFF',
@@ -110,7 +112,7 @@ export function isMobileOnlyRole(role) {
 }
 
 export function getDisplayName(user) {
-  return user?.fullName || user?.name || user?.displayName || ''
+  return displayPersonName(user?.fullName || user?.name || user?.displayName, null, '')
 }
 
 export function getUserPermissions(user) {

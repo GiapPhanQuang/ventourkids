@@ -14,9 +14,21 @@ export const ACCOMPANYING_STATUS_OPTIONS = [
   { value: 'DELETED', label: 'DELETED (Đã xóa)' },
 ]
 
+export function isAnonymizedToken(value) {
+  const text = String(value ?? '').trim().toLowerCase()
+  return text === 'anonymized' || text === 'anonymized account'
+}
+
 export function rosterStatusLabel(status) {
-  if (status === 'ANONYMIZED') return 'Ẩn danh'
+  if (isAnonymizedToken(status)) return 'Ẩn danh'
   return status || '—'
+}
+
+export function displayPersonName(fullName, masked, fallback = '—') {
+  if (fullName && !isAnonymizedToken(fullName)) return fullName
+  if (masked && !isAnonymizedToken(masked)) return masked
+  if (isAnonymizedToken(fullName) || isAnonymizedToken(masked)) return 'Ẩn danh'
+  return fallback
 }
 
 export function accompanyingRoleLabel(role) {

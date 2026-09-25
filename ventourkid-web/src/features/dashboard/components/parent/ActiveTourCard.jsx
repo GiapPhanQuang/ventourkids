@@ -18,6 +18,7 @@ import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined
 
 import { BOOKING_STATUS_LABELS } from '../../../booking/constants'
 import { STATUS_LABELS } from '../../../operation-plan/constants'
+import { displayPersonName } from '../../../roster/constants'
 
 function parentTourStatusLabel(tour) {
   if (tour?.plan_status && STATUS_LABELS[tour.plan_status]) return STATUS_LABELS[tour.plan_status]
@@ -145,7 +146,7 @@ function ActiveTourCard({
                 Chưa có chuyến đi đang diễn ra
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Học sinh <strong>{selectedChild.fullName}</strong> hiện chưa có chuyến tham quan active nào. Khi nhà trường kích hoạt chuyến đi, thông tin an toàn AI và lịch trình sẽ tự động hiển thị tại đây.
+                Học sinh <strong>{displayPersonName(selectedChild.fullName, selectedChild.displayName, 'Học sinh')}</strong> hiện chưa có chuyến tham quan active nào. Khi nhà trường kích hoạt chuyến đi, thông tin an toàn AI và lịch trình sẽ tự động hiển thị tại đây.
               </Typography>
             </Box>
           </Stack>
@@ -250,7 +251,7 @@ function ActiveTourCard({
                 </Stack>
                 <Typography variant="caption" color="text.disabled">•</Typography>
                 <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                  Học sinh: {selectedChild.fullName}
+                  Học sinh: {displayPersonName(selectedChild.fullName, selectedChild.displayName, 'Học sinh')}
                 </Typography>
               </Stack>
             </Box>

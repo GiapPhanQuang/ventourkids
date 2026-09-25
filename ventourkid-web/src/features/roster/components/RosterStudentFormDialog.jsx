@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner'
 
 import { rosterApi } from '../api/rosterApi'
+import { displayPersonName } from '../constants'
 
 const EMPTY_FORM = {
   fullName: '',
@@ -74,14 +75,14 @@ export default function RosterStudentFormDialog({
         const detail = await rosterApi.getStudentDetail(bookingId, studentId)
         if (cancelled) return
         setForm({
-          fullName: detail.fullName || '',
+          fullName: displayPersonName(detail.fullName, detail.fullNameMasked, ''),
           dateOfBirth: toInputDate(detail.dateOfBirth),
           className: detail.className || '',
           parentPhone: detail.parentPhone || '',
           identityNumber: '',
           studentCode: '',
           gender: detail.gender || '',
-          parentName: detail.parentName || '',
+          parentName: displayPersonName(detail.parentName, null, ''),
           parentEmail: detail.parentEmail || '',
           notes: detail.notes || '',
         })

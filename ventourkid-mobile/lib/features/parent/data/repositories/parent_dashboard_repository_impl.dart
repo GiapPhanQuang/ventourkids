@@ -22,10 +22,12 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
   Future<void> updateMedicalNote({
     required String rosterStudentId,
     required String? note,
+    required String severity,
   }) {
     return _remoteDataSource.updateMedicalNote(
       rosterStudentId: rosterStudentId,
       note: note,
+      severity: severity,
     );
   }
 

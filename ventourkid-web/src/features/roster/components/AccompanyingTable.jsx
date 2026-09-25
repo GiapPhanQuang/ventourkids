@@ -51,7 +51,7 @@ const INVITE_BADGE = {
 }
 
 import AppEmptyView from '../../../shared/components/AppEmptyView'
-import { ACCOMPANYING_STATUS_OPTIONS, accompanyingRoleLabel, rosterStatusLabel } from '../constants'
+import { ACCOMPANYING_STATUS_OPTIONS, accompanyingRoleLabel, displayPersonName, rosterStatusLabel } from '../constants'
 
 function getAvatarColor(name = '') {
   const colors = [
@@ -286,7 +286,7 @@ export function AccompanyingTable({
             </TableHead>
             <TableBody>
               {visibleAdults.map((adult) => {
-                const fullName = adult.fullName || adult.fullNameMasked || 'N/A'
+                const fullName = displayPersonName(adult.fullName, adult.fullNameMasked, 'N/A')
                 const avatarTheme = getAvatarColor(fullName)
                 const isInvitable = adult.rosterStatus === 'ACTIVE' && ['TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT'].includes(adult.participantRole)
                 const isChecked = selectedIds.includes(adult.id)

@@ -18,9 +18,10 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 
 import { updateOwnProfile } from '../../../auth/api/authApi'
 import { useAuthStore } from '../../../auth/store/authStore'
+import { displayPersonName } from '../../../roster/constants'
 
 function ParentProfileInfoCard({ profile, user, onProfileUpdated }) {
-  const [fullName, setFullName] = useState(profile?.fullName || user?.name || '')
+  const [fullName, setFullName] = useState(displayPersonName(profile?.fullName, user?.name, ''))
   const [email, setEmail] = useState(profile?.email || user?.email || '')
   const [phoneNumber, setPhoneNumber] = useState(profile?.phoneNumber || user?.phoneNumber || '')
   const [saving, setSaving] = useState(false)
@@ -50,7 +51,7 @@ function ParentProfileInfoCard({ profile, user, onProfileUpdated }) {
         setUser({
           ...user,
           id: updated.accountId || user?.id,
-          name: updated.fullName || fullName.trim(),
+          name: displayPersonName(updated.fullName || fullName.trim(), null, fullName.trim()),
           email: updated.email || null,
           phoneNumber: updated.phoneNumber || null,
           role: user?.role,

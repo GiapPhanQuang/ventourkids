@@ -12,6 +12,8 @@ import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined'
 import ChildCareOutlinedIcon from '@mui/icons-material/ChildCareOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 
+import { displayPersonName } from '../../../roster/constants'
+
 function StatMiniCard({ icon: Icon, label, value, color }) {
   return (
     <Box
@@ -54,7 +56,7 @@ function StatMiniCard({ icon: Icon, label, value, color }) {
 }
 
 function ParentProfileHeader({ profile, user, childrenCount = 0 }) {
-  const fullName = profile?.fullName || user?.name || 'Phụ huynh VentourKids'
+  const fullName = displayPersonName(profile?.fullName, user?.name, 'Phụ huynh VentourKids')
   const phoneNumber = profile?.phoneNumber || user?.phoneNumber || 'Chưa cập nhật'
   const email = profile?.email || user?.email || 'Chưa cập nhật'
   const accountId = profile?.accountId || user?.id || ''

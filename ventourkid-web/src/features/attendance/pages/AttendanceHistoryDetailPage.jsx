@@ -25,6 +25,7 @@ import EmptyState from '../../../shared/components/ui/EmptyState'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { getTourAttendanceHistory } from '../api/attendanceApi'
+import { displayPersonName } from '../../roster/constants'
 import {
   activityTitle,
   attendanceMethodLabel,
@@ -165,7 +166,7 @@ function AttendanceHistoryDetailPage() {
       const normalizedStatus = status === 'LATE' ? 'ABSENT' : status
       if (statusFilter !== 'ALL' && normalizedStatus !== statusFilter) return false
       if (!keyword) return true
-      return [student.fullName, student.className, student.studentCode, student.vehicleLabel]
+      return [displayPersonName(student.fullName, student.fullNameMasked, ''), student.className, student.studentCode, student.vehicleLabel]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(keyword))
     })
@@ -431,7 +432,7 @@ function AttendanceHistoryDetailPage() {
                         className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors duration-200 hover:bg-sky-50/50"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-slate-900">{student.fullName || 'Học sinh'}</p>
+                          <p className="truncate font-semibold text-slate-900">{displayPersonName(student.fullName, student.fullNameMasked, 'Học sinh')}</p>
                           <p className="mt-0.5 truncate text-xs text-slate-500">
                             {[student.className ? `Lớp ${student.className}` : null, student.vehicleLabel]
                               .filter(Boolean)
@@ -502,7 +503,7 @@ function AttendanceHistoryDetailPage() {
                       className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3.5 py-3 text-left transition-colors duration-200 hover:bg-sky-50/50"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-slate-900">{student.fullName || 'Học sinh'}</p>
+                        <p className="truncate font-semibold text-slate-900">{displayPersonName(student.fullName, student.fullNameMasked, 'Học sinh')}</p>
                         <p className="mt-0.5 truncate text-xs text-slate-500">
                           {[student.className ? `Lớp ${student.className}` : null, student.recordedAt ? formatDateTime(student.recordedAt) : null]
                             .filter(Boolean)
@@ -543,7 +544,7 @@ function AttendanceHistoryDetailPage() {
                     <UserRound size={20} />
                   </span>
                   <div>
-                    <p className="text-base font-semibold text-slate-900">{selectedStudent.fullName}</p>
+                    <p className="text-base font-semibold text-slate-900">{displayPersonName(selectedStudent.fullName, selectedStudent.fullNameMasked, 'Học sinh')}</p>
                     <p className="text-sm text-slate-500">{selectedStudent.className ? `Lớp ${selectedStudent.className}` : 'Chưa rõ lớp'}</p>
                   </div>
                 </Stack>

@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { rosterApi } from '../api/rosterApi'
-import { rosterStatusLabel } from '../constants'
+import { displayPersonName, rosterStatusLabel } from '../constants'
 
 function DetailRow({ label, value }) {
   return (
@@ -66,7 +66,7 @@ export function RosterStudentDetailModal({ open, onClose, bookingId, studentId }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only reload when identity/open changes
   }, [open, bookingId, studentId])
 
-  const displayName = student?.fullName || student?.fullNameMasked || 'N/A'
+  const displayName = displayPersonName(student?.fullName, student?.fullNameMasked, 'N/A')
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
@@ -102,7 +102,7 @@ export function RosterStudentDetailModal({ open, onClose, bookingId, studentId }
                 gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
               }}
             >
-              <DetailRow label="Họ và tên" value={student.fullName || student.fullNameMasked} />
+              <DetailRow label="Họ và tên" value={displayPersonName(student.fullName, student.fullNameMasked, 'N/A')} />
               <DetailRow label="Lớp" value={student.className ? `Lớp ${student.className}` : null} />
               <DetailRow label="Giới tính" value={student.gender} />
               <DetailRow label="Ngày sinh" value={student.dateOfBirth} />

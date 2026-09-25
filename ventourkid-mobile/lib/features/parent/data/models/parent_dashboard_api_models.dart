@@ -23,6 +23,7 @@ class LinkedChildModel {
     this.grade,
     this.dateOfBirth,
     this.medicalNotes,
+    this.medicalSeverity,
     this.tripLinkStatus,
     this.expiresAt,
     this.operationPlanId,
@@ -42,6 +43,7 @@ class LinkedChildModel {
       grade: json['grade'] as String?,
       dateOfBirth: json['dateOfBirth']?.toString(),
       medicalNotes: json['medicalNotes'] as String?,
+      medicalSeverity: json['medicalSeverity']?.toString(),
       tripLinkStatus: json['tripLinkStatus'] as String?,
       expiresAt: json['expiresAt']?.toString(),
       operationPlanId: json['operationPlanId']?.toString(),
@@ -61,6 +63,7 @@ class LinkedChildModel {
   final String? grade;
   final String? dateOfBirth;
   final String? medicalNotes;
+  final String? medicalSeverity;
   final String? tripLinkStatus;
   final String? expiresAt;
   final String? operationPlanId;

@@ -73,6 +73,7 @@ import {
   uploadTripMedia,
 } from '../api/faceOpsApi'
 import { parseJsonArray, prettyJson } from '../utils/json'
+import { displayPersonName } from '../../roster/constants'
 
 const defaultEmbedding = Array.from({ length: 512 }, () => 0)
 const FRONTAL_STABLE_MS = 900
@@ -261,7 +262,7 @@ function labeled(map, value, fallback) {
 }
 
 function matchLabel(match) {
-  const name = match.studentDisplayName || match.studentId || 'Unknown student'
+  const name = displayPersonName(match.studentDisplayName, null, match.studentId || 'Học sinh')
   const confidence = match.confidence == null ? null : `${Math.round(Number(match.confidence) * 100)}%`
   return confidence ? `${name} (${confidence})` : name
 }
@@ -1117,7 +1118,7 @@ function FaceOpsConsolePage() {
     const student = activeTourStudents.find((item) => ids.includes(String(item.rosterStudentId || item.studentId)))
     const confidence = capture.confidence == null ? '' : ` (${Math.round(Number(capture.confidence) * 100)}%)`
     if (!student) return `Đã điểm danh thành công${confidence}.`
-    return `Đã điểm danh ${student.fullName}${student.className ? ` - lớp ${student.className}` : ''}${confidence}.`
+    return `Đã điểm danh ${displayPersonName(student.fullName, student.fullNameMasked, 'Học sinh')}${student.className ? ` - lớp ${student.className}` : ''}${confidence}.`
   }
 
   const cancelAutoScan = () => {
@@ -1339,7 +1340,7 @@ function FaceOpsConsolePage() {
   })
 
   const selectSearchStudent = (student) => {
-    const studentName = student?.fullName || studentSearch.name
+    const studentName = displayPersonName(student?.fullName, student?.fullNameMasked, studentSearch.name || 'Học sinh')
     setSelectedSearchStudent(student)
     setStudentSearch((prev) => ({
       ...prev,
@@ -1652,7 +1653,7 @@ function FaceOpsConsolePage() {
                       }}
                     >
                       <Stack spacing={0.25} sx={{ flex: '1 1 320px', minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{student.fullName}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{displayPersonName(student.fullName, student.fullNameMasked, 'Học sinh')}</Typography>
                         <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }} variant="caption">
                           {[student.studentCode, student.className, student.dateOfBirth].filter(Boolean).join(' | ') || '-'}
                         </Typography>
@@ -1861,7 +1862,7 @@ function FaceOpsConsolePage() {
                       {latestAttendanceCapture.result} {latestAttendanceCapture.confidence == null ? '' : `- ${Math.round(Number(latestAttendanceCapture.confidence) * 100)}%`}
                     </Typography>
                     <Typography variant="body2" sx={{ fontWeight: 800 }}>
-                      Học sinh phát hiện: {detectedAttendanceStudent?.fullName || 'Chưa xác định tên trong roster'}
+                      Học sinh phát hiện: {displayPersonName(detectedAttendanceStudent?.fullName, detectedAttendanceStudent?.fullNameMasked, 'Chưa xác định tên trong roster')}
                     </Typography>
                     <Typography color="text.secondary" variant="caption">
                       {[
@@ -1978,7 +1979,7 @@ function FaceOpsConsolePage() {
                     }}
                   >
                     <Stack spacing={0.25}>
-                      <Typography variant="body2" sx={{ fontWeight: 800 }}>{record.studentName || '-'}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 800 }}>{displayPersonName(record.studentName, null, '-')}</Typography>
                       <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">{record.rosterStudentId}</Typography>
                     </Stack>
                     <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">{record.checkpointId || '-'}</Typography>
@@ -2263,7 +2264,7 @@ function FaceOpsConsolePage() {
                         {latestAttendanceCapture.result} {latestAttendanceCapture.confidence == null ? '' : `- ${Math.round(Number(latestAttendanceCapture.confidence) * 100)}%`}
                       </Typography>
                       <Typography variant="body2" sx={{ fontWeight: 800 }}>
-                        Học sinh: {detectedAttendanceStudent?.fullName || 'Chưa xác định trong roster'}
+                        Học sinh: {displayPersonName(detectedAttendanceStudent?.fullName, detectedAttendanceStudent?.fullNameMasked, 'Chưa xác định trong roster')}
                       </Typography>
                       <Typography color="text.secondary" variant="caption">
                         {[
@@ -2331,7 +2332,7 @@ function FaceOpsConsolePage() {
                       }}
                     >
                       <Stack spacing={0.25} sx={{ flex: '1 1 320px', minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{student.fullName}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{displayPersonName(student.fullName, student.fullNameMasked, 'Học sinh')}</Typography>
                         <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }} variant="caption">
                           {[student.studentCode, student.className, student.dateOfBirth].filter(Boolean).join(' | ') || '-'}
                         </Typography>
@@ -2436,13 +2437,13 @@ function FaceOpsConsolePage() {
                             }}
                           >
                             <SearchResultImage
-                              alt={student.fullName || student.studentId}
+                              alt={displayPersonName(student.fullName, student.fullNameMasked, student.studentId || 'Học sinh')}
                               fallback={<PersonSearchOutlinedIcon color="action" />}
                               url={photoUrl}
                             />
                           </Box>
                           <Box sx={{ minWidth: 0 }}>
-                            <Typography noWrap sx={{ fontWeight: 800 }}>{student.fullName || 'Unknown student'}</Typography>
+                            <Typography noWrap sx={{ fontWeight: 800 }}>{displayPersonName(student.fullName, student.fullNameMasked, 'Học sinh')}</Typography>
                             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5, my: 0.5 }}>
                               <Chip color={student.faceEnrollmentStatus === 'ACTIVE' ? 'success' : 'default'} label={labeled(FACE_ENROLLMENT_LABELS, student.faceEnrollmentStatus, 'Chưa đăng ký')} size="small" variant="outlined" />
                               {student.grade ? <Chip label={student.grade} size="small" /> : null}

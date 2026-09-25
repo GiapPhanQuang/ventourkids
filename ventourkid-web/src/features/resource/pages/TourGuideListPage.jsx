@@ -11,6 +11,7 @@ import StatusPill from '../../../shared/components/ui/StatusPill'
 import { PERMISSIONS, hasAnyPermission } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
 import { listTourGuides } from '../api/tourGuideApi'
+import { displayPersonName } from '../../roster/constants'
 
 const STATUS_OPTIONS = ['ACTIVE', 'INACTIVE']
 const STATUS_LABELS = { ACTIVE: 'Đang hoạt động', INACTIVE: 'Ngừng hoạt động' }
@@ -38,7 +39,7 @@ function TourGuideListPage() {
       const matchesStatus = !statusFilter || g.status === statusFilter
       const matchesSearch =
         !keyword ||
-        g.fullName?.toLowerCase().includes(keyword) ||
+        displayPersonName(g.fullName, g.fullNameMasked, '').toLowerCase().includes(keyword) ||
         g.guideCode?.toLowerCase().includes(keyword)
       return matchesStatus && matchesSearch
     })
@@ -46,7 +47,7 @@ function TourGuideListPage() {
 
   const columns = [
     { key: 'guideCode', header: 'Mã HDV', render: (g) => <span className="font-medium text-neutral-900">{g.guideCode}</span> },
-    { key: 'fullName', header: 'Họ tên', render: (g) => g.fullName },
+    { key: 'fullName', header: 'Họ tên', render: (g) => displayPersonName(g.fullName, g.fullNameMasked) },
     { key: 'email', header: 'Email', render: (g) => <span className="text-neutral-600">{g.email}</span> },
     { key: 'phoneNumber', header: 'Số điện thoại', render: (g) => g.phoneNumber || '—' },
     { key: 'status', header: 'Trạng thái', render: (g) => <StatusPill status={g.status} label={STATUS_LABELS[g.status]} /> },

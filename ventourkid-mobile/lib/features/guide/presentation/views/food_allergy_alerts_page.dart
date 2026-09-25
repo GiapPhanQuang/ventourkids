@@ -151,17 +151,18 @@ class _AllergyAlertCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final critical = alert.severity == 'CRITICAL';
+    final severityLabel = _severityLabel(alert.severity);
     final color = critical ? const Color(0xFFB91C1C) : const Color(0xFFB45309);
     final background = critical ? const Color(0xFFFFF1F2) : const Color(0xFFFFFBEB);
     return Semantics(
-      label: '${alert.fullName}, dị ứng ${alert.foodAllergies}, mức ${alert.severity}',
+      label: '${alert.fullName}, dị ứng ${alert.foodAllergies}, mức $severityLabel',
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(AppTheme.radiusMd), border: Border.all(color: color.withValues(alpha: 0.28))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(alert.fullName, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800, color: AppTheme.ink))),
-            Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(999)), child: Text(alert.severity, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11))),
+            Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(999)), child: Text(severityLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11))),
           ]),
           if (alert.className?.isNotEmpty == true) ...[
             const SizedBox(height: 3),
@@ -180,6 +181,21 @@ class _AllergyAlertCard extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+String _severityLabel(String severity) {
+  switch (severity) {
+    case 'CRITICAL':
+      return 'Nguy hiểm';
+    case 'MEDIUM':
+      return 'Trung bình';
+    case 'LOW':
+      return 'Thấp';
+    case 'NONE':
+      return 'Không';
+    default:
+      return severity;
   }
 }
 

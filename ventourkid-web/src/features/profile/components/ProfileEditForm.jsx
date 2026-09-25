@@ -18,6 +18,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 
 import { updateOwnProfile } from '../../auth/api/authApi'
+import { displayPersonName } from '../../roster/constants'
 import { useAuthStore } from '../../auth/store/authStore'
 import { ROLE_LABELS, getUserRole } from '../../auth/accessControl'
 import { getProfileFieldConfig } from '../utils/profileFieldConfig'
@@ -26,7 +27,7 @@ function ProfileEditForm({ profile, user, onProfileUpdated }) {
   const role = getUserRole(user)
   const fieldConfig = useMemo(() => getProfileFieldConfig(role), [role])
 
-  const [fullName, setFullName] = useState(profile?.fullName || user?.name || '')
+  const [fullName, setFullName] = useState(displayPersonName(profile?.fullName, user?.name, ''))
   const [email, setEmail] = useState(profile?.email || user?.email || '')
   const [phoneNumber, setPhoneNumber] = useState(profile?.phoneNumber || user?.phoneNumber || '')
   const [saving, setSaving] = useState(false)
@@ -68,7 +69,7 @@ function ProfileEditForm({ profile, user, onProfileUpdated }) {
         setUser({
           ...user,
           id: updated.accountId || user?.id,
-          name: updated.fullName || fullName.trim(),
+          name: displayPersonName(updated.fullName || fullName.trim(), null, fullName.trim()),
           email: updated.email ?? user?.email ?? null,
           phoneNumber: updated.phoneNumber ?? user?.phoneNumber ?? null,
           role: user?.role,

@@ -99,10 +99,11 @@ class ParentDashboardRemoteDataSourceImpl
   Future<void> updateMedicalNote({
     required String rosterStudentId,
     required String? note,
+    required String severity,
   }) async {
     await _dio.dio.put(
       '/v1/parents/children/$rosterStudentId/medical-note',
-      data: {'note': note},
+      data: {'note': note, 'severity': severity},
     );
   }
 

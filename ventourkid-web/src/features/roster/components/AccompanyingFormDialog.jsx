@@ -16,6 +16,7 @@ import {
 import { toast } from 'sonner'
 
 import { rosterApi } from '../api/rosterApi'
+import { displayPersonName } from '../constants'
 
 const EMPTY_FORM = {
   participantRole: 'TEACHER',
@@ -43,7 +44,7 @@ export default function AccompanyingFormDialog({ open, bookingId, vehicles = [],
       adult
         ? {
             participantRole: adult.participantRole || 'TEACHER',
-            fullName: adult.fullName || '',
+            fullName: displayPersonName(adult.fullName, adult.fullNameMasked, ''),
             phone: adult.phone || '',
             email: adult.email || '',
             assignedClassName: adult.assignedClassName || '',

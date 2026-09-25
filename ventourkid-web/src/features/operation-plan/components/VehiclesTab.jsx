@@ -9,6 +9,7 @@ import EmptyState from '../../../shared/components/ui/EmptyState'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import { rosterApi } from '../../roster/api/rosterApi'
+import { displayPersonName } from '../../roster/constants'
 import { assignStudentToVehicle } from '../api/operationPlanApi'
 import {
   AUTHORIZATION_SCOPE_LABELS,
@@ -62,7 +63,7 @@ function guideSummaryForVehicle(vehicleId, accompanying) {
     (a) => a.participantRole === 'TOUR_GUIDE' && a.operationVehicleId === vehicleId,
   )
   if (guides.length === 0) return null
-  if (guides.length === 1) return guides[0].fullName || guides[0].fullNameMasked
+  if (guides.length === 1) return displayPersonName(guides[0].fullName, guides[0].fullNameMasked, '')
   return `${guides.length} HDV`
 }
 
@@ -456,7 +457,7 @@ function VehicleDetail({
             {accompanyingOnVehicle.map((person) => (
               <li key={person.id} className="rounded-lg border border-neutral-100 px-3 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <p className="text-sm font-medium text-neutral-900">{person.fullName || person.fullNameMasked || '—'}</p>
+                  <p className="text-sm font-medium text-neutral-900">{displayPersonName(person.fullName, person.fullNameMasked)}</p>
                   <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
                     {ACCOMPANYING_ROLE_LABELS[person.participantRole] || person.participantRole}
                   </span>
@@ -492,7 +493,7 @@ function VehicleDetail({
               <option value="">{assigningGuide ? 'Đang xếp HDV…' : '+ Xếp HDV lên xe...'}</option>
               {unassignedGuides.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.fullName || g.fullNameMasked}
+                  {displayPersonName(g.fullName, g.fullNameMasked)}
                   {g.phone || g.phoneMasked ? ` · ${g.phone || g.phoneMasked}` : ''}
                 </option>
               ))}
@@ -515,7 +516,7 @@ function VehicleDetail({
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-neutral-900">
-                    {g.fullName || g.fullNameMasked}
+                    {displayPersonName(g.fullName, g.fullNameMasked)}
                   </p>
                   <p className="text-xs text-neutral-500">{g.phone || g.phoneMasked || '—'}</p>
                 </div>
@@ -587,7 +588,7 @@ function VehicleDetail({
                   return (
                     <tr key={s.id} className="border-b border-neutral-100">
                       <td className="py-2 pr-3 text-neutral-900">
-                        {s.fullName || s.fullNameMasked || '—'}
+                        {displayPersonName(s.fullName, s.fullNameMasked)}
                         {anonymized ? (
                           <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">
                             Ẩn danh
@@ -682,11 +683,11 @@ function VehicleDetail({
       <ConfirmDialog
         open={Boolean(studentPendingDelete)}
         title="Xoá học sinh?"
-        description={`Bạn sắp xoá "${
-          studentPendingDelete?.fullName
-          || studentPendingDelete?.fullNameMasked
-          || 'học sinh này'
-        }" khỏi danh sách.`}
+        description={`Bạn sắp xoá "${displayPersonName(
+          studentPendingDelete?.fullName,
+          studentPendingDelete?.fullNameMasked,
+          'học sinh này',
+        )}" khỏi danh sách.`}
         confirmText={deletingStudent ? 'Đang xoá…' : 'Xoá học sinh'}
         cancelText="Quay lại"
         onClose={() => {

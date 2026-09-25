@@ -22,7 +22,7 @@ class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
   }
 
   @override
-  Future<void> updateMedicalNote({required String rosterStudentId, required String? note}) async {}
+  Future<void> updateMedicalNote({required String rosterStudentId, required String? note, required String severity}) async {}
 }
 
 void main() {

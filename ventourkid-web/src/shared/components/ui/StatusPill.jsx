@@ -66,11 +66,13 @@ const STATUS_LABEL = {
   IN_REVIEW: 'Chờ duyệt',
   READY: 'Sẵn sàng',
   IN_PROGRESS: 'Đang diễn ra',
+  ANONYMIZED: 'Ẩn danh',
 }
 
 export default function StatusPill({ status, label }) {
   const tone = STATUS_TONE[status] ?? 'neutral'
-  const resolvedLabel = label || STATUS_LABEL[status]
+  const statusKey = String(status || '').trim().toUpperCase()
+  const resolvedLabel = label || STATUS_LABEL[status] || STATUS_LABEL[statusKey]
   // Nhãn tiếng Việt: giữ nguyên cách viết, không toLowerCase/capitalize.
   const text = resolvedLabel ?? String(status || '').replaceAll('_', ' ').toLowerCase()
   const casingClass = resolvedLabel ? 'normal-case' : 'capitalize'

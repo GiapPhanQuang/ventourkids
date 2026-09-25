@@ -15,6 +15,7 @@ import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
 
 import { viewableMediaUrl } from '../../../../shared/utils/mediaUrl'
 import { tripLinkStatusLabel } from '../../utils/parentLinking'
+import { displayPersonName } from '../../../roster/constants'
 
 function ChildCard({ child, isSelected, onSelect }) {
   const faceStatus = child.faceEnrollment?.status || 'NOT_ENROLLED'
@@ -26,7 +27,7 @@ function ChildCard({ child, isSelected, onSelect }) {
     : isPending
       ? 'Đang xử lý Face ID'
       : 'Chưa đăng ký Face ID'
-  const childName = child.fullName || child.displayName || 'Học sinh'
+  const childName = displayPersonName(child.fullName, child.displayName, 'Học sinh')
 
   const displayedFaceStatusLabel = needsRecapture ? 'Cần chụp lại Face ID' : faceStatusLabel
   const profileImageUrl = viewableMediaUrl(child.profileImageUrl)
@@ -63,7 +64,7 @@ function ChildCard({ child, isSelected, onSelect }) {
             fontSize: '1.25rem',
           }}
         >
-          {child.displayName?.charAt(0) || childName.charAt(0) || '?'}
+          {childName.charAt(0) || '?'}
         </Avatar>
 
         <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -117,7 +118,7 @@ function ChildSelectorBar({
   const selectedFaceStatus = selectedChild?.faceEnrollment?.status || 'NOT_ENROLLED'
   const selectedChildHasFaceImage = ['ENROLLED', 'ACTIVE', 'ENROLLING', 'NEEDS_RECAPTURE', 'FAILED'].includes(selectedFaceStatus)
   const faceActionLabel = selectedChildHasFaceImage ? 'Cập nhật khuôn mặt' : 'Đăng ký khuôn mặt'
-  const selectedChildName = selectedChild?.fullName || selectedChild?.displayName || 'học sinh'
+  const selectedChildName = displayPersonName(selectedChild?.fullName, selectedChild?.displayName, 'học sinh')
 
   return (
     <Box sx={{ mb: 4 }}>

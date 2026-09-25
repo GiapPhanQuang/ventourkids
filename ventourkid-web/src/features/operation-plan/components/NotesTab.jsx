@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import { rosterApi } from '../../roster/api/rosterApi'
+import { displayPersonName } from '../../roster/constants'
 
 const SEVERITY_STYLE = {
   CRITICAL: 'bg-red-50 text-red-800',
@@ -60,7 +61,7 @@ function NotesTab({ plan }) {
           <div key={student.rosterStudentId || student.id} className="space-y-1 border-b border-neutral-100 py-3 last:border-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-neutral-900">{student.fullName || student.fullNameMasked || 'N/A'}</p>
+                <p className="text-sm font-medium text-neutral-900">{displayPersonName(student.fullName, student.fullNameMasked, 'N/A')}</p>
                 <p className="text-xs text-neutral-500">Lớp: {student.className || 'Chưa cập nhật'}</p>
               </div>
               <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${SEVERITY_STYLE[student.severity] || SEVERITY_STYLE.NONE}`}>
