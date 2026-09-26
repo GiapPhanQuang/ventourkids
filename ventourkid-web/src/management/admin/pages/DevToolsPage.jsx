@@ -72,7 +72,9 @@ function formatPlanLabel(plan) {
     ? new Date(`${plan.plannedDate}T00:00:00`).toLocaleDateString('vi-VN')
     : '—'
   const school = plan.schoolName ? ` · ${plan.schoolName}` : ''
-  return `${plan.tourName || 'Tour'} (${date})${school}`
+  const code = plan.operationPlanId ? String(plan.operationPlanId).slice(0, 8) : ''
+  const codePart = code ? ` · #${code}` : ''
+  return `${plan.tourName || 'Tour'} (${date})${school}${codePart}`
 }
 
 function formatElapsed(ms) {
@@ -136,7 +138,11 @@ function DevToolsPage() {
     setJobs(catalog?.jobs || [])
     if (modeOn) {
       const completed = await getCompletedPlansForDev()
-      setPlans(completed || [])
+      const nextPlans = completed || []
+      setPlans(nextPlans)
+      setSelectedPlanId((current) => (
+        nextPlans.some((plan) => plan.operationPlanId === current) ? current : ''
+      ))
     } else {
       setPlans([])
       setSelectedPlanId('')
@@ -198,6 +204,14 @@ function DevToolsPage() {
         toast.error(finished?.message || 'Tác vụ thất bại')
       } else {
         toast.success(finished?.message || 'Đã chạy tác vụ')
+        const hidesFromList = jobKey === 'RUN_ALL'
+          || jobKey === 'FACE_RETENTION'
+          || jobKey === 'MEDIA_TELEMETRY_LIVESTREAM'
+          || jobKey === 'ROSTER_ANONYMIZE'
+        if (planId && hidesFromList) {
+          setPlans((current) => current.filter((plan) => plan.operationPlanId !== planId))
+          setSelectedPlanId('')
+        }
       }
     } catch (error) {
       toast.error(error.message || 'Không chạy được tác vụ')
@@ -252,7 +266,7 @@ function DevToolsPage() {
           icon={MapPin}
           label="Tour đã hoàn thành"
           value={enabled ? plans.length : '—'}
-          hint={enabled ? 'Tối đa 100 kế hoạch gần nhất' : 'Bật chế độ để tải danh sách'}
+          hint={enabled ? 'Đã hoàn thành, chưa chạy tác vụ lưu trữ' : 'Bật chế độ để tải danh sách'}
         />
         <MetricCard
           icon={selectedPlan ? AlertTriangle : Clock}
@@ -325,7 +339,7 @@ function DevToolsPage() {
 
         <label className="block">
           <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-            Tour đã hoàn thành
+            Tour đã hoàn thành, chưa chạy tác vụ
           </span>
           <select
             className={selectClass}
@@ -344,7 +358,7 @@ function DevToolsPage() {
 
         {enabled && plans.length === 0 ? (
           <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm text-sky-950">
-            Chưa có kế hoạch ở trạng thái COMPLETED. Hãy complete một tour trước rồi làm mới trang.
+            Chưa có tour đã hoàn thành mà chưa chạy tác vụ lưu trữ (khuôn mặt, media hoặc roster).
           </div>
         ) : null}
 
