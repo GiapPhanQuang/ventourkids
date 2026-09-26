@@ -69,10 +69,22 @@ const POLICY_NAME_COPY = {
     label: 'Hồ sơ sự cố',
     hint: 'Mặc định 1095 ngày (3 năm) lưu trữ — không xóa theo chính sách ảnh và video',
   },
+  'Location telemetry': {
+    label: 'Dữ liệu vị trí',
+  },
+  'Tour media': {
+    label: 'Ảnh và video tour',
+  },
+  'Tour history': {
+    label: 'Lịch sử tour',
+  },
 }
 
 function policyCopy(policy) {
-  return POLICY_COPY[policy.code] || POLICY_NAME_COPY[policy.name] || null
+  if (POLICY_COPY[policy.code]) return POLICY_COPY[policy.code]
+  const name = String(policy.name || '').trim().toLowerCase()
+  const match = Object.entries(POLICY_NAME_COPY).find(([key]) => key.toLowerCase() === name)
+  return match ? match[1] : null
 }
 
 function isHiddenPolicy(policy) {
