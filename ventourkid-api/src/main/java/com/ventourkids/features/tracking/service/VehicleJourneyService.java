@@ -68,4 +68,22 @@ public class VehicleJourneyService {
                         .build(), actorAccountId));
         return updateJourneyStatus(journey.getId(), "ARRIVED", actorAccountId);
     }
+
+    @Transactional
+    public void completeOpenJourneys(UUID operationPlanId, UUID actorAccountId, Instant completedAt) {
+        Instant at = completedAt != null ? completedAt : Instant.now();
+        for (VehicleJourney journey : vehicleJourneyRepository.findByOperationPlanId(operationPlanId)) {
+            if ("COMPLETED".equalsIgnoreCase(journey.getStatus())
+                    || "CANCELLED".equalsIgnoreCase(journey.getStatus())) {
+                continue;
+            }
+            journey.setStatus("COMPLETED");
+            if (journey.getArrivedAt() == null) {
+                journey.setArrivedAt(at);
+            }
+            journey.setCompletedAt(at);
+            journey.setCompletedByAccountId(actorAccountId);
+            vehicleJourneyRepository.save(journey);
+        }
+    }
 }

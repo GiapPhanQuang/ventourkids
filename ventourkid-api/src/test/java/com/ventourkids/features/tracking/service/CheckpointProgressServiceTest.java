@@ -160,6 +160,75 @@ class CheckpointProgressServiceTest {
     }
 
     @Test
+    void completeCheckpointMovesJourneyToInTransitWhenAnotherStopRemains() {
+        UUID nextId = UUID.randomUUID();
+        stubVehicleOnPlan();
+        stubCheckpointLookup();
+        stubTwoCheckpointRows(checkpointId, nextId);
+        VehicleJourney journey = activeJourney();
+        journey.setStatus("AT_CHECKPOINT");
+        when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of(journey));
+        when(checkpointEventRepository.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
+        Instant arrivedAt = Instant.parse("2026-08-06T07:30:00Z");
+        when(checkpointEventRepository.findByJourneyId(journeyId)).thenReturn(
+                List.of(arrival(checkpointId, arrivedAt)),
+                List.of(arrival(checkpointId, arrivedAt), departure(checkpointId, Instant.parse("2026-08-06T08:00:00Z"))));
+
+        service.completeCheckpoint(UUID.randomUUID(), tourId, vehicleId, checkpointId);
+
+        assertEquals("IN_TRANSIT", journey.getStatus());
+        verify(vehicleJourneyRepository).save(journey);
+    }
+
+    @Test
+    void completeCheckpointMarksArrivedWhenItineraryIsFinished() {
+        stubVehicleOnPlan();
+        stubCheckpointLookup();
+        stubSingleCheckpointRow();
+        VehicleJourney journey = activeJourney();
+        when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of(journey));
+        when(checkpointEventRepository.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
+        Instant arrivedAt = Instant.parse("2026-08-06T07:30:00Z");
+        when(checkpointEventRepository.findByJourneyId(journeyId)).thenReturn(
+                List.of(arrival(checkpointId, arrivedAt)),
+                List.of(arrival(checkpointId, arrivedAt), departure(checkpointId, Instant.parse("2026-08-06T08:00:00Z"))));
+
+        service.completeCheckpoint(UUID.randomUUID(), tourId, vehicleId, checkpointId);
+
+        assertEquals("ARRIVED", journey.getStatus());
+        assertNotNull(journey.getArrivedAt());
+        verify(vehicleJourneyRepository).save(journey);
+    }
+
+    @Test
+    void completeCheckpointStaysAtCheckpointWhenNextStopSharesDestination() {
+        UUID lunchId = UUID.randomUUID();
+        UUID destinationId = UUID.randomUUID();
+        stubVehicleOnPlan();
+        when(trackingQueryJdbcRepository.findCheckpointByIdAndPlan(checkpointId, tourId))
+                .thenReturn(Optional.of(new CheckpointProgressRow(checkpointId, 2, "NORMAL", "Visit FPT", destinationId)));
+        when(trackingQueryJdbcRepository.findRequiredAttendancePlanItems(tourId, checkpointId, vehicleId))
+                .thenReturn(List.of());
+        stubTwoNormalCheckpointRows(checkpointId, lunchId, destinationId);
+        VehicleJourney journey = activeJourney();
+        journey.setStatus("AT_CHECKPOINT");
+        when(vehicleJourneyRepository.findByOperationVehicleId(vehicleId)).thenReturn(List.of(journey));
+        when(checkpointEventRepository.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
+        Instant arrivedAt = Instant.parse("2026-08-06T09:00:00Z");
+        when(checkpointEventRepository.findByJourneyId(journeyId)).thenReturn(
+                List.of(arrival(checkpointId, arrivedAt)),
+                List.of(
+                        arrival(checkpointId, arrivedAt),
+                        departure(checkpointId, Instant.parse("2026-08-06T10:00:00Z")),
+                        arrival(lunchId, arrivedAt)));
+
+        service.completeCheckpoint(UUID.randomUUID(), tourId, vehicleId, checkpointId);
+
+        assertEquals("AT_CHECKPOINT", journey.getStatus());
+        verify(vehicleJourneyRepository, never()).save(journey);
+    }
+
+    @Test
     void completeCheckpointRequiresArrivalWhenConfigured() {
         when(geofenceCheckpointProperties.isRequireArrivalBeforeComplete()).thenReturn(true);
         stubVehicleOnPlan();
@@ -195,6 +264,7 @@ class CheckpointProgressServiceTest {
         assertEquals("GUIDE_MANUAL", eventCaptor.getValue().getSource());
         assertEquals("GPS mất tín hiệu tại điểm đến", eventCaptor.getValue().getManualReason());
         assertNull(eventCaptor.getValue().getTelemetryEventId());
+        assertEquals("AT_CHECKPOINT", journey.getStatus());
         verify(sameDestinationArrivalInheritance).inheritFollowingArrivals(
                 eq(tourId), eq(journey), eq(checkpointId), any(), any());
         verify(trackingSseService).publishEvent(eq(tourId), eq("checkpoint.updated"), any());
@@ -265,6 +335,23 @@ class CheckpointProgressServiceTest {
                 .thenReturn(Optional.of(new CheckpointProgressRow(checkpointId, 1, "PICKUP", "School", null)));
         lenient().when(trackingQueryJdbcRepository.findRequiredAttendancePlanItems(tourId, checkpointId, vehicleId))
                 .thenReturn(List.of());
+    }
+
+    private static OperationCheckpointEvent arrival(UUID checkpointId, Instant occurredAt) {
+        return OperationCheckpointEvent.builder()
+                .checkpointId(checkpointId)
+                .eventType("ARRIVAL")
+                .occurredAt(occurredAt)
+                .build();
+    }
+
+    private static OperationCheckpointEvent departure(UUID checkpointId, Instant occurredAt) {
+        return OperationCheckpointEvent.builder()
+                .checkpointId(checkpointId)
+                .eventType("DEPARTURE")
+                .source("GUIDE")
+                .occurredAt(occurredAt)
+                .build();
     }
 
     private VehicleJourney activeJourney() {

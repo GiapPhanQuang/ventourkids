@@ -220,13 +220,6 @@ public class CheckpointProgressService {
         sameDestinationArrivalInheritance.inheritFollowingArrivals(
                 tourId, journey, checkpointId, now, actorId);
 
-        if (!"AT_CHECKPOINT".equalsIgnoreCase(journey.getStatus())
-                && !"ARRIVED".equalsIgnoreCase(journey.getStatus())
-                && !"COMPLETED".equalsIgnoreCase(journey.getStatus())) {
-            journey.setStatus("AT_CHECKPOINT");
-            vehicleJourneyRepository.save(journey);
-        }
-
         boolean dropoff = isDropoffKind(target.kind());
         if (dropoff) {
             syncClosingHandoverAfterDropoff(tourId, operationVehicleId, actorId, checkpointId);
@@ -238,6 +231,7 @@ public class CheckpointProgressService {
                 tourId, TrackingAlertService.TYPE_GEOFENCE_EXIT, "Đã hoàn thành mốc");
 
         CheckpointProgressResponse after = buildProgress(tourId, operationVehicleId, journey);
+        applyJourneyStatusAfterDeparture(journey, after, now);
         publishCheckpointUpdated(
                 tourId,
                 operationVehicleId,
@@ -337,6 +331,39 @@ public class CheckpointProgressService {
                     .build());
         }
         return buildProgress(tourId, operationVehicleId, journey);
+    }
+
+    /**
+     * DEPARTURE leaves the stop: IN_TRANSIT toward the next one, AT_CHECKPOINT when the
+     * next stop is already arrived at the same destination, ARRIVED when the itinerary is done.
+     * Tour completion later moves ARRIVED to COMPLETED.
+     */
+    private void applyJourneyStatusAfterDeparture(
+            VehicleJourney journey, CheckpointProgressResponse progress, Instant now) {
+        if ("COMPLETED".equalsIgnoreCase(journey.getStatus())
+                || "CANCELLED".equalsIgnoreCase(journey.getStatus())) {
+            return;
+        }
+        if (progress.currentCheckpointId() == null) {
+            journey.setStatus("ARRIVED");
+            if (journey.getArrivedAt() == null) {
+                journey.setArrivedAt(now);
+            }
+            vehicleJourneyRepository.save(journey);
+            return;
+        }
+        CheckpointStopStatus current = findStop(progress, progress.currentCheckpointId());
+        if (current != null && "ARRIVED".equalsIgnoreCase(current.status())) {
+            if (!"AT_CHECKPOINT".equalsIgnoreCase(journey.getStatus())) {
+                journey.setStatus("AT_CHECKPOINT");
+                vehicleJourneyRepository.save(journey);
+            }
+            return;
+        }
+        if (!"IN_TRANSIT".equalsIgnoreCase(journey.getStatus())) {
+            journey.setStatus("IN_TRANSIT");
+            vehicleJourneyRepository.save(journey);
+        }
     }
 
     private void syncClosingHandoverAfterDropoff(
