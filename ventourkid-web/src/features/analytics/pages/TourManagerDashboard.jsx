@@ -275,6 +275,11 @@ export default function TourManagerDashboard() {
     ]
   }, [dailyOps])
 
+  const qualityDonutSlices = useMemo(
+    () => qualityDonutData.filter((item) => item.value > 0),
+    [qualityDonutData],
+  )
+
   // Student distribution data
   const studentDistributionData = useMemo(() => {
     const operating = dailyOps?.operatingSummary?.operatingStudentsCount ?? 0
@@ -922,16 +927,16 @@ export default function TourManagerDashboard() {
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={qualityDonutData}
+                      data={qualityDonutSlices}
                       cx="50%"
                       cy="50%"
                       innerRadius={60}
                       outerRadius={90}
-                      paddingAngle={2}
+                      paddingAngle={qualityDonutSlices.length > 1 ? 2 : 0}
                       dataKey="value"
                     >
-                      {qualityDonutData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      {qualityDonutSlices.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
                     <Tooltip

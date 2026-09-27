@@ -15,6 +15,8 @@ import com.ventourkids.features.booking.entity.TourCancellationStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.booking.repository.TourCancellationRepository;
+import com.ventourkids.features.incident.entity.IncidentReport;
+import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.tourclosing.entity.TourClosingChecklist;
 import com.ventourkids.features.tourclosing.repository.TourClosingChecklistRepository;
@@ -457,6 +459,51 @@ class AnalyticsServiceTest {
         assertThat(response.operatingSummary().totalStudentsInPeriod()).isEqualTo(75);
         assertThat(response.operatingSummary().operatingPlans()).hasSize(1);
         assertThat(response.operatingSummary().operatingPlans().get(0).studentCount()).isEqualTo(45);
+    }
+
+    @Test
+    void tourManagerDailyOps_countsResolvedIncidentsInQualityRate() {
+        UUID bookingId1 = UUID.randomUUID();
+        UUID bookingId2 = UUID.randomUUID();
+
+        Booking booking1 = booking(null, BookingStatus.CONFIRMED, LocalDate.of(2026, 6, 1), null);
+        booking1.setId(bookingId1);
+        Booking booking2 = booking(null, BookingStatus.CONFIRMED, LocalDate.of(2026, 6, 2), null);
+        booking2.setId(bookingId2);
+
+        OperationPlan resolvedPlan = new OperationPlan();
+        resolvedPlan.setId(UUID.randomUUID());
+        resolvedPlan.setBookingId(bookingId1);
+        resolvedPlan.setPlannedDate(LocalDate.of(2026, 6, 1));
+        resolvedPlan.setStatus(OperationPlanStatus.COMPLETED);
+
+        OperationPlan openPlan = new OperationPlan();
+        openPlan.setId(UUID.randomUUID());
+        openPlan.setBookingId(bookingId2);
+        openPlan.setPlannedDate(LocalDate.of(2026, 6, 2));
+        openPlan.setStatus(OperationPlanStatus.APPROVED);
+
+        IncidentReport resolved = new IncidentReport();
+        resolved.setTourId(bookingId1);
+        resolved.setStatus(IncidentStatus.RESOLVED);
+
+        IncidentReport open = new IncidentReport();
+        open.setOperationPlanId(openPlan.getId());
+        open.setStatus(IncidentStatus.OPEN);
+
+        when(operationPlanRepository.findAll()).thenReturn(List.of(resolvedPlan, openPlan));
+        when(checklistRepository.findAll()).thenReturn(List.of());
+        when(incidentReportRepository.findAll()).thenReturn(List.of(resolved, open));
+        when(bookingRepository.findAll()).thenReturn(List.of(booking1, booking2));
+        when(tourPackageRepository.findAll()).thenReturn(List.of());
+
+        var response = service.tourManagerDailyOps(
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), AnalyticsScope.tourManager());
+
+        assertThat(response.qualitySnapshot().totalPlans()).isEqualTo(2);
+        assertThat(response.qualitySnapshot().plansWithIncident()).isEqualTo(2);
+        assertThat(response.qualitySnapshot().incidentRatePct()).isEqualTo(100.0);
+        assertThat(response.actionRequired().openIncidents()).isEqualTo(1);
     }
 
     private static Booking booking(UUID packageId, BookingStatus status, LocalDate date, UUID salesStaffId) {

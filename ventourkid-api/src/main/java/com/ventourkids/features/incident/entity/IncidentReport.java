@@ -52,6 +52,13 @@ public class IncidentReport {
     @Column(name = "tour_instance_id")
     private UUID tourInstanceId;
 
+    /**
+     * Operation plan link written by the tracking incident flow.
+     * Read-only here so saves from this entity do not clear a value they did not load.
+     */
+    @Column(name = "operation_plan_id", insertable = false, updatable = false)
+    private UUID operationPlanId;
+
     /** Account ID of the staff who created the report (Guide or Teacher). */
     @Column(name = "reporter_id", nullable = false)
     private UUID reporterId;
@@ -191,6 +198,9 @@ public class IncidentReport {
 
     public UUID getTourInstanceId() { return tourInstanceId; }
     public void setTourInstanceId(UUID tourInstanceId) { this.tourInstanceId = tourInstanceId; }
+
+    public UUID getOperationPlanId() { return operationPlanId; }
+    public void setOperationPlanId(UUID operationPlanId) { this.operationPlanId = operationPlanId; }
 
     public UUID getReporterId() { return reporterId; }
     public void setReporterId(UUID reporterId) { this.reporterId = reporterId; }

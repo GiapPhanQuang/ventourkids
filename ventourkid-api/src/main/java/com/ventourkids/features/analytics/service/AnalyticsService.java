@@ -45,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -360,14 +361,26 @@ public class AnalyticsService {
         Map<UUID, TourClosingChecklist> checklistByPlan = checklists.stream()
                 .collect(Collectors.toMap(TourClosingChecklist::getOperationPlanId, c -> c, (a, b) -> a));
 
-        List<UUID> openIncidentPlanIds = incidentReportRepository.findAll().stream()
-                .filter(incident -> incident.getTourInstanceId() != null)
-                .filter(incident -> incident.getStatus() == IncidentStatus.OPEN
-                        || incident.getStatus() == IncidentStatus.ACKNOWLEDGED
-                        || incident.getStatus() == IncidentStatus.ESCALATED)
-                .map(incident -> incident.getTourInstanceId())
-                .distinct()
-                .toList();
+        Map<UUID, OperationPlan> plansById = allPlans.stream()
+                .collect(Collectors.toMap(OperationPlan::getId, plan -> plan, (a, b) -> a));
+        Map<UUID, OperationPlan> planByBookingId = allPlans.stream()
+                .filter(plan -> plan.getBookingId() != null)
+                .collect(Collectors.toMap(OperationPlan::getBookingId, plan -> plan, (a, b) -> a));
+
+        Set<UUID> incidentPlanIds = new HashSet<>();
+        Set<UUID> openIncidentPlanIds = new HashSet<>();
+        Map<UUID, Long> openIncidentsByPlan = new HashMap<>();
+        for (IncidentReport incident : incidentReportRepository.findAll()) {
+            UUID planId = incidentOperationPlanId(incident, plansById, planByBookingId);
+            if (planId == null) {
+                continue;
+            }
+            incidentPlanIds.add(planId);
+            if (isOpenIncident(incident.getStatus())) {
+                openIncidentPlanIds.add(planId);
+                openIncidentsByPlan.merge(planId, 1L, Long::sum);
+            }
+        }
 
         long pendingApproval = allPlans.stream()
                 .filter(plan -> plan.getStatus() == com.ventourkids.management.operationplan.entity.OperationPlanStatus.IN_REVIEW)
@@ -411,7 +424,7 @@ public class AnalyticsService {
 
         long plansWithIncident = plansInRange.stream()
                 .map(OperationPlan::getId)
-                .filter(openIncidentPlanIds::contains)
+                .filter(incidentPlanIds::contains)
                 .count();
         long totalPlans = plansInRange.size();
         double incidentRatePct = totalPlans == 0
@@ -426,14 +439,6 @@ public class AnalyticsService {
                 ? schoolRepository.findAll().stream().collect(Collectors.toMap(School::getId, School::getName, (a, b) -> a))
                 : Map.of();
         Map<UUID, String> packageNames = packageNameMap();
-
-        Map<UUID, Long> openIncidentsByPlan = new HashMap<>();
-        incidentReportRepository.findAll().stream()
-                .filter(incident -> incident.getTourInstanceId() != null)
-                .filter(incident -> incident.getStatus() == IncidentStatus.OPEN
-                        || incident.getStatus() == IncidentStatus.ACKNOWLEDGED
-                        || incident.getStatus() == IncidentStatus.ESCALATED)
-                .forEach(incident -> openIncidentsByPlan.merge(incident.getTourInstanceId(), 1L, Long::sum));
 
         List<OperationPlan> operatingPlans = allPlans.stream()
                 .filter(plan -> plan.getStatus() == com.ventourkids.management.operationplan.entity.OperationPlanStatus.IN_PROGRESS)
@@ -485,6 +490,36 @@ public class AnalyticsService {
                 new TourManagerDailyOpsResponse.NextSevenDays(dayLoads, hotspotDate, hotspotCount),
                 new TourManagerDailyOpsResponse.QualitySnapshot(lowRatingCount, incidentRatePct, plansWithIncident, totalPlans),
                 operatingSummary);
+    }
+
+    /**
+     * Quality rate uses every incident on the tour. The open queue only keeps
+     * incidents that still need action.
+     */
+    private static boolean isOpenIncident(IncidentStatus status) {
+        return status == IncidentStatus.OPEN
+                || status == IncidentStatus.ACKNOWLEDGED
+                || status == IncidentStatus.ESCALATED;
+    }
+
+    private static UUID incidentOperationPlanId(
+            IncidentReport incident,
+            Map<UUID, OperationPlan> plansById,
+            Map<UUID, OperationPlan> planByBookingId) {
+        if (incident.getOperationPlanId() != null && plansById.containsKey(incident.getOperationPlanId())) {
+            return incident.getOperationPlanId();
+        }
+        if (incident.getTourInstanceId() != null && plansById.containsKey(incident.getTourInstanceId())) {
+            return incident.getTourInstanceId();
+        }
+        if (incident.getTourId() != null && plansById.containsKey(incident.getTourId())) {
+            return incident.getTourId();
+        }
+        if (incident.getTourId() == null) {
+            return null;
+        }
+        OperationPlan plan = planByBookingId.get(incident.getTourId());
+        return plan != null ? plan.getId() : null;
     }
 
     private void requireTourManagerAudience(AnalyticsScope scope, String message) {
