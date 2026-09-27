@@ -2,6 +2,7 @@ package com.ventourkids.features.tracking.repository;
 
 import com.ventourkids.features.tracking.entity.OperationCheckpointEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -32,4 +33,15 @@ public interface OperationCheckpointEventRepository extends JpaRepository<Operat
             @Param("operationPlanId") UUID operationPlanId);
     Optional<OperationCheckpointEvent> findByJourneyIdAndCheckpointIdAndEventType(
             UUID journeyId, UUID checkpointId, String eventType);
+
+    /** Drop the telemetry pointer so retention can delete telemetry_events without breaking this FK. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            UPDATE operation_checkpoint_events
+            SET telemetry_event_id = NULL
+            WHERE telemetry_event_id IN (
+                SELECT id FROM telemetry_events WHERE operation_plan_id = :operationPlanId
+            )
+            """, nativeQuery = true)
+    int detachTelemetryByOperationPlanId(@Param("operationPlanId") UUID operationPlanId);
 }

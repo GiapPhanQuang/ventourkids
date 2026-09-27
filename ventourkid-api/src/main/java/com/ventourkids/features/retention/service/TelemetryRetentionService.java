@@ -1,5 +1,6 @@
 package com.ventourkids.features.retention.service;
 
+import com.ventourkids.features.tracking.repository.OperationCheckpointEventRepository;
 import com.ventourkids.features.tracking.repository.TelemetryEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,12 +20,15 @@ public class TelemetryRetentionService {
 
     private final RetentionLegalHoldService legalHoldService;
     private final TelemetryEventRepository telemetryEventRepository;
+    private final OperationCheckpointEventRepository checkpointEventRepository;
 
     public TelemetryRetentionService(
             RetentionLegalHoldService legalHoldService,
-            TelemetryEventRepository telemetryEventRepository) {
+            TelemetryEventRepository telemetryEventRepository,
+            OperationCheckpointEventRepository checkpointEventRepository) {
         this.legalHoldService = legalHoldService;
         this.telemetryEventRepository = telemetryEventRepository;
+        this.checkpointEventRepository = checkpointEventRepository;
     }
 
     @Transactional
@@ -34,6 +38,7 @@ public class TelemetryRetentionService {
             return 0;
         }
 
+        checkpointEventRepository.detachTelemetryByOperationPlanId(planId);
         int deleted = (int) telemetryEventRepository.deleteByOperationPlanId(planId);
         log.info("Purged {} telemetry events for plan {}", deleted, planId);
         return deleted;
